@@ -1,7 +1,8 @@
 using UnityEngine;
+using System.Collections;
 using ElectronicsRepairTycoon.Data;
-using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Managers;
+using ElectronicsRepairTycoon.Buildings;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -17,12 +18,15 @@ namespace ElectronicsRepairTycoon.Systems
     {
         [Header("State & Config")]
         [SerializeField] private float speed = 3.0f;
+        [SerializeField] private float fadeOutDuration = 0.5f;
+        [SerializeField] private float patienceThreshold = 0.3f;
 
         private string customerId;
         private ClientVisualState currentState = ClientVisualState.Walking;
         private Vector3 targetDestination;
         private bool isDestroying = false;
         private CharacterAnimator3D animator;
+        private Renderer objectRenderer;
 
         public string CustomerId => customerId;
         public ClientVisualState CurrentState => currentState;
@@ -30,6 +34,11 @@ namespace ElectronicsRepairTycoon.Systems
         public void SetAnimator(CharacterAnimator3D a)
         {
             animator = a;
+        }
+
+        private void Awake()
+        {
+            objectRenderer = GetComponent<Renderer>();
         }
 
         public void Initialize(string customerId, Vector3 spawnPos)
@@ -40,8 +49,8 @@ namespace ElectronicsRepairTycoon.Systems
             if (animator == null)
                 animator = GetComponentInChildren<CharacterAnimator3D>();
 
-            if (WorkshopLayout.Instance != null)
-                SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
+            if (ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance != null)
+                SetDestination(ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
         }
 
         private void Update()
@@ -91,8 +100,8 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 int queueIndex = GetQueueIndex();
                 Transform seat = null;
-                if (queueIndex >= 0 && WorkshopLayout.Instance != null)
-                    seat = WorkshopLayout.Instance.GetWaitingSeat(queueIndex);
+                if (queueIndex >= 0 && ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance != null)
+                    seat = ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance.GetWaitingSeat(queueIndex);
                 if (seat != null)
                     SetDestination(seat.position, ClientVisualState.Waiting);
                 else
@@ -101,8 +110,30 @@ namespace ElectronicsRepairTycoon.Systems
             else if (currentState == ClientVisualState.Leaving)
             {
                 isDestroying = true;
-                Destroy(gameObject);
+                StartCoroutine(FadeOutAndDestroy());
             }
+        }
+
+        private System.Collections.IEnumerator FadeOutAndDestroy()
+        {
+            float fadeSpeed = 1.0f / fadeOutDuration;
+            Color originalColor = objectRenderer != null ? objectRenderer.material.color : Color.white;
+            
+            while (objectRenderer != null && objectRenderer.material.color.a > 0)
+            {
+                Color newColor = originalColor;
+                newColor.a -= fadeSpeed * Time.deltaTime;
+                if (objectRenderer != null && objectRenderer.material != null)
+                    objectRenderer.material.color = newColor;
+                yield return null;
+            }
+            
+            if (objectRenderer != null && objectRenderer.material != null)
+            {
+                objectRenderer.material.color = originalColor;
+            }
+            
+            Destroy(gameObject);
         }
 
         private int GetQueueIndex()
@@ -122,23 +153,24 @@ namespace ElectronicsRepairTycoon.Systems
                 if (currentState == ClientVisualState.Waiting || currentState == ClientVisualState.Repairing)
                 {
                     float t = customer.satisfaction;
-                    if (t < 0.3f && animator != null)
+                    if (t < patienceThreshold && animator != null)
                         animator.State = CharAnimState.Idle;
                 }
             }
             else
             {
-                if (currentState != ClientVisualState.Leaving && WorkshopLayout.Instance != null)
+                if (currentState != ClientVisualState.Leaving && ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance != null)
                 {
-                    SetDestination(WorkshopLayout.Instance.exitPoint.position, ClientVisualState.Leaving);
+                    // Clients leave through bottom wall (Wall_Bottom) and fade out
+                    SetDestination(ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
                 }
             }
         }
 
         public void LeaveShop()
         {
-            if (WorkshopLayout.Instance != null)
-                SetDestination(WorkshopLayout.Instance.exitPoint.position, ClientVisualState.Leaving);
+            if (ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance != null)
+                SetDestination(ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
         }
     }
 }

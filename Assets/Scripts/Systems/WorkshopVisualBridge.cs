@@ -159,7 +159,9 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 techGO = new GameObject("TechnicianVisual", typeof(TechnicianVisual));
                 techGO.transform.SetParent(transform);
-                techGO.transform.position = new Vector3(-1f, 0, 1f);
+                // Calculate unique position for this technician based on existing techs
+                Vector3 spawnPosition = CalculateTechnicianSpawnPosition();
+                techGO.transform.position = spawnPosition;
 
                 var model = ModelGenerator.CreateChibiCharacter(true);
                 model.transform.SetParent(techGO.transform);
@@ -175,6 +177,24 @@ namespace ElectronicsRepairTycoon.Systems
             techGO.AddComponent<OcclusionTarget>();
             if (OcclusionManager.Instance != null)
                 OcclusionManager.Instance.RegisterTarget(techGO.transform);
+        }
+
+        private Vector3 CalculateTechnicianSpawnPosition()
+        {
+            // Start with a base position
+            Vector3 basePosition = new Vector3(-1f, 0, 1f);
+            
+            // Calculate a unique offset for each new technician
+            int techCount = instantiatedTechs.Count;
+            if (techCount > 0)
+            {
+                // Calculate offset based on how many technicians exist
+                // Each new tech moves further away from the base position
+                float offsetX = techCount * 0.8f; // Move 0.8 units right for each new tech
+                return basePosition + Vector3.right * offsetX;
+            }
+            
+            return basePosition;
         }
 
         #region Procedural Sprite fallbacks if none are in assets
