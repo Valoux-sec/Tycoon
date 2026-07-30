@@ -188,9 +188,9 @@ namespace ElectronicsRepairTycoon.Systems
                     break;
             }
 
-            // Show/hide progress ring based on repair state (only when actually at bench)
-            if (ringCanvas != null)
-                ringCanvas.SetActive(newState == TechVisualState.Repairing);
+            // Hide ring when leaving Repairing state; it reappears on first progress tick
+            if (ringCanvas != null && newState != TechVisualState.Repairing)
+                ringCanvas.SetActive(false);
         }
 
         private void UpdateBenchDevice()
@@ -264,7 +264,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateProgressRing()
         {
-            var canvasGo = new GameObject("ProgressRing", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvasGo = new GameObject("ProgressRing", typeof(Canvas));
             canvasGo.transform.SetParent(transform);
             canvasGo.transform.localPosition = new Vector3(0, 0.85f, 0);
             canvasGo.transform.localRotation = Quaternion.identity;
@@ -272,10 +272,11 @@ namespace ElectronicsRepairTycoon.Systems
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             var rt = canvasGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(0.30f, 0.30f);
+            float ringDiameter = 0.25f;
+            rt.sizeDelta = new Vector2(ringDiameter, ringDiameter);
 
-            // Generate ring textures
-            int texSize = 128;
+            // Generate ring textures (small: 64x64 looks crisp at this size)
+            int texSize = 64;
             float thickness = 0.18f;
             var bgTex = GenerateRingTexture(texSize, thickness, new Color(0.1f, 0.1f, 0.12f, 0.85f));
             var fillTex = GenerateRingTexture(texSize, thickness, new Color(0.15f, 0.85f, 0.25f, 1f));
@@ -305,7 +306,13 @@ namespace ElectronicsRepairTycoon.Systems
         private void OnProgressChanged(float current, float max)
         {
             if (ringFill != null && max > 0.001f)
-                ringFill.fillAmount = Mathf.Clamp01(current / max);
+            {
+                float pct = Mathf.Clamp01(current / max);
+                ringFill.fillAmount = pct;
+                // Only show the ring once there's actual progress (never empty)
+                if (ringCanvas != null && pct > 0f)
+                    ringCanvas.SetActive(true);
+            }
         }
 
         /// <summary>Creates a ring (donut) texture procedurally.</summary>
