@@ -102,7 +102,7 @@ namespace ElectronicsRepairTycoon.Systems
 
                 var model = ModelGenerator.CreateChibiCharacter(false);
                 model.transform.SetParent(clientGO.transform);
-                model.transform.localPosition = new Vector3(0, -0.06f, 0);
+                model.transform.localPosition = Vector3.zero;
                 model.transform.localScale = Vector3.one * 1.2f;
 
                 var anim = clientGO.AddComponent<CharacterAnimator3D>();
@@ -117,10 +117,9 @@ namespace ElectronicsRepairTycoon.Systems
             visual.Initialize(customer.id, WorkshopLayout.Instance.entrancePoint.position);
 
             clientGO.AddComponent<OcclusionTarget>();
-            if (OcclusionManager.Instance != null)
-                OcclusionManager.Instance.RegisterTarget(clientGO.transform);
 
             instantiatedClients.Add(customer.id, visual);
+            // OcclusionTarget self-registers with OcclusionManager on Start().
         }
 
         /// <summary>
@@ -134,16 +133,14 @@ namespace ElectronicsRepairTycoon.Systems
             var hired = EmployeeManager.Instance.GetHiredEmployees();
             HashSet<string> currentEmpIds = new HashSet<string>();
 
-            // Keep at least 1 visual for the demo / player, even before auto-hire kicks in.
-            int targetTechCount = Mathf.Max(1, hired.Count);
-
+            // Sync all hired employees.
             float offsetIndex = 0f;
             foreach (var emp in hired)
             {
                 currentEmpIds.Add(emp.id);
                 if (!instantiatedTechs.ContainsKey(emp.id))
                 {
-                    Vector3 offset = new Vector3(-0.5f + offsetIndex * 0.7f, 0, -0.2f);
+                    Vector3 offset = new Vector3(-0.5f + offsetIndex * 0.7f, 0, 0.5f);
                     SpawnTechnicianVisual(emp, offset);
                 }
                 offsetIndex++;
@@ -190,7 +187,7 @@ namespace ElectronicsRepairTycoon.Systems
 
                 var model = ModelGenerator.CreateChibiCharacter(true);
                 model.transform.SetParent(techGO.transform);
-                model.transform.localPosition = new Vector3(0, -0.06f, 0);
+                model.transform.localPosition = Vector3.zero;
                 model.transform.localScale = Vector3.one * 1.2f;
 
                 var anim = techGO.AddComponent<CharacterAnimator3D>();
@@ -201,14 +198,21 @@ namespace ElectronicsRepairTycoon.Systems
             var visual = techGO.GetComponent<TechnicianVisual>();
             visual.Initialize(emp.id, offset);
 
-            // Spawn inside the workshop at the original position, with offset per tech.
-            Vector3 spawnPos = new Vector3(-1f, 0, 1f) + Vector3.right * instantiatedTechs.Count * 0.8f;
+            // Pre-set the target bench so the tech doesn't walk to a wrong fallback bench.
+            var defaultBench = FindAnyObjectByType<Buildings.Building>();
+            if (defaultBench != null)
+                visual.SetTargetBench(defaultBench);
+
+            // Spawn inside the workshop near the assigned bench, offset per tech.
+            Vector3 spawnPos = (defaultBench != null)
+                ? defaultBench.transform.position + offset + new Vector3(-1.5f, 0, -1f)
+                : new Vector3(-1f, 0, 1f) + Vector3.right * instantiatedTechs.Count * 0.8f;
+            spawnPos.y = 0f;
             techGO.transform.position = spawnPos;
 
             instantiatedTechs.Add(emp.id, visual);
             techGO.AddComponent<OcclusionTarget>();
-            if (OcclusionManager.Instance != null)
-                OcclusionManager.Instance.RegisterTarget(techGO.transform);
+            // OcclusionTarget self-registers with OcclusionManager on Start().
         }
 
         #region Procedural Sprite fallbacks if none are in assets

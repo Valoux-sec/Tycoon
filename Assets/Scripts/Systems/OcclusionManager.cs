@@ -18,6 +18,7 @@ namespace ElectronicsRepairTycoon.Systems
             s_shaderGuard.SetFloat("_Blend", 0f);
             s_shaderGuard.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             s_shaderGuard.EnableKeyword("_BLENDMODE_ALPHA");
+            s_shaderGuard.EnableKeyword("_ALPHABLEND_ON");
             s_shaderGuard.name = "OcclusionGuard_Transparent";
         }
 

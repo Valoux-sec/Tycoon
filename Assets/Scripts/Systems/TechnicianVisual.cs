@@ -25,6 +25,7 @@ namespace ElectronicsRepairTycoon.Systems
         private Vector3 idlePosition;
         private CharacterAnimator3D animator;
         private Transform benchDeviceIconParent;
+        private string lastAssignedBenchId;
 
         // Unique employee id + personal offset so each tech stands at a different spot near their bench.
         private string employeeId;
@@ -36,6 +37,16 @@ namespace ElectronicsRepairTycoon.Systems
         public void SetAnimator(CharacterAnimator3D a)
         {
             animator = a;
+        }
+
+        /// <summary>Forces a bench assignment at spawn (avoids one-frame fallback walk).</summary>
+        public void SetTargetBench(Building bench)
+        {
+            targetBench = bench;
+            idlePosition = bench.transform.position + benchOffset;
+            idlePosition.y = 0f;
+            targetDestination = idlePosition;
+            lastAssignedBenchId = bench.BuildingId;
         }
 
         /// <summary>
@@ -50,38 +61,30 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Start()
         {
-            // Fallback idle position (will be overridden once we know the assigned bench).
-            idlePosition = transform.position;
-            targetDestination = idlePosition;
-
-            var benchVisual = GameObject.Find("RepairBenchVisual");
-            if (benchVisual != null)
-                benchDeviceIconParent = benchVisual.transform.Find("ActiveDeviceIcon");
-
-            FindBenchDeviceModel();
+            // Preserve idle position if already set by SetTargetBench at spawn time.
+            if (lastAssignedBenchId == null)
+            {
+                idlePosition = transform.position;
+                targetDestination = idlePosition;
+            }
 
             if (animator == null)
                 animator = GetComponentInChildren<CharacterAnimator3D>();
         }
 
-        private void FindBenchDeviceModel()
-        {
-            Transform benchIcon = GameObject.Find("RepairBenchVisual")?.transform.Find("ActiveDeviceIcon");
-            if (benchIcon != null && benchIcon.childCount > 0)
-                benchDeviceModel = benchIcon.GetChild(0).gameObject;
-        }
-
         private void Update()
         {
-            // Dynamically find the bench assigned to this employee.
+            // Resolve assigned bench (only re-search when assignment changes or bench is null)
             if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
             {
                 string assignedBenchId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
-                if (!string.IsNullOrEmpty(assignedBenchId))
+                if (assignedBenchId != lastAssignedBenchId || targetBench == null)
                 {
-                    if (targetBench == null || targetBench.BuildingId != assignedBenchId)
+                    lastAssignedBenchId = assignedBenchId;
+                    targetBench = null;
+                    if (!string.IsNullOrEmpty(assignedBenchId))
                     {
-                        var allBenches = FindObjectsByType<Building>(FindObjectsSortMode.None);
+                        var allBenches = FindObjectsByType<Building>();
                         foreach (var b in allBenches)
                         {
                             if (b.BuildingId == assignedBenchId) { targetBench = b; break; }
@@ -90,19 +93,38 @@ namespace ElectronicsRepairTycoon.Systems
                 }
             }
 
-            // Fallback: if no bench assigned yet (free agent, or before demo controller runs), grab any bench.
+            // Fallback: if no bench assigned yet (free agent), grab any bench.
             if (targetBench == null)
                 targetBench = FindAnyObjectByType<Building>();
 
             if (targetBench == null) return;
 
+            // Keep the device icon synced with the assigned bench.
+            if (benchDeviceIconParent == null || !benchDeviceIconParent.IsChildOf(targetBench.transform))
+            {
+                // Clean up old device model when switching benches.
+                if (benchDeviceModel != null)
+                {
+                    Destroy(benchDeviceModel);
+                    benchDeviceModel = null;
+                }
+                benchDeviceIconParent = targetBench.transform.Find("ActiveDeviceIcon");
+            }
+
             bool isRepairing = targetBench.ActiveJob != null;
 
             // Each technician walks to their own bench (plus a personal offset) instead of a shared waypoint.
+            // Always stay on the ground (y=0).
+            idlePosition.y = 0f;
             if (isRepairing)
+            {
                 targetDestination = targetBench.transform.position + benchOffset;
+                targetDestination.y = 0f;
+            }
             else
+            {
                 targetDestination = idlePosition;
+            }
 
             float step = speed * Time.deltaTime;
             transform.position = Vector3.MoveTowards(transform.position, targetDestination, step);
@@ -115,8 +137,9 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else if (isRepairing)
             {
-                // Once arrived at bench, update idle position so they stay nearby when job finishes.
-                idlePosition = targetBench.transform.position + benchOffset;
+                Vector3 pos = targetBench.transform.position + benchOffset;
+                pos.y = 0f;
+                idlePosition = pos;
                 SetState(TechVisualState.Repairing);
             }
             else

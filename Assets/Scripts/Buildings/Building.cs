@@ -38,6 +38,9 @@ namespace ElectronicsRepairTycoon.Buildings
         public string AssignedEmployeeId => assignedEmployeeId;
         public string BuildingId => buildingData != null ? buildingData.id : buildingId;
 
+        /// <summary>Overrides the serialized buildingId at runtime (used when created procedurally).</summary>
+        public void SetBuildingId(string id) { buildingId = id; }
+
         private void Start()
         {
             if (TimeManager.Instance != null)

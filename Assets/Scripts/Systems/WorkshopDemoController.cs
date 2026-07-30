@@ -1,6 +1,5 @@
 using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
-using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Data;
 
 namespace ElectronicsRepairTycoon.Systems
@@ -49,22 +48,11 @@ namespace ElectronicsRepairTycoon.Systems
                 return;
             }
 
-            var bench = FindAnyObjectByType<Building>();
-            if (bench == null) return;
-
-            // Hire if not already hired
+            // Hire the default tech — auto-assignment to a free bench is handled by EmployeeManager.
             var hired = EmployeeManager.Instance.GetHiredEmployees();
             if (!hired.Contains(defaultTech))
             {
                 EmployeeManager.Instance.HireEmployee(defaultTech);
-            }
-
-            // Assign to bench if not already assigned
-            if (string.IsNullOrEmpty(bench.AssignedEmployeeId))
-            {
-                EmployeeManager.Instance.AssignToBench(defaultTech.id, bench.BuildingId);
-                bench.SetAssignedEmployee(defaultTech.id);
-                Debug.Log($"Demo: {defaultTech.employeeName} assigned to repair bench.");
             }
         }
     }

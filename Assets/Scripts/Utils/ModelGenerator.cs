@@ -248,6 +248,13 @@ namespace ElectronicsRepairTycoon.Utils
             handle.transform.localScale = new Vector3(0.25f, 0.03f, 0.25f);
             handle.transform.localPosition = new Vector3(0, 0.18f, 0);
             handle.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.2f, 0.22f), 0.6f);
+
+            // Clasp on front
+            var clasp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            clasp.transform.SetParent(root.transform);
+            clasp.transform.localScale = new Vector3(0.08f, 0.04f, 0.04f);
+            clasp.transform.localPosition = new Vector3(0, 0.12f, 0.15f);
+            clasp.GetComponent<MeshRenderer>().material = NewMat(new Color(0.6f, 0.6f, 0.65f), 0.7f);
             return root;
         }
 
@@ -276,6 +283,20 @@ namespace ElectronicsRepairTycoon.Utils
             bin.transform.localScale = new Vector3(0.2f, 0.2f, 0.2f);
             bin.transform.localPosition = new Vector3(0, 0.1f, 0);
             bin.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.25f, 0.27f), 0.3f);
+
+            // Top rim
+            var rim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            rim.transform.SetParent(root.transform);
+            rim.transform.localScale = new Vector3(0.22f, 0.015f, 0.22f);
+            rim.transform.localPosition = new Vector3(0, 0.21f, 0);
+            rim.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.2f, 0.22f), 0.5f);
+
+            // Bottom base
+            var baseRim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            baseRim.transform.SetParent(root.transform);
+            baseRim.transform.localScale = new Vector3(0.22f, 0.01f, 0.22f);
+            baseRim.transform.localPosition = new Vector3(0, 0.01f, 0);
+            baseRim.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.5f);
             return root;
         }
 
@@ -293,6 +314,20 @@ namespace ElectronicsRepairTycoon.Utils
             shade.transform.localScale = new Vector3(0.2f, 0.04f, 0.2f);
             shade.transform.localPosition = new Vector3(0, 0.35f, 0);
             shade.GetComponent<MeshRenderer>().material = NewMat(new Color(0.9f, 0.8f, 0.6f), 0.3f);
+
+            // Base
+            var basePlate = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            basePlate.transform.SetParent(root.transform);
+            basePlate.transform.localScale = new Vector3(0.12f, 0.02f, 0.12f);
+            basePlate.transform.localPosition = new Vector3(0, 0.01f, 0);
+            basePlate.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.5f);
+
+            // Bulb glow
+            var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bulb.transform.SetParent(root.transform);
+            bulb.transform.localScale = new Vector3(0.08f, 0.1f, 0.08f);
+            bulb.transform.localPosition = new Vector3(0, 0.37f, 0);
+            bulb.GetComponent<MeshRenderer>().material = NewMat(new Color(1f, 0.95f, 0.7f), 0.1f);
             return root;
         }
 
@@ -406,12 +441,227 @@ namespace ElectronicsRepairTycoon.Utils
             return root;
         }
 
-        private static Material NewMat(Color color, float smoothness)
+        public static GameObject CreatePartsBin()
+        {
+            var root = new GameObject("PartsBin");
+
+            // Main tray
+            var tray = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tray.transform.SetParent(root.transform);
+            tray.transform.localScale = new Vector3(0.35f, 0.06f, 0.25f);
+            tray.transform.localPosition = new Vector3(0, 0.03f, 0);
+            tray.GetComponent<MeshRenderer>().material = NewMat(new Color(0.3f, 0.45f, 0.6f), 0.4f);
+
+            // Divider walls (3 compartments)
+            for (int i = -1; i <= 1; i += 2)
+            {
+                var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                wall.transform.SetParent(root.transform);
+                wall.transform.localScale = new Vector3(0.01f, 0.04f, 0.2f);
+                wall.transform.localPosition = new Vector3(i * 0.08f, 0.06f, 0);
+                wall.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.35f, 0.5f), 0.3f);
+            }
+
+            // Small components inside
+            var colors = new[] { Color.red, Color.yellow, new Color(0.1f, 0.5f, 0.1f) };
+            for (int c = 0; c < 3; c++)
+            {
+                var part = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                part.transform.SetParent(root.transform);
+                part.transform.localScale = new Vector3(0.03f, 0.015f, 0.03f);
+                part.transform.localPosition = new Vector3((c - 1) * 0.08f, 0.07f, 0.04f);
+                part.GetComponent<MeshRenderer>().material = NewMat(colors[c], 0.3f);
+            }
+            return root;
+        }
+
+        public static GameObject CreateWallClock()
+        {
+            var root = new GameObject("WallClock");
+
+            // Body
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            body.transform.SetParent(root.transform);
+            body.transform.localScale = new Vector3(0.25f, 0.04f, 0.25f);
+            body.transform.localPosition = new Vector3(0, 0, 0);
+            body.GetComponent<MeshRenderer>().material = NewMat(new Color(0.9f, 0.9f, 0.85f), 0.3f);
+
+            // Frame ring
+            var frame = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            frame.transform.SetParent(root.transform);
+            frame.transform.localScale = new Vector3(0.28f, 0.03f, 0.28f);
+            frame.transform.localPosition = new Vector3(0, -0.005f, 0);
+            frame.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.6f);
+
+            // Hour hand
+            var hourHand = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            hourHand.transform.SetParent(root.transform);
+            hourHand.transform.localScale = new Vector3(0.02f, 0.01f, 0.08f);
+            hourHand.transform.localPosition = new Vector3(0, 0.025f, 0.04f);
+            hourHand.transform.localRotation = Quaternion.Euler(0, 0, 30);
+            hourHand.GetComponent<MeshRenderer>().material = NewMat(Color.black, 0.5f);
+
+            // Minute hand
+            var minHand = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            minHand.transform.SetParent(root.transform);
+            minHand.transform.localScale = new Vector3(0.015f, 0.01f, 0.1f);
+            minHand.transform.localPosition = new Vector3(0.01f, 0.025f, 0.02f);
+            minHand.transform.localRotation = Quaternion.Euler(0, 0, -15);
+            minHand.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.2f, 0.2f), 0.5f);
+
+            // Center dot
+            var dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            dot.transform.SetParent(root.transform);
+            dot.transform.localScale = new Vector3(0.03f, 0.03f, 0.03f);
+            dot.transform.localPosition = new Vector3(0, 0.03f, 0);
+            dot.GetComponent<MeshRenderer>().material = NewMat(new Color(0.8f, 0.2f, 0.1f), 0.7f);
+
+            return root;
+        }
+
+        public static GameObject CreateExtensionCord()
+        {
+            var root = new GameObject("Cord");
+
+            // Coiled cable (multiple small rings)
+            for (int i = 0; i < 6; i++)
+            {
+                var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                ring.transform.SetParent(root.transform);
+                float r = 0.08f;
+                float angle = i * 60f * Mathf.Deg2Rad;
+                ring.transform.localPosition = new Vector3(Mathf.Cos(angle) * r, 0.01f + i * 0.015f, Mathf.Sin(angle) * r);
+                ring.transform.localScale = new Vector3(0.05f, 0.01f, 0.05f);
+                ring.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.2f);
+            }
+
+            // Plug end
+            var plug = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            plug.transform.SetParent(root.transform);
+            plug.transform.localScale = new Vector3(0.06f, 0.03f, 0.04f);
+            plug.transform.localPosition = new Vector3(0.1f, 0.02f, 0);
+            plug.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.25f, 0.27f), 0.3f);
+
+            return root;
+        }
+
+        public static GameObject CreatePoster()
+        {
+            var root = new GameObject("Poster");
+
+            // Paper
+            var paper = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            paper.transform.SetParent(root.transform);
+            paper.transform.localScale = new Vector3(0.6f, 0.8f, 0.01f);
+            paper.transform.localPosition = new Vector3(0, 0.4f, 0);
+            paper.GetComponent<MeshRenderer>().material = NewMat(new Color(0.95f, 0.93f, 0.85f), 0.2f);
+
+            // Red accent stripe
+            var stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            stripe.transform.SetParent(root.transform);
+            stripe.transform.localScale = new Vector3(0.55f, 0.06f, 0.005f);
+            stripe.transform.localPosition = new Vector3(0, 0.6f, 0.006f);
+            stripe.GetComponent<MeshRenderer>().material = NewMat(new Color(0.9f, 0.2f, 0.15f), 0.3f);
+
+            // Blue square "image"
+            var img = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            img.transform.SetParent(root.transform);
+            img.transform.localScale = new Vector3(0.3f, 0.3f, 0.005f);
+            img.transform.localPosition = new Vector3(0, 0.35f, 0.006f);
+            img.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.4f, 0.7f), 0.5f);
+
+            return root;
+        }
+
+        public static GameObject CreateMug()
+        {
+            var root = new GameObject("Mug");
+
+            var cup = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cup.transform.SetParent(root.transform);
+            cup.transform.localScale = new Vector3(0.06f, 0.08f, 0.06f);
+            cup.transform.localPosition = new Vector3(0, 0.04f, 0);
+            cup.GetComponent<MeshRenderer>().material = NewMat(new Color(0.85f, 0.85f, 0.8f), 0.3f);
+
+            var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            handle.transform.SetParent(root.transform);
+            handle.transform.localScale = new Vector3(0.04f, 0.01f, 0.04f);
+            handle.transform.localPosition = new Vector3(0.06f, 0.06f, 0);
+            handle.GetComponent<MeshRenderer>().material = NewMat(new Color(0.85f, 0.85f, 0.8f), 0.3f);
+
+            return root;
+        }
+
+        public static Material NewMat(Color color, float smoothness)
         {
             var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             mat.color = color;
             mat.SetFloat("_Smoothness", smoothness);
             return mat;
+        }
+
+        /// <summary>
+        /// Creates a detailed repair bench model (top, body, 4 legs, crossbar, drawer, handle)
+        /// as a child of the given parent. Higher-level benches get a larger scale.
+        /// </summary>
+        public static GameObject CreateDetailedBench(GameObject parent, float scale = 1f)
+        {
+            var bench = new GameObject("BenchModel");
+            bench.transform.SetParent(parent.transform);
+            bench.transform.localPosition = Vector3.zero;
+            bench.transform.localScale = Vector3.one * scale;
+
+            // Worktop
+            var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            top.transform.SetParent(bench.transform);
+            top.transform.localPosition = new Vector3(0, 0.35f, 0);
+            top.transform.localScale = new Vector3(2.8f, 0.08f, 1f);
+            top.GetComponent<MeshRenderer>().material = NewMat(new Color(0.4f, 0.47f, 0.55f), 0.6f);
+
+            // Under-body
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            body.transform.SetParent(bench.transform);
+            body.transform.localPosition = new Vector3(0, 0.2f, 0);
+            body.transform.localScale = new Vector3(2.6f, 0.22f, 0.9f);
+            body.GetComponent<MeshRenderer>().material = NewMat(new Color(0.3f, 0.37f, 0.45f), 0.4f);
+
+            // 4 individual legs
+            var legMat = NewMat(new Color(0.18f, 0.18f, 0.2f), 0.5f);
+            float lx = 1.2f, lz = 0.38f;
+            for (int xi = -1; xi <= 1; xi += 2)
+            {
+                for (int zi = -1; zi <= 1; zi += 2)
+                {
+                    var leg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    leg.transform.SetParent(bench.transform);
+                    leg.transform.localPosition = new Vector3(xi * lx, 0.06f, zi * lz);
+                    leg.transform.localScale = new Vector3(0.06f, 0.06f, 0.06f);
+                    leg.GetComponent<MeshRenderer>().material = legMat;
+                }
+            }
+
+            // Cross bar
+            var cross = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cross.transform.SetParent(bench.transform);
+            cross.transform.localPosition = new Vector3(0, 0.12f, 0);
+            cross.transform.localScale = new Vector3(2.5f, 0.03f, 0.05f);
+            cross.GetComponent<MeshRenderer>().material = NewMat(new Color(0.22f, 0.22f, 0.24f), 0.4f);
+
+            // Drawer
+            var drawer = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            drawer.transform.SetParent(bench.transform);
+            drawer.transform.localPosition = new Vector3(0, 0.23f, -0.43f);
+            drawer.transform.localScale = new Vector3(1.2f, 0.08f, 0.04f);
+            drawer.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.3f, 0.35f), 0.5f);
+
+            // Drawer handle
+            var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            handle.transform.SetParent(bench.transform);
+            handle.transform.localPosition = new Vector3(0, 0.25f, -0.45f);
+            handle.transform.localScale = new Vector3(0.15f, 0.01f, 0.15f);
+            handle.GetComponent<MeshRenderer>().material = NewMat(new Color(0.7f, 0.7f, 0.75f), 0.8f);
+
+            return bench;
         }
     }
 }

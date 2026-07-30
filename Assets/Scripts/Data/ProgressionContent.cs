@@ -336,12 +336,12 @@ namespace ElectronicsRepairTycoon.Data
         {
             return new List<WorkbenchDef>
             {
-                new WorkbenchDef { id = "bench_1", name = "Premier Établi", description = "L'établi de départ. Un peu bancal mais on fait avec.", cost = 0, level = 1, speedMultiplier = 1f, qualityMultiplier = 1f, placementPosition = new Vector3(4, 0.4f, 0.8f) },
-                new WorkbenchDef { id = "bench_2", name = "Établi Standard", description = "Un établi solide avec un bon plan de travail.", cost = 800, level = 1, speedMultiplier = 1f, qualityMultiplier = 1f, placementPosition = new Vector3(-1, 0.4f, 1.8f) },
-                new WorkbenchDef { id = "bench_3", name = "Établi Pro", description = "Plan de travail large, éclairage intégré, prises multiples.", cost = 2500, level = 2, speedMultiplier = 1.1f, qualityMultiplier = 1.05f, placementPosition = new Vector3(4, 0.4f, -1.5f) },
-                new WorkbenchDef { id = "bench_4", name = "Établi Premium", description = "Station de travail professionnelle avec tapis ESD et loupe binoculaire.", cost = 5000, level = 3, speedMultiplier = 1.2f, qualityMultiplier = 1.1f, placementPosition = new Vector3(-1, 0.4f, -2.5f) },
-                new WorkbenchDef { id = "bench_5", name = "Établi Expert", description = "Établi haut de gamme avec extraction de fumée et bras articulé.", cost = 10000, level = 3, speedMultiplier = 1.25f, qualityMultiplier = 1.15f, placementPosition = new Vector3(-4, 0.4f, 2.5f) },
-                new WorkbenchDef { id = "bench_6", name = "Station de Diagnostic", description = "Établi dédié au diagnostic avec équipement de test avancé.", cost = 15000, level = 4, speedMultiplier = 1.3f, qualityMultiplier = 1.2f, placementPosition = new Vector3(-4, 0.4f, -1.5f) },
+                new WorkbenchDef { id = "bench_1", name = "Premier Établi", description = "L'établi de départ. Un peu bancal mais on fait avec.", cost = 0, level = 1, speedMultiplier = 1f, qualityMultiplier = 1f, placementPosition = new Vector3(3.5f, 0, 0.8f) },
+                new WorkbenchDef { id = "bench_2", name = "Établi Standard", description = "Un établi solide avec un bon plan de travail.", cost = 800, level = 1, speedMultiplier = 1f, qualityMultiplier = 1f, placementPosition = new Vector3(1f, 0, 2.8f) },
+                new WorkbenchDef { id = "bench_3", name = "Établi Pro", description = "Plan de travail large, éclairage intégré, prises multiples.", cost = 2500, level = 2, speedMultiplier = 1.1f, qualityMultiplier = 1.05f, placementPosition = new Vector3(4.0f, 0, -2.5f) },
+                new WorkbenchDef { id = "bench_4", name = "Établi Premium", description = "Station de travail professionnelle avec tapis ESD et loupe binoculaire.", cost = 5000, level = 3, speedMultiplier = 1.2f, qualityMultiplier = 1.1f, placementPosition = new Vector3(1f, 0, -3.2f) },
+                new WorkbenchDef { id = "bench_5", name = "Établi Expert", description = "Établi haut de gamme avec extraction de fumée et bras articulé.", cost = 10000, level = 3, speedMultiplier = 1.25f, qualityMultiplier = 1.15f, placementPosition = new Vector3(-4.5f, 0, 3.2f) },
+                new WorkbenchDef { id = "bench_6", name = "Station de Diagnostic", description = "Établi dédié au diagnostic avec équipement de test avancé.", cost = 15000, level = 4, speedMultiplier = 1.3f, qualityMultiplier = 1.2f, placementPosition = new Vector3(-5.3f, 0, -3.2f) },
             };
         }
 

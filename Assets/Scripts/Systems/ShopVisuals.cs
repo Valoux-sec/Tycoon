@@ -114,31 +114,27 @@ namespace ElectronicsRepairTycoon.Systems
             var def = content.workbenches.Find(w => w.id == benchId);
             if (def == null) return;
 
+            // bench_1 is the starting bench — its 3D model is created by IsometricSetup.CreateBench()
+            // on RepairBenchVisual. Ensure the Building component exists and has the correct ID.
+            if (benchId == "bench_1")
+            {
+                var existingVisual = GameObject.Find("RepairBenchVisual");
+                if (existingVisual != null)
+                {
+                    var b = existingVisual.GetComponent<Buildings.Building>();
+                    if (b == null) b = existingVisual.AddComponent<Buildings.Building>();
+                    b.SetBuildingId("bench_1");
+                }
+                return;
+            }
+
             var benchGo = new GameObject($"Workbench_{benchId}");
-            benchGo.transform.position = def.placementPosition;
+            benchGo.transform.position = new Vector3(def.placementPosition.x, 0f, def.placementPosition.z);
             benchGo.transform.SetParent(transform);
 
-            var benchModel = new GameObject("BenchModel");
-            benchModel.transform.SetParent(benchGo.transform);
-            benchModel.transform.localPosition = Vector3.zero;
-
-            var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            top.transform.SetParent(benchModel.transform);
-            top.transform.localPosition = new Vector3(0, 0.35f, 0);
-            top.transform.localScale = new Vector3(2.8f, 0.1f, 1f);
-            var mat1 = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat1.color = new Color(0.4f, 0.47f, 0.55f);
-            mat1.SetFloat("_Smoothness", 0.6f);
-            top.GetComponent<MeshRenderer>().material = mat1;
-
-            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            body.transform.SetParent(benchModel.transform);
-            body.transform.localPosition = new Vector3(0, 0.15f, 0);
-            body.transform.localScale = new Vector3(2.6f, 0.2f, 0.9f);
-            var mat2 = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat2.color = new Color(0.3f, 0.37f, 0.45f);
-            mat2.SetFloat("_Smoothness", 0.4f);
-            body.GetComponent<MeshRenderer>().material = mat2;
+            // Use the same detailed bench model as the main bench, scaled by level.
+            float benchScale = 1f + (def.level - 1) * 0.1f;
+            ModelGenerator.CreateDetailedBench(benchGo, benchScale);
 
             var deviceIcon = new GameObject("ActiveDeviceIcon");
             deviceIcon.transform.SetParent(benchGo.transform);
@@ -173,7 +169,10 @@ namespace ElectronicsRepairTycoon.Systems
             if (purchased == null) return;
             foreach (var bench in purchased)
             {
-                var existing = GameObject.Find($"Workbench_{bench.id}");
+                // bench_1 lives on RepairBenchVisual, not as a separate Workbench_ GameObject.
+                var existing = (bench.id == "bench_1")
+                    ? GameObject.Find("RepairBenchVisual")
+                    : GameObject.Find($"Workbench_{bench.id}");
                 if (existing == null)
                 {
                     OnWorkbenchAdded(bench.id);
@@ -312,11 +311,15 @@ namespace ElectronicsRepairTycoon.Systems
             toolObj.transform.localPosition = Vector3.zero;
             toolObj.transform.localScale = Vector3.one;
 
-            toolObj.GetComponentInChildren<MeshRenderer>().material.color = new Color(
-                UnityEngine.Random.Range(0.3f, 0.9f),
-                UnityEngine.Random.Range(0.3f, 0.9f),
-                UnityEngine.Random.Range(0.3f, 0.9f)
-            );
+            var toolRenderer = toolObj.GetComponentInChildren<MeshRenderer>();
+            if (toolRenderer != null)
+            {
+                toolRenderer.material.color = new Color(
+                    UnityEngine.Random.Range(0.3f, 0.9f),
+                    UnityEngine.Random.Range(0.3f, 0.9f),
+                    UnityEngine.Random.Range(0.3f, 0.9f)
+                );
+            }
         }
     }
 }

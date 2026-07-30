@@ -77,9 +77,31 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 MoneyManager.Instance.SetEmployeesCount(hiredEmployees.Count);
             }
+
+            // Auto-assign to the first available bench without an employee.
+            AutoAssignToFreeBench(employee);
+
             OnEmployeesChanged?.Invoke();
             Debug.Log($"Hired employee: {employee.employeeName}");
             return true;
+        }
+
+        /// <summary>
+        /// Finds an unlocked bench with no assigned employee and assigns the given employee to it.
+        /// </summary>
+        private void AutoAssignToFreeBench(EmployeeData employee)
+        {
+            if (employee == null) return;
+            var benches = FindObjectsByType<Buildings.Building>();
+            foreach (var bench in benches)
+            {
+                if (!bench.IsUnlocked) continue;
+                if (!string.IsNullOrEmpty(bench.AssignedEmployeeId)) continue;
+                AssignToBench(employee.id, bench.BuildingId);
+                bench.SetAssignedEmployee(employee.id);
+                Debug.Log($"Auto-assigned {employee.employeeName} to bench {bench.BuildingId}.");
+                return;
+            }
         }
 
         /// <summary>

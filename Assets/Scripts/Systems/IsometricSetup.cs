@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Utils;
+using static ElectronicsRepairTycoon.Utils.ModelGenerator;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -82,14 +83,14 @@ namespace ElectronicsRepairTycoon.Systems
             MoveObject("EntranceDoor", new Vector3(0, 1.1f, -4.2f), new Vector3(1.2f, 2.2f, 0.12f));
             MoveObject("ExitDoor", new Vector3(0, 1.1f, 4.2f), new Vector3(1.2f, 2.2f, 0.12f));
 
-            MoveObject("CounterDesk", new Vector3(-3, 0.4f, 1), new Vector3(2.5f, 0.8f, 1f));
-            MoveObject("CashRegister", new Vector3(-3, 0.9f, 1.3f), new Vector3(0.8f, 0.5f, 0.7f));
-            MoveObject("RepairBenchVisual", new Vector3(4, 0.4f, 0.8f), new Vector3(3f, 0.8f, 1.2f));
-            MoveObject("DeviceShelf", new Vector3(4, 1.5f, 2.5f), new Vector3(3f, 0.6f, 0.4f));
+            MoveObject("CounterDesk", new Vector3(-3, 0, 1), Vector3.one);
+            MoveObject("CashRegister", new Vector3(-3, 0.39f, 1.15f), Vector3.one);
+            MoveObject("RepairBenchVisual", new Vector3(3.5f, 0, 0.8f), Vector3.one);
+            MoveObject("DeviceShelf", new Vector3(3.5f, 1.5f, 3.8f), Vector3.one);
 
-            MoveObject("Seat_1", new Vector3(-4.5f, 0.2f, -2), new Vector3(1, 0.5f, 1));
-            MoveObject("Seat_2", new Vector3(-3, 0.2f, -2), new Vector3(1, 0.5f, 1));
-            MoveObject("Seat_3", new Vector3(-1.5f, 0.2f, -2), new Vector3(1, 0.5f, 1));
+            MoveObject("Seat_1", new Vector3(-4.5f, 0.2f, -2), Vector3.one);
+            MoveObject("Seat_2", new Vector3(-3, 0.2f, -2), Vector3.one);
+            MoveObject("Seat_3", new Vector3(-1.5f, 0.2f, -2), Vector3.one);
 
             MoveObject("Plant_1", new Vector3(6, 0, -3), Vector3.one);
             MoveObject("Plant_2", new Vector3(-6, 0, 3.2f), Vector3.one);
@@ -120,7 +121,7 @@ namespace ElectronicsRepairTycoon.Systems
                 MoveWaypoint(layout.entrancePoint, new Vector3(0, 0, -4.5f));
                 MoveWaypoint(layout.counterPoint, new Vector3(-3, 0, 0.2f));
                 MoveWaypoint(layout.exitPoint, new Vector3(0, 0, 4.2f));
-                MoveWaypoint(layout.repairBenchPoint, new Vector3(2.2f, 0, 0.2f));
+                MoveWaypoint(layout.repairBenchPoint, new Vector3(1.7f, 0, 0.2f));
 
                 if (layout.waitingSeats != null && layout.waitingSeats.Length >= 3)
                 {
@@ -139,15 +140,40 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateExtraDecor()
         {
-            PlaceDecor(ModelGenerator.CreateToolbox(), new Vector3(5.5f, 0.07f, 1.5f));
-            PlaceDecor(ModelGenerator.CreateBox(), new Vector3(5.8f, 0.1f, 2.2f));
-            PlaceDecor(ModelGenerator.CreateBox(), new Vector3(5.5f, 0.3f, 2.0f));
-            PlaceDecor(ModelGenerator.CreateTrash(), new Vector3(6.5f, 0.1f, 0));
-            PlaceDecor(ModelGenerator.CreateLamp(), new Vector3(0, 0, 3.5f));
-            PlaceDecor(ModelGenerator.CreateLamp(), new Vector3(0, 0, -3.5f));
-            PlaceDecor(ModelGenerator.CreateMonitor(), new Vector3(-3.2f, 0.4f, 1.5f));
-            PlaceDecor(ModelGenerator.CreateScrewdriver(), new Vector3(3.5f, 0.4f, 0.5f));
-            PlaceDecor(ModelGenerator.CreateScrewdriver(), new Vector3(4.5f, 0.4f, 1.0f));
+            // --- Workbench area (right side) ---
+            PlaceDecor(CreateToolbox(), new Vector3(5.0f, 0.07f, 1.5f));
+            PlaceDecor(CreateBox(), new Vector3(5.3f, 0.1f, 2.2f));
+            PlaceDecor(CreateBox(), new Vector3(5.0f, 0.3f, 2.0f));
+            PlaceDecor(CreateTrash(), new Vector3(6.0f, 0.1f, 0));
+            // Screwdrivers on the bench top (anchor at y=0 + top local 0.35 + half 0.04 = 0.39)
+            PlaceDecor(CreateScrewdriver(), new Vector3(3.0f, 0.39f, 0.5f));
+            PlaceDecor(CreateScrewdriver(), new Vector3(4.0f, 0.39f, 1.0f));
+            // Parts bin on bench
+            PlaceDecor(CreatePartsBin(), new Vector3(4.7f, 0.39f, 1.2f));
+            // Cord on floor
+            PlaceDecor(CreateExtensionCord(), new Vector3(5.7f, 0.02f, 2.5f));
+
+            // --- Counter area (left side) ---
+            // CounterDesk at y=0 + top local 0.35 + half 0.04 = 0.39
+            PlaceDecor(CreateMonitor(), new Vector3(-3.2f, 0.39f, 1.42f));
+            PlaceDecor(CreateMug(), new Vector3(-2.5f, 0.39f, 1.3f));
+
+            // --- Ceiling / wall lamps (on floor) ---
+            PlaceDecor(CreateLamp(), new Vector3(0, 0, 3.5f));
+            PlaceDecor(CreateLamp(), new Vector3(0, 0, -3.5f));
+
+            // --- Wall decorations ---
+            var clock = CreateWallClock();
+            clock.transform.position = new Vector3(-6.8f, 2.2f, 2f);
+            clock.transform.SetParent(transform);
+
+            var poster = CreatePoster();
+            poster.transform.position = new Vector3(-6.8f, 1f, -0.5f);
+            poster.transform.SetParent(transform);
+
+            // Floor items
+            PlaceDecor(CreateBox(), new Vector3(-5f, 0.1f, -3f));
+            PlaceDecor(CreatePartsBin(), new Vector3(2.7f, 0.05f, -2.5f));
         }
 
         private void PlaceDecor(GameObject obj, Vector3 position)
@@ -251,39 +277,19 @@ namespace ElectronicsRepairTycoon.Systems
             var parent = GameObject.Find("RepairBenchVisual");
             if (parent == null) return;
 
-            var bench = new GameObject("BenchModel");
-            bench.transform.SetParent(parent.transform);
-            bench.transform.localPosition = Vector3.zero;
-
-            var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            top.transform.SetParent(bench.transform);
-            top.transform.localPosition = new Vector3(0, 0.35f, 0);
-            top.transform.localScale = new Vector3(2.8f, 0.1f, 1f);
-            var mat1 = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat1.color = new Color(0.4f, 0.47f, 0.55f);
-            mat1.SetFloat("_Smoothness", 0.6f);
-            top.GetComponent<MeshRenderer>().material = mat1;
-
-            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            body.transform.SetParent(bench.transform);
-            body.transform.localPosition = new Vector3(0, 0.15f, 0);
-            body.transform.localScale = new Vector3(2.6f, 0.2f, 0.9f);
-            var mat2 = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat2.color = new Color(0.3f, 0.37f, 0.45f);
-            mat2.SetFloat("_Smoothness", 0.4f);
-            body.GetComponent<MeshRenderer>().material = mat2;
-
-            var legs = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            legs.transform.SetParent(bench.transform);
-            legs.transform.localPosition = new Vector3(0, 0.05f, 0);
-            legs.transform.localScale = new Vector3(2.7f, 0.08f, 0.95f);
-            var mat3 = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat3.color = new Color(0.2f, 0.2f, 0.22f);
-            legs.GetComponent<MeshRenderer>().material = mat3;
+            CreateDetailedBench(parent);
 
             var deviceIcon = new GameObject("ActiveDeviceIcon");
             deviceIcon.transform.SetParent(parent.transform);
             deviceIcon.transform.localPosition = new Vector3(0, 0.45f, 0);
+
+            // Attach the functional Building component so techs walk to this bench, not a duplicate.
+            var building = parent.GetComponent<Buildings.Building>();
+            if (building == null)
+            {
+                building = parent.AddComponent<Buildings.Building>();
+            }
+            building.SetBuildingId("bench_1");
         }
 
         private void CreateCounter()
@@ -295,23 +301,54 @@ namespace ElectronicsRepairTycoon.Systems
             counter.transform.SetParent(parent.transform);
             counter.transform.localPosition = Vector3.zero;
 
+            var woodMat = NewMat(new Color(0.55f, 0.4f, 0.27f), 0.5f);
+            var darkWood = NewMat(new Color(0.38f, 0.28f, 0.18f), 0.3f);
+            var metalMat = NewMat(new Color(0.6f, 0.6f, 0.65f), 0.7f);
+
+            // Top
             var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
             top.transform.SetParent(counter.transform);
             top.transform.localPosition = new Vector3(0, 0.35f, 0);
             top.transform.localScale = new Vector3(2.3f, 0.08f, 0.9f);
-            var mat1 = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat1.color = new Color(0.55f, 0.4f, 0.27f);
-            mat1.SetFloat("_Smoothness", 0.5f);
-            top.GetComponent<MeshRenderer>().material = mat1;
+            top.GetComponent<MeshRenderer>().material = woodMat;
 
+            // Front panel
             var front = GameObject.CreatePrimitive(PrimitiveType.Cube);
             front.transform.SetParent(counter.transform);
             front.transform.localPosition = new Vector3(0, 0.18f, 0.4f);
-            front.transform.localScale = new Vector3(2.1f, 0.28f, 0.06f);
-            var mat2 = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat2.color = new Color(0.38f, 0.28f, 0.18f);
-            mat2.SetFloat("_Smoothness", 0.3f);
-            front.GetComponent<MeshRenderer>().material = mat2;
+            front.transform.localScale = new Vector3(2.1f, 0.28f, 0.05f);
+            front.GetComponent<MeshRenderer>().material = darkWood;
+
+            // Side panels
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var side = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                side.transform.SetParent(counter.transform);
+                side.transform.localPosition = new Vector3(s * 1.1f, 0.18f, 0);
+                side.transform.localScale = new Vector3(0.06f, 0.28f, 0.8f);
+                side.GetComponent<MeshRenderer>().material = darkWood;
+            }
+
+            // Back panel
+            var back = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            back.transform.SetParent(counter.transform);
+            back.transform.localPosition = new Vector3(0, 0.18f, -0.4f);
+            back.transform.localScale = new Vector3(2.1f, 0.28f, 0.05f);
+            back.GetComponent<MeshRenderer>().material = darkWood;
+
+            // Shelf under counter
+            var shelf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            shelf.transform.SetParent(counter.transform);
+            shelf.transform.localPosition = new Vector3(0, 0.12f, 0);
+            shelf.transform.localScale = new Vector3(2.05f, 0.03f, 0.7f);
+            shelf.GetComponent<MeshRenderer>().material = NewMat(new Color(0.5f, 0.35f, 0.22f), 0.4f);
+
+            // Handle on front
+            var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            handle.transform.SetParent(counter.transform);
+            handle.transform.localPosition = new Vector3(0, 0.22f, 0.43f);
+            handle.transform.localScale = new Vector3(0.25f, 0.01f, 0.25f);
+            handle.GetComponent<MeshRenderer>().material = metalMat;
         }
 
         private void CreateShelves()
@@ -325,27 +362,51 @@ namespace ElectronicsRepairTycoon.Systems
             shelf.transform.SetParent(parent.transform);
             shelf.transform.localPosition = new Vector3(0, 0.3f, 0);
 
+            var woodPlank = NewMat(new Color(0.42f, 0.33f, 0.2f), 0.4f);
+            var woodSide = NewMat(new Color(0.35f, 0.28f, 0.18f), 0.3f);
+
+            // Back panel
+            var backPanel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            backPanel.transform.SetParent(shelf.transform);
+            backPanel.transform.localPosition = new Vector3(0, 0.25f, 0.2f);
+            backPanel.transform.localScale = new Vector3(2.6f, 0.52f, 0.03f);
+            backPanel.GetComponent<MeshRenderer>().material = NewMat(new Color(0.4f, 0.3f, 0.18f), 0.2f);
+
+            // 3 shelves
             for (int i = 0; i < 3; i++)
             {
                 var plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 plank.transform.SetParent(shelf.transform);
                 plank.transform.localPosition = new Vector3(0, i * 0.25f, 0);
                 plank.transform.localScale = new Vector3(2.6f, 0.04f, 0.35f);
-                var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                mat.color = new Color(0.42f, 0.33f, 0.2f);
-                mat.SetFloat("_Smoothness", 0.4f);
-                plank.GetComponent<MeshRenderer>().material = mat;
+                plank.GetComponent<MeshRenderer>().material = woodPlank;
             }
 
+            // Side panels
             for (int s = -1; s <= 1; s += 2)
             {
                 var side = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 side.transform.SetParent(shelf.transform);
                 side.transform.localPosition = new Vector3(s * 1.3f, 0.25f, 0);
                 side.transform.localScale = new Vector3(0.04f, 0.52f, 0.4f);
-                var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                mat.color = new Color(0.35f, 0.28f, 0.18f);
-                side.GetComponent<MeshRenderer>().material = mat;
+                side.GetComponent<MeshRenderer>().material = woodSide;
+            }
+
+            // Small items on shelves
+            var shelfItems = new (Vector3 pos, float scale, Color color)[] {
+                (new Vector3(-0.6f, 0.16f, 0), 0.08f, new Color(0.8f,0.2f,0.1f)),
+                (new Vector3(0.2f, 0.16f, 0), 0.06f, new Color(0.1f,0.5f,0.8f)),
+                (new Vector3(0.8f, 0.16f, 0), 0.07f, new Color(0.2f,0.7f,0.2f)),
+                (new Vector3(-0.3f, 0.41f, 0), 0.09f, new Color(0.7f,0.5f,0.1f)),
+                (new Vector3(0.5f, 0.41f, 0), 0.06f, new Color(0.3f,0.3f,0.3f)),
+            };
+            foreach (var item in shelfItems)
+            {
+                var cube = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                cube.transform.SetParent(shelf.transform);
+                cube.transform.localPosition = item.pos;
+                cube.transform.localScale = new Vector3(item.scale, item.scale*0.5f, item.scale);
+                cube.GetComponent<MeshRenderer>().material = NewMat(item.color, 0.4f);
             }
         }
 
@@ -354,23 +415,45 @@ namespace ElectronicsRepairTycoon.Systems
             var parent = GameObject.Find("CashRegister");
             if (parent == null) return;
 
+            // Base unit
             var reg = GameObject.CreatePrimitive(PrimitiveType.Cube);
             reg.transform.SetParent(parent.transform);
-            reg.transform.localPosition = new Vector3(0, 0.25f, 0);
+            reg.transform.localPosition = new Vector3(0, 0.2f, 0);
             reg.transform.localScale = new Vector3(0.7f, 0.4f, 0.6f);
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.color = new Color(0.18f, 0.18f, 0.2f);
-            mat.SetFloat("_Smoothness", 0.5f);
-            reg.GetComponent<MeshRenderer>().material = mat;
+            reg.GetComponent<MeshRenderer>().material = NewMat(new Color(0.18f, 0.18f, 0.2f), 0.5f);
 
+            // Screen
             var screen = GameObject.CreatePrimitive(PrimitiveType.Cube);
             screen.transform.SetParent(parent.transform);
-            screen.transform.localPosition = new Vector3(0, 0.42f, -0.25f);
+            screen.transform.localPosition = new Vector3(0, 0.4f, -0.25f);
             screen.transform.localScale = new Vector3(0.4f, 0.22f, 0.04f);
-            var screenMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            screenMat.color = new Color(0.2f, 0.5f, 0.9f);
-            screenMat.SetFloat("_Smoothness", 0.8f);
-            screen.GetComponent<MeshRenderer>().material = screenMat;
+            screen.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.5f, 0.9f), 0.8f);
+
+            // Keypad buttons (3x4 grid of small colored cubes)
+            var btnColors = new[] {
+                new Color(0.3f,0.3f,0.33f), new Color(0.3f,0.3f,0.33f), new Color(0.3f,0.3f,0.33f),
+                new Color(0.3f,0.3f,0.33f), new Color(0.3f,0.3f,0.33f), new Color(0.3f,0.3f,0.33f),
+                new Color(0.3f,0.3f,0.33f), new Color(0.3f,0.3f,0.33f), new Color(0.3f,0.3f,0.33f),
+                new Color(0.3f,0.3f,0.33f), new Color(0.9f,0.2f,0.1f), new Color(0.1f,0.6f,0.2f)
+            };
+            for (int r = 0; r < 4; r++)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    var key = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    key.transform.SetParent(parent.transform);
+                    key.transform.localPosition = new Vector3((c-1)*0.12f, 0.35f - r*0.07f, 0.28f);
+                    key.transform.localScale = new Vector3(0.08f, 0.04f, 0.04f);
+                    key.GetComponent<MeshRenderer>().material = NewMat(btnColors[r*3+c], 0.3f);
+                }
+            }
+
+            // Cash drawer slot
+            var slot = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            slot.transform.SetParent(parent.transform);
+            slot.transform.localPosition = new Vector3(0, 0.25f, 0.3f);
+            slot.transform.localScale = new Vector3(0.5f, 0.02f, 0.02f);
+            slot.GetComponent<MeshRenderer>().material = NewMat(new Color(0.05f, 0.05f, 0.06f), 0.8f);
         }
 
         private void CreateSeats()

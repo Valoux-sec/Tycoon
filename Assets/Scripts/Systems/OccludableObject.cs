@@ -189,6 +189,7 @@ namespace ElectronicsRepairTycoon.Systems
                 mat.SetFloat("_Surface", 1f);
                 mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 mat.EnableKeyword("_BLENDMODE_ALPHA");
+                mat.EnableKeyword("_ALPHABLEND_ON");
                 mat.DisableKeyword("_ALPHATEST_ON");
                 mat.SetInt("_Blend", 0);
                 mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
@@ -201,6 +202,7 @@ namespace ElectronicsRepairTycoon.Systems
                 mat.SetFloat("_Surface", 0f);
                 mat.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 mat.DisableKeyword("_BLENDMODE_ALPHA");
+                mat.DisableKeyword("_ALPHABLEND_ON");
                 mat.SetInt("_Blend", 0);
                 mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
                 mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
