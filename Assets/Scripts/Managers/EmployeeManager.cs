@@ -92,13 +92,12 @@ namespace ElectronicsRepairTycoon.Managers
         private void AutoAssignToFreeBench(EmployeeData employee)
         {
             if (employee == null) return;
-            var benches = FindObjectsByType<Buildings.Building>();
+            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
             foreach (var bench in benches)
             {
                 if (!bench.IsUnlocked) continue;
                 if (!string.IsNullOrEmpty(bench.AssignedEmployeeId)) continue;
                 AssignToBench(employee.id, bench.BuildingId);
-                bench.SetAssignedEmployee(employee.id);
                 Debug.Log($"Auto-assigned {employee.employeeName} to bench {bench.BuildingId}.");
                 return;
             }
@@ -109,6 +108,11 @@ namespace ElectronicsRepairTycoon.Managers
         /// </summary>
         public void ClearHiredEmployees()
         {
+            // Release all benches before clearing assignments
+            foreach (var pair in assignments)
+            {
+                SetBenchEmployee(pair.Value, null);
+            }
             hiredEmployees.Clear();
             assignments.Clear();
             if (MoneyManager.Instance != null)
@@ -143,7 +147,7 @@ namespace ElectronicsRepairTycoon.Managers
         {
             if (string.IsNullOrEmpty(employeeId)) return;
 
-            var benches = FindObjectsByType<Buildings.Building>();
+            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
             foreach (var bench in benches)
             {
                 if (bench.AssignedEmployeeId == employeeId)
@@ -157,15 +161,43 @@ namespace ElectronicsRepairTycoon.Managers
         {
             if (string.IsNullOrEmpty(employeeId)) return;
 
-            // Remove prior assignment for this bench or employee
-            string existingEmp = GetEmployeeAssignedToBench(benchId);
-            if (!string.IsNullOrEmpty(existingEmp))
+            // 1. Release this employee's previous bench (if any)
+            string previousBenchId = GetBenchAssignedToEmployee(employeeId);
+            if (!string.IsNullOrEmpty(previousBenchId) && previousBenchId != benchId)
             {
-                assignments.Remove(existingEmp);
+                SetBenchEmployee(previousBenchId, null);
             }
 
+            // 2. Release the target bench from any previous employee
+            string existingEmp = GetEmployeeAssignedToBench(benchId);
+            if (!string.IsNullOrEmpty(existingEmp) && existingEmp != employeeId)
+            {
+                assignments.Remove(existingEmp);
+                SetBenchEmployee(benchId, null);
+            }
+
+            // 3. Assign in the manager
             assignments[employeeId] = benchId;
+
+            // 4. Synchronize the Building component
+            SetBenchEmployee(benchId, employeeId);
+
             OnEmployeesChanged?.Invoke();
+        }
+
+        /// <summary>Sets the employee assigned to a bench by BuildingId (or clears it if employeeId is null).</summary>
+        private void SetBenchEmployee(string benchId, string employeeId)
+        {
+            if (string.IsNullOrEmpty(benchId)) return;
+            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
+            foreach (var b in benches)
+            {
+                if (b.BuildingId == benchId)
+                {
+                    b.SetAssignedEmployee(employeeId);
+                    break;
+                }
+            }
         }
 
         public string GetEmployeeAssignedToBench(string benchId)
@@ -184,6 +216,29 @@ namespace ElectronicsRepairTycoon.Managers
                 return benchId;
             }
             return null;
+        }
+
+        /// <summary>
+        /// Returns true if there is at least one unlocked bench with a currently hired employee assigned.
+        /// This is used to decide whether customers are allowed to enter/approach the counter.
+        /// </summary>
+        public bool IsAnyTechnicianAvailable()
+        {
+            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
+            foreach (var bench in benches)
+            {
+                if (!bench.IsUnlocked || string.IsNullOrEmpty(bench.AssignedEmployeeId))
+                    continue;
+
+                // free_agent counts as a technician only while no real employees are hired
+                if (bench.AssignedEmployeeId == "free_agent")
+                    return true;
+
+                var emp = hiredEmployees.Find(e => e.id == bench.AssignedEmployeeId);
+                if (emp != null)
+                    return true;
+            }
+            return false;
         }
 
         public List<EmployeeData> GetHiredEmployees() => hiredEmployees;
@@ -311,6 +366,7 @@ namespace ElectronicsRepairTycoon.Managers
                 if (!string.IsNullOrEmpty(eState.assignedBenchId))
                 {
                     assignments[data.id] = eState.assignedBenchId;
+                    SetBenchEmployee(eState.assignedBenchId, data.id);
                 }
             }
 

@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections;
+using System.Collections.Generic;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Buildings;
@@ -25,11 +26,19 @@ namespace ElectronicsRepairTycoon.Systems
         private ClientVisualState currentState = ClientVisualState.Walking;
         private Vector3 targetDestination;
         private bool isDestroying = false;
+        private bool hasArrived; // prevents OnArrivedAtDestination re-entry
         private CharacterAnimator3D animator;
         private Renderer[] childRenderers;
+        private Transform occupiedSeat; // which seat the client is sitting on
+        private Transform occupiedQueuePos; // which queue position the client is standing at
+        private bool isQueued; // true when waiting in queue (not at counter yet)
 
         public string CustomerId => customerId;
         public ClientVisualState CurrentState => currentState;
+        public bool IsQueued => isQueued;
+
+        // Tracks customers that have arrived at the counter/waiting area and are ready for service.
+        public static readonly HashSet<string> CustomersAtCounter = new HashSet<string>();
 
         public void SetAnimator(CharacterAnimator3D a)
         {
@@ -49,6 +58,60 @@ namespace ElectronicsRepairTycoon.Systems
             if (animator == null)
                 animator = GetComponentInChildren<CharacterAnimator3D>();
 
+            if (WorkshopLayout.Instance == null) return;
+
+            // No technician available: turn the client away immediately.
+            if (EmployeeManager.Instance != null && !EmployeeManager.Instance.IsAnyTechnicianAvailable())
+            {
+                LeaveShop();
+                return;
+            }
+
+            // If any bench is currently repairing, this client must queue
+            if (IsTechnicianBusy())
+            {
+                Transform queuePos = WorkshopLayout.Instance.OccupyNextFreeQueue();
+                if (queuePos != null)
+                {
+                    isQueued = true;
+                    occupiedQueuePos = queuePos;
+                    SetDestination(queuePos.position, ClientVisualState.Walking);
+                    return;
+                }
+                // Queue full — go to counter anyway (will wait on seat)
+            }
+
+            SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
+        }
+
+        /// <summary>Returns true if any bench has an active repair job.</summary>
+        private bool IsTechnicianBusy()
+        {
+            var buildings = ProductionSystem.Instance?.GetBuildings();
+            if (buildings == null) return false;
+            foreach (var b in buildings)
+            {
+                if (b != null && b.ActiveJob != null) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Called by WorkshopVisualBridge when it's this client's turn.</summary>
+        public void AdvanceToCounter()
+        {
+            if (!isQueued) return;
+
+            if (EmployeeManager.Instance != null && !EmployeeManager.Instance.IsAnyTechnicianAvailable())
+            {
+                LeaveShop();
+                return;
+            }
+            isQueued = false;
+            if (occupiedQueuePos != null && WorkshopLayout.Instance != null)
+            {
+                WorkshopLayout.Instance.ReleaseQueue(occupiedQueuePos);
+                occupiedQueuePos = null;
+            }
             if (WorkshopLayout.Instance != null)
                 SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
         }
@@ -60,9 +123,15 @@ namespace ElectronicsRepairTycoon.Systems
             float step = speed * Time.deltaTime;
             transform.position = Vector3.MoveTowards(transform.position, targetDestination, step);
 
-            if (Vector3.Distance(transform.position, targetDestination) < 0.1f)
+            float dist = Vector3.Distance(transform.position, targetDestination);
+            if (dist < 0.1f && !hasArrived)
             {
+                hasArrived = true;
                 OnArrivedAtDestination();
+            }
+            else if (dist >= 0.1f)
+            {
+                hasArrived = false;
             }
 
             UpdatePatienceVisuals();
@@ -98,18 +167,46 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (currentState == ClientVisualState.Walking)
             {
-                int queueIndex = GetQueueIndex();
+                // If queued, client just arrived at queue position — stay standing (not sitting)
+                if (isQueued)
+                {
+                    currentState = ClientVisualState.Waiting;
+                    if (animator != null) animator.State = CharAnimState.Idle;
+                    return;
+                }
+
+                // Not queued = arrived at counter → go sit on a seat
                 Transform seat = null;
-                if (queueIndex >= 0 && WorkshopLayout.Instance != null)
-                    seat = WorkshopLayout.Instance.GetWaitingSeat(queueIndex);
+                if (WorkshopLayout.Instance != null)
+                    seat = WorkshopLayout.Instance.OccupyNextFreeSeat();
                 if (seat != null)
-                    SetDestination(seat.position, ClientVisualState.Waiting);
+                {
+                    occupiedSeat = seat;
+                    Vector3 seatFront = seat.position + new Vector3(0, 0, 0.8f);
+                    SetDestination(seatFront, ClientVisualState.Waiting);
+                }
                 else
+                {
                     SetDestination(transform.position, ClientVisualState.Waiting);
+                    // No seat available, but the client is effectively at the counter.
+                    if (!string.IsNullOrEmpty(customerId))
+                        CustomersAtCounter.Add(customerId);
+                }
+            }
+            else if (currentState == ClientVisualState.Waiting && !isQueued)
+            {
+                // Client has reached a waiting seat/counter area and is ready for service.
+                if (!string.IsNullOrEmpty(customerId))
+                    CustomersAtCounter.Add(customerId);
             }
             else if (currentState == ClientVisualState.Leaving)
             {
                 isDestroying = true;
+                // Release seat and queue position on leave
+                if (occupiedSeat != null && WorkshopLayout.Instance != null)
+                    WorkshopLayout.Instance.ReleaseSeat(occupiedSeat);
+                if (occupiedQueuePos != null && WorkshopLayout.Instance != null)
+                    WorkshopLayout.Instance.ReleaseQueue(occupiedQueuePos);
                 StartCoroutine(FadeOutAndDestroy());
             }
         }
@@ -167,6 +264,9 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (customer != null)
             {
+                // Don't update patience visuals while client is queued (they're just waiting in line)
+                if (isQueued) return;
+
                 if (currentState == ClientVisualState.Waiting || currentState == ClientVisualState.Repairing)
                 {
                     float t = customer.satisfaction;
@@ -178,7 +278,6 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 if (currentState != ClientVisualState.Leaving && WorkshopLayout.Instance != null)
                 {
-                    // Clients leave through bottom wall (Wall_Bottom) and fade out
                     SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
                 }
             }
@@ -186,8 +285,17 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void LeaveShop()
         {
+            if (!string.IsNullOrEmpty(customerId))
+                CustomersAtCounter.Remove(customerId);
+
             if (WorkshopLayout.Instance != null)
                 SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
+        }
+
+        private void OnDestroy()
+        {
+            if (!string.IsNullOrEmpty(customerId))
+                CustomersAtCounter.Remove(customerId);
         }
     }
 }

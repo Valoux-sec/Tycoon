@@ -159,6 +159,10 @@ namespace ElectronicsRepairTycoon.Managers
         {
             if (activeCustomers.Count >= effectiveMaxQueue) return;
 
+            // No technician available yet (or EmployeeManager not ready): customers don't enter the shop.
+            if (EmployeeManager.Instance == null || !EmployeeManager.Instance.IsAnyTechnicianAvailable())
+                return;
+
             string id = Guid.NewGuid().ToString();
             string randomName = customerNames[UnityEngine.Random.Range(0, customerNames.Length)];
             int level = UnityEngine.Random.Range(1, 5);

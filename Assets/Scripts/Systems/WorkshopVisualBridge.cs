@@ -31,6 +31,13 @@ namespace ElectronicsRepairTycoon.Systems
                 EmployeeManager.Instance.OnEmployeesChanged += SyncTechniciansWithManager;
             }
 
+            // Subscribe to repair completion to advance the client queue
+            var buildings = FindObjectsByType<Buildings.Building>();
+            foreach (var b in buildings)
+            {
+                b.OnRepairCompleted += OnRepairCompleted;
+            }
+
             // Perform initial synchronization
             SyncClientsWithManager();
             SyncTechniciansWithManager();
@@ -46,6 +53,33 @@ namespace ElectronicsRepairTycoon.Systems
             if (EmployeeManager.Instance != null)
             {
                 EmployeeManager.Instance.OnEmployeesChanged -= SyncTechniciansWithManager;
+            }
+
+            var buildings = FindObjectsByType<Buildings.Building>();
+            foreach (var b in buildings)
+            {
+                b.OnRepairCompleted -= OnRepairCompleted;
+            }
+        }
+
+        /// <summary>
+        /// When a repair completes, advance the first queued client to the counter.
+        /// </summary>
+        private void OnRepairCompleted(Building bench)
+        {
+            // Use CustomerManager list for correct arrival order (dictionaries aren't ordered)
+            if (CustomerManager.Instance == null) return;
+            var customers = CustomerManager.Instance.GetActiveCustomers();
+            foreach (var cust in customers)
+            {
+                if (instantiatedClients.TryGetValue(cust.id, out var client) && client != null)
+                {
+                    if (client.IsQueued)
+                    {
+                        client.AdvanceToCounter();
+                        return; // only advance one client per completion
+                    }
+                }
             }
         }
 
@@ -157,7 +191,18 @@ namespace ElectronicsRepairTycoon.Systems
                 placeholderEmp.speedMultiplier = 1f;
                 placeholderEmp.qualityBonus = 1f;
                 currentEmpIds.Add(placeholderEmp.id);
-                SpawnTechnicianVisual(placeholderEmp, Vector3.zero);
+                // Use a proper offset so the tech stands in front of the bench, not inside it
+                Vector3 freeAgentOffset = new Vector3(-0.5f, 0, 0.9f);
+                SpawnTechnicianVisual(placeholderEmp, freeAgentOffset);
+
+                // Properly link the free agent to a bench so Building.TryAutomateJobSelection
+                // sees an assigned employee and allows job picking. Without this, every
+                // bench would auto-pick jobs regardless of staffing.
+                var firstBench = FindAnyObjectByType<Buildings.Building>();
+                if (firstBench != null)
+                {
+                    firstBench.SetAssignedEmployee(placeholderEmp.id);
+                }
             }
 
             // Remove technicians that were fired / no longer hired.
@@ -170,7 +215,20 @@ namespace ElectronicsRepairTycoon.Systems
                     idsToRemove.Add(pair.Key);
                 }
             }
-            foreach (var id in idsToRemove) instantiatedTechs.Remove(id);
+            foreach (var id in idsToRemove)
+            {
+                // Free_agent placeholder: make sure its bench is released for real employees
+                if (id == "free_agent")
+                {
+                    var benches = FindObjectsByType<Buildings.Building>();
+                    foreach (var b in benches)
+                    {
+                        if (b.AssignedEmployeeId == "free_agent")
+                            b.SetAssignedEmployee(null);
+                    }
+                }
+                instantiatedTechs.Remove(id);
+            }
         }
 
         private void SpawnTechnicianVisual(EmployeeData emp, Vector3 offset)

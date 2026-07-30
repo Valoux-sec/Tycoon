@@ -35,6 +35,11 @@ namespace ElectronicsRepairTycoon.Systems
         private DonutProgressIndicator donut;
         private Building progressSubscribedBench;
 
+        // ── Cancel / job tracking ───────────────────────────────────
+        private string trackedJobId;        // id of the job currently driving the donut
+        private bool didCatchUp;            // ensures catch-up runs only once after subscription
+        private Building fallbackBench;     // cached free-agent fallback
+
         public TechVisualState CurrentState => currentState;
         public string EmployeeId => employeeId;
 
@@ -77,57 +82,133 @@ namespace ElectronicsRepairTycoon.Systems
 
             // Create the new reusable donut indicator
             donut = gameObject.AddComponent<DonutProgressIndicator>();
+
+            // Subscribe to bench events immediately (resolve bench in first Update).
+            // This avoids the Update/Tick race where TimeManager.Update runs before us.
+            TrySubscribeToBench();
         }
 
-        private void Update()
+        /// <summary>
+        /// Finds the bench this technician should be assigned to and subscribes to its
+        /// progress events. Also performs a catch‑up so the donut is correct even if
+        /// progress events were already fired before we subscribed.
+        /// </summary>
+        private void TrySubscribeToBench()
         {
-            // Resolve assigned bench (only re-search when assignment changes or bench is null)
+            // Resolve assigned bench
+            Building bench = null;
             if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
             {
-                string assignedBenchId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
-                if (assignedBenchId != lastAssignedBenchId || targetBench == null)
+                string assignedId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
+                if (!string.IsNullOrEmpty(assignedId))
                 {
-                    lastAssignedBenchId = assignedBenchId;
-                    targetBench = null;
-                    if (!string.IsNullOrEmpty(assignedBenchId))
+                    var allBenches = ProductionSystem.Instance?.GetBuildings();
+                    if (allBenches != null)
                     {
-                        // Use ProductionSystem cache instead of FindObjectsByType (expensive)
-                        var allBenches = ProductionSystem.Instance?.GetBuildings();
-                        if (allBenches != null)
+                        foreach (var b in allBenches)
                         {
-                            foreach (var b in allBenches)
-                            {
-                                if (b != null && b.BuildingId == assignedBenchId) { targetBench = b; break; }
-                            }
+                            if (b != null && b.BuildingId == assignedId) { bench = b; break; }
                         }
                     }
                 }
             }
 
-            // Fallback: if no bench assigned yet (free agent), use ProductionSystem cache
-            if (targetBench == null)
+            // Fallback for free agent or unassigned employee
+            if (bench == null)
             {
-                var benches = ProductionSystem.Instance?.GetBuildings();
-                if (benches != null && benches.Length > 0)
-                    targetBench = benches[0];
-            }
-
-            // Keep progress ring subscribed to the right bench
-            if (targetBench != progressSubscribedBench)
-            {
-                if (progressSubscribedBench != null)
-                    progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
-                progressSubscribedBench = targetBench;
-                if (progressSubscribedBench != null)
+                if (fallbackBench != null && fallbackBench != null)
                 {
-                    progressSubscribedBench.OnRepairProgressChanged += OnProgressChanged;
-                    ResetProgressState();
+                    bench = fallbackBench;
+                }
+                else
+                {
+                    var benches = ProductionSystem.Instance?.GetBuildings();
+                    if (benches != null && benches.Length > 0)
+                    {
+                        bench = benches[0];
+                        fallbackBench = bench;
+                    }
                 }
             }
 
-            if (targetBench == null) return;
+            if (bench != null)
+            {
+                targetBench = bench;
+                if (!string.IsNullOrEmpty(bench.BuildingId))
+                    lastAssignedBenchId = bench.BuildingId;
+            }
 
+            // Subscribe / re‑subscribe
+            if (bench != progressSubscribedBench)
+            {
+                if (progressSubscribedBench != null)
+                    progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
+
+                progressSubscribedBench = bench;
+
+                if (progressSubscribedBench != null)
+                {
+                    progressSubscribedBench.OnRepairProgressChanged += OnProgressChanged;
+                    didCatchUp = false; // trigger catch‑up next Update
+                }
+            }
+        }
+
+        private void Update()
+        {
+            // ── 1. Keep bench subscription in sync (only when assignment changes) ──
+            if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
+            {
+                string assignedBenchId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
+                if (assignedBenchId != lastAssignedBenchId)
+                {
+                    lastAssignedBenchId = assignedBenchId;
+                    targetBench = null; // force re‑resolve
+                    trackedJobId = null; // bench changed; force re-detection of active job
+                    TrySubscribeToBench();
+                }
+            }
+
+            // If no bench found yet, try once more (e.g. ProductionSystem not ready during Start)
+            if (targetBench == null)
+            {
+                TrySubscribeToBench();
+                if (targetBench == null) return;
+            }
+
+            // ── 2. Catch‑up: sync donut with current bench state after subscribing ──
+            if (!didCatchUp && progressSubscribedBench != null)
+            {
+                didCatchUp = true;
+                SyncDonutWithCurrentJob();
+            }
+
+            // ── 3. Movement & state logic ──
             bool isRepairing = targetBench.ActiveJob != null;
+            string currentJobId = isRepairing ? targetBench.ActiveJob.jobId : null;
+
+            // Job cancelled / completed and no new job took its place
+            if (trackedJobId != null && currentJobId == null)
+            {
+                if (donut != null && donut.IsShown && !donut.IsCompleting)
+                    donut.HideInstantly();
+            }
+            // New job (or first job) started. Interrupt any lingering completion animation.
+            else if (currentJobId != null && currentJobId != trackedJobId)
+            {
+                if (donut != null)
+                {
+                    donut.Show();
+                    if (targetBench.ActiveJob != null)
+                    {
+                        var dev = CustomerManager.Instance?.FindDeviceDataByName(targetBench.ActiveJob.deviceDataId);
+                        if (dev != null)
+                            donut.SetIcon(SpriteGenerator.CreateDeviceIcon(dev.category));
+                    }
+                }
+            }
+
+            trackedJobId = currentJobId;
 
             // Keep the device icon synced with the assigned bench.
             if (benchDeviceIconParent == null || !benchDeviceIconParent.IsChildOf(targetBench.transform))
@@ -142,7 +223,6 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             // Each technician walks to their own bench (plus a personal offset) instead of a shared waypoint.
-            // Always stay on the ground (y=0).
             idlePosition.y = 0f;
             if (isRepairing)
             {
@@ -178,6 +258,45 @@ namespace ElectronicsRepairTycoon.Systems
             UpdateBenchDevice();
         }
 
+        /// <summary>
+        /// After subscribing (or re‑subscribing) to a bench, reads its current job state
+        /// and syncs the donut directly (without routing through OnProgressChanged,
+        /// which would fail for partially‑complete jobs since it only shows the donut
+        /// when pct &lt; 0.01f).
+        /// This handles:
+        ///   - First‑frame race between TimeManager.Update and TechnicianVisual.Update
+        ///   - Save/Load (no fresh AssignJob event fires, but we catch up)
+        ///   - Bench reassignment mid‑repair
+        /// </summary>
+        private void SyncDonutWithCurrentJob()
+        {
+            if (donut == null || targetBench == null) return;
+
+            var job = targetBench.ActiveJob;
+            if (job != null)
+            {
+                trackedJobId = job.jobId; // keep the tracker in sync when catching up
+                float elapsed = job.baseRepairTime - job.remainingRepairTime;
+                float pct = Mathf.Clamp01(elapsed / Mathf.Max(job.baseRepairTime, 0.001f));
+
+                // Make sure donut is visible before setting progress
+                if (!donut.IsShown)
+                    donut.Show();
+
+                if (pct >= 1f)
+                    donut.Complete();
+                else
+                    donut.SetProgress(pct);
+            }
+            else
+            {
+                // No job — hide the donut just in case
+                trackedJobId = null;
+                if (donut.IsShown)
+                    donut.HideInstantly();
+            }
+        }
+
         private void SetState(TechVisualState newState)
         {
             if (currentState == newState) return;
@@ -198,12 +317,17 @@ namespace ElectronicsRepairTycoon.Systems
                     break;
             }
 
-            // When repair ends (no longer repairing), hide and reset the donut
-            if (newState != TechVisualState.Repairing && donut != null && !isCompleting)
+            // Hide donut only when entering Idle (no active repair).
+            // Walking during an active repair must NOT hide the donut —
+            // that would cause a show/hide loop resetting progress each frame.
+            if (newState == TechVisualState.Idle && donut != null && !donut.IsCompleting)
             {
+                Debug.Log($"[TechnicianVisual] Hiding donut for {employeeId} on Idle state.");
                 donut.HideInstantly();
             }
         }
+
+        // ── Device icon helpers ──────────────────────────────────────
 
         private void UpdateBenchDevice()
         {
@@ -216,15 +340,24 @@ namespace ElectronicsRepairTycoon.Systems
                     if (benchDeviceIconParent != null)
                     {
                         string cat = "Smartphone";
+                        DeviceCategory devCat = DeviceCategory.Smartphone;
                         if (CustomerManager.Instance != null)
                         {
                             var dev = CustomerManager.Instance.FindDeviceDataByName(targetBench.ActiveJob.deviceDataId);
-                            if (dev != null) cat = dev.category.ToString();
+                            if (dev != null)
+                            {
+                                cat = dev.category.ToString();
+                                devCat = dev.category;
+                            }
                         }
                         benchDeviceModel = ModelGenerator.CreateDeviceModel(cat);
                         benchDeviceModel.transform.SetParent(benchDeviceIconParent);
                         benchDeviceModel.transform.localPosition = Vector3.zero;
                         benchDeviceModel.transform.localScale = Vector3.one;
+
+                        // Update donut center icon with the device sprite
+                        if (donut != null)
+                            donut.SetIcon(SpriteGenerator.CreateDeviceIcon(devCat));
                     }
                 }
 
@@ -239,7 +372,6 @@ namespace ElectronicsRepairTycoon.Systems
                         {
                             if (mr.sharedMaterial != null && mr.sharedMaterial.color.r < 0.2f && mr.sharedMaterial.color.g < 0.2f && mr.sharedMaterial.color.b < 0.2f)
                                 continue;
-                            // Use sharedMaterial: model is unique per bench so no side effects
                             mr.sharedMaterial.color = targetColor;
                         }
                     }
@@ -271,39 +403,36 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
+        // ── Progress event handler ───────────────────────────────────
+
         private void OnProgressChanged(float current, float max)
         {
-            if (donut == null) return;
+            if (donut == null || max <= 0.001f) return;
 
-            if (!donut.isActiveAndEnabled || !isShown)
+            float pct = Mathf.Clamp01(current / max);
+
+            // ── Job just completed → trigger completion animation ─────
+            if (pct >= 1f && !donut.IsCompleting)
             {
-                isShown = true;
-                isCompleting = false;
+                donut.Complete();
+                return; // don't overwrite the completion with SetProgress
+            }
+
+            // ── Ensure donut is visible during active repair ─────────
+            // If a new job started while an old completion animation was still running,
+            // interrupt it and show the fresh progress immediately.
+            if (pct < 1f && donut.IsCompleting)
+            {
                 donut.Show();
             }
 
-            if (max > 0.001f)
+            if (!donut.IsShown && !donut.IsCompleting)
             {
-                float pct = Mathf.Clamp01(current / max);
-                donut.SetProgress(pct);
-
-                // If the repair just completed, trigger the completion animation
-                if (pct >= 1f && !isCompleting)
-                {
-                    isCompleting = true;
-                    donut.Complete();
-                }
+                donut.Show();
             }
-        }
 
-        private bool isShown;
-        private bool isCompleting;
-
-        private void ResetProgressState()
-        {
-            // Reset state for new job
-            isShown = false;
-            isCompleting = false;
+            // ── Update progress ──────────────────────────────────────
+            donut.SetProgress(pct);
         }
 
         private void OnDestroy()

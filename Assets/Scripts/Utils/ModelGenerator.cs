@@ -558,7 +558,6 @@ namespace ElectronicsRepairTycoon.Utils
         public static GameObject CreateScrewdriver()
         {
             var root = new GameObject("Screwdriver");
-            root.transform.localRotation = Quaternion.Euler(90, 0, 0);
             var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             handle.transform.SetParent(root.transform);
             handle.transform.localScale = new Vector3(0.04f, 0.1f, 0.04f);
