@@ -31,6 +31,19 @@ namespace ElectronicsRepairTycoon.Save
 
         // Building states (e.g. level of each building)
         public List<BuildingSaveState> buildings = new List<BuildingSaveState>();
+
+        // Progression system (ProgressionManager)
+        public List<string> progressionPurchasedIds = new List<string>();
+        public int shopLevelIndex = 0;
+        public List<string> purchasedWorkbenchIds = new List<string>();
+        public List<string> hiredTechnicianIds = new List<string>();
+        public List<string> completedTrainingIds = new List<string>();
+        public List<string> activatedSupplierIds = new List<string>();
+        public List<string> completedResearchIds = new List<string>();
+        public List<string> activeContractIds = new List<string>();
+        public List<string> completedContractIds = new List<string>();
+        public List<string> contractProgressKeys = new List<string>();
+        public List<int> contractProgressValues = new List<int>();
     }
 
     [Serializable]

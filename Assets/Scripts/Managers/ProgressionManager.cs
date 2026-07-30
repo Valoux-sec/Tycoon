@@ -1,0 +1,804 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Save;
+
+namespace ElectronicsRepairTycoon.Managers
+{
+    public class ProgressionManager : MonoBehaviour, ISaveable
+    {
+        public static ProgressionManager Instance { get; private set; }
+
+        [Header("Content Database")]
+        public ProgressionContent content;
+
+        // Purchased items
+        private HashSet<string> purchasedIds = new HashSet<string>();
+        private int currentShopLevelIndex = 0;
+        private List<string> purchasedWorkbenchIds = new List<string>();
+        private List<string> hiredTechnicianIds = new List<string>();
+        private List<string> completedTrainingIds = new List<string>();
+        private List<string> activatedSupplierIds = new List<string>();
+        private List<string> completedResearchIds = new List<string>();
+        private List<string> activeContractIds = new List<string>();
+        private List<string> completedContractIds = new List<string>();
+        private Dictionary<string, int> contractProgress = new Dictionary<string, int>();
+
+        public event Action OnProgressionChanged;
+        public event Action<int> OnShopLevelChanged;
+        public event Action<string> OnWorkbenchPurchased;
+        public event Action OnTechniciansChanged;
+        public event Action<string> OnTrainingCompleted;
+        public event Action<string> OnResearchCompleted;
+        public event Action<string, int> OnContractProgressChanged;
+        public event Action<string> OnContractCompleted;
+        public event Action<string> OnSupplierActivated;
+
+        public int CurrentShopLevelIndex => currentShopLevelIndex;
+        public ShopLevelDef CurrentShopLevel => content != null && content.shopLevels.Count > currentShopLevelIndex
+            ? content.shopLevels[currentShopLevelIndex] : null;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+        }
+
+        private void Start()
+        {
+            if (content == null)
+            {
+                content = ProgressionContent.CreateDefault();
+            }
+        }
+
+        #region Shop Evolution
+
+        public bool CanUpgradeShop()
+        {
+            var next = GetNextShopLevel();
+            if (next == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < next.cost) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Reputation < next.reputationRequired) return false;
+            return true;
+        }
+
+        public ShopLevelDef GetNextShopLevel()
+        {
+            if (content == null || currentShopLevelIndex >= content.shopLevels.Count - 1) return null;
+            return content.shopLevels[currentShopLevelIndex + 1];
+        }
+
+        public bool UpgradeShop()
+        {
+            var next = GetNextShopLevel();
+            if (next == null) return false;
+            if (MoneyManager.Instance == null) return false;
+            if (MoneyManager.Instance.Reputation < next.reputationRequired) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(next.cost)) return false;
+
+            currentShopLevelIndex++;
+            purchasedIds.Add(next.id);
+            OnShopLevelChanged?.Invoke(currentShopLevelIndex);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Shop upgraded to: {next.name}");
+            return true;
+        }
+
+        public int GetMaxWorkbenches()
+        {
+            return CurrentShopLevel?.maxWorkbenches ?? 1;
+        }
+
+        public int GetMaxTechnicians()
+        {
+            return CurrentShopLevel?.maxTechnicians ?? 1;
+        }
+
+        public int GetMaxStockSize()
+        {
+            return CurrentShopLevel?.maxStockSize ?? 10;
+        }
+
+        #endregion
+
+        #region Workbenches
+
+        public bool CanPurchaseWorkbench(string benchId)
+        {
+            if (purchasedWorkbenchIds.Contains(benchId)) return false;
+            if (purchasedWorkbenchIds.Count >= GetMaxWorkbenches()) return false;
+            var def = FindWorkbench(benchId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
+
+            if (def.requiredUpgradeIds != null)
+            {
+                foreach (var req in def.requiredUpgradeIds)
+                {
+                    if (!purchasedIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool PurchaseWorkbench(string benchId)
+        {
+            if (!CanPurchaseWorkbench(benchId)) return false;
+            var def = FindWorkbench(benchId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
+
+            purchasedWorkbenchIds.Add(benchId);
+            purchasedIds.Add(benchId);
+            OnWorkbenchPurchased?.Invoke(benchId);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Workbench purchased: {def.name}");
+            return true;
+        }
+
+        public List<WorkbenchDef> GetPurchasedWorkbenches()
+        {
+            if (content == null) return new List<WorkbenchDef>();
+            return content.workbenches.Where(w => purchasedWorkbenchIds.Contains(w.id)).ToList();
+        }
+
+        public int GetWorkbenchCount()
+        {
+            return purchasedWorkbenchIds.Count;
+        }
+
+        private WorkbenchDef FindWorkbench(string id)
+        {
+            return content?.workbenches.Find(w => w.id == id);
+        }
+
+        #endregion
+
+        #region Training
+
+        public bool CanStartTraining(string trainingId)
+        {
+            if (completedTrainingIds.Contains(trainingId)) return false;
+            var def = FindTraining(trainingId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
+
+            if (def.requiredTrainingIds != null)
+            {
+                foreach (var req in def.requiredTrainingIds)
+                {
+                    if (!completedTrainingIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool CompleteTraining(string trainingId)
+        {
+            if (!CanStartTraining(trainingId)) return false;
+            var def = FindTraining(trainingId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
+
+            completedTrainingIds.Add(trainingId);
+            purchasedIds.Add(trainingId);
+
+            if (def.speedBonus > 0 || def.qualityBonus > 0)
+            {
+                UpgradeManager.Instance?.ApplyGlobalBonus(def.speedBonus, def.qualityBonus);
+            }
+            if (def.unlocksNewDevices)
+            {
+                UpgradeManager.Instance?.UnlockCategory(def.unlocksCategory);
+            }
+
+            OnTrainingCompleted?.Invoke(trainingId);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Training completed: {def.name}");
+            return true;
+        }
+
+        public bool IsTrainingCompleted(string trainingId)
+        {
+            return completedTrainingIds.Contains(trainingId);
+        }
+
+        private TrainingDef FindTraining(string id)
+        {
+            return content?.trainingCourses.Find(t => t.id == id);
+        }
+
+        public List<TrainingDef> GetCompletedTraining()
+        {
+            if (content == null) return new List<TrainingDef>();
+            return content.trainingCourses.Where(t => completedTrainingIds.Contains(t.id)).ToList();
+        }
+
+        #endregion
+
+        #region Tools
+
+        public bool CanPurchaseTool(string toolId)
+        {
+            if (purchasedIds.Contains(toolId)) return false;
+            var def = FindTool(toolId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
+
+            if (def.requiredUpgradeIds != null)
+            {
+                foreach (var req in def.requiredUpgradeIds)
+                {
+                    if (!purchasedIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool PurchaseTool(string toolId)
+        {
+            if (!CanPurchaseTool(toolId)) return false;
+            var def = FindTool(toolId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
+
+            purchasedIds.Add(toolId);
+            if (def.speedBonus > 0 || def.qualityBonus > 0)
+            {
+                UpgradeManager.Instance?.ApplyGlobalBonus(def.speedBonus, def.qualityBonus);
+            }
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Tool purchased: {def.name}");
+            return true;
+        }
+
+        private ToolDef FindTool(string id)
+        {
+            return content?.tools.Find(t => t.id == id);
+        }
+
+        #endregion
+
+        #region Machines
+
+        public bool CanPurchaseMachine(string machineId)
+        {
+            if (purchasedIds.Contains(machineId)) return false;
+            var def = FindMachine(machineId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
+
+            if (def.requiredUpgradeIds != null)
+            {
+                foreach (var req in def.requiredUpgradeIds)
+                {
+                    if (!purchasedIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool PurchaseMachine(string machineId)
+        {
+            if (!CanPurchaseMachine(machineId)) return false;
+            var def = FindMachine(machineId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
+
+            purchasedIds.Add(machineId);
+            if (def.speedBonus > 0 || def.qualityBonus > 0)
+            {
+                UpgradeManager.Instance?.ApplyGlobalBonus(def.speedBonus, def.qualityBonus);
+            }
+            if (def.unlocksDeviceCategories != null)
+            {
+                foreach (var cat in def.unlocksDeviceCategories)
+                {
+                    UpgradeManager.Instance?.UnlockCategory(cat);
+                }
+            }
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Machine purchased: {def.name}");
+            return true;
+        }
+
+        private MachineDef FindMachine(string id)
+        {
+            return content?.machines.Find(m => m.id == id);
+        }
+
+        #endregion
+
+        #region Reception
+
+        public bool CanPurchaseReception(string receptionId)
+        {
+            if (purchasedIds.Contains(receptionId)) return false;
+            var def = FindReception(receptionId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
+
+            if (def.requiredUpgradeIds != null)
+            {
+                foreach (var req in def.requiredUpgradeIds)
+                {
+                    if (!purchasedIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool PurchaseReception(string receptionId)
+        {
+            if (!CanPurchaseReception(receptionId)) return false;
+            var def = FindReception(receptionId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
+
+            purchasedIds.Add(receptionId);
+            if (def.satisfactionBonus > 0)
+            {
+                MoneyManager.Instance?.AddReputation(def.reputationBonus);
+            }
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Reception upgrade purchased: {def.name}");
+            return true;
+        }
+
+        private ReceptionDef FindReception(string id)
+        {
+            return content?.receptionUpgrades.Find(r => r.id == id);
+        }
+
+        #endregion
+
+        #region Parts
+
+        public bool IsPartUnlocked(string partId)
+        {
+            var def = FindPart(partId);
+            if (def == null) return false;
+            if (def.availableFromStart) return true;
+            if (purchasedIds.Contains(partId)) return true;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Reputation >= def.reputationRequired)
+            {
+                purchasedIds.Add(partId);
+                return true;
+            }
+            return false;
+        }
+
+        public double GetPartCost(string partId)
+        {
+            var def = FindPart(partId);
+            if (def == null) return 0;
+            double cost = def.baseCost;
+            var supplier = GetBestSupplierForCategory(def.deviceCategory);
+            if (supplier != null)
+            {
+                cost *= supplier.discountMultiplier;
+            }
+            return cost;
+        }
+
+        private PartDef FindPart(string id)
+        {
+            return content?.parts.Find(p => p.id == id);
+        }
+
+        #endregion
+
+        #region Client Segments
+
+        public List<ClientSegmentDef> GetUnlockedClientSegments()
+        {
+            if (content == null) return new List<ClientSegmentDef>();
+            float rep = MoneyManager.Instance != null ? MoneyManager.Instance.Reputation : 0;
+            return content.clientSegments.Where(s => rep >= s.reputationRequired).ToList();
+        }
+
+        public ClientSegmentDef GetRandomClientSegment()
+        {
+            var unlocked = GetUnlockedClientSegments();
+            if (unlocked.Count == 0) return null;
+            return unlocked[UnityEngine.Random.Range(0, unlocked.Count)];
+        }
+
+        #endregion
+
+        #region Contracts
+
+        public bool CanStartContract(string contractId)
+        {
+            if (completedContractIds.Contains(contractId) || activeContractIds.Contains(contractId)) return false;
+            var def = FindContract(contractId);
+            if (def == null) return false;
+            if (def.requiredUpgradeIds != null)
+            {
+                foreach (var req in def.requiredUpgradeIds)
+                {
+                    if (!purchasedIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool StartContract(string contractId)
+        {
+            if (!CanStartContract(contractId)) return false;
+            activeContractIds.Add(contractId);
+            contractProgress[contractId] = 0;
+            OnContractProgressChanged?.Invoke(contractId, 0);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Contract started: {contractId}");
+            return true;
+        }
+
+        public void ReportRepairForContracts(DeviceCategory category)
+        {
+            foreach (var contractId in activeContractIds.ToList())
+            {
+                var def = FindContract(contractId);
+                if (def == null) continue;
+                if (def.requiredCategory != DeviceCategory.Smartphone && def.requiredCategory != category) continue;
+
+                contractProgress[contractId] = contractProgress.GetValueOrDefault(contractId, 0) + 1;
+                int current = contractProgress[contractId];
+                OnContractProgressChanged?.Invoke(contractId, current);
+
+                if (current >= def.requiredRepairs)
+                {
+                    CompleteContract(contractId);
+                }
+            }
+        }
+
+        private void CompleteContract(string contractId)
+        {
+            var def = FindContract(contractId);
+            if (def == null) return;
+            activeContractIds.Remove(contractId);
+            completedContractIds.Add(contractId);
+            purchasedIds.Add(contractId);
+
+            if (MoneyManager.Instance != null)
+            {
+                MoneyManager.Instance.AddMoney(def.financialReward);
+                MoneyManager.Instance.AddReputation(def.reputationReward);
+            }
+
+            OnContractCompleted?.Invoke(contractId);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Contract completed: {def.title} +{def.financialReward}€");
+        }
+
+        public ContractDef GetActiveContractProgress(string contractId)
+        {
+            var def = FindContract(contractId);
+            return def;
+        }
+
+        public int GetContractProgress(string contractId)
+        {
+            return contractProgress.GetValueOrDefault(contractId, 0);
+        }
+
+        private ContractDef FindContract(string id)
+        {
+            return content?.contracts.Find(c => c.id == id);
+        }
+
+        #endregion
+
+        #region Suppliers
+
+        public bool CanActivateSupplier(string supplierId)
+        {
+            if (activatedSupplierIds.Contains(supplierId)) return false;
+            var def = FindSupplier(supplierId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Reputation < def.reputationRequired) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.activationCost) return false;
+
+            if (def.requiredUpgradeIds != null)
+            {
+                foreach (var req in def.requiredUpgradeIds)
+                {
+                    if (!purchasedIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool ActivateSupplier(string supplierId)
+        {
+            if (!CanActivateSupplier(supplierId)) return false;
+            var def = FindSupplier(supplierId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.activationCost)) return false;
+
+            activatedSupplierIds.Add(supplierId);
+            purchasedIds.Add(supplierId);
+            OnSupplierActivated?.Invoke(supplierId);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Supplier activated: {def.name}");
+            return true;
+        }
+
+        public bool IsSupplierActivated(string supplierId)
+        {
+            return activatedSupplierIds.Contains(supplierId);
+        }
+
+        private SupplierDef FindSupplier(string id)
+        {
+            return content?.suppliers.Find(s => s.id == id);
+        }
+
+        public SupplierDef GetBestSupplierForCategory(DeviceCategory category)
+        {
+            SupplierDef best = null;
+            foreach (var sid in activatedSupplierIds)
+            {
+                var def = FindSupplier(sid);
+                if (def == null) continue;
+                if (def.suppliedCategories == null || !def.suppliedCategories.Contains(category)) continue;
+                if (best == null || def.deliveryTimeMultiplier < best.deliveryTimeMultiplier)
+                    best = def;
+            }
+            return best;
+        }
+
+        #endregion
+
+        #region Decorations
+
+        public bool CanPurchaseDecoration(string decorationId)
+        {
+            if (purchasedIds.Contains(decorationId)) return false;
+            var def = FindDecoration(decorationId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
+            return true;
+        }
+
+        public bool PurchaseDecoration(string decorationId)
+        {
+            if (!CanPurchaseDecoration(decorationId)) return false;
+            var def = FindDecoration(decorationId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
+
+            purchasedIds.Add(decorationId);
+            if (def.reputationBonus > 0)
+                MoneyManager.Instance.AddReputation(def.reputationBonus);
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Decoration purchased: {def.name}");
+            return true;
+        }
+
+        private DecorationDef FindDecoration(string id)
+        {
+            return content?.decorations.Find(d => d.id == id);
+        }
+
+        #endregion
+
+        #region Automation
+
+        public bool CanPurchaseAutomation(string automationId)
+        {
+            if (purchasedIds.Contains(automationId)) return false;
+            var def = FindAutomation(automationId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
+
+            if (def.requiredUpgradeIds != null)
+            {
+                foreach (var req in def.requiredUpgradeIds)
+                {
+                    if (!purchasedIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool PurchaseAutomation(string automationId)
+        {
+            if (!CanPurchaseAutomation(automationId)) return false;
+            var def = FindAutomation(automationId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
+
+            purchasedIds.Add(automationId);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Automation purchased: {def.name}");
+            return true;
+        }
+
+        public bool HasAutomation(string automationType)
+        {
+            if (content == null) return false;
+            return content.automationUpgrades.Any(a =>
+                purchasedIds.Contains(a.id) && a.automationType == automationType);
+        }
+
+        private AutomationDef FindAutomation(string id)
+        {
+            return content?.automationUpgrades.Find(a => a.id == id);
+        }
+
+        #endregion
+
+        #region Research
+
+        public bool CanStartResearch(string researchId)
+        {
+            if (completedResearchIds.Contains(researchId)) return false;
+            var def = FindResearch(researchId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
+            if (def.requiredResearchIds != null)
+            {
+                foreach (var req in def.requiredResearchIds)
+                {
+                    if (!completedResearchIds.Contains(req)) return false;
+                }
+            }
+            return true;
+        }
+
+        public bool StartResearch(string researchId)
+        {
+            if (!CanStartResearch(researchId)) return false;
+            var def = FindResearch(researchId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
+
+            purchasedIds.Add(researchId);
+
+            if (def.speedBonus > 0 || def.qualityBonus > 0)
+            {
+                UpgradeManager.Instance?.ApplyGlobalBonus(def.speedBonus, def.qualityBonus);
+            }
+            if (def.costReduction > 0)
+            {
+                UpgradeManager.Instance?.ApplyCostReduction(def.costReduction);
+            }
+            if (def.unlocksDeviceCategories != null)
+            {
+                foreach (var cat in def.unlocksDeviceCategories)
+                {
+                    UpgradeManager.Instance?.UnlockCategory(cat);
+                }
+            }
+
+            completedResearchIds.Add(researchId);
+            OnResearchCompleted?.Invoke(researchId);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Research completed: {def.name}");
+            return true;
+        }
+
+        public bool IsResearchCompleted(string researchId)
+        {
+            return completedResearchIds.Contains(researchId);
+        }
+
+        private ResearchDef FindResearch(string id)
+        {
+            return content?.researchProjects.Find(r => r.id == id);
+        }
+
+        #endregion
+
+        #region General Queries
+
+        public bool IsPurchased(string id)
+        {
+            return purchasedIds.Contains(id);
+        }
+
+        public HashSet<string> GetPurchasedIds()
+        {
+            return new HashSet<string>(purchasedIds);
+        }
+
+        public float GetTotalSpeedBonus()
+        {
+            float bonus = 0;
+            foreach (var id in completedTrainingIds)
+            {
+                var t = FindTraining(id);
+                if (t != null) bonus += t.speedBonus;
+            }
+            foreach (var id in completedResearchIds)
+            {
+                var r = FindResearch(id);
+                if (r != null) bonus += r.speedBonus;
+            }
+            foreach (var id in purchasedIds)
+            {
+                var tool = FindTool(id);
+                if (tool != null) bonus += tool.speedBonus;
+                var machine = FindMachine(id);
+                if (machine != null) bonus += machine.speedBonus;
+            }
+            return bonus;
+        }
+
+        public float GetTotalQualityBonus()
+        {
+            float bonus = 0;
+            foreach (var id in completedTrainingIds)
+            {
+                var t = FindTraining(id);
+                if (t != null) bonus += t.qualityBonus;
+            }
+            foreach (var id in completedResearchIds)
+            {
+                var r = FindResearch(id);
+                if (r != null) bonus += r.qualityBonus;
+            }
+            foreach (var id in purchasedIds)
+            {
+                var tool = FindTool(id);
+                if (tool != null) bonus += tool.qualityBonus;
+                var machine = FindMachine(id);
+                if (machine != null) bonus += machine.qualityBonus;
+            }
+            return bonus;
+        }
+
+        #endregion
+
+        #region Save/Load
+
+        public void SaveState(SaveData saveData)
+        {
+            saveData.progressionPurchasedIds = new List<string>(purchasedIds);
+            saveData.shopLevelIndex = currentShopLevelIndex;
+            saveData.purchasedWorkbenchIds = new List<string>(purchasedWorkbenchIds);
+            saveData.hiredTechnicianIds = new List<string>(hiredTechnicianIds);
+            saveData.completedTrainingIds = new List<string>(completedTrainingIds);
+            saveData.activatedSupplierIds = new List<string>(activatedSupplierIds);
+            saveData.completedResearchIds = new List<string>(completedResearchIds);
+            saveData.activeContractIds = new List<string>(activeContractIds);
+            saveData.completedContractIds = new List<string>(completedContractIds);
+            saveData.contractProgressKeys = new List<string>(contractProgress.Keys);
+            saveData.contractProgressValues = new List<int>(contractProgress.Values);
+        }
+
+        public void LoadState(SaveData saveData)
+        {
+            purchasedIds = new HashSet<string>(saveData.progressionPurchasedIds);
+            currentShopLevelIndex = saveData.shopLevelIndex;
+            purchasedWorkbenchIds = new List<string>(saveData.purchasedWorkbenchIds);
+            hiredTechnicianIds = new List<string>(saveData.hiredTechnicianIds);
+            completedTrainingIds = new List<string>(saveData.completedTrainingIds);
+            activatedSupplierIds = new List<string>(saveData.activatedSupplierIds);
+            completedResearchIds = new List<string>(saveData.completedResearchIds);
+            activeContractIds = new List<string>(saveData.activeContractIds);
+            completedContractIds = new List<string>(saveData.completedContractIds);
+            contractProgress = new Dictionary<string, int>();
+            for (int i = 0; i < saveData.contractProgressKeys.Count && i < saveData.contractProgressValues.Count; i++)
+            {
+                contractProgress[saveData.contractProgressKeys[i]] = saveData.contractProgressValues[i];
+            }
+            OnProgressionChanged?.Invoke();
+        }
+
+        #endregion
+    }
+}

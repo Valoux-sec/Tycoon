@@ -15,6 +15,7 @@ namespace ElectronicsRepairTycoon.Buildings
     {
         [Header("Data & Configuration")]
         [SerializeField] private BuildingData buildingData;
+        [SerializeField] private string buildingId = "bench_main";
 
         [Header("Runtime State")]
         [SerializeField] private bool isUnlocked = true;
@@ -25,11 +26,13 @@ namespace ElectronicsRepairTycoon.Buildings
         // Custom events for UI updates
         public event Action<Building> OnWorkstationStateChanged;
         public event Action<float, float> OnRepairProgressChanged; // current time, max time
+        public event Action<Building> OnRepairCompleted;
 
         public BuildingData Data => buildingData;
         public bool IsUnlocked => isUnlocked;
         public RepairJob ActiveJob => activeJob;
         public string AssignedEmployeeId => assignedEmployeeId;
+        public string BuildingId => buildingData != null ? buildingData.id : buildingId;
 
         private void Start()
         {
@@ -52,14 +55,19 @@ namespace ElectronicsRepairTycoon.Buildings
         /// </summary>
         public void Tick(float deltaTime)
         {
-            if (!isUnlocked || activeJob == null)
+            if (!isUnlocked)
             {
-                // If idle and we have an assigned employee, look for a waiting job in the queue automatically
-                if (activeJob == null && !string.IsNullOrEmpty(assignedEmployeeId))
-                {
-                    TryAutomateJobSelection();
-                }
                 return;
+            }
+
+            // If idle, look for a waiting job in the queue automatically
+            if (activeJob == null)
+            {
+                TryAutomateJobSelection();
+                if (activeJob == null)
+                {
+                    return;
+                }
             }
 
             // Calculate total speed multiplier
@@ -177,6 +185,15 @@ namespace ElectronicsRepairTycoon.Buildings
                 }
             }
 
+            // Report to contract system
+            if (ProgressionManager.Instance != null && device != null)
+            {
+                ProgressionManager.Instance.ReportRepairForContracts(device.category);
+            }
+
+            // Notify visual effects before clearing the job
+            OnRepairCompleted?.Invoke(this);
+
             // Clear bench
             activeJob = null;
             OnWorkstationStateChanged?.Invoke(this);
@@ -225,13 +242,13 @@ namespace ElectronicsRepairTycoon.Buildings
 
         public void SaveState(SaveData saveData)
         {
-            if (buildingData == null) return;
+            string id = BuildingId;
 
-            saveData.buildings.RemoveAll(b => b.buildingId == buildingData.id);
+            saveData.buildings.RemoveAll(b => b.buildingId == id);
 
             var bState = new BuildingSaveState
             {
-                buildingId = buildingData.id,
+                buildingId = id,
                 level = 1, // flat level
                 isUnlocked = isUnlocked,
                 assignedEmployeeId = assignedEmployeeId
@@ -258,9 +275,7 @@ namespace ElectronicsRepairTycoon.Buildings
 
         public void LoadState(SaveData saveData)
         {
-            if (buildingData == null) return;
-
-            var state = saveData.buildings.Find(b => b.buildingId == buildingData.id);
+            var state = saveData.buildings.Find(b => b.buildingId == BuildingId);
             if (state != null)
             {
                 isUnlocked = state.isUnlocked;

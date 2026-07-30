@@ -102,7 +102,7 @@ namespace ElectronicsRepairTycoon.Systems
 
                 var model = ModelGenerator.CreateChibiCharacter(false);
                 model.transform.SetParent(clientGO.transform);
-                model.transform.localPosition = Vector3.zero;
+                model.transform.localPosition = new Vector3(0, -0.06f, 0);
                 model.transform.localScale = Vector3.one * 1.2f;
 
                 var anim = clientGO.AddComponent<CharacterAnimator3D>();
@@ -159,7 +159,7 @@ namespace ElectronicsRepairTycoon.Systems
 
                 var model = ModelGenerator.CreateChibiCharacter(true);
                 model.transform.SetParent(techGO.transform);
-                model.transform.localPosition = Vector3.zero;
+                model.transform.localPosition = new Vector3(0, -0.06f, 0);
                 model.transform.localScale = Vector3.one * 1.2f;
 
                 var anim = techGO.AddComponent<CharacterAnimator3D>();

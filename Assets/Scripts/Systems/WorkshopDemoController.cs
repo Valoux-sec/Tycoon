@@ -49,15 +49,22 @@ namespace ElectronicsRepairTycoon.Systems
                 return;
             }
 
-            if (EmployeeManager.Instance.HireEmployee(defaultTech))
+            var bench = FindAnyObjectByType<Building>();
+            if (bench == null) return;
+
+            // Hire if not already hired
+            var hired = EmployeeManager.Instance.GetHiredEmployees();
+            if (!hired.Contains(defaultTech))
             {
-                var bench = FindAnyObjectByType<Building>();
-                if (bench != null)
-                {
-                    EmployeeManager.Instance.AssignToBench(defaultTech.id, bench.Data?.id ?? "bench_main");
-                    bench.SetAssignedEmployee(defaultTech.id);
-                    Debug.Log($"Demo: {defaultTech.employeeName} hired and assigned to repair bench.");
-                }
+                EmployeeManager.Instance.HireEmployee(defaultTech);
+            }
+
+            // Assign to bench if not already assigned
+            if (string.IsNullOrEmpty(bench.AssignedEmployeeId))
+            {
+                EmployeeManager.Instance.AssignToBench(defaultTech.id, bench.BuildingId);
+                bench.SetAssignedEmployee(defaultTech.id);
+                Debug.Log($"Demo: {defaultTech.employeeName} assigned to repair bench.");
             }
         }
     }

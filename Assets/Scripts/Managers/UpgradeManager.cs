@@ -53,13 +53,9 @@ namespace ElectronicsRepairTycoon.Managers
             return purchasedUpgradeIds.Contains(upgradeId);
         }
 
-        /// <summary>
-        /// Gets the cumulative repair speed modifier from all purchased upgrades.
-        /// Formula: 1.0f + Sum(speedMultiplierBonus)
-        /// </summary>
         public float GetTotalSpeedBonus()
         {
-            float bonus = 0f;
+            float bonus = globalSpeedBonus;
             foreach (var up in allUpgrades)
             {
                 if (purchasedUpgradeIds.Contains(up.id))
@@ -67,16 +63,14 @@ namespace ElectronicsRepairTycoon.Managers
                     bonus += up.speedMultiplierBonus;
                 }
             }
+            if (ProgressionManager.Instance != null)
+                bonus += ProgressionManager.Instance.GetTotalSpeedBonus();
             return bonus;
         }
 
-        /// <summary>
-        /// Gets the cumulative repair quality modifier from all purchased upgrades.
-        /// Formula: 1.0f + Sum(qualityBonus)
-        /// </summary>
         public float GetTotalQualityBonus()
         {
-            float bonus = 0f;
+            float bonus = globalQualityBonus;
             foreach (var up in allUpgrades)
             {
                 if (purchasedUpgradeIds.Contains(up.id))
@@ -84,6 +78,8 @@ namespace ElectronicsRepairTycoon.Managers
                     bonus += up.qualityBonus;
                 }
             }
+            if (ProgressionManager.Instance != null)
+                bonus += ProgressionManager.Instance.GetTotalQualityBonus();
             return bonus;
         }
 
@@ -92,6 +88,9 @@ namespace ElectronicsRepairTycoon.Managers
         /// </summary>
         public bool IsCategoryUnlocked(DeviceCategory category)
         {
+            if (ProgressionManager.Instance != null && ProgressionManager.Instance.IsPurchased("unlock_" + category.ToString().ToLower()))
+                return true;
+
             // Default categories
             if (category == DeviceCategory.Smartphone || category == DeviceCategory.Tablette || category == DeviceCategory.Console)
             {
@@ -108,6 +107,38 @@ namespace ElectronicsRepairTycoon.Managers
             }
 
             return false;
+        }
+
+        public void ApplyGlobalBonus(float speedBonus, float qualityBonus)
+        {
+            // Store accumulated bonuses from progression system
+            globalSpeedBonus += speedBonus;
+            globalQualityBonus += qualityBonus;
+            OnUpgradesChanged?.Invoke();
+        }
+
+        private float globalSpeedBonus = 0f;
+        private float globalQualityBonus = 0f;
+        private float globalCostReduction = 0f;
+
+        public float GetGlobalSpeedBonus() => globalSpeedBonus;
+        public float GetGlobalQualityBonus() => globalQualityBonus;
+        public float GetGlobalCostReduction() => globalCostReduction;
+
+        public void ApplyCostReduction(float reduction)
+        {
+            globalCostReduction += reduction;
+            OnUpgradesChanged?.Invoke();
+        }
+
+        public void UnlockCategory(DeviceCategory category)
+        {
+            var flag = purchasedUpgradeIds.Contains("unlock_" + category.ToString());
+            if (!flag)
+            {
+                purchasedUpgradeIds.Add("unlock_" + category.ToString());
+                Debug.Log($"Category unlocked via progression: {category}");
+            }
         }
 
         public List<UpgradeData> GetAllUpgrades() => allUpgrades;

@@ -4,6 +4,7 @@ using UnityEngine.InputSystem.UI;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Buildings;
+using ElectronicsRepairTycoon.UI;
 using System.Collections.Generic;
 using System.Reflection;
 
@@ -21,6 +22,9 @@ namespace ElectronicsRepairTycoon.Systems
         {
             InitializeData();
             Enable3D();
+            SetupProgression();
+            SetupUI();
+            SetupOcclusion();
         }
 
         public void InitializeData()
@@ -34,6 +38,34 @@ namespace ElectronicsRepairTycoon.Systems
             if (GetComponent<IsometricSetup>() == null)
             {
                 gameObject.AddComponent<IsometricSetup>();
+            }
+        }
+
+        private void SetupUI()
+        {
+            if (FindAnyObjectByType<MainProgressionPanel>() == null)
+            {
+                var panelGo = new GameObject("MainProgressionPanel");
+                panelGo.transform.SetParent(transform);
+                panelGo.AddComponent<MainProgressionPanel>();
+            }
+        }
+
+        private void SetupProgression()
+        {
+            if (FindAnyObjectByType<ProgressionManager>() == null)
+            {
+                var pmGo = new GameObject("ProgressionManager");
+                pmGo.transform.SetParent(transform);
+                var pm = pmGo.AddComponent<ProgressionManager>();
+                pm.content = ProgressionContent.CreateDefault();
+            }
+
+            if (FindAnyObjectByType<ShopVisuals>() == null)
+            {
+                var svGo = new GameObject("ShopVisuals");
+                svGo.transform.SetParent(transform);
+                svGo.AddComponent<ShopVisuals>();
             }
         }
 
@@ -209,9 +241,31 @@ namespace ElectronicsRepairTycoon.Systems
         {
             return new List<UpgradeData>
             {
-                CreateUpgrade("upgrade_multimeter", "Fluke Digital Multimeter", "High precision analyzer.", 75, 0.05f, 0.2f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_screwdriver", "Pro Screwdriver Set", "Precision disassembly kit.", 50, 0.1f, 0.1f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_soldering", "Soldering Station", "Professional rework station.", 120, 0.15f, 0.15f, false, DeviceCategory.Smartphone),
+                // --- Basic speed/quality upgrades ---
+                CreateUpgrade("upgrade_screwdriver", "Pro Screwdriver Set", "Precision disassembly kit.", 50, 0.10f, 0.05f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_multimeter", "Fluke Digital Multimeter", "High precision analyzer.", 80, 0.05f, 0.20f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_soldering", "Soldering Station", "Professional rework station.", 130, 0.15f, 0.10f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_worklight", "LED Workbench Light", "Bright even lighting for faster work.", 100, 0.08f, 0.05f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_magnifier", "Zoom Headset Magnifier", "See every micro-solder clearly.", 110, 0.0f, 0.25f, false, DeviceCategory.Smartphone),
+
+                // --- Category unlocks ---
+                CreateUpgrade("unlock_laptop", "Laptop Repair Kit", "Specialized tools for opening laptops.", 200, 0.05f, 0.05f, true, DeviceCategory.Laptop),
+                CreateUpgrade("unlock_pc", "PC Diagnostic Bench", "Desktop testing station with PSU tester.", 350, 0.10f, 0.05f, true, DeviceCategory.PC),
+                CreateUpgrade("unlock_tv", "TV Backlight Kit", "Large screen handling equipment.", 500, 0.05f, 0.10f, true, DeviceCategory.TV),
+                CreateUpgrade("unlock_drone", "Drone Calibration Rig", "Precision gyro and motor calibrator.", 400, 0.10f, 0.10f, true, DeviceCategory.Drone),
+                CreateUpgrade("unlock_watch", "Micro-Soldering Station", "Ultra-fine tip for smartwatch repairs.", 300, 0.05f, 0.15f, true, DeviceCategory.Smartwatch),
+
+                // --- Mid-tier upgrades ---
+                CreateUpgrade("upgrade_oscilloscope", "Digital Oscilloscope", "Debug signal issues on any board.", 250, 0.12f, 0.10f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_heatgun", "Hot Air Rework Station", "Desolder and reball with precision.", 280, 0.10f, 0.15f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_ultrasonic", "Ultrasonic Cleaner", "Deep clean corroded PCBs.", 320, 0.0f, 0.30f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_software", "Advanced Diagnostic Software", "Auto-detects faulty components.", 220, 0.15f, 0.05f, false, DeviceCategory.Smartphone),
+
+                // --- High-end upgrades ---
+                CreateUpgrade("upgrade_esd", "ESD Safe Workstation", "Anti-static mat, wristband, and flooring.", 450, 0.0f, 0.20f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_3dprinter", "3D Printer for Parts", "Print custom brackets and housings.", 600, 0.15f, 0.10f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_infrared", "Thermal Imaging Camera", "Find shorts and hot spots instantly.", 550, 0.10f, 0.15f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_lab", "Full Electronics Lab", "Complete bench with dual PSU, AWG, logic analyzer.", 1000, 0.20f, 0.20f, false, DeviceCategory.Smartphone),
             };
         }
 
@@ -227,6 +281,15 @@ namespace ElectronicsRepairTycoon.Systems
             u.unlocksCategory = unlocks;
             u.categoryToUnlock = cat;
             return u;
+        }
+
+        private void SetupOcclusion()
+        {
+            if (FindAnyObjectByType<OcclusionManager>() == null)
+            {
+                var occGo = new GameObject("OcclusionManager");
+                occGo.AddComponent<OcclusionManager>();
+            }
         }
 
         private void EnsureDemoController()

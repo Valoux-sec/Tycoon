@@ -13,9 +13,11 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Start()
         {
-            var benches = FindObjectsByType<Building>(FindObjectsSortMode.None);
+            var benches = FindObjectsByType<Building>();
             foreach (var bench in benches)
             {
+                bench.OnRepairCompleted += OnRepairComplete;
+
                 var fx = new GameObject($"FX_{bench.name}");
                 fx.transform.SetParent(bench.transform);
                 fx.transform.localPosition = new Vector3(0, 0.5f, 0);

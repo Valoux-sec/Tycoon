@@ -1,4 +1,5 @@
 using UnityEngine;
+using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.Utils
 {
@@ -45,6 +46,8 @@ namespace ElectronicsRepairTycoon.Utils
                 var capMat = NewMat(TechBlue, 0.4f);
                 cap.GetComponent<MeshRenderer>().material = capMat;
             }
+
+            root.AddComponent<OcclusionTarget>();
 
             var lArm = CreateLimb("ArmL", new Vector3(-s * 0.5f, s * 0.65f, 0), new Vector3(s * 0.08f, s * 0.3f, s * 0.08f));
             lArm.transform.SetParent(root.transform);

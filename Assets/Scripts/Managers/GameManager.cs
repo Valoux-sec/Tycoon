@@ -4,9 +4,6 @@ using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.Managers
 {
-    /// <summary>
-    /// Coordinates initialization, state flow, and loads/saves.
-    /// </summary>
     public class GameManager : MonoBehaviour
     {
         public static GameManager Instance { get; private set; }
@@ -28,12 +25,17 @@ namespace ElectronicsRepairTycoon.Managers
             Instance = this;
             DontDestroyOnLoad(gameObject);
 
-            // Dynamically locate components if they are not pre-wired in inspector
             if (saveManager == null) saveManager = GetComponentInChildren<SaveManager>();
             if (moneyManager == null) moneyManager = GetComponentInChildren<MoneyManager>();
             if (timeManager == null) timeManager = GetComponentInChildren<TimeManager>();
 
-            // Bootstrap the workshop (sprites, data, demo) so it runs immediately at play
+            if (timeManager == null)
+            {
+                var tmGo = new GameObject("TimeManager");
+                tmGo.transform.SetParent(transform);
+                timeManager = tmGo.AddComponent<TimeManager>();
+            }
+
             if (GetComponent<WorkshopSceneBootstrap>() == null)
             {
                 gameObject.AddComponent<WorkshopSceneBootstrap>();
@@ -61,7 +63,6 @@ namespace ElectronicsRepairTycoon.Managers
 
         private void OnApplicationQuit()
         {
-            // Auto-save on exit
             if (saveManager != null)
             {
                 saveManager.SaveGame();

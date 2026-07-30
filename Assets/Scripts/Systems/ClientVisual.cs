@@ -40,7 +40,8 @@ namespace ElectronicsRepairTycoon.Systems
             if (animator == null)
                 animator = GetComponentInChildren<CharacterAnimator3D>();
 
-            SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
+            if (WorkshopLayout.Instance != null)
+                SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
         }
 
         private void Update()
@@ -89,11 +90,13 @@ namespace ElectronicsRepairTycoon.Systems
             if (currentState == ClientVisualState.Walking)
             {
                 int queueIndex = GetQueueIndex();
-                if (queueIndex >= 0)
-                {
-                    Transform seat = WorkshopLayout.Instance.GetWaitingSeat(queueIndex);
+                Transform seat = null;
+                if (queueIndex >= 0 && WorkshopLayout.Instance != null)
+                    seat = WorkshopLayout.Instance.GetWaitingSeat(queueIndex);
+                if (seat != null)
                     SetDestination(seat.position, ClientVisualState.Waiting);
-                }
+                else
+                    SetDestination(transform.position, ClientVisualState.Waiting);
             }
             else if (currentState == ClientVisualState.Leaving)
             {
@@ -125,7 +128,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else
             {
-                if (currentState != ClientVisualState.Leaving)
+                if (currentState != ClientVisualState.Leaving && WorkshopLayout.Instance != null)
                 {
                     SetDestination(WorkshopLayout.Instance.exitPoint.position, ClientVisualState.Leaving);
                 }
@@ -134,7 +137,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void LeaveShop()
         {
-            SetDestination(WorkshopLayout.Instance.exitPoint.position, ClientVisualState.Leaving);
+            if (WorkshopLayout.Instance != null)
+                SetDestination(WorkshopLayout.Instance.exitPoint.position, ClientVisualState.Leaving);
         }
     }
 }

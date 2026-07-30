@@ -24,6 +24,7 @@ namespace ElectronicsRepairTycoon.Systems
         private Vector3 targetDestination;
         private Vector3 idlePosition;
         private CharacterAnimator3D animator;
+        private Transform benchDeviceIconParent;
 
         public TechVisualState CurrentState => currentState;
 
@@ -40,6 +41,10 @@ namespace ElectronicsRepairTycoon.Systems
             if (targetBench == null)
                 targetBench = FindAnyObjectByType<Building>();
 
+            var benchVisual = GameObject.Find("RepairBenchVisual");
+            if (benchVisual != null)
+                benchDeviceIconParent = benchVisual.transform.Find("ActiveDeviceIcon");
+
             FindBenchDeviceModel();
 
             if (animator == null)
@@ -55,7 +60,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Update()
         {
-            if (targetBench == null) return;
+            if (targetBench == null || WorkshopLayout.Instance == null) return;
 
             bool isRepairing = targetBench.ActiveJob != null;
 
@@ -110,8 +115,7 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 if (benchDeviceModel == null || !benchDeviceModel.activeInHierarchy)
                 {
-                    Transform iconParent = GameObject.Find("RepairBenchVisual")?.transform.Find("ActiveDeviceIcon");
-                    if (iconParent != null)
+                    if (benchDeviceIconParent != null)
                     {
                         string cat = "Smartphone";
                         if (CustomerManager.Instance != null)
@@ -120,7 +124,7 @@ namespace ElectronicsRepairTycoon.Systems
                             if (dev != null) cat = dev.category.ToString();
                         }
                         benchDeviceModel = ModelGenerator.CreateDeviceModel(cat);
-                        benchDeviceModel.transform.SetParent(iconParent);
+                        benchDeviceModel.transform.SetParent(benchDeviceIconParent);
                         benchDeviceModel.transform.localPosition = Vector3.zero;
                         benchDeviceModel.transform.localScale = Vector3.one;
                     }
@@ -160,6 +164,10 @@ namespace ElectronicsRepairTycoon.Systems
                 case DeviceCategory.Laptop: return new Color(0.05f, 0.4f, 0.85f);
                 case DeviceCategory.Console: return new Color(0.0f, 0.7f, 0.4f);
                 case DeviceCategory.PC: return new Color(0.6f, 0.3f, 0.8f);
+                case DeviceCategory.TV: return new Color(0.9f, 0.2f, 0.2f);
+                case DeviceCategory.Drone: return new Color(0.3f, 0.7f, 0.7f);
+                case DeviceCategory.Smartwatch: return new Color(0.2f, 0.8f, 0.5f);
+                case DeviceCategory.Tablette: return new Color(0.7f, 0.4f, 0.6f);
                 default: return new Color(0.2f, 0.6f, 1.0f);
             }
         }

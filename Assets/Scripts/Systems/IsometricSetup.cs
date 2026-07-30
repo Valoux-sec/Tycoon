@@ -38,6 +38,9 @@ namespace ElectronicsRepairTycoon.Systems
             camData.renderShadows = true;
             camData.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             camData.antialiasingQuality = UnityEngine.Rendering.Universal.AntialiasingQuality.Low;
+
+            if (cam.GetComponent<CameraController>() == null)
+                cam.gameObject.AddComponent<CameraController>();
         }
 
         private void SetupLighting()
@@ -110,7 +113,7 @@ namespace ElectronicsRepairTycoon.Systems
                 MoveWaypoint(layout.entrancePoint, new Vector3(-7.2f, 0, 3.2f));
                 MoveWaypoint(layout.counterPoint, new Vector3(-3, 0, 0.2f));
                 MoveWaypoint(layout.exitPoint, new Vector3(-7.2f, 0, -3.2f));
-                MoveWaypoint(layout.repairBenchPoint, new Vector3(3, 0, 0.8f));
+                MoveWaypoint(layout.repairBenchPoint, new Vector3(2.2f, 0, 0.2f));
 
                 if (layout.waitingSeats != null && layout.waitingSeats.Length >= 3)
                 {
@@ -207,6 +210,11 @@ namespace ElectronicsRepairTycoon.Systems
             mat.color = name.StartsWith("Baseboard") ? new Color(0.15f, 0.15f, 0.17f) : new Color(0.27f, 0.26f, 0.25f);
             mat.SetFloat("_Smoothness", 0.2f);
             wall.GetComponent<MeshRenderer>().material = mat;
+
+            if (!name.StartsWith("Baseboard"))
+            {
+                wall.AddComponent<OccludableObject>();
+            }
         }
 
         private void RemoveExistingMesh(string name)
@@ -301,6 +309,8 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var parent = GameObject.Find("DeviceShelf");
             if (parent == null) return;
+
+            parent.AddComponent<OccludableObject>();
 
             var shelf = new GameObject("ShelfModel");
             shelf.transform.SetParent(parent.transform);
