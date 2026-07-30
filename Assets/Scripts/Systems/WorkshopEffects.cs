@@ -101,7 +101,10 @@ namespace ElectronicsRepairTycoon.Systems
             if (hasJob)
             {
                 progressBar.SetActive(true);
-                float progress = 1f - (bench.ActiveJob.remainingRepairTime / bench.ActiveJob.baseRepairTime);
+                float baseTime = bench.ActiveJob.baseRepairTime;
+                float progress = baseTime > 0.001f 
+                    ? 1f - (bench.ActiveJob.remainingRepairTime / baseTime)
+                    : 1f;
                 progressFill.transform.localScale = new Vector3(Mathf.Clamp01(progress) * 0.98f, 0.7f, 0.7f);
                 progressFill.transform.localPosition = new Vector3(-0.49f + Mathf.Clamp01(progress) * 0.49f, 0, 0.001f);
 

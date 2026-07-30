@@ -29,7 +29,6 @@ namespace ElectronicsRepairTycoon.Managers
         public event Action OnProgressionChanged;
         public event Action<int> OnShopLevelChanged;
         public event Action<string> OnWorkbenchPurchased;
-        public event Action OnTechniciansChanged;
         public event Action<string> OnTrainingCompleted;
         public event Action<string> OnResearchCompleted;
         public event Action<string, int> OnContractProgressChanged;

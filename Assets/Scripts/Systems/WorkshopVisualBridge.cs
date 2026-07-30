@@ -116,6 +116,8 @@ namespace ElectronicsRepairTycoon.Systems
             ClientVisual visual = clientGO.GetComponent<ClientVisual>();
             visual.Initialize(customer.id, WorkshopLayout.Instance.entrancePoint.position);
 
+            clientGO.AddComponent<OcclusionTarget>();
+
             instantiatedClients.Add(customer.id, visual);
         }
 
@@ -168,6 +170,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             instantiatedTechs.Add(techGO.GetComponent<TechnicianVisual>());
+            techGO.AddComponent<OcclusionTarget>();
         }
 
         #region Procedural Sprite fallbacks if none are in assets
