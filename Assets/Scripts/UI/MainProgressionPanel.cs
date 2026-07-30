@@ -318,49 +318,39 @@ namespace ElectronicsRepairTycoon.UI
         private void RenderTechniciansTab()
         {
             var pm = ProgressionManager.Instance;
-            var mm = MoneyManager.Instance;
             if (pm?.content == null) return;
 
             MakeTitle("Recrutement de Techniciens");
-            MakeDesc("Chaque technicien peut être affecté à un établi.");
+            MakeDesc($"Établis: {pm.GetHiredTechnicianCount()} / {pm.GetMaxTechnicians()}");
 
             float y = 80;
             foreach (var role in pm.content.technicianRoles)
             {
-                bool owned = pm.IsPurchased(role.id);
-                bool canAfford = mm != null && mm.Money >= role.hiringCost;
-                bool levelOk = true;
+                bool hired = pm.IsTechnicianHired(role.id);
+                bool canHire = pm.CanHireTechnician(role.id);
+                bool atCapacity = pm.GetHiredTechnicianCount() >= pm.GetMaxTechnicians() && !hired;
 
-                string hireLabel = owned ? "EMBAUCHÉ" : $"Embaucher {Format(role.hiringCost)}";
+                string hireLabel = hired ? "EMBAUCHÉ" : $"Embaucher {Format(role.hiringCost)}";
 
                 var entry = CreateBaseEntry(role.id, contentArea, y, 70);
                 y += 75;
 
                 var nameText = entry.transform.Find("Name").GetComponent<TextMeshProUGUI>();
-                nameText.text = owned
+                nameText.text = hired
                     ? $"<b>{role.roleName}</b> <color=#4ADE80>EMBAUCHÉ</color>"
                     : $"<b>{role.roleName}</b>";
 
                 var descText = entry.transform.Find("Desc").GetComponent<TextMeshProUGUI>();
                 descText.text = $"{role.description}\n<color=#888>Salaire: {Format(role.dailyWage)}/jour | Spécialité: {role.specialization} | Vitesse: {role.baseSpeed * 100:F0}%</color>";
 
-                if (!owned)
+                if (!hired)
                 {
-                    var costLabel = CreateCostLabel(entry, role.hiringCost, !canAfford);
-                    CreateBuyButton(entry, hireLabel, canAfford && levelOk, () =>
+                    var costLabel = CreateCostLabel(entry, role.hiringCost, !canHire);
+                    if (atCapacity) costLabel.text = "SLOT PLEIN";
+                    CreateBuyButton(entry, hireLabel, canHire, () =>
                     {
-                        if (canAfford && mm.TrySpendMoney(role.hiringCost))
+                        if (pm.HireTechnician(role.id))
                         {
-                            var data = ScriptableObject.CreateInstance<EmployeeData>();
-                            data.id = role.id;
-                            data.employeeName = role.roleName;
-                            data.level = 1;
-                            data.dailyWage = role.dailyWage;
-                            data.speedMultiplier = role.baseSpeed;
-                            data.qualityBonus = role.baseQuality;
-                            data.specialization = role.specialization;
-                            if (EmployeeManager.Instance != null)
-                                EmployeeManager.Instance.HireEmployee(data);
                             Refresh();
                         }
                     });
@@ -472,9 +462,9 @@ namespace ElectronicsRepairTycoon.UI
             float y = 80;
             foreach (var contract in pm.content.contracts)
             {
-                bool completed = pm.IsPurchased(contract.id);
+                bool completed = pm.IsContractCompleted(contract.id);
                 bool canStart = pm.CanStartContract(contract.id);
-                bool inProgress = false;
+                bool inProgress = pm.IsContractActive(contract.id);
 
                 var entry = CreateBaseEntry(contract.id, contentArea, y, 70);
                 y += 75;
@@ -482,10 +472,9 @@ namespace ElectronicsRepairTycoon.UI
                 var nameText = entry.transform.Find("Name").GetComponent<TextMeshProUGUI>();
                 if (completed)
                     nameText.text = $"<b>{contract.title}</b> <color=#4ADE80>TERMINÉ</color>";
-                else if (pm.IsPurchased(contract.id))
+                else if (inProgress)
                 {
                     nameText.text = $"<b>{contract.title}</b> <color=#FBBF24>EN COURS</color>";
-                    inProgress = true;
                 }
                 else
                     nameText.text = $"<b>{contract.title}</b>";

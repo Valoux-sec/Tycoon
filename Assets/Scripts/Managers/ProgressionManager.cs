@@ -47,11 +47,10 @@ namespace ElectronicsRepairTycoon.Managers
                 return;
             }
             Instance = this;
-        }
 
-        private void Start()
-        {
-            if (content == null)
+            // Initialize content as early as possible so LoadState can safely query it.
+            // If no asset is assigned, or the assigned asset has no data, fall back to defaults.
+            if (content == null || content.shopLevels == null || content.shopLevels.Count == 0)
             {
                 content = ProgressionContent.CreateDefault();
             }
@@ -344,7 +343,7 @@ namespace ElectronicsRepairTycoon.Managers
             if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
 
             purchasedIds.Add(receptionId);
-            if (def.satisfactionBonus > 0)
+            if (def.reputationBonus > 0)
             {
                 MoneyManager.Instance?.AddReputation(def.reputationBonus);
             }
@@ -449,7 +448,7 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 var def = FindContract(contractId);
                 if (def == null) continue;
-                if (def.requiredCategory != DeviceCategory.Smartphone && def.requiredCategory != category) continue;
+                if (def.requiredCategory != category) continue;
 
                 contractProgress[contractId] = contractProgress.GetValueOrDefault(contractId, 0) + 1;
                 int current = contractProgress[contractId];
@@ -709,6 +708,61 @@ namespace ElectronicsRepairTycoon.Managers
             return purchasedIds.Contains(id);
         }
 
+        public bool IsContractActive(string id)
+        {
+            return activeContractIds.Contains(id);
+        }
+
+        public bool IsContractCompleted(string id)
+        {
+            return completedContractIds.Contains(id);
+        }
+
+        public bool IsTechnicianHired(string technicianId)
+        {
+            return hiredTechnicianIds.Contains(technicianId);
+        }
+
+        public bool CanHireTechnician(string technicianId)
+        {
+            if (hiredTechnicianIds.Contains(technicianId)) return false;
+            var def = content?.technicianRoles.Find(t => t.id == technicianId);
+            if (def == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.hiringCost) return false;
+            return hiredTechnicianIds.Count < GetMaxTechnicians();
+        }
+
+        public bool HireTechnician(string technicianId)
+        {
+            if (!CanHireTechnician(technicianId)) return false;
+            var def = content?.technicianRoles.Find(t => t.id == technicianId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.hiringCost)) return false;
+
+            hiredTechnicianIds.Add(technicianId);
+            purchasedIds.Add(technicianId);
+
+            var data = ScriptableObject.CreateInstance<EmployeeData>();
+            data.id = def.id;
+            data.employeeName = def.roleName;
+            data.level = 1;
+            data.dailyWage = def.dailyWage;
+            data.speedMultiplier = def.baseSpeed;
+            data.qualityBonus = def.baseQuality;
+            data.specialization = def.specialization;
+
+            EmployeeManager.Instance?.HireEmployee(data);
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Technician hired: {def.roleName}");
+            return true;
+        }
+
+        public int GetHiredTechnicianCount()
+        {
+            return hiredTechnicianIds.Count;
+        }
+
         public HashSet<string> GetPurchasedIds()
         {
             return new HashSet<string>(purchasedIds);
@@ -781,20 +835,24 @@ namespace ElectronicsRepairTycoon.Managers
 
         public void LoadState(SaveData saveData)
         {
-            purchasedIds = new HashSet<string>(saveData.progressionPurchasedIds);
+            purchasedIds = new HashSet<string>(saveData.progressionPurchasedIds ?? new List<string>());
             currentShopLevelIndex = saveData.shopLevelIndex;
-            purchasedWorkbenchIds = new List<string>(saveData.purchasedWorkbenchIds);
-            hiredTechnicianIds = new List<string>(saveData.hiredTechnicianIds);
-            completedTrainingIds = new List<string>(saveData.completedTrainingIds);
-            activatedSupplierIds = new List<string>(saveData.activatedSupplierIds);
-            completedResearchIds = new List<string>(saveData.completedResearchIds);
-            activeContractIds = new List<string>(saveData.activeContractIds);
-            completedContractIds = new List<string>(saveData.completedContractIds);
+            purchasedWorkbenchIds = new List<string>(saveData.purchasedWorkbenchIds ?? new List<string>());
+            hiredTechnicianIds = new List<string>(saveData.hiredTechnicianIds ?? new List<string>());
+            completedTrainingIds = new List<string>(saveData.completedTrainingIds ?? new List<string>());
+            activatedSupplierIds = new List<string>(saveData.activatedSupplierIds ?? new List<string>());
+            completedResearchIds = new List<string>(saveData.completedResearchIds ?? new List<string>());
+            activeContractIds = new List<string>(saveData.activeContractIds ?? new List<string>());
+            completedContractIds = new List<string>(saveData.completedContractIds ?? new List<string>());
             contractProgress = new Dictionary<string, int>();
-            for (int i = 0; i < saveData.contractProgressKeys.Count && i < saveData.contractProgressValues.Count; i++)
+
+            var progressKeys = saveData.contractProgressKeys ?? new List<string>();
+            var progressValues = saveData.contractProgressValues ?? new List<int>();
+            for (int i = 0; i < progressKeys.Count && i < progressValues.Count; i++)
             {
-                contractProgress[saveData.contractProgressKeys[i]] = saveData.contractProgressValues[i];
+                contractProgress[progressKeys[i]] = progressValues[i];
             }
+
             OnProgressionChanged?.Invoke();
         }
 

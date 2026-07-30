@@ -26,20 +26,33 @@ namespace ElectronicsRepairTycoon.Systems
         private CharacterAnimator3D animator;
         private Transform benchDeviceIconParent;
 
+        // Unique employee id + personal offset so each tech stands at a different spot near their bench.
+        private string employeeId;
+        private Vector3 benchOffset = Vector3.zero;
+
         public TechVisualState CurrentState => currentState;
+        public string EmployeeId => employeeId;
 
         public void SetAnimator(CharacterAnimator3D a)
         {
             animator = a;
         }
 
+        /// <summary>
+        /// Called by WorkshopVisualBridge after spawning. Links this visual to an employee
+        /// and sets a unique offset so multiple techs don't stand on the same spot.
+        /// </summary>
+        public void Initialize(string empId, Vector3 offset)
+        {
+            employeeId = empId;
+            benchOffset = offset;
+        }
+
         private void Start()
         {
+            // Fallback idle position (will be overridden once we know the assigned bench).
             idlePosition = transform.position;
             targetDestination = idlePosition;
-
-            if (targetBench == null)
-                targetBench = FindAnyObjectByType<Building>();
 
             var benchVisual = GameObject.Find("RepairBenchVisual");
             if (benchVisual != null)
@@ -60,12 +73,34 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Update()
         {
-            if (targetBench == null || WorkshopLayout.Instance == null) return;
+            // Dynamically find the bench assigned to this employee.
+            if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
+            {
+                string assignedBenchId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
+                if (!string.IsNullOrEmpty(assignedBenchId))
+                {
+                    if (targetBench == null || targetBench.BuildingId != assignedBenchId)
+                    {
+                        var allBenches = FindObjectsByType<Building>(FindObjectsSortMode.None);
+                        foreach (var b in allBenches)
+                        {
+                            if (b.BuildingId == assignedBenchId) { targetBench = b; break; }
+                        }
+                    }
+                }
+            }
+
+            // Fallback: if no bench assigned yet (free agent, or before demo controller runs), grab any bench.
+            if (targetBench == null)
+                targetBench = FindAnyObjectByType<Building>();
+
+            if (targetBench == null) return;
 
             bool isRepairing = targetBench.ActiveJob != null;
 
+            // Each technician walks to their own bench (plus a personal offset) instead of a shared waypoint.
             if (isRepairing)
-                targetDestination = WorkshopLayout.Instance.repairBenchPoint.position;
+                targetDestination = targetBench.transform.position + benchOffset;
             else
                 targetDestination = idlePosition;
 
@@ -78,9 +113,15 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 SetState(TechVisualState.Walking);
             }
+            else if (isRepairing)
+            {
+                // Once arrived at bench, update idle position so they stay nearby when job finishes.
+                idlePosition = targetBench.transform.position + benchOffset;
+                SetState(TechVisualState.Repairing);
+            }
             else
             {
-                SetState(isRepairing ? TechVisualState.Repairing : TechVisualState.Idle);
+                SetState(TechVisualState.Idle);
             }
 
             UpdateBenchDevice();

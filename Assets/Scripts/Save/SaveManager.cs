@@ -9,11 +9,30 @@ namespace ElectronicsRepairTycoon.Save
     /// </summary>
     public class SaveManager : MonoBehaviour
     {
+        public const string SaveFileName = "savegame.json";
+
         private string saveFilePath;
 
         private void Awake()
         {
-            saveFilePath = Path.Combine(Application.persistentDataPath, "savegame.json");
+            saveFilePath = Path.Combine(Application.persistentDataPath, SaveFileName);
+        }
+
+        /// <summary>
+        /// Deletes the save file if it exists.
+        /// </summary>
+        public static void DeleteSave()
+        {
+            string path = Path.Combine(Application.persistentDataPath, SaveFileName);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+                Debug.Log($"Save file deleted: {path}");
+            }
+            else
+            {
+                Debug.Log("No save file to delete.");
+            }
         }
 
         /// <summary>
@@ -89,7 +108,14 @@ namespace ElectronicsRepairTycoon.Save
                 {
                     if (mono is ISaveable saveable)
                     {
-                        saveable.LoadState(data);
+                        try
+                        {
+                            saveable.LoadState(data);
+                        }
+                        catch (System.Exception ex)
+                        {
+                            Debug.LogError($"LoadState failed on {mono.GetType().Name} ({mono.name}): {ex}");
+                        }
                     }
                 }
 

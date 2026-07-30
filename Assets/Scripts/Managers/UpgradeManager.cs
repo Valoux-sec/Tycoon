@@ -152,7 +152,7 @@ namespace ElectronicsRepairTycoon.Managers
 
         public void LoadState(SaveData saveData)
         {
-            purchasedUpgradeIds = new HashSet<string>(saveData.purchasedUpgradeIds);
+            purchasedUpgradeIds = new HashSet<string>(saveData.purchasedUpgradeIds ?? new List<string>());
             OnUpgradesChanged?.Invoke();
         }
 

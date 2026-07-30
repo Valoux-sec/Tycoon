@@ -44,12 +44,8 @@ namespace ElectronicsRepairTycoon.Managers
 
         private void Start()
         {
-            var bootstrap = GetComponent<WorkshopSceneBootstrap>();
-            if (bootstrap != null)
-            {
-                bootstrap.InitializeData();
-                bootstrap.Enable3D();
-            }
+            // WorkshopSceneBootstrap runs its own initialization in Start().
+            // Avoid calling InitializeData/Enable3D here to prevent duplicate 3D environment creation.
 
             if (saveManager != null)
             {

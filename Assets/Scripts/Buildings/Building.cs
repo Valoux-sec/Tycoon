@@ -4,6 +4,7 @@ using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Systems;
 using ElectronicsRepairTycoon.Save;
 using System;
+using System.Collections.Generic;
 
 namespace ElectronicsRepairTycoon.Buildings
 {
@@ -22,6 +23,9 @@ namespace ElectronicsRepairTycoon.Buildings
 
         private RepairJob activeJob = null;
         private string assignedEmployeeId = null;
+
+        // Fast lookup of customers whose devices are currently being repaired on any bench.
+        private static HashSet<string> customersInRepair = new HashSet<string>();
 
         // Custom events for UI updates
         public event Action<Building> OnWorkstationStateChanged;
@@ -89,6 +93,9 @@ namespace ElectronicsRepairTycoon.Buildings
                 }
             }
 
+            // Clamp speed so a negative or zero multiplier cannot halt or reverse progress.
+            totalSpeedModifier = Mathf.Max(0.1f, totalSpeedModifier);
+
             // Progress the job
             activeJob.remainingRepairTime -= deltaTime * totalSpeedModifier;
             OnRepairProgressChanged?.Invoke(activeJob.baseRepairTime - activeJob.remainingRepairTime, activeJob.baseRepairTime);
@@ -108,6 +115,10 @@ namespace ElectronicsRepairTycoon.Buildings
 
             activeJob = job;
             activeJob.state = RepairState.InProgress;
+            if (!string.IsNullOrEmpty(activeJob.customerId))
+            {
+                customersInRepair.Add(activeJob.customerId);
+            }
             OnWorkstationStateChanged?.Invoke(this);
             OnRepairProgressChanged?.Invoke(0, activeJob.baseRepairTime);
             return true;
@@ -119,6 +130,11 @@ namespace ElectronicsRepairTycoon.Buildings
         public void CancelRepair()
         {
             if (activeJob == null) return;
+
+            if (!string.IsNullOrEmpty(activeJob.customerId))
+            {
+                customersInRepair.Remove(activeJob.customerId);
+            }
 
             activeJob.state = RepairState.Waiting;
             activeJob.remainingRepairTime = activeJob.baseRepairTime;
@@ -145,6 +161,16 @@ namespace ElectronicsRepairTycoon.Buildings
             }
 
             double payout = activeJob.repairPrice;
+
+            // Deduct material cost from the payout rather than requiring upfront funds.
+            // Cap the cost so the player always earns a net profit and never gets soft-locked.
+            double materialCost = 0.0;
+            if (device != null)
+            {
+                materialCost = Math.Min(device.difficulty * 5.0, payout * 0.5);
+            }
+            double netPayout = payout - materialCost;
+
             int xpReward = device != null ? device.xpReward : 15;
             float reputationReward = device != null ? device.reputationReward : 1.5f;
 
@@ -168,7 +194,7 @@ namespace ElectronicsRepairTycoon.Buildings
             // Give rewards to Player
             if (MoneyManager.Instance != null)
             {
-                MoneyManager.Instance.AddMoney(payout);
+                MoneyManager.Instance.AddMoney(netPayout);
                 MoneyManager.Instance.AddReputation(reputationReward);
                 MoneyManager.Instance.AddXP(xpReward);
                 MoneyManager.Instance.IncrementRepairsCompleted();
@@ -195,10 +221,14 @@ namespace ElectronicsRepairTycoon.Buildings
             OnRepairCompleted?.Invoke(this);
 
             // Clear bench
+            if (!string.IsNullOrEmpty(activeJob.customerId))
+            {
+                customersInRepair.Remove(activeJob.customerId);
+            }
             activeJob = null;
             OnWorkstationStateChanged?.Invoke(this);
             OnRepairProgressChanged?.Invoke(0, 1);
-            Debug.Log($"Repair complete! Earned {payout}€, +{reputationReward:F1} Reputation, +{xpReward} XP.");
+            Debug.Log($"Repair complete! Earned {netPayout}€ (parts cost {materialCost}€), +{reputationReward:F1} Reputation, +{xpReward} XP.");
         }
 
         /// <summary>
@@ -238,6 +268,14 @@ namespace ElectronicsRepairTycoon.Buildings
             }
         }
 
+        /// <summary>
+        /// Returns true if the given customer currently has a device being repaired on any bench.
+        /// </summary>
+        public static bool IsCustomerInRepair(string customerId)
+        {
+            return !string.IsNullOrEmpty(customerId) && customersInRepair.Contains(customerId);
+        }
+
         #region Save/Load System (ISaveable)
 
         public void SaveState(SaveData saveData)
@@ -275,7 +313,9 @@ namespace ElectronicsRepairTycoon.Buildings
 
         public void LoadState(SaveData saveData)
         {
-            var state = saveData.buildings.Find(b => b.buildingId == BuildingId);
+            var buildings = saveData.buildings ?? new List<BuildingSaveState>();
+            var activeJobs = saveData.activeJobs ?? new List<RepairJobSaveState>();
+            var state = buildings.Find(b => b.buildingId == BuildingId);
             if (state != null)
             {
                 isUnlocked = state.isUnlocked;
@@ -283,7 +323,7 @@ namespace ElectronicsRepairTycoon.Buildings
 
                 if (!string.IsNullOrEmpty(state.activeJobId))
                 {
-                    var jState = saveData.activeJobs.Find(j => j.jobId == state.activeJobId);
+                    var jState = activeJobs.Find(j => j.jobId == state.activeJobId);
                     if (jState != null)
                     {
                         activeJob = new RepairJob(jState.jobId, jState.customerId, jState.deviceDataId, jState.baseRepairTime, jState.repairPrice)
@@ -291,6 +331,10 @@ namespace ElectronicsRepairTycoon.Buildings
                             remainingRepairTime = jState.remainingRepairTime,
                             state = (RepairState)jState.state
                         };
+                        if (!string.IsNullOrEmpty(activeJob.customerId))
+                        {
+                            customersInRepair.Add(activeJob.customerId);
+                        }
                     }
                 }
                 else

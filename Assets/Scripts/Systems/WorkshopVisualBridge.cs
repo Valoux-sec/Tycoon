@@ -17,7 +17,7 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private GameObject technicianVisualTemplate;
 
         private Dictionary<string, ClientVisual> instantiatedClients = new Dictionary<string, ClientVisual>();
-        private List<TechnicianVisual> instantiatedTechs = new List<TechnicianVisual>();
+        private Dictionary<string, TechnicianVisual> instantiatedTechs = new Dictionary<string, TechnicianVisual>();
 
         private void Start()
         {
@@ -125,30 +125,58 @@ namespace ElectronicsRepairTycoon.Systems
 
         /// <summary>
         /// Spawns 2D Technician characters based on hired employees list in EmployeeManager.
+        /// Each technician gets a unique bench assignment and offset so paths never cross.
         /// </summary>
         private void SyncTechniciansWithManager()
         {
             if (EmployeeManager.Instance == null || WorkshopLayout.Instance == null) return;
 
             var hired = EmployeeManager.Instance.GetHiredEmployees();
+            HashSet<string> currentEmpIds = new HashSet<string>();
 
-            // Simple prototype approach: Ensure we have at least 1 technician present (either player or hired employee)
+            // Keep at least 1 visual for the demo / player, even before auto-hire kicks in.
             int targetTechCount = Mathf.Max(1, hired.Count);
 
-            while (instantiatedTechs.Count < targetTechCount)
+            float offsetIndex = 0f;
+            foreach (var emp in hired)
             {
-                SpawnTechnicianVisual();
+                currentEmpIds.Add(emp.id);
+                if (!instantiatedTechs.ContainsKey(emp.id))
+                {
+                    Vector3 offset = new Vector3(-0.5f + offsetIndex * 0.7f, 0, -0.2f);
+                    SpawnTechnicianVisual(emp, offset);
+                }
+                offsetIndex++;
             }
 
-            while (instantiatedTechs.Count > targetTechCount)
+            // If no employees are hired yet, spawn a placeholder free-agent tech.
+            if (hired.Count == 0 && instantiatedTechs.Count == 0)
             {
-                var tech = instantiatedTechs[instantiatedTechs.Count - 1];
-                instantiatedTechs.RemoveAt(instantiatedTechs.Count - 1);
-                Destroy(tech.gameObject);
+                var placeholderEmp = ScriptableObject.CreateInstance<EmployeeData>();
+                placeholderEmp.id = "free_agent";
+                placeholderEmp.employeeName = "Vous";
+                placeholderEmp.level = 1;
+                placeholderEmp.dailyWage = 0;
+                placeholderEmp.speedMultiplier = 1f;
+                placeholderEmp.qualityBonus = 1f;
+                currentEmpIds.Add(placeholderEmp.id);
+                SpawnTechnicianVisual(placeholderEmp, Vector3.zero);
             }
+
+            // Remove technicians that were fired / no longer hired.
+            var idsToRemove = new List<string>();
+            foreach (var pair in instantiatedTechs)
+            {
+                if (!currentEmpIds.Contains(pair.Key))
+                {
+                    if (pair.Value != null) Destroy(pair.Value.gameObject);
+                    idsToRemove.Add(pair.Key);
+                }
+            }
+            foreach (var id in idsToRemove) instantiatedTechs.Remove(id);
         }
 
-        private void SpawnTechnicianVisual()
+        private void SpawnTechnicianVisual(EmployeeData emp, Vector3 offset)
         {
             GameObject techGO;
             if (technicianVisualTemplate != null)
@@ -157,11 +185,8 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else
             {
-                techGO = new GameObject("TechnicianVisual", typeof(TechnicianVisual));
+                techGO = new GameObject($"Technician_{emp.employeeName}", typeof(TechnicianVisual));
                 techGO.transform.SetParent(transform);
-                // Calculate unique position for this technician based on existing techs
-                Vector3 spawnPosition = CalculateTechnicianSpawnPosition();
-                techGO.transform.position = spawnPosition;
 
                 var model = ModelGenerator.CreateChibiCharacter(true);
                 model.transform.SetParent(techGO.transform);
@@ -173,28 +198,17 @@ namespace ElectronicsRepairTycoon.Systems
                 techVis.SetAnimator(anim);
             }
 
-            instantiatedTechs.Add(techGO.GetComponent<TechnicianVisual>());
+            var visual = techGO.GetComponent<TechnicianVisual>();
+            visual.Initialize(emp.id, offset);
+
+            // Spawn inside the workshop at the original position, with offset per tech.
+            Vector3 spawnPos = new Vector3(-1f, 0, 1f) + Vector3.right * instantiatedTechs.Count * 0.8f;
+            techGO.transform.position = spawnPos;
+
+            instantiatedTechs.Add(emp.id, visual);
             techGO.AddComponent<OcclusionTarget>();
             if (OcclusionManager.Instance != null)
                 OcclusionManager.Instance.RegisterTarget(techGO.transform);
-        }
-
-        private Vector3 CalculateTechnicianSpawnPosition()
-        {
-            // Start with a base position
-            Vector3 basePosition = new Vector3(-1f, 0, 1f);
-            
-            // Calculate a unique offset for each new technician
-            int techCount = instantiatedTechs.Count;
-            if (techCount > 0)
-            {
-                // Calculate offset based on how many technicians exist
-                // Each new tech moves further away from the base position
-                float offsetX = techCount * 0.8f; // Move 0.8 units right for each new tech
-                return basePosition + Vector3.right * offsetX;
-            }
-            
-            return basePosition;
         }
 
         #region Procedural Sprite fallbacks if none are in assets

@@ -12,6 +12,8 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private float tiltAngle = 35f;
         [SerializeField] private float rotateAngle = -45f;
 
+        private bool environmentCreated = false;
+
         private void Start()
         {
             SetupCamera();
@@ -107,10 +109,15 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void Create3DEnvironment()
         {
+            // Prevent double-creation when called from both IsometricSetup.Start()
+            // and WorkshopSceneBootstrap.Enable3D().
+            if (environmentCreated) return;
+            environmentCreated = true;
+
             var layout = FindAnyObjectByType<WorkshopLayout>();
             if (layout != null)
             {
-                MoveWaypoint(layout.entrancePoint, new Vector3(0, 0, -4.2f));
+                MoveWaypoint(layout.entrancePoint, new Vector3(0, 0, -4.5f));
                 MoveWaypoint(layout.counterPoint, new Vector3(-3, 0, 0.2f));
                 MoveWaypoint(layout.exitPoint, new Vector3(0, 0, 4.2f));
                 MoveWaypoint(layout.repairBenchPoint, new Vector3(2.2f, 0, 0.2f));
@@ -211,18 +218,8 @@ namespace ElectronicsRepairTycoon.Systems
             mat.SetFloat("_Smoothness", 0.2f);
             wall.GetComponent<MeshRenderer>().material = mat;
 
-            if (name == "Wall_Bottom")
-            {
-                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                mat.SetFloat("_Surface", 1f);
-                mat.SetInt("_Blend", 0);
-                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                mat.SetInt("_ZWrite", 0);
-                mat.renderQueue = 3000;
-                mat.color = new Color(0.27f, 0.26f, 0.25f, 0.4f);
-            }
-
+            // All walls (including Wall_Bottom) use the occlusion system: the wall stays
+            // a solid Lit material but fades when it blocks the view of a character.
             if (!name.StartsWith("Baseboard"))
             {
                 wall.AddComponent<OccludableObject>();

@@ -15,7 +15,9 @@ namespace ElectronicsRepairTycoon.Systems
             if (shader == null) return;
             s_shaderGuard = new Material(shader);
             s_shaderGuard.SetFloat("_Surface", 1f);
+            s_shaderGuard.SetFloat("_Blend", 0f);
             s_shaderGuard.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            s_shaderGuard.EnableKeyword("_BLENDMODE_ALPHA");
             s_shaderGuard.name = "OcclusionGuard_Transparent";
         }
 

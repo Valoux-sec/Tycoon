@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Save;
 using ElectronicsRepairTycoon.Systems;
 
@@ -39,6 +40,12 @@ namespace ElectronicsRepairTycoon.Managers
             }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+
+            // Ensure the device pool is never null, even if the serialized field was cleared.
+            if (possibleDevices == null)
+            {
+                possibleDevices = new List<DeviceData>();
+            }
         }
 
         private void Start()
@@ -76,6 +83,11 @@ namespace ElectronicsRepairTycoon.Managers
             for (int i = activeCustomers.Count - 1; i >= 0; i--)
             {
                 var customer = activeCustomers[i];
+
+                // Customers do not lose patience while their device is actively being repaired.
+                if (Building.IsCustomerInRepair(customer.id))
+                    continue;
+
                 customer.currentPatience -= deltaTime;
                 customer.satisfaction = Mathf.Clamp01(customer.currentPatience / customer.maxPatience);
 
@@ -125,12 +137,16 @@ namespace ElectronicsRepairTycoon.Managers
 
         /// <summary>
         /// Returns a random device from the pool of unlocked device categories.
+        /// Returns null when no devices are unlocked yet.
         /// </summary>
         private DeviceData GetRandomUnlockedDevice()
         {
+            if (possibleDevices == null) return null;
+
             List<DeviceData> unlocked = new List<DeviceData>();
             foreach (var d in possibleDevices)
             {
+                if (d == null) continue;
                 if (UpgradeManager.Instance == null || UpgradeManager.Instance.IsCategoryUnlocked(d.category))
                 {
                     unlocked.Add(d);
@@ -141,7 +157,7 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 return unlocked[UnityEngine.Random.Range(0, unlocked.Count)];
             }
-            return possibleDevices.Count > 0 ? possibleDevices[0] : null; // Fallback
+            return null;
         }
 
         public List<Customer> GetActiveCustomers() => activeCustomers;
@@ -159,7 +175,8 @@ namespace ElectronicsRepairTycoon.Managers
 
         public DeviceData FindDeviceDataByName(string name)
         {
-            return possibleDevices.Find(d => d.name == name);
+            if (possibleDevices == null || string.IsNullOrEmpty(name)) return null;
+            return possibleDevices.Find(d => d != null && d.name == name);
         }
 
         #region ISaveable Implementation
@@ -185,12 +202,14 @@ namespace ElectronicsRepairTycoon.Managers
         public void LoadState(SaveData saveData)
         {
             activeCustomers.Clear();
-            foreach (var cState in saveData.customers)
+            var savedCustomers = saveData.customers ?? new List<CustomerSaveState>();
+            foreach (var cState in savedCustomers)
             {
+                if (cState == null) continue;
                 Customer c = new Customer(cState.id, cState.customerName, cState.level, cState.maxPatience);
                 c.currentPatience = cState.currentPatience;
                 c.satisfaction = cState.satisfaction;
-                c.deviceDataIds = new List<string>(cState.deviceDataIds);
+                c.deviceDataIds = new List<string>(cState.deviceDataIds ?? new List<string>());
                 activeCustomers.Add(c);
             }
             OnCustomerQueueChanged?.Invoke();
