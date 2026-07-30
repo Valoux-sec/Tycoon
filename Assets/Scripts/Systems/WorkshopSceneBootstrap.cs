@@ -24,6 +24,13 @@ namespace ElectronicsRepairTycoon.Systems
             Enable3D();
             SetupProgression();
             SetupUI();
+            // Ensure camera is set up before occlusion manager
+            var iso = GetComponent<IsometricSetup>();
+            if (iso != null)
+            {
+                iso.SetupCamera();
+                iso.SetupLighting();
+            }
             SetupOcclusion();
         }
 
@@ -39,6 +46,8 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 gameObject.AddComponent<IsometricSetup>();
             }
+            var iso = GetComponent<IsometricSetup>();
+            iso.Create3DEnvironment();
         }
 
         private void SetupUI()

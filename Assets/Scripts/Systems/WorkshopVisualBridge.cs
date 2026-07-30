@@ -117,6 +117,8 @@ namespace ElectronicsRepairTycoon.Systems
             visual.Initialize(customer.id, WorkshopLayout.Instance.entrancePoint.position);
 
             clientGO.AddComponent<OcclusionTarget>();
+            if (OcclusionManager.Instance != null)
+                OcclusionManager.Instance.RegisterTarget(clientGO.transform);
 
             instantiatedClients.Add(customer.id, visual);
         }
@@ -171,6 +173,8 @@ namespace ElectronicsRepairTycoon.Systems
 
             instantiatedTechs.Add(techGO.GetComponent<TechnicianVisual>());
             techGO.AddComponent<OcclusionTarget>();
+            if (OcclusionManager.Instance != null)
+                OcclusionManager.Instance.RegisterTarget(techGO.transform);
         }
 
         #region Procedural Sprite fallbacks if none are in assets

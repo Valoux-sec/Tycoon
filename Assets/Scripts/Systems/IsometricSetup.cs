@@ -20,7 +20,7 @@ namespace ElectronicsRepairTycoon.Systems
             Create3DEnvironment();
         }
 
-        private void SetupCamera()
+        public void SetupCamera()
         {
             var cam = Camera.main;
             if (cam == null) return;
@@ -43,7 +43,7 @@ namespace ElectronicsRepairTycoon.Systems
                 cam.gameObject.AddComponent<CameraController>();
         }
 
-        private void SetupLighting()
+        public void SetupLighting()
         {
             var main = FindAnyObjectByType<Light>();
             if (main != null)
@@ -77,8 +77,8 @@ namespace ElectronicsRepairTycoon.Systems
             MoveObject("TopWall", new Vector3(0, 1.5f, 4.2f), new Vector3(14.8f, 3f, 0.4f));
             MoveObject("BottomWall", new Vector3(0, 1.5f, -4.2f), new Vector3(14.8f, 3f, 0.4f));
 
-            MoveObject("EntranceDoor", new Vector3(-7.2f, 1.1f, 2.2f), new Vector3(0.12f, 2.2f, 1.2f));
-            MoveObject("ExitDoor", new Vector3(-7.2f, 1.1f, -2.2f), new Vector3(0.12f, 2.2f, 1.2f));
+            MoveObject("EntranceDoor", new Vector3(0, 1.1f, -4.2f), new Vector3(1.2f, 2.2f, 0.12f));
+            MoveObject("ExitDoor", new Vector3(0, 1.1f, 4.2f), new Vector3(1.2f, 2.2f, 0.12f));
 
             MoveObject("CounterDesk", new Vector3(-3, 0.4f, 1), new Vector3(2.5f, 0.8f, 1f));
             MoveObject("CashRegister", new Vector3(-3, 0.9f, 1.3f), new Vector3(0.8f, 0.5f, 0.7f));
@@ -105,14 +105,14 @@ namespace ElectronicsRepairTycoon.Systems
             if (sr != null) sr.enabled = false;
         }
 
-        private void Create3DEnvironment()
+        public void Create3DEnvironment()
         {
             var layout = FindAnyObjectByType<WorkshopLayout>();
             if (layout != null)
             {
-                MoveWaypoint(layout.entrancePoint, new Vector3(-7.2f, 0, 3.2f));
+                MoveWaypoint(layout.entrancePoint, new Vector3(0, 0, -4.2f));
                 MoveWaypoint(layout.counterPoint, new Vector3(-3, 0, 0.2f));
-                MoveWaypoint(layout.exitPoint, new Vector3(-7.2f, 0, -3.2f));
+                MoveWaypoint(layout.exitPoint, new Vector3(0, 0, 4.2f));
                 MoveWaypoint(layout.repairBenchPoint, new Vector3(2.2f, 0, 0.2f));
 
                 if (layout.waitingSeats != null && layout.waitingSeats.Length >= 3)
@@ -211,7 +211,7 @@ namespace ElectronicsRepairTycoon.Systems
             mat.SetFloat("_Smoothness", 0.2f);
             wall.GetComponent<MeshRenderer>().material = mat;
 
-            if (!name.StartsWith("Baseboard"))
+            if (!name.StartsWith("Baseboard") && name != "Wall_Bottom")
             {
                 wall.AddComponent<OccludableObject>();
             }
