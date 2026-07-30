@@ -99,9 +99,6 @@ namespace ElectronicsRepairTycoon.Managers
             GUI.Label(new Rect(x, y, btnW, 20), $"XP : {XP} | Niv. {Level}");
         }
 
-        /// <summary>
-        /// Resets statistics to default starting values.
-        /// </summary>
         public void ResetStats()
         {
             Money = startingMoney;

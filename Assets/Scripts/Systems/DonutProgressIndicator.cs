@@ -1,14 +1,12 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 using System.Collections;
-using ElectronicsRepairTycoon.Data;
 
 namespace ElectronicsRepairTycoon.Systems
 {
     /// <summary>
     /// Donut-shaped progress indicator that floats above a character or object.
-    /// Features: billboard, smooth fill, appear/disappear animations, center icon, completion flash.
+    /// Features: billboard, smooth fill, appear/disappear animations, completion flash.
     /// </summary>
     public class DonutProgressIndicator : MonoBehaviour
     {
@@ -34,25 +32,12 @@ namespace ElectronicsRepairTycoon.Systems
         private RectTransform canvasRt;
         private Image bgRing;
         private Image fillRing;
-        private TextMeshProUGUI centerIcon;
         private CanvasGroup canvasGroup;
 
         private Coroutine activeAnim;
         private bool isShown;
         private bool isCompleting;
         private Camera cacheCamera;
-
-        // ── Icon map (text abbreviations — LiberationSans does NOT support emoji) ─
-        private static readonly string[] CategoryIcons = {
-            "PH",  // Smartphone
-            "TB",  // Tablet
-            "PC",  // PC
-            "LT",  // Laptop
-            "CS",  // Console
-            "TV",  // TV
-            "DR",  // Drone
-            "WT"   // Smartwatch
-        };
 
         private void Awake()
         {
@@ -111,25 +96,8 @@ namespace ElectronicsRepairTycoon.Systems
             FitRingRect(fillRing.rectTransform);
             StoreTexture(fillTex, false);
 
-            // ── Center icon ─────────────────────────────────────────
-            var iconGo = new GameObject("CenterIcon", typeof(RectTransform));
-            iconGo.transform.SetParent(go.transform, false);
-            centerIcon = iconGo.AddComponent<TextMeshProUGUI>();
-            centerIcon.text = "";
-            centerIcon.fontSize = 8;
-            centerIcon.alignment = TextAlignmentOptions.Center;
-            centerIcon.color = new Color(1, 1, 1, 0.6f);
-
-            var iconRt = centerIcon.GetComponent<RectTransform>();
-            float iconSize = outerDiameter * 0.55f;
-            iconRt.sizeDelta = new Vector2(iconSize, iconSize);
-            iconRt.anchoredPosition = Vector2.zero;
-
-            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
-            if (font != null) centerIcon.font = font;
-
-        // Initial state
-        go.SetActive(false);
+            // Initial state
+            go.SetActive(false);
         }
 
         /// <summary>Sets both rings to fill their parent rect.</summary>
@@ -148,8 +116,7 @@ namespace ElectronicsRepairTycoon.Systems
         /// <summary>
         /// Shows the donut ring with an appear animation.
         /// </summary>
-        /// <param name="icon">Emoji/icon character to display in center (e.g. "🔧"). Empty = no icon.</param>
-        public void Show(string icon = "")
+        public void Show()
         {
             if (activeAnim != null)
                 StopCoroutine(activeAnim);
@@ -157,7 +124,6 @@ namespace ElectronicsRepairTycoon.Systems
             isShown = true;
             isCompleting = false;
 
-            centerIcon.text = icon;
             fillRing.color = fillColor;
             fillRing.fillAmount = 0f;
 
@@ -286,13 +252,14 @@ namespace ElectronicsRepairTycoon.Systems
                 cacheCamera = Camera.main;
             if (cacheCamera == null) return;
 
-            // Billboard: face the camera but keep the ring horizontal-ish
-            // We only rotate around Y so the ring stays upright in isometric view
-            Vector3 dir = cacheCamera.transform.position - ringCanvas.transform.position;
-            dir.y = 0f;
-            if (dir.magnitude > 0.001f)
+            // In isometric view the camera only pans (doesn't rotate).
+            // Use camera.forward (stable) instead of computing direction from relative
+            // position (which changes as the camera moves, causing UI shake).
+            Vector3 fwd = cacheCamera.transform.forward;
+            fwd.y = 0f;
+            if (fwd.magnitude > 0.001f)
             {
-                ringCanvas.transform.rotation = Quaternion.LookRotation(dir);
+                ringCanvas.transform.rotation = Quaternion.LookRotation(fwd);
             }
         }
 
@@ -336,25 +303,6 @@ namespace ElectronicsRepairTycoon.Systems
             tex.Apply();
             return tex;
         }
-
-        // ═══════════════════════════════════════════════════════════════
-        // STATIC ICON HELPERS
-        // ═══════════════════════════════════════════════════════════════
-
-        /// <summary>Returns an icon string for the given device category.</summary>
-        public static string GetIconForCategory(DeviceCategory category)
-        {
-            int idx = (int)category;
-            if (idx >= 0 && idx < CategoryIcons.Length)
-                return CategoryIcons[idx];
-            return "RX"; // default: repair
-        }
-
-        /// <summary>Returns a task icon string.</summary>
-        public static string GetRepairIcon() => "RX";
-        public static string GetCleanIcon() => "CL";
-        public static string GetStockIcon() => "ST";
-        public static string GetBuildIcon() => "BL";
 
         // ═══════════════════════════════════════════════════════════════
         // CLEANUP

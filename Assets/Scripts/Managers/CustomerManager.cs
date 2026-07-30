@@ -17,8 +17,16 @@ namespace ElectronicsRepairTycoon.Managers
 
         [Header("Configuration")]
         [SerializeField] private List<DeviceData> possibleDevices = new List<DeviceData>();
-        [SerializeField] private int maxQueueSize = 5;
-        [SerializeField] private float spawnInterval = 15.0f; // spawn client every 15s
+
+        [Header("Base Spawn (scaled by reputation)")]
+        [SerializeField] private float baseSpawnInterval = 15f;
+        [SerializeField] private float minSpawnInterval = 3f;
+        [SerializeField] private int baseMaxQueue = 5;
+        [SerializeField] private int maxQueuePer10Rep = 1; // +1 slot every 10 reputation
+
+        // Cached reputation-based values (recalculated when reputation changes)
+        private float effectiveSpawnInterval = 15f;
+        private int effectiveMaxQueue = 5;
 
         private float spawnTimer = 0f;
         private List<Customer> activeCustomers = new List<Customer>();
@@ -54,7 +62,15 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 TimeManager.Instance.RegisterTickable(this);
             }
-            spawnTimer = spawnInterval; // Spawn first client quickly
+
+            // Listen to reputation changes so spawn rate adapts in real-time
+            if (MoneyManager.Instance != null)
+            {
+                MoneyManager.Instance.OnReputationChanged += OnReputationChanged;
+            }
+
+            RecalculateFromReputation();
+            spawnTimer = effectiveSpawnInterval * 0.5f; // Spawn first client sooner
         }
 
         private void OnDestroy()
@@ -63,6 +79,32 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 TimeManager.Instance.UnregisterTickable(this);
             }
+            if (MoneyManager.Instance != null)
+            {
+                MoneyManager.Instance.OnReputationChanged -= OnReputationChanged;
+            }
+        }
+
+        private void OnReputationChanged(float newReputation)
+        {
+            RecalculateFromReputation();
+        }
+
+        /// <summary>
+        /// Recalculates spawn interval and max queue based on current reputation.
+        /// Higher reputation = more frequent spawns + larger queue.
+        /// </summary>
+        private void RecalculateFromReputation()
+        {
+            float rep = MoneyManager.Instance != null ? MoneyManager.Instance.Reputation : 0f;
+
+            // Spawn interval: decreases linearly with reputation, down to minSpawnInterval
+            float t = Mathf.Clamp01(rep / 100f);
+            effectiveSpawnInterval = Mathf.Lerp(baseSpawnInterval, minSpawnInterval, t);
+
+            // Max queue: adds slots per reputation threshold
+            effectiveMaxQueue = baseMaxQueue + Mathf.FloorToInt(rep / 10f) * maxQueuePer10Rep;
+            effectiveMaxQueue = Mathf.Clamp(effectiveMaxQueue, 1, 50);
         }
 
         /// <summary>
@@ -74,7 +116,7 @@ namespace ElectronicsRepairTycoon.Managers
             spawnTimer -= deltaTime;
             if (spawnTimer <= 0)
             {
-                spawnTimer = spawnInterval;
+                spawnTimer = effectiveSpawnInterval;
                 TrySpawnCustomer();
             }
 
@@ -115,7 +157,7 @@ namespace ElectronicsRepairTycoon.Managers
         /// </summary>
         public void TrySpawnCustomer()
         {
-            if (activeCustomers.Count >= maxQueueSize) return;
+            if (activeCustomers.Count >= effectiveMaxQueue) return;
 
             string id = Guid.NewGuid().ToString();
             string randomName = customerNames[UnityEngine.Random.Range(0, customerNames.Length)];
