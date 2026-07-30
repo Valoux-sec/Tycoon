@@ -157,7 +157,9 @@ namespace ElectronicsRepairTycoon.Systems
                 placeholderEmp.speedMultiplier = 1f;
                 placeholderEmp.qualityBonus = 1f;
                 currentEmpIds.Add(placeholderEmp.id);
-                SpawnTechnicianVisual(placeholderEmp, Vector3.zero);
+                // Use a proper offset so the tech stands in front of the bench, not inside it
+                Vector3 freeAgentOffset = new Vector3(-0.5f, 0, 0.9f);
+                SpawnTechnicianVisual(placeholderEmp, freeAgentOffset);
 
                 // Properly link the free agent to a bench so Building.TryAutomateJobSelection
                 // sees an assigned employee and allows job picking. Without this, every

@@ -273,27 +273,28 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void OnProgressChanged(float current, float max)
         {
-            if (donut == null) return;
+            if (donut == null || max <= 0.001f) return;
 
-            if (!donut.isActiveAndEnabled || !isShown)
+            float pct = Mathf.Clamp01(current / max);
+
+            // ── Job just completed → trigger completion animation ─────
+            if (pct >= 1f && !isCompleting)
+            {
+                isCompleting = true;
+                donut.Complete();
+                return; // don't overwrite the completion with SetProgress
+            }
+
+            // ── New job starting (progress reset to 0 after a completed job) ──
+            if (pct < 0.01f && (isCompleting || !isShown))
             {
                 isShown = true;
                 isCompleting = false;
                 donut.Show();
             }
 
-            if (max > 0.001f)
-            {
-                float pct = Mathf.Clamp01(current / max);
-                donut.SetProgress(pct);
-
-                // If the repair just completed, trigger the completion animation
-                if (pct >= 1f && !isCompleting)
-                {
-                    isCompleting = true;
-                    donut.Complete();
-                }
-            }
+            // ── Update progress ──────────────────────────────────────
+            donut.SetProgress(pct);
         }
 
         private bool isShown;

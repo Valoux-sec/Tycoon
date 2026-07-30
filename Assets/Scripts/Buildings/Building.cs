@@ -230,7 +230,9 @@ namespace ElectronicsRepairTycoon.Buildings
             }
             activeJob = null;
             OnWorkstationStateChanged?.Invoke(this);
-            OnRepairProgressChanged?.Invoke(0, 1);
+            // Don't fire OnRepairProgressChanged here — it would interrupt the completion
+            // animation (green glow + fade) that was just triggered by the final progress event.
+            // The next job's AssignJob() will fire its own OnRepairProgressChanged when it starts.
             Debug.Log($"Repair complete! Earned {netPayout}€ (parts cost {materialCost}€), +{reputationReward:F1} Reputation, +{xpReward} XP.");
         }
 

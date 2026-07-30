@@ -66,9 +66,6 @@ namespace ElectronicsRepairTycoon.Systems
     {
         public Building bench;
         private float sparkTimer;
-        private DonutProgressIndicator donut;
-        private bool isShown;
-        private bool isCompleting;
 
         // Cached spark material — created once, shared by all sparks to avoid GC pressure
         private static Material sparkMat;
@@ -83,59 +80,19 @@ namespace ElectronicsRepairTycoon.Systems
             return sparkMat;
         }
 
-        private void Start()
-        {
-            donut = gameObject.AddComponent<DonutProgressIndicator>();
-        }
-
         private void Update()
         {
             if (bench == null) return;
 
-            bool hasJob = bench.ActiveJob != null;
-
-            if (hasJob)
+            if (bench.ActiveJob != null)
             {
-                float baseTime = bench.ActiveJob.baseRepairTime;
-                float progress = baseTime > 0.001f 
-                    ? 1f - (bench.ActiveJob.remainingRepairTime / baseTime)
-                    : 1f;
-
-                if (!isShown)
-                {
-                    isShown = true;
-                    isCompleting = false;
-                    donut.Show();
-                }
-
-                donut.SetProgress(Mathf.Clamp01(progress));
-
-                if (progress >= 1f && !isCompleting)
-                {
-                    isCompleting = true;
-                    donut.Complete();
-
-                    var effects = FindAnyObjectByType<WorkshopEffects>();
-                    if (effects != null)
-                        effects.ShowStars(transform.position + new Vector3(0, 0.5f, 0));
-                }
-
-                // Reduce spark frequency to 0.5s instead of 0.3s to lower allocation pressure
+                // Sparks only — progress indicator is shown by the technician's own donut
                 sparkTimer += Time.deltaTime;
                 if (sparkTimer > 0.5f)
                 {
                     sparkTimer = 0;
                     SpawnSpark();
                 }
-            }
-            else
-            {
-                if (isShown && !isCompleting)
-                {
-                    isShown = false;
-                    donut.HideInstantly();
-                }
-                isCompleting = false;
             }
         }
 
