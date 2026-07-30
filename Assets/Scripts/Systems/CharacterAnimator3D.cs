@@ -8,7 +8,8 @@ namespace ElectronicsRepairTycoon.Systems
         Walk,
         Repair,
         Carry,
-        Celebrate
+        Celebrate,
+        Sit
     }
 
     /// <summary>
@@ -123,6 +124,7 @@ namespace ElectronicsRepairTycoon.Systems
                 case CharAnimState.Repair:    AnimateRepair();    break;
                 case CharAnimState.Carry:     AnimateCarry();     break;
                 case CharAnimState.Celebrate: AnimateCelebrate(); break;
+                case CharAnimState.Sit:       AnimateSit();       break;
             }
         }
 
@@ -143,6 +145,8 @@ namespace ElectronicsRepairTycoon.Systems
             SetBodyRot(Vector3.zero);
             // Reset pelvis
             if (pelvis) pelvis.localRotation = pelvisRotOrig;
+            // Reset legs to neutral — prevents crossed legs leaking from Walk/Repair
+            ResetLegsToNeutral();
 
             if (phase < 0.30f)
             {
@@ -266,8 +270,9 @@ namespace ElectronicsRepairTycoon.Systems
             float lean = Mathf.Sin(t) * 5f;
             SetBodyRot(new Vector3(lean, 0, 0));
 
-            // Reset pelvis
+            // Reset pelvis and legs to neutral
             if (pelvis) pelvis.localRotation = pelvisRotOrig * Quaternion.Euler(lean * 0.5f, 0, 0);
+            ResetLegsToNeutral();
 
             // Shoulders forward, little lateral movement
             if (lArm)
@@ -346,7 +351,50 @@ namespace ElectronicsRepairTycoon.Systems
             if (rCalf) rCalf.localRotation = rCalfRotOrig * Quaternion.Euler(-Mathf.Sin(t) * 8f, 0, 0);
         }
 
+        // ═══════════════════════════════════════════════════════════════
+        // SIT — legs horizontal, body lowered, arms on lap
+        // ═══════════════════════════════════════════════════════════════
+        private void AnimateSit()
+        {
+            float t = timer * 0.8f;
+
+            // Lower body to seat height
+            SetBodyY(-0.12f);
+            SetBodyRot(Vector3.zero);
+            if (pelvis) pelvis.localRotation = pelvisRotOrig;
+
+            // Thighs forward (horizontal)
+            if (lLeg) lLeg.localRotation = lLegRotOrig * Quaternion.Euler(85f, 0, 0);
+            if (rLeg) rLeg.localRotation = rLegRotOrig * Quaternion.Euler(85f, 0, 0);
+
+            // Calves hanging down (vertical)
+            if (lCalf) lCalf.localRotation = lCalfRotOrig * Quaternion.Euler(-80f, 0, 0);
+            if (rCalf) rCalf.localRotation = rCalfRotOrig * Quaternion.Euler(-80f, 0, 0);
+
+            // Arms resting on lap
+            if (lArm)
+                lArm.localRotation = lArmRotOrig * Quaternion.Euler(-55f, 0, 30f);
+            if (rArm)
+                rArm.localRotation = rArmRotOrig * Quaternion.Euler(-55f, 0, -30f);
+            if (lForearm)
+                lForearm.localRotation = lForearmRotOrig * Quaternion.Euler(-60f, 0, 0);
+            if (rForearm)
+                rForearm.localRotation = rForearmRotOrig * Quaternion.Euler(-60f, 0, 0);
+
+            // Gentle idle head motion
+            if (head)
+                head.localRotation = headRotOrig * Quaternion.Euler(0, Mathf.Sin(t) * 6f, Mathf.Sin(t * 0.7f) * 2f);
+        }
+
         // ── Helpers ────────────────────────────────────────────────────
+        private void ResetLegsToNeutral()
+        {
+            if (lLeg) lLeg.localRotation = lLegRotOrig;
+            if (rLeg) rLeg.localRotation = rLegRotOrig;
+            if (lCalf) lCalf.localRotation = lCalfRotOrig;
+            if (rCalf) rCalf.localRotation = rCalfRotOrig;
+        }
+
         private void SetBodyY(float y)
         {
             if (body) body.localPosition = bodyOrig + new Vector3(0, y, 0);

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Managers;
@@ -30,6 +31,11 @@ namespace ElectronicsRepairTycoon.Systems
         // Unique employee id + personal offset so each tech stands at a different spot near their bench.
         private string employeeId;
         private Vector3 benchOffset = Vector3.zero;
+
+        // ── Donut progress ring ──────────────────────────────────────
+        private GameObject ringCanvas;
+        private Image ringFill;
+        private Building progressSubscribedBench;
 
         public TechVisualState CurrentState => currentState;
         public string EmployeeId => employeeId;
@@ -70,6 +76,8 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (animator == null)
                 animator = GetComponentInChildren<CharacterAnimator3D>();
+
+            CreateProgressRing();
         }
 
         private void Update()
@@ -97,7 +105,19 @@ namespace ElectronicsRepairTycoon.Systems
             if (targetBench == null)
                 targetBench = FindAnyObjectByType<Building>();
 
+            // Keep progress ring subscribed to the right bench
+            if (targetBench != progressSubscribedBench)
+            {
+                if (progressSubscribedBench != null)
+                    progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
+                progressSubscribedBench = targetBench;
+                if (progressSubscribedBench != null)
+                    progressSubscribedBench.OnRepairProgressChanged += OnProgressChanged;
+            }
+
             if (targetBench == null) return;
+
+            bool isRepairing = targetBench.ActiveJob != null;
 
             // Keep the device icon synced with the assigned bench.
             if (benchDeviceIconParent == null || !benchDeviceIconParent.IsChildOf(targetBench.transform))
@@ -110,8 +130,6 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 benchDeviceIconParent = targetBench.transform.Find("ActiveDeviceIcon");
             }
-
-            bool isRepairing = targetBench.ActiveJob != null;
 
             // Each technician walks to their own bench (plus a personal offset) instead of a shared waypoint.
             // Always stay on the ground (y=0).
@@ -169,6 +187,10 @@ namespace ElectronicsRepairTycoon.Systems
                     animator.State = CharAnimState.Repair;
                     break;
             }
+
+            // Show/hide progress ring based on repair state (only when actually at bench)
+            if (ringCanvas != null)
+                ringCanvas.SetActive(newState == TechVisualState.Repairing);
         }
 
         private void UpdateBenchDevice()
@@ -234,6 +256,92 @@ namespace ElectronicsRepairTycoon.Systems
                 case DeviceCategory.Tablette: return new Color(0.7f, 0.4f, 0.6f);
                 default: return new Color(0.2f, 0.6f, 1.0f);
             }
+        }
+
+        // ═══════════════════════════════════════════════════════════════
+        // DONUT PROGRESS RING (world-space UI above technician head)
+        // ═══════════════════════════════════════════════════════════════
+
+        private void CreateProgressRing()
+        {
+            var canvasGo = new GameObject("ProgressRing", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.transform.SetParent(transform);
+            canvasGo.transform.localPosition = new Vector3(0, 0.85f, 0);
+            canvasGo.transform.localRotation = Quaternion.identity;
+
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rt = canvasGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(0.30f, 0.30f);
+
+            // Generate ring textures
+            int texSize = 128;
+            float thickness = 0.18f;
+            var bgTex = GenerateRingTexture(texSize, thickness, new Color(0.1f, 0.1f, 0.12f, 0.85f));
+            var fillTex = GenerateRingTexture(texSize, thickness, new Color(0.15f, 0.85f, 0.25f, 1f));
+
+            // Background ring (always visible when canvas is active)
+            var bgGo = new GameObject("RingBg", typeof(Image));
+            bgGo.transform.SetParent(canvasGo.transform, false);
+            var bgImg = bgGo.GetComponent<Image>();
+            bgImg.sprite = Sprite.Create(bgTex, new Rect(0, 0, texSize, texSize), Vector2.one * 0.5f);
+            bgImg.raycastTarget = false;
+
+            // Fill ring (radial)
+            var fillGo = new GameObject("RingFill", typeof(Image));
+            fillGo.transform.SetParent(canvasGo.transform, false);
+            ringFill = fillGo.GetComponent<Image>();
+            ringFill.sprite = Sprite.Create(fillTex, new Rect(0, 0, texSize, texSize), Vector2.one * 0.5f);
+            ringFill.type = Image.Type.Filled;
+            ringFill.fillMethod = Image.FillMethod.Radial360;
+            ringFill.fillOrigin = (int)Image.Origin360.Top;
+            ringFill.fillAmount = 0f;
+            ringFill.raycastTarget = false;
+
+            ringCanvas = canvasGo;
+            ringCanvas.SetActive(false);
+        }
+
+        private void OnProgressChanged(float current, float max)
+        {
+            if (ringFill != null && max > 0.001f)
+                ringFill.fillAmount = Mathf.Clamp01(current / max);
+        }
+
+        /// <summary>Creates a ring (donut) texture procedurally.</summary>
+        private static Texture2D GenerateRingTexture(int size, float thickness, Color color)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float center = size * 0.5f;
+            float outerR = center - 2f;
+            float innerR = outerR * (1f - thickness);
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - center;
+                    float dy = y - center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    // Smooth edges with anti-aliasing
+                    float alpha = 1f;
+                    if (dist > outerR + 1f) alpha = 0f;
+                    else if (dist > outerR - 1f) alpha = (outerR + 1f - dist) * 0.5f;
+                    else if (dist < innerR - 1f) alpha = 0f;
+                    else if (dist < innerR + 1f) alpha = (dist - innerR + 1f) * 0.5f;
+                    else alpha = 1f;
+                    pixels[y * size + x] = new Color(color.r, color.g, color.b, color.a * alpha);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return tex;
+        }
+
+        private void OnDestroy()
+        {
+            if (progressSubscribedBench != null)
+                progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
         }
     }
 }

@@ -188,6 +188,7 @@ namespace ElectronicsRepairTycoon.Systems
                 var model = ModelGenerator.CreateChibiCharacter(true);
                 model.transform.SetParent(techGO.transform);
                 model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.Euler(0, 180, 0);
                 model.transform.localScale = Vector3.one * 1.2f;
 
                 var anim = techGO.AddComponent<CharacterAnimator3D>();

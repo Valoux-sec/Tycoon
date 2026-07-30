@@ -64,9 +64,12 @@ namespace ElectronicsRepairTycoon.UI
             if (targetRepairBench != null)
             {
                 targetRepairBench.OnWorkstationStateChanged += RefreshWorkstationUI;
-                targetRepairBench.OnRepairProgressChanged += UpdateProgressBar;
                 RefreshWorkstationUI(targetRepairBench);
             }
+
+            // Hide the HUD progress bar — progress is now displayed as donut rings above technicians
+            if (productionProgressBar != null)
+                productionProgressBar.gameObject.SetActive(false);
 
             // Subscribe to customer queue modifications
             if (CustomerManager.Instance != null)
@@ -91,7 +94,6 @@ namespace ElectronicsRepairTycoon.UI
             if (targetRepairBench != null)
             {
                 targetRepairBench.OnWorkstationStateChanged -= RefreshWorkstationUI;
-                targetRepairBench.OnRepairProgressChanged -= UpdateProgressBar;
             }
 
             if (CustomerManager.Instance != null)
@@ -174,14 +176,7 @@ namespace ElectronicsRepairTycoon.UI
             }
         }
 
-        private void UpdateProgressBar(float currentVal, float maxVal)
-        {
-            if (productionProgressBar != null)
-            {
-                productionProgressBar.maxValue = maxVal;
-                productionProgressBar.value = currentVal;
-            }
-        }
+
 
         private void OnQueueUpdated()
         {

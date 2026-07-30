@@ -86,7 +86,7 @@ namespace ElectronicsRepairTycoon.Systems
                     animator.State = CharAnimState.Walk;
                     break;
                 case ClientVisualState.Waiting:
-                    animator.State = CharAnimState.Idle;
+                    animator.State = CharAnimState.Sit;
                     break;
                 case ClientVisualState.Repairing:
                     animator.State = CharAnimState.Idle;
@@ -154,7 +154,7 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     float t = customer.satisfaction;
                     if (t < patienceThreshold && animator != null)
-                        animator.State = CharAnimState.Idle;
+                        animator.State = CharAnimState.Sit;
                 }
             }
             else

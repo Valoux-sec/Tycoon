@@ -5,197 +5,246 @@ namespace ElectronicsRepairTycoon.Utils
 {
     public static class ModelGenerator
     {
-        private static readonly Color TechBlue = new Color(0.165f, 0.416f, 0.722f);
-        private static readonly Color TechDark = new Color(0.12f, 0.30f, 0.55f);
-        private static readonly Color SkinColor = new Color(0.91f, 0.769f, 0.588f);
-        private static readonly Color HairColor = new Color(0.29f, 0.22f, 0.14f);
+        // ── Colors (clean, flat, toy-like) ──────────────────────────
+        private static readonly Color TechBlue    = new Color(0.165f, 0.416f, 0.722f);
+        private static readonly Color TechDark    = new Color(0.12f, 0.30f, 0.55f);
+        private static readonly Color TechShirt   = new Color(0.196f, 0.486f, 0.812f); // slightly lighter for collar
+        private static readonly Color SkinColor   = new Color(0.91f, 0.769f, 0.588f);
+        private static readonly Color SkinShadow  = new Color(0.80f, 0.66f, 0.48f);
+        private static readonly Color HairColor   = new Color(0.29f, 0.22f, 0.14f);
         private static readonly Color HairHighlight = new Color(0.35f, 0.27f, 0.18f);
-        private static readonly Color ClientShirt = new Color(0.75f, 0.70f, 0.62f);
+        private static readonly Color ClientShirt = new Color(0.68f, 0.64f, 0.58f);
         private static readonly Color ClientPants = new Color(0.22f, 0.22f, 0.28f);
-        private static readonly Color PantsDark = new Color(0.18f, 0.18f, 0.22f);
-        private static readonly Color ShoeColor = new Color(0.15f, 0.13f, 0.12f);
-        private static readonly Color EyeColor = new Color(0.05f, 0.05f, 0.08f);
-        private static readonly Color MouthColor = new Color(0.3f, 0.15f, 0.12f);
-        private static readonly Color HandColor = SkinColor;
+        private static readonly Color PantsDark   = new Color(0.18f, 0.18f, 0.22f);
+        private static readonly Color ShoeColor   = new Color(0.13f, 0.12f, 0.11f);
+        private static readonly Color EyeColor    = new Color(0.08f, 0.08f, 0.10f);
+        private static readonly Color MouthColor  = new Color(0.25f, 0.12f, 0.10f);
+        private static readonly Color HandColor   = SkinColor;
+        private static readonly Color TieColor    = new Color(0.60f, 0.15f, 0.18f);
+        private static readonly Color WhiteAccent = new Color(0.92f, 0.91f, 0.88f);
+        private const float CharSmooth = 0f; // matte/flat for clean cartoon look
 
         /// <summary>
-        /// Creates a low-poly cartoon chibi character matching the detailed modeling guide:
-        /// Proportions → Head 36% | Neck 2% | Torso+Pelvis 28% | Legs 34% (~2.6 heads tall)
-        /// - Cube head, slightly wider than tall, flat-ish top
-        /// - Small neck cylinder
-        /// - Wide rectangular torso + separate pelvis block
-        /// - Two-segment arms (upper + forearm) with cube hands
-        /// - Two-segment legs (thigh + calf) with block feet / thick-soled shoes
-        /// - T-silhouette shoulders
-        /// - Hair as big geometric volumes
+        /// Low-Poly Cartoon character matching the detailed modeling guide.
+        /// Proportions: Head 32% | Neck 2% | Torso 26% | Pelvis 6% | Legs 34% (~3 heads tall)
+        /// - Cube head (100%W × 95%H × 90%D), flat face, simple rectangle eyes
+        /// - Small cube neck (not cylinder)
+        /// - Wide rectangular torso + discrete pelvis block
+        /// - Two-segment arms (upper + forearm), square section, vertical at rest
+        /// - Two-segment legs (thigh + calf), almost straight, thick-soled shoes
+        /// - Small half-cylinder ears, blocky cube hair
+        /// - Clothing: modeled shirt collar, sleeve cuffs, tie for clients
+        /// - All materials flat/matte (smoothness 0)
         /// </summary>
         public static GameObject CreateChibiCharacter(bool isTechnician)
         {
             var root = new GameObject("ChibiChar");
             float s = 0.5f;
             Color shirtColor = isTechnician ? TechBlue : ClientShirt;
+            Color collarColor = isTechnician ? TechShirt : WhiteAccent;
 
-            // ── LEGS (two-segment, 34% of total) ───────────────────────
-            // Foot pivot → thick-soled shoe
-            var footScale = new Vector3(s * 0.14f, s * 0.045f, s * 0.18f);
-            var calfScale  = new Vector3(s * 0.10f, s * 0.16f, s * 0.10f);
-            var thighScale = new Vector3(s * 0.12f, s * 0.18f, s * 0.12f);
+            // ═══════════════════════════════════════════════════════════
+            // FEET: small rectangular blocks, thick soles
+            // ═══════════════════════════════════════════════════════════
+            var footL = CreatePrimitiveCube("FootL", root.transform,
+                new Vector3(-s * 0.14f, s * 0.08f, s * 0.02f),
+                new Vector3(s * 0.12f, s * 0.04f, s * 0.16f), ShoeColor, 0.05f);
+            var footR = CreatePrimitiveCube("FootR", root.transform,
+                new Vector3(s * 0.14f, s * 0.08f, s * 0.02f),
+                new Vector3(s * 0.12f, s * 0.04f, s * 0.16f), ShoeColor, 0.05f);
 
-            var calfL = CreateJointPivot("CalfL", new Vector3(-s * 0.18f, s * 0.18f, 0), root.transform);
-            CreateLimbSegment("LowerLegL", calfL.transform, new Vector3(0, -s * 0.10f, 0), calfScale, PantsDark);
-            var footL = CreateJointPivot("FootL", new Vector3(0, -s * 0.20f, s * 0.04f), calfL.transform);
-            CreateLimbSegment("ShoeL", footL.transform, Vector3.zero, footScale, ShoeColor);
+            // ═══════════════════════════════════════════════════════════
+            // CALVES: lower legs (~16% each side)
+            // ═══════════════════════════════════════════════════════════
+            var calfL = CreateJointPivot("CalfL", new Vector3(-s * 0.14f, s * 0.24f, 0), root.transform);
+            var calfR = CreateJointPivot("CalfR", new Vector3(s * 0.14f, s * 0.24f, 0), root.transform);
+            CreatePrimitiveCube("LowerLegL", calfL.transform,
+                new Vector3(0, -s * 0.10f, 0),
+                new Vector3(s * 0.10f, s * 0.16f, s * 0.10f), PantsDark);
+            CreatePrimitiveCube("LowerLegR", calfR.transform,
+                new Vector3(0, -s * 0.10f, 0),
+                new Vector3(s * 0.10f, s * 0.16f, s * 0.10f), PantsDark);
 
-            var calfR = CreateJointPivot("CalfR", new Vector3(s * 0.18f, s * 0.18f, 0), root.transform);
-            CreateLimbSegment("LowerLegR", calfR.transform, new Vector3(0, -s * 0.10f, 0), calfScale, PantsDark);
-            var footR = CreateJointPivot("FootR", new Vector3(0, -s * 0.20f, s * 0.04f), calfR.transform);
-            CreateLimbSegment("ShoeR", footR.transform, Vector3.zero, footScale, ShoeColor);
+            footL.transform.SetParent(calfL.transform);
+            footR.transform.SetParent(calfR.transform);
 
-            // Hip pivots (thigh parent)
-            var legL = CreateJointPivot("LegL", new Vector3(-s * 0.18f, s * 0.50f, 0), root.transform);
-            CreateLimbSegment("ThighL", legL.transform, new Vector3(0, -s * 0.12f, 0), thighScale, PantsDark);
-            // Move calf under hip — SetParent preserves world position
+            // ═══════════════════════════════════════════════════════════
+            // THIGHS: upper legs (~18% each side), slightly wider
+            // ═══════════════════════════════════════════════════════════
+            var legL = CreateJointPivot("LegL", new Vector3(-s * 0.14f, s * 0.46f, 0), root.transform);
+            var legR = CreateJointPivot("LegR", new Vector3(s * 0.14f, s * 0.46f, 0), root.transform);
+            CreatePrimitiveCube("ThighL", legL.transform,
+                new Vector3(0, -s * 0.12f, 0),
+                new Vector3(s * 0.12f, s * 0.19f, s * 0.12f), PantsDark);
+            CreatePrimitiveCube("ThighR", legR.transform,
+                new Vector3(0, -s * 0.12f, 0),
+                new Vector3(s * 0.12f, s * 0.19f, s * 0.12f), PantsDark);
+
             calfL.transform.SetParent(legL.transform);
-
-            var legR = CreateJointPivot("LegR", new Vector3(s * 0.18f, s * 0.50f, 0), root.transform);
-            CreateLimbSegment("ThighR", legR.transform, new Vector3(0, -s * 0.12f, 0), thighScale, PantsDark);
-            // Move calf under hip — SetParent preserves world position
             calfR.transform.SetParent(legR.transform);
 
-            // ── PELVIS (small block, ~4%) ──────────────────────────────
-            var pelvis = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            pelvis.name = "Pelvis";
-            pelvis.transform.SetParent(root.transform);
-            pelvis.transform.localPosition = new Vector3(0, s * 0.58f, 0);
-            pelvis.transform.localScale = new Vector3(s * 0.72f, s * 0.07f, s * 0.38f);
-            pelvis.GetComponent<MeshRenderer>().material = NewMat(PantsDark, 0.3f);
+            // ═══════════════════════════════════════════════════════════
+            // PELVIS: discrete transition block (~6%)
+            // ═══════════════════════════════════════════════════════════
+            CreatePrimitiveCube("Pelvis", root.transform,
+                new Vector3(0, s * 0.50f, 0),
+                new Vector3(s * 0.42f, s * 0.06f, s * 0.22f), PantsDark, 0.08f);
 
-            // ── TORSO (~24%, almost a cube, wider than deep) ───────────
-            var torso = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            torso.name = "Body";
-            torso.transform.SetParent(root.transform);
-            torso.transform.localPosition = new Vector3(0, s * 0.78f, 0);
-            torso.transform.localScale = new Vector3(s * 0.75f, s * 0.28f, s * 0.42f);
-            torso.GetComponent<MeshRenderer>().material = NewMat(shirtColor, 0.3f);
+            // Belt line on pelvis
+            CreatePrimitiveCube("Belt", root.transform,
+                new Vector3(0, s * 0.51f, s * 0.001f),
+                new Vector3(s * 0.44f, s * 0.015f, s * 0.23f), ClientPants, 0.05f);
 
-            // Belt at waist
-            var belt = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            belt.name = "Belt";
-            belt.transform.SetParent(root.transform);
-            belt.transform.localPosition = new Vector3(0, s * 0.625f, 0);
-            belt.transform.localScale = new Vector3(s * 0.78f, s * 0.03f, s * 0.44f);
-            belt.GetComponent<MeshRenderer>().material = NewMat(PantsDark, 0.5f);
+            // ═══════════════════════════════════════════════════════════
+            // TORSO: wide rectangular block (~26%), flat front & back
+            // ═══════════════════════════════════════════════════════════
+            CreatePrimitiveCube("Body", root.transform,
+                new Vector3(0, s * 0.66f, 0),
+                new Vector3(s * 0.44f, s * 0.26f, s * 0.20f), shirtColor);
 
-            // ── NECK (small cylinder, ~2%) ─────────────────────────────
-            var neck = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            neck.name = "Neck";
-            neck.transform.SetParent(root.transform);
-            neck.transform.localPosition = new Vector3(0, s * 0.94f, 0);
-            neck.transform.localScale = new Vector3(s * 0.10f, s * 0.025f, s * 0.10f);
-            neck.GetComponent<MeshRenderer>().material = NewMat(SkinColor, 0.45f);
+            // ═══════════════════════════════════════════════════════════
+            // NECK: small cube (not cylinder) (~2%)
+            // ═══════════════════════════════════════════════════════════
+            CreatePrimitiveCube("Neck", root.transform,
+                new Vector3(0, s * 0.80f, 0),
+                new Vector3(s * 0.10f, s * 0.02f, s * 0.10f), SkinShadow);
 
-            // ── HEAD (cube, slightly wider than tall, ~36%) ────────────
-            var head = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            head.name = "Head";
-            head.transform.SetParent(root.transform);
-            head.transform.localPosition = new Vector3(0, s * 1.22f, 0);
-            // W 100%, H 95%, D 90% → wider than tall, hint of flat top
-            head.transform.localScale = new Vector3(s * 0.58f, s * 0.50f, s * 0.48f);
-            head.GetComponent<MeshRenderer>().material = NewMat(SkinColor, 0.4f);
+            // ═══════════════════════════════════════════════════════════
+            // HEAD: deformed cube (100%W × 95%H × 90%D), flat face
+            // ═══════════════════════════════════════════════════════════
+            var head = CreatePrimitiveCube("Head", root.transform,
+                new Vector3(0, s * 0.97f, 0),
+                new Vector3(s * 0.35f, s * 0.32f, s * 0.30f), SkinColor);
 
-            // Top flattening accent — a very thin dark cube on top of head
-            var headTop = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            headTop.name = "HeadTop";
-            headTop.transform.SetParent(head.transform);
-            headTop.transform.localPosition = new Vector3(0, s * 0.26f, 0);
-            headTop.transform.localScale = new Vector3(s * 0.52f, s * 0.015f, s * 0.40f);
-            headTop.GetComponent<MeshRenderer>().material = NewMat(
-                new Color(SkinColor.r * 0.85f, SkinColor.g * 0.85f, SkinColor.b * 0.85f), 0.2f);
-
-            // Eyes: two black ovals, very spaced, mid-face
+            // ═══════════════════════════════════════════════════════════
+            // EARS: small half-cylinders on sides
+            // ═══════════════════════════════════════════════════════════
             for (int side = -1; side <= 1; side += 2)
             {
-                var eye = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                eye.name = side == -1 ? "EyeL" : "EyeR";
-                eye.transform.SetParent(head.transform);
-                eye.transform.localPosition = new Vector3(side * s * 0.14f, s * 0.05f, s * 0.22f);
-                eye.transform.localScale = new Vector3(s * 0.07f, s * 0.09f, s * 0.04f);
-                eye.GetComponent<MeshRenderer>().material = NewMat(EyeColor, 0.95f);
+                CreatePrimitiveCylinder(side == -1 ? "EarL" : "EarR", head.transform,
+                    new Vector3(side * s * 0.18f, s * 0.00f, -s * 0.04f),
+                    new Vector3(s * 0.04f, s * 0.07f, s * 0.04f), SkinShadow, 0.05f);
             }
 
-            // Mouth: simple line/curve
-            var mouth = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            mouth.name = "Mouth";
-            mouth.transform.SetParent(head.transform);
-            mouth.transform.localPosition = new Vector3(0, -s * 0.10f, s * 0.23f);
-            mouth.transform.localScale = new Vector3(s * 0.14f, s * 0.012f, s * 0.005f);
-            mouth.GetComponent<MeshRenderer>().material = NewMat(MouthColor, 0.5f);
+            // ═══════════════════════════════════════════════════════════
+            // FACE: simple flat features
+            // ═══════════════════════════════════════════════════════════
+            // Eyes — two black rectangles (no iris, no pupil)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreatePrimitiveCube(side == -1 ? "EyeL" : "EyeR", head.transform,
+                    new Vector3(side * s * 0.10f, s * 0.04f, s * 0.15f),
+                    new Vector3(s * 0.055f, s * 0.06f, s * 0.01f), EyeColor, 0.15f);
+            }
 
-            // ── HAIR (big geometric volumes) ───────────────────────────
-            var hairMain = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            hairMain.name = "HairMain";
-            hairMain.transform.SetParent(head.transform);
-            hairMain.transform.localPosition = new Vector3(0, s * 0.24f, s * 0.06f);
-            hairMain.transform.localScale = new Vector3(s * 0.50f, s * 0.16f, s * 0.38f);
-            hairMain.GetComponent<MeshRenderer>().material = NewMat(HairColor, 0.2f);
+            // Nose — almost invisible tiny cube
+            CreatePrimitiveCube("Nose", head.transform,
+                new Vector3(0, -s * 0.02f, s * 0.15f),
+                new Vector3(s * 0.03f, s * 0.02f, s * 0.01f), SkinShadow, 0.05f);
+
+            // Mouth — simple thin line
+            CreatePrimitiveCube("Mouth", head.transform,
+                new Vector3(0, -s * 0.08f, s * 0.15f),
+                new Vector3(s * 0.12f, s * 0.008f, s * 0.003f), MouthColor, 0.05f);
+
+            // ═══════════════════════════════════════════════════════════
+            // HAIR: blocky volume, flat top, tilted sides
+            // ═══════════════════════════════════════════════════════════
+            CreatePrimitiveCube("HairTop", head.transform,
+                new Vector3(0, s * 0.18f, s * 0.04f),
+                new Vector3(s * 0.33f, s * 0.07f, s * 0.24f), HairColor, 0.05f);
+
+            CreatePrimitiveCube("HairBack", head.transform,
+                new Vector3(0, s * 0.02f, -s * 0.14f),
+                new Vector3(s * 0.30f, s * 0.18f, s * 0.04f), HairColor, 0.05f);
 
             for (int side = -1; side <= 1; side += 2)
             {
-                var hairSide = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                hairSide.name = side == -1 ? "HairSideL" : "HairSideR";
-                hairSide.transform.SetParent(head.transform);
-                hairSide.transform.localPosition = new Vector3(side * s * 0.24f, s * 0.10f, s * 0.08f);
-                hairSide.transform.localScale = new Vector3(s * 0.12f, s * 0.15f, s * 0.12f);
-                hairSide.GetComponent<MeshRenderer>().material = NewMat(HairHighlight, 0.2f);
+                CreatePrimitiveCube(side == -1 ? "HairSideL" : "HairSideR", head.transform,
+                    new Vector3(side * s * 0.14f, s * 0.06f, s * 0.04f),
+                    new Vector3(s * 0.04f, s * 0.12f, s * 0.10f), HairHighlight, 0.05f);
             }
 
-            var hairBack = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            hairBack.name = "HairBack";
-            hairBack.transform.SetParent(head.transform);
-            hairBack.transform.localPosition = new Vector3(0, s * 0.04f, -s * 0.22f);
-            hairBack.transform.localScale = new Vector3(s * 0.42f, s * 0.18f, s * 0.10f);
-            hairBack.GetComponent<MeshRenderer>().material = NewMat(HairColor, 0.15f);
-
-            // ── TECHNICIAN CAP ──────────────────────────────────────────
+            // ═══════════════════════════════════════════════════════════
+            // TECHNICIAN CAP: blocky cylinder + flat visor
+            // ═══════════════════════════════════════════════════════════
             if (isTechnician)
             {
-                var capBase = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                capBase.name = "Cap";
-                capBase.transform.SetParent(head.transform);
-                capBase.transform.localPosition = new Vector3(0, s * 0.24f, s * 0.03f);
-                capBase.transform.localScale = new Vector3(s * 0.42f, s * 0.06f, s * 0.42f);
-                capBase.GetComponent<MeshRenderer>().material = NewMat(TechBlue, 0.3f);
-
-                var visor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                visor.name = "Visor";
-                visor.transform.SetParent(capBase.transform);
-                visor.transform.localPosition = new Vector3(0, -s * 0.02f, s * 0.18f);
-                visor.transform.localScale = new Vector3(s * 0.42f, s * 0.03f, s * 0.10f);
-                visor.GetComponent<MeshRenderer>().material = NewMat(TechDark, 0.4f);
+                CreatePrimitiveCylinder("Cap", head.transform,
+                    new Vector3(0, s * 0.18f, s * 0.03f),
+                    new Vector3(s * 0.24f, s * 0.04f, s * 0.24f), TechBlue);
+                CreatePrimitiveCube("Visor", head.transform,
+                    new Vector3(0, s * 0.15f, s * 0.15f),
+                    new Vector3(s * 0.26f, s * 0.015f, s * 0.06f), TechDark);
             }
 
-            // ── ARMS (two-segment, T-silhouette shoulders) ─────────────
-            // Shoulders slightly outside torso width (T-silhouette)
-            var armL = CreateJointPivot("ArmL", new Vector3(-s * 0.44f, s * 0.90f, 0), root.transform);
-            var armR = CreateJointPivot("ArmR", new Vector3(s * 0.44f, s * 0.90f, 0), root.transform);
+            // ═══════════════════════════════════════════════════════════
+            // ARMS: two square-section blocks, vertical at rest, close to body
+            // Shoulders slightly wider than pelvis, almost horizontal
+            // ═══════════════════════════════════════════════════════════
+            float shoulderX = s * 0.24f;
+            var armL = CreateJointPivot("ArmL", new Vector3(-shoulderX, s * 0.77f, 0), root.transform);
+            var armR = CreateJointPivot("ArmR", new Vector3(shoulderX, s * 0.77f, 0), root.transform);
 
-            var upperArmScale = new Vector3(s * 0.11f, s * 0.22f, s * 0.11f);
-            var forearmScale  = new Vector3(s * 0.09f, s * 0.18f, s * 0.09f);
-            // Hand = wide flat cube (not a sphere)
-            var handScale     = new Vector3(s * 0.11f, s * 0.04f, s * 0.06f);
+            // Upper arms
+            CreatePrimitiveCube("UpperArmL", armL.transform,
+                new Vector3(0, -s * 0.11f, 0),
+                new Vector3(s * 0.09f, s * 0.18f, s * 0.09f), shirtColor);
+            CreatePrimitiveCube("UpperArmR", armR.transform,
+                new Vector3(0, -s * 0.11f, 0),
+                new Vector3(s * 0.09f, s * 0.18f, s * 0.09f), shirtColor);
 
-            CreateLimbSegment("UpperArmL", armL.transform, new Vector3(0, -s * 0.12f, 0), upperArmScale, shirtColor);
-            var forearmL = CreateJointPivot("ForearmL", new Vector3(0, -s * 0.25f, 0), armL.transform);
-            CreateLimbSegment("LowerArmL", forearmL.transform, new Vector3(0, -s * 0.10f, 0), forearmScale, shirtColor);
-            CreateHand("HandL", forearmL.transform, new Vector3(0, -s * 0.21f, 0), handScale);
+            // Forearm pivots (elbows)
+            var forearmL = CreateJointPivot("ForearmL", new Vector3(0, -s * 0.24f, 0), armL.transform);
+            var forearmR = CreateJointPivot("ForearmR", new Vector3(0, -s * 0.24f, 0), armR.transform);
 
-            CreateLimbSegment("UpperArmR", armR.transform, new Vector3(0, -s * 0.12f, 0), upperArmScale, shirtColor);
-            var forearmR = CreateJointPivot("ForearmR", new Vector3(0, -s * 0.25f, 0), armR.transform);
-            CreateLimbSegment("LowerArmR", forearmR.transform, new Vector3(0, -s * 0.10f, 0), forearmScale, shirtColor);
-            CreateHand("HandR", forearmR.transform, new Vector3(0, -s * 0.21f, 0), handScale);
+            // Forearms
+            CreatePrimitiveCube("LowerArmL", forearmL.transform,
+                new Vector3(0, -s * 0.08f, 0),
+                new Vector3(s * 0.08f, s * 0.14f, s * 0.08f), shirtColor);
+            CreatePrimitiveCube("LowerArmR", forearmR.transform,
+                new Vector3(0, -s * 0.08f, 0),
+                new Vector3(s * 0.08f, s * 0.14f, s * 0.08f), shirtColor);
+
+            // Sleeve cuffs (slightly extruded)
+            CreatePrimitiveCube("CuffL", forearmL.transform,
+                new Vector3(0, -s * 0.01f, 0),
+                new Vector3(s * 0.09f, s * 0.02f, s * 0.09f), collarColor, 0.02f);
+            CreatePrimitiveCube("CuffR", forearmR.transform,
+                new Vector3(0, -s * 0.01f, 0),
+                new Vector3(s * 0.09f, s * 0.02f, s * 0.09f), collarColor, 0.02f);
+
+            // Hands: rounded cubes, ~2× wider than wrist, no fingers
+            CreatePrimitiveCube("HandL", forearmL.transform,
+                new Vector3(0, -s * 0.17f, 0),
+                new Vector3(s * 0.10f, s * 0.03f, s * 0.06f), HandColor);
+            CreatePrimitiveCube("HandR", forearmR.transform,
+                new Vector3(0, -s * 0.17f, 0),
+                new Vector3(s * 0.10f, s * 0.03f, s * 0.06f), HandColor);
+
+            // ═══════════════════════════════════════════════════════════
+            // CLOTHING: shirt collar (two small triangles ≈ rotated cubes)
+            // ═══════════════════════════════════════════════════════════
+            CreateCollarPiece("CollarL", root.transform,
+                new Vector3(-s * 0.08f, s * 0.78f, s * 0.10f),
+                Quaternion.Euler(-25f, 0, 20f),
+                new Vector3(s * 0.04f, s * 0.008f, s * 0.03f), collarColor);
+            CreateCollarPiece("CollarR", root.transform,
+                new Vector3(s * 0.08f, s * 0.78f, s * 0.10f),
+                Quaternion.Euler(-25f, 0, -20f),
+                new Vector3(s * 0.04f, s * 0.008f, s * 0.03f), collarColor);
+
+            // ═══════════════════════════════════════════════════════════
+            // CLOTHING: tie for clients (simple prism ≈ flat cube)
+            // ═══════════════════════════════════════════════════════════
+            if (!isTechnician)
+            {
+                CreatePrimitiveCube("Tie", root.transform,
+                    new Vector3(0, s * 0.73f, s * 0.10f),
+                    new Vector3(s * 0.03f, s * 0.08f, s * 0.01f), TieColor, 0.1f);
+            }
 
             root.AddComponent<OcclusionTarget>();
-
             return root;
         }
 
@@ -208,28 +257,47 @@ namespace ElectronicsRepairTycoon.Utils
             return pivot;
         }
 
-        private static GameObject CreateLimbSegment(string name, Transform parent, Vector3 localPos, Vector3 scale, Color color)
+        /// <summary>Creates a Cube primitive with the character's flat matte material.</summary>
+        private static GameObject CreatePrimitiveCube(string name, Transform parent,
+            Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
         {
-            var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            seg.name = name;
-            seg.transform.SetParent(parent);
-            seg.transform.localPosition = localPos;
-            seg.transform.localScale = scale;
-            seg.GetComponent<MeshRenderer>().material = NewMat(color, 0.3f);
-            return seg;
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            obj.name = name;
+            obj.transform.SetParent(parent);
+            obj.transform.localPosition = localPos;
+            obj.transform.localScale = scale;
+            obj.GetComponent<MeshRenderer>().material = NewMat(color, smoothness);
+            return obj;
         }
 
-        /// <summary>Simple cube hand — wide, thin, no fingers.</summary>
-        private static GameObject CreateHand(string name, Transform parent, Vector3 localPos, Vector3 scale)
+        /// <summary>Creates a Cylinder primitive with the character's flat matte material.</summary>
+        private static GameObject CreatePrimitiveCylinder(string name, Transform parent,
+            Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
         {
-            var hand = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            hand.name = name;
-            hand.transform.SetParent(parent);
-            hand.transform.localPosition = localPos;
-            hand.transform.localScale = scale;
-            hand.GetComponent<MeshRenderer>().material = NewMat(HandColor, 0.35f);
-            return hand;
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            obj.name = name;
+            obj.transform.SetParent(parent);
+            obj.transform.localPosition = localPos;
+            obj.transform.localScale = scale;
+            obj.GetComponent<MeshRenderer>().material = NewMat(color, smoothness);
+            return obj;
         }
+
+        /// <summary>Creates a rotated cube for clothing details (collars, lapels).</summary>
+        private static GameObject CreateCollarPiece(string name, Transform parent,
+            Vector3 localPos, Quaternion localRot, Vector3 scale, Color color)
+        {
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            obj.name = name;
+            obj.transform.SetParent(parent);
+            obj.transform.localPosition = localPos;
+            obj.transform.localRotation = localRot;
+            obj.transform.localScale = scale;
+            obj.GetComponent<MeshRenderer>().material = NewMat(color, 0.02f);
+            return obj;
+        }
+
+
 
         // ═══════════════════════════════════════════════════════════════
         // DEVICE MODELS (unchanged)
@@ -490,6 +558,7 @@ namespace ElectronicsRepairTycoon.Utils
         public static GameObject CreateScrewdriver()
         {
             var root = new GameObject("Screwdriver");
+            root.transform.localRotation = Quaternion.Euler(90, 0, 0);
             var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             handle.transform.SetParent(root.transform);
             handle.transform.localScale = new Vector3(0.04f, 0.1f, 0.04f);
