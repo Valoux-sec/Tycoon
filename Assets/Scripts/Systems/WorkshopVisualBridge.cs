@@ -158,20 +158,7 @@ namespace ElectronicsRepairTycoon.Systems
                 sr.color = new Color(0.2f, 0.6f, 1.0f); // Professional blue technician outfit
                 sr.sortingOrder = 6;
 
-                // Create a small Device Display renderer attached to the bench to display the model being repaired
-                GameObject displayGO = new GameObject("ActiveDeviceIcon", typeof(SpriteRenderer));
-                displayGO.transform.SetParent(techGO.transform);
-                displayGO.transform.localPosition = new Vector3(0, 1.2f, 0); // Display above head
-                displayGO.transform.localScale = new Vector3(0.5f, 0.5f, 1f);
-
-                SpriteRenderer displaySR = displayGO.GetComponent<SpriteRenderer>();
-                displaySR.sortingOrder = 10;
-
-                // Wire up display
                 var techVisual = techGO.GetComponent<TechnicianVisual>();
-                
-                // Use reflection / SerializedObject to wire private field safely if needed, or set directly
-                // We made it serialized so we can assign or let the command script wire it
             }
 
             instantiatedTechs.Add(techGO.GetComponent<TechnicianVisual>());

@@ -1,0 +1,220 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using ElectronicsRepairTycoon.Managers;
+using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Buildings;
+using System.Collections.Generic;
+using System.Reflection;
+
+namespace ElectronicsRepairTycoon.Systems
+{
+    public class WorkshopSceneBootstrap : MonoBehaviour
+    {
+        private void Awake()
+        {
+            FixInputModule();
+            AssignProceduralSpriteFallbacks();
+        }
+
+        private void Start()
+        {
+            EnsureScriptableObjectReferences();
+            EnsureDemoController();
+        }
+
+        private void FixInputModule()
+        {
+            var es = FindAnyObjectByType<EventSystem>();
+            if (es == null) return;
+
+            var oldModule = es.GetComponent<StandaloneInputModule>();
+            if (oldModule == null) return;
+
+            Destroy(oldModule);
+            es.gameObject.AddComponent<InputSystemUIInputModule>();
+            Debug.Log("Replaced StandaloneInputModule with InputSystemUIInputModule.");
+        }
+
+        private void AssignProceduralSpriteFallbacks()
+        {
+            var targets = new Dictionary<string, Color>
+            {
+                { "Floor", new Color(0.25f, 0.25f, 0.27f) },
+                { "Rug", new Color(0.4f, 0.15f, 0.15f) },
+                { "LeftWall", new Color(0.35f, 0.33f, 0.3f) },
+                { "RightWall", new Color(0.35f, 0.33f, 0.3f) },
+                { "TopWall", new Color(0.35f, 0.33f, 0.3f) },
+                { "BottomWall", new Color(0.35f, 0.33f, 0.3f) },
+                { "EntranceDoor", new Color(0.5f, 0.35f, 0.2f) },
+                { "ExitDoor", new Color(0.5f, 0.35f, 0.2f) },
+                { "CounterDesk", new Color(0.45f, 0.3f, 0.18f) },
+                { "RepairBenchVisual", new Color(0.3f, 0.35f, 0.4f) },
+                { "DeviceShelf", new Color(0.4f, 0.3f, 0.2f) },
+                { "CashRegister", new Color(0.6f, 0.55f, 0.4f) },
+                { "Seat_1", new Color(0.3f, 0.3f, 0.35f) },
+                { "Seat_2", new Color(0.3f, 0.3f, 0.35f) },
+                { "Seat_3", new Color(0.3f, 0.3f, 0.35f) },
+                { "Plant_1", new Color(0.2f, 0.5f, 0.2f) },
+                { "Plant_2", new Color(0.2f, 0.5f, 0.2f) },
+            };
+
+            foreach (var kvp in targets)
+            {
+                var go = GameObject.Find(kvp.Key);
+                if (go == null) continue;
+
+                var sr = go.GetComponent<SpriteRenderer>();
+                if (sr == null) continue;
+                if (sr.sprite != null) continue;
+
+                sr.sprite = CreateSolidSprite(16, 16, Color.white);
+                sr.color = kvp.Value;
+                sr.sortingLayerName = "Default";
+            }
+        }
+
+        private Sprite CreateSolidSprite(int width, int height, Color color)
+        {
+            Texture2D tex = new Texture2D(width, height);
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    tex.SetPixel(x, y, color);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f));
+        }
+
+        private void EnsureScriptableObjectReferences()
+        {
+            if (CustomerManager.Instance != null)
+            {
+                var devicesField = CustomerManager.Instance.GetType()
+                    .GetField("possibleDevices", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (devicesField != null)
+                {
+                    var list = devicesField.GetValue(CustomerManager.Instance) as System.Collections.IList;
+                    if (list == null || list.Count == 0 || AllNull(list))
+                    {
+                        devicesField.SetValue(CustomerManager.Instance, CreateDefaultDevices());
+                    }
+                }
+            }
+
+            if (EmployeeManager.Instance != null)
+            {
+                var poolField = EmployeeManager.Instance.GetType()
+                    .GetField("candidatesPool", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (poolField != null)
+                {
+                    var list = poolField.GetValue(EmployeeManager.Instance) as System.Collections.IList;
+                    if (list == null || list.Count == 0 || AllNull(list))
+                    {
+                        poolField.SetValue(EmployeeManager.Instance, CreateDefaultEmployees());
+                    }
+                }
+            }
+
+            if (UpgradeManager.Instance != null)
+            {
+                var upgradesField = UpgradeManager.Instance.GetType()
+                    .GetField("allUpgrades", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (upgradesField != null)
+                {
+                    var list = upgradesField.GetValue(UpgradeManager.Instance) as System.Collections.IList;
+                    if (list == null || list.Count == 0 || AllNull(list))
+                    {
+                        upgradesField.SetValue(UpgradeManager.Instance, CreateDefaultUpgrades());
+                    }
+                }
+            }
+        }
+
+        private static bool AllNull(System.Collections.IList list)
+        {
+            foreach (var item in list)
+                if (item != null) return false;
+            return true;
+        }
+
+        private List<DeviceData> CreateDefaultDevices()
+        {
+            return new List<DeviceData>
+            {
+                CreateDevice("PhoneScreen", "AMOLED Screen Change", DeviceCategory.Smartphone, "Samsung", 3, 12f, 120, 25, 2.5f),
+                CreateDevice("PhoneBattery", "Lithium Battery Swap", DeviceCategory.Smartphone, "Apple", 2, 8f, 65, 15, 1.5f),
+                CreateDevice("LaptopMotherboard", "Motherboard Repair", DeviceCategory.Laptop, "Dell", 5, 20f, 200, 40, 4f),
+                CreateDevice("ConsoleDisk", "Disk Drive Replacement", DeviceCategory.Console, "Sony", 4, 15f, 90, 20, 2f),
+                CreateDevice("PCDiagnostics", "Full Diagnostics", DeviceCategory.PC, "Custom", 3, 10f, 80, 18, 1.8f),
+            };
+        }
+
+        private DeviceData CreateDevice(string name, string deviceName, DeviceCategory category, string brand, int difficulty, float repairTime, double price, int xp, float rep)
+        {
+            var d = ScriptableObject.CreateInstance<DeviceData>();
+            d.name = name;
+            d.deviceName = deviceName;
+            d.category = category;
+            d.brand = brand;
+            d.difficulty = difficulty;
+            d.baseRepairTime = repairTime;
+            d.repairPrice = price;
+            d.xpReward = xp;
+            d.reputationReward = rep;
+            return d;
+        }
+
+        private List<EmployeeData> CreateDefaultEmployees()
+        {
+            return new List<EmployeeData>
+            {
+                CreateEmployee("employee_alex", "Alexandre", 1, 40, 1.15f, 1.05f, DeviceCategory.Smartphone),
+                CreateEmployee("employee_sarah", "Sarah", 2, 55, 1.2f, 1.1f, DeviceCategory.Laptop),
+            };
+        }
+
+        private EmployeeData CreateEmployee(string id, string name, int level, double wage, float speed, float quality, DeviceCategory spec)
+        {
+            var e = ScriptableObject.CreateInstance<EmployeeData>();
+            e.id = id;
+            e.employeeName = name;
+            e.level = level;
+            e.dailyWage = wage;
+            e.speedMultiplier = speed;
+            e.qualityBonus = quality;
+            e.specialization = spec;
+            return e;
+        }
+
+        private List<UpgradeData> CreateDefaultUpgrades()
+        {
+            return new List<UpgradeData>
+            {
+                CreateUpgrade("upgrade_multimeter", "Fluke Digital Multimeter", "High precision analyzer.", 75, 0.05f, 0.2f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_screwdriver", "Pro Screwdriver Set", "Precision disassembly kit.", 50, 0.1f, 0.1f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_soldering", "Soldering Station", "Professional rework station.", 120, 0.15f, 0.15f, false, DeviceCategory.Smartphone),
+            };
+        }
+
+        private UpgradeData CreateUpgrade(string id, string name, string desc, double cost, float speed, float quality, bool unlocks, DeviceCategory cat)
+        {
+            var u = ScriptableObject.CreateInstance<UpgradeData>();
+            u.id = id;
+            u.upgradeName = name;
+            u.description = desc;
+            u.cost = cost;
+            u.speedMultiplierBonus = speed;
+            u.qualityBonus = quality;
+            u.unlocksCategory = unlocks;
+            u.categoryToUnlock = cat;
+            return u;
+        }
+
+        private void EnsureDemoController()
+        {
+            if (GetComponent<WorkshopDemoController>() == null)
+            {
+                gameObject.AddComponent<WorkshopDemoController>();
+            }
+        }
+    }
+}

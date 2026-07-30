@@ -1,5 +1,6 @@
 using UnityEngine;
 using ElectronicsRepairTycoon.Save;
+using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.Managers
 {
@@ -31,6 +32,12 @@ namespace ElectronicsRepairTycoon.Managers
             if (saveManager == null) saveManager = GetComponentInChildren<SaveManager>();
             if (moneyManager == null) moneyManager = GetComponentInChildren<MoneyManager>();
             if (timeManager == null) timeManager = GetComponentInChildren<TimeManager>();
+
+            // Bootstrap the workshop (sprites, data, demo) so it runs immediately at play
+            if (GetComponent<WorkshopSceneBootstrap>() == null)
+            {
+                gameObject.AddComponent<WorkshopSceneBootstrap>();
+            }
         }
 
         private void Start()

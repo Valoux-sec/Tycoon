@@ -29,6 +29,11 @@ namespace ElectronicsRepairTycoon.Systems
 
         public TechVisualState CurrentState => currentState;
 
+        public void SetDeviceIcon(SpriteRenderer icon)
+        {
+            targetBenchDeviceIcon = icon;
+        }
+
         private void Start()
         {
             idlePosition = transform.position;
@@ -40,13 +45,13 @@ namespace ElectronicsRepairTycoon.Systems
                 targetBench = FindAnyObjectByType<Building>();
             }
 
-            // Automatically find active device icon child if not assigned
+            // Automatically find active device icon on the repair bench if not assigned
             if (targetBenchDeviceIcon == null)
             {
-                Transform child = transform.Find("ActiveDeviceIcon");
-                if (child != null)
+                Transform benchIcon = GameObject.Find("RepairBenchVisual")?.transform.Find("ActiveDeviceIcon");
+                if (benchIcon != null)
                 {
-                    targetBenchDeviceIcon = child.GetComponent<SpriteRenderer>();
+                    targetBenchDeviceIcon = benchIcon.GetComponent<SpriteRenderer>();
                 }
             }
         }
