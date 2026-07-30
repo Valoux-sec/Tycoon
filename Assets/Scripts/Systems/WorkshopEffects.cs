@@ -62,34 +62,13 @@ namespace ElectronicsRepairTycoon.Systems
     {
         public Building bench;
         private float sparkTimer;
-        private GameObject progressBar;
-        private GameObject progressFill;
-        private bool wasComplete;
+        private DonutProgressIndicator donut;
+        private bool isShown;
+        private bool isCompleting;
 
         private void Start()
         {
-            CreateProgressBar();
-        }
-
-        private void CreateProgressBar()
-        {
-            progressBar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            progressBar.transform.SetParent(transform);
-            progressBar.transform.localPosition = new Vector3(0, 0.7f, 0);
-            progressBar.transform.localScale = new Vector3(0.6f, 0.04f, 0.04f);
-            var bgMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            bgMat.color = new Color(0.15f, 0.15f, 0.17f);
-            progressBar.GetComponent<MeshRenderer>().material = bgMat;
-
-            progressFill = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            progressFill.transform.SetParent(progressBar.transform);
-            progressFill.transform.localPosition = new Vector3(0, 0, 0.001f);
-            progressFill.transform.localScale = new Vector3(0.98f, 0.7f, 0.7f);
-            var fillMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            fillMat.color = new Color(0.2f, 0.8f, 0.3f);
-            fillMat.SetFloat("_Smoothness", 0.6f);
-            progressFill.GetComponent<MeshRenderer>().material = fillMat;
-            progressBar.SetActive(false);
+            donut = gameObject.AddComponent<DonutProgressIndicator>();
         }
 
         private void Update()
@@ -100,17 +79,25 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (hasJob)
             {
-                progressBar.SetActive(true);
                 float baseTime = bench.ActiveJob.baseRepairTime;
                 float progress = baseTime > 0.001f 
                     ? 1f - (bench.ActiveJob.remainingRepairTime / baseTime)
                     : 1f;
-                progressFill.transform.localScale = new Vector3(Mathf.Clamp01(progress) * 0.98f, 0.7f, 0.7f);
-                progressFill.transform.localPosition = new Vector3(-0.49f + Mathf.Clamp01(progress) * 0.49f, 0, 0.001f);
 
-                if (progress >= 1f && !wasComplete)
+                if (!isShown)
                 {
-                    wasComplete = true;
+                    isShown = true;
+                    isCompleting = false;
+                    donut.Show(DonutProgressIndicator.GetRepairIcon());
+                }
+
+                donut.SetProgress(Mathf.Clamp01(progress));
+
+                if (progress >= 1f && !isCompleting)
+                {
+                    isCompleting = true;
+                    donut.Complete();
+
                     var effects = FindAnyObjectByType<WorkshopEffects>();
                     if (effects != null)
                         effects.ShowStars(transform.position + new Vector3(0, 0.5f, 0));
@@ -125,8 +112,12 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else
             {
-                progressBar.SetActive(false);
-                wasComplete = false;
+                if (isShown && !isCompleting)
+                {
+                    isShown = false;
+                    donut.HideInstantly();
+                }
+                isCompleting = false;
             }
         }
 

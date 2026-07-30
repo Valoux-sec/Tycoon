@@ -172,10 +172,13 @@ public class SetupWorkshopEditor
 
     private static void WireBuildingData()
     {
+        // Try finding "RepairBench" first (legacy name), then "RepairBenchVisual" (current name)
         var benchGO = GameObject.Find("RepairBench");
+        if (benchGO == null) benchGO = GameObject.Find("RepairBenchVisual");
         if (benchGO == null) return;
 
         var building = benchGO.GetComponent<Building>();
+        if (building == null) building = benchGO.GetComponentInChildren<Building>(true);
         if (building == null) return;
 
         var serialized = new SerializedObject(building);

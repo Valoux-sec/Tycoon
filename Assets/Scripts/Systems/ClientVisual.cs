@@ -26,7 +26,7 @@ namespace ElectronicsRepairTycoon.Systems
         private Vector3 targetDestination;
         private bool isDestroying = false;
         private CharacterAnimator3D animator;
-        private Renderer objectRenderer;
+        private Renderer[] childRenderers;
 
         public string CustomerId => customerId;
         public ClientVisualState CurrentState => currentState;
@@ -38,7 +38,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Awake()
         {
-            objectRenderer = GetComponent<Renderer>();
+            childRenderers = GetComponentsInChildren<Renderer>(true);
         }
 
         public void Initialize(string customerId, Vector3 spawnPos)
@@ -117,20 +117,37 @@ namespace ElectronicsRepairTycoon.Systems
         private System.Collections.IEnumerator FadeOutAndDestroy()
         {
             float fadeSpeed = 1.0f / fadeOutDuration;
-            Color originalColor = objectRenderer != null ? objectRenderer.material.color : Color.white;
             
-            while (objectRenderer != null && objectRenderer.material.color.a > 0)
+            if (childRenderers == null || childRenderers.Length == 0)
             {
-                Color newColor = originalColor;
-                newColor.a -= fadeSpeed * Time.deltaTime;
-                if (objectRenderer != null && objectRenderer.material != null)
-                    objectRenderer.material.color = newColor;
-                yield return null;
+                Destroy(gameObject);
+                yield break;
             }
             
-            if (objectRenderer != null && objectRenderer.material != null)
+            // Store original colors for each child renderer
+            Color[] originalColors = new Color[childRenderers.Length];
+            Material[] instanceMats = new Material[childRenderers.Length];
+            for (int i = 0; i < childRenderers.Length; i++)
             {
-                objectRenderer.material.color = originalColor;
+                if (childRenderers[i] != null)
+                {
+                    instanceMats[i] = childRenderers[i].material;
+                    originalColors[i] = instanceMats[i].color;
+                }
+            }
+            
+            while (instanceMats[0] != null && instanceMats[0].color.a > 0)
+            {
+                for (int i = 0; i < instanceMats.Length; i++)
+                {
+                    if (instanceMats[i] != null)
+                    {
+                        Color c = instanceMats[i].color;
+                        c.a -= fadeSpeed * Time.deltaTime;
+                        instanceMats[i].color = c;
+                    }
+                }
+                yield return null;
             }
             
             Destroy(gameObject);

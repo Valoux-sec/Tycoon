@@ -92,7 +92,7 @@ namespace ElectronicsRepairTycoon.Systems
                     Vector3 move = dragOrigin - current;
                     move.y = 0;
                     transform.position += move;
-                    dragOrigin = current + move;
+                    dragOrigin = current;
                 }
                 else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
                 {
@@ -168,7 +168,7 @@ namespace ElectronicsRepairTycoon.Systems
                 Vector3 delta = dragOrigin - current;
                 delta.y = 0;
                 transform.position += delta;
-                dragOrigin = current + delta;
+                dragOrigin = current;
             }
         }
 

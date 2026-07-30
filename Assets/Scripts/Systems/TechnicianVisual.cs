@@ -32,10 +32,10 @@ namespace ElectronicsRepairTycoon.Systems
         private string employeeId;
         private Vector3 benchOffset = Vector3.zero;
 
-        // ── Donut progress ring ──────────────────────────────────────
-        private GameObject ringCanvas;
-        private Image ringFill;
+        // ── Donut progress ring (new reusable component) ────────────
+        private DonutProgressIndicator donut;
         private Building progressSubscribedBench;
+        private string currentDeviceCategory;
 
         public TechVisualState CurrentState => currentState;
         public string EmployeeId => employeeId;
@@ -77,7 +77,8 @@ namespace ElectronicsRepairTycoon.Systems
             if (animator == null)
                 animator = GetComponentInChildren<CharacterAnimator3D>();
 
-            CreateProgressRing();
+            // Create the new reusable donut indicator
+            donut = gameObject.AddComponent<DonutProgressIndicator>();
         }
 
         private void Update()
@@ -112,7 +113,11 @@ namespace ElectronicsRepairTycoon.Systems
                     progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
                 progressSubscribedBench = targetBench;
                 if (progressSubscribedBench != null)
+                {
                     progressSubscribedBench.OnRepairProgressChanged += OnProgressChanged;
+                    // Detect the device category for the icon
+                    DetectDeviceCategory();
+                }
             }
 
             if (targetBench == null) return;
@@ -188,9 +193,11 @@ namespace ElectronicsRepairTycoon.Systems
                     break;
             }
 
-            // Hide ring when leaving Repairing state; it reappears on first progress tick
-            if (ringCanvas != null && newState != TechVisualState.Repairing)
-                ringCanvas.SetActive(false);
+            // When repair ends (no longer repairing), hide and reset the donut
+            if (newState != TechVisualState.Repairing && donut != null && !isCompleting)
+            {
+                donut.HideInstantly();
+            }
         }
 
         private void UpdateBenchDevice()
@@ -258,97 +265,72 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
-        // ═══════════════════════════════════════════════════════════════
-        // DONUT PROGRESS RING (world-space UI above technician head)
-        // ═══════════════════════════════════════════════════════════════
-
-        private void CreateProgressRing()
-        {
-            var canvasGo = new GameObject("ProgressRing", typeof(Canvas));
-            canvasGo.transform.SetParent(transform);
-            canvasGo.transform.localPosition = new Vector3(0, 0.85f, 0);
-            canvasGo.transform.localRotation = Quaternion.identity;
-
-            var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.WorldSpace;
-            var rt = canvasGo.GetComponent<RectTransform>();
-            float ringDiameter = 0.25f;
-            rt.sizeDelta = new Vector2(ringDiameter, ringDiameter);
-
-            // Generate ring textures (small: 64x64 looks crisp at this size)
-            int texSize = 64;
-            float thickness = 0.18f;
-            var bgTex = GenerateRingTexture(texSize, thickness, new Color(0.1f, 0.1f, 0.12f, 0.85f));
-            var fillTex = GenerateRingTexture(texSize, thickness, new Color(0.15f, 0.85f, 0.25f, 1f));
-
-            // Background ring (always visible when canvas is active)
-            var bgGo = new GameObject("RingBg", typeof(Image));
-            bgGo.transform.SetParent(canvasGo.transform, false);
-            var bgImg = bgGo.GetComponent<Image>();
-            bgImg.sprite = Sprite.Create(bgTex, new Rect(0, 0, texSize, texSize), Vector2.one * 0.5f);
-            bgImg.raycastTarget = false;
-
-            // Fill ring (radial)
-            var fillGo = new GameObject("RingFill", typeof(Image));
-            fillGo.transform.SetParent(canvasGo.transform, false);
-            ringFill = fillGo.GetComponent<Image>();
-            ringFill.sprite = Sprite.Create(fillTex, new Rect(0, 0, texSize, texSize), Vector2.one * 0.5f);
-            ringFill.type = Image.Type.Filled;
-            ringFill.fillMethod = Image.FillMethod.Radial360;
-            ringFill.fillOrigin = (int)Image.Origin360.Top;
-            ringFill.fillAmount = 0f;
-            ringFill.raycastTarget = false;
-
-            ringCanvas = canvasGo;
-            ringCanvas.SetActive(false);
-        }
-
         private void OnProgressChanged(float current, float max)
         {
-            if (ringFill != null && max > 0.001f)
+            if (donut == null) return;
+
+            if (!donut.isActiveAndEnabled || !isShown)
+            {
+                isShown = true;
+                isCompleting = false;
+                string icon = DonutProgressIndicator.GetRepairIcon();
+                if (!string.IsNullOrEmpty(currentDeviceCategory))
+                {
+                    // Try to parse the category from the string
+                    if (System.Enum.TryParse<DeviceCategory>(currentDeviceCategory, out var cat))
+                        icon = DonutProgressIndicator.GetIconForCategory(cat);
+                }
+                donut.Show(icon);
+            }
+
+            if (max > 0.001f)
             {
                 float pct = Mathf.Clamp01(current / max);
-                ringFill.fillAmount = pct;
-                // Only show the ring once there's actual progress (never empty)
-                if (ringCanvas != null && pct > 0f)
-                    ringCanvas.SetActive(true);
+                donut.SetProgress(pct);
+
+                // If the repair just completed, trigger the completion animation
+                if (pct >= 1f && !isCompleting)
+                {
+                    isCompleting = true;
+                    donut.Complete();
+                }
             }
         }
 
-        /// <summary>Creates a ring (donut) texture procedurally.</summary>
-        private static Texture2D GenerateRingTexture(int size, float thickness, Color color)
+        private bool isShown;
+        private bool isCompleting;
+
+        private void DetectDeviceCategory()
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            float center = size * 0.5f;
-            float outerR = center - 2f;
-            float innerR = outerR * (1f - thickness);
-            var pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = x - center;
-                    float dy = y - center;
-                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                    // Smooth edges with anti-aliasing
-                    float alpha = 1f;
-                    if (dist > outerR + 1f) alpha = 0f;
-                    else if (dist > outerR - 1f) alpha = (outerR + 1f - dist) * 0.5f;
-                    else if (dist < innerR - 1f) alpha = 0f;
-                    else if (dist < innerR + 1f) alpha = (dist - innerR + 1f) * 0.5f;
-                    else alpha = 1f;
-                    pixels[y * size + x] = new Color(color.r, color.g, color.b, color.a * alpha);
-                }
-            }
-            tex.SetPixels(pixels);
-            tex.Apply();
-            return tex;
+            // Reset state for new job
+            isShown = false;
+            isCompleting = false;
+
+            if (targetBench == null || targetBench.ActiveJob == null) return;
+            if (CustomerManager.Instance == null) return;
+
+            var dev = CustomerManager.Instance.FindDeviceDataByName(targetBench.ActiveJob.deviceDataId);
+            if (dev != null)
+                currentDeviceCategory = dev.category.ToString();
+            else
+                currentDeviceCategory = "";
         }
 
         private void OnDestroy()
         {
             if (progressSubscribedBench != null)
                 progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
+
+            // Clean up any leftover bench device model
+            if (benchDeviceModel != null)
+            {
+                Destroy(benchDeviceModel);
+                benchDeviceModel = null;
+            }
+
+            // Remove this technician from OcclusionManager if registered
+            if (OcclusionManager.Instance != null)
+                OcclusionManager.Instance.UnregisterTarget(transform);
         }
     }
 }
