@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace ElectronicsRepairTycoon.Buildings
 {
@@ -19,6 +20,9 @@ namespace ElectronicsRepairTycoon.Buildings
         [Header("Waiting Seats")]
         public Transform[] waitingSeats;
 
+        // Track which seat indices are currently occupied
+        private HashSet<int> occupiedSeats = new HashSet<int>();
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -30,8 +34,43 @@ namespace ElectronicsRepairTycoon.Buildings
         }
 
         /// <summary>
-        /// Gets an empty seat position or a fallback near the waiting area.
+        /// Returns the first unoccupied seat's transform, or counterPoint if none available.
+        /// Marks the seat as occupied.
         /// </summary>
+        public Transform OccupyNextFreeSeat()
+        {
+            if (waitingSeats == null || waitingSeats.Length == 0)
+                return counterPoint;
+
+            for (int i = 0; i < waitingSeats.Length; i++)
+            {
+                if (!occupiedSeats.Contains(i))
+                {
+                    occupiedSeats.Add(i);
+                    return waitingSeats[i];
+                }
+            }
+
+            return counterPoint; // fallback
+        }
+
+        /// <summary>
+        /// Releases a seat index so another client can use it.
+        /// </summary>
+        public void ReleaseSeat(Transform seat)
+        {
+            if (waitingSeats == null) return;
+            for (int i = 0; i < waitingSeats.Length; i++)
+            {
+                if (waitingSeats[i] == seat)
+                {
+                    occupiedSeats.Remove(i);
+                    break;
+                }
+            }
+        }
+
+        // Legacy method kept for compatibility — occupiedSeats tracking is the new approach
         public Transform GetWaitingSeat(int index)
         {
             if (waitingSeats == null || waitingSeats.Length == 0) return counterPoint;

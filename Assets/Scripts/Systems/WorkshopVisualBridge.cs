@@ -158,6 +158,15 @@ namespace ElectronicsRepairTycoon.Systems
                 placeholderEmp.qualityBonus = 1f;
                 currentEmpIds.Add(placeholderEmp.id);
                 SpawnTechnicianVisual(placeholderEmp, Vector3.zero);
+
+                // Properly link the free agent to a bench so Building.TryAutomateJobSelection
+                // sees an assigned employee and allows job picking. Without this, every
+                // bench would auto-pick jobs regardless of staffing.
+                var firstBench = FindAnyObjectByType<Buildings.Building>();
+                if (firstBench != null)
+                {
+                    firstBench.SetAssignedEmployee(placeholderEmp.id);
+                }
             }
 
             // Remove technicians that were fired / no longer hired.

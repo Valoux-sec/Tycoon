@@ -245,10 +245,15 @@ namespace ElectronicsRepairTycoon.Buildings
 
         /// <summary>
         /// Automation helper for assigned employees to pick new jobs automatically.
+        /// Only benches with an assigned employee can auto-pick jobs — without this check,
+        /// every unstaffed bench would grab a customer, making a single employee look like
+        /// they're handling multiple repairs at once.
         /// </summary>
         private void TryAutomateJobSelection()
         {
             if (CustomerManager.Instance == null) return;
+            // Only benches with an assigned employee can automatically pick up jobs
+            if (string.IsNullOrEmpty(assignedEmployeeId)) return;
 
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)

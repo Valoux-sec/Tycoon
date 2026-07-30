@@ -25,8 +25,10 @@ namespace ElectronicsRepairTycoon.Systems
         private ClientVisualState currentState = ClientVisualState.Walking;
         private Vector3 targetDestination;
         private bool isDestroying = false;
+        private bool hasArrived; // prevents OnArrivedAtDestination re-entry
         private CharacterAnimator3D animator;
         private Renderer[] childRenderers;
+        private Transform occupiedSeat; // which seat the client is sitting on
 
         public string CustomerId => customerId;
         public ClientVisualState CurrentState => currentState;
@@ -60,9 +62,15 @@ namespace ElectronicsRepairTycoon.Systems
             float step = speed * Time.deltaTime;
             transform.position = Vector3.MoveTowards(transform.position, targetDestination, step);
 
-            if (Vector3.Distance(transform.position, targetDestination) < 0.1f)
+            float dist = Vector3.Distance(transform.position, targetDestination);
+            if (dist < 0.1f && !hasArrived)
             {
+                hasArrived = true;
                 OnArrivedAtDestination();
+            }
+            else if (dist >= 0.1f)
+            {
+                hasArrived = false;
             }
 
             UpdatePatienceVisuals();
@@ -98,18 +106,26 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (currentState == ClientVisualState.Walking)
             {
-                int queueIndex = GetQueueIndex();
                 Transform seat = null;
-                if (queueIndex >= 0 && WorkshopLayout.Instance != null)
-                    seat = WorkshopLayout.Instance.GetWaitingSeat(queueIndex);
+                if (WorkshopLayout.Instance != null)
+                    seat = WorkshopLayout.Instance.OccupyNextFreeSeat();
                 if (seat != null)
-                    SetDestination(seat.position, ClientVisualState.Waiting);
+                {
+                    occupiedSeat = seat;
+                    // Stand in front of the chair, not on top of it
+                    // Stand in front of the chair (Z+ direction), not on top of it
+                    Vector3 seatFront = seat.position + new Vector3(0, 0, 0.8f);
+                    SetDestination(seatFront, ClientVisualState.Waiting);
+                }
                 else
                     SetDestination(transform.position, ClientVisualState.Waiting);
             }
             else if (currentState == ClientVisualState.Leaving)
             {
                 isDestroying = true;
+                // Release the seat so another client can use it
+                if (occupiedSeat != null && WorkshopLayout.Instance != null)
+                    WorkshopLayout.Instance.ReleaseSeat(occupiedSeat);
                 StartCoroutine(FadeOutAndDestroy());
             }
         }
