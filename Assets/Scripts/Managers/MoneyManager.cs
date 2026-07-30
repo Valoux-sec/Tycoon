@@ -98,6 +98,7 @@ namespace ElectronicsRepairTycoon.Managers
             y += 24;
             GUI.Label(new Rect(x, y, btnW, 20), $"XP : {XP} | Niv. {Level}");
         }
+
         public void ResetStats()
         {
             Money = startingMoney;

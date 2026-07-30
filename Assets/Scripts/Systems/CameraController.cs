@@ -33,7 +33,6 @@ namespace ElectronicsRepairTycoon.Systems
         private Touchscreen touchscreen;
         private bool touchEnabled;
         private Vector2 prevTouch1;
-        private Vector2 prevTouch2;
         private float prevPinchDist;
 
         private Vector3 targetCameraPos; // Target position for smooth interpolation
@@ -125,7 +124,6 @@ namespace ElectronicsRepairTycoon.Systems
 
                 prevPinchDist = dist;
                 prevTouch1 = t1.screenPosition;
-                prevTouch2 = t2.screenPosition;
             }
             else
             {

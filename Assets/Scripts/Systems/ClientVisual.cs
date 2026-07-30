@@ -49,8 +49,8 @@ namespace ElectronicsRepairTycoon.Systems
             if (animator == null)
                 animator = GetComponentInChildren<CharacterAnimator3D>();
 
-            if (ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance != null)
-                SetDestination(ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
+            if (WorkshopLayout.Instance != null)
+                SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
         }
 
         private void Update()
@@ -100,8 +100,8 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 int queueIndex = GetQueueIndex();
                 Transform seat = null;
-                if (queueIndex >= 0 && ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance != null)
-                    seat = ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance.GetWaitingSeat(queueIndex);
+                if (queueIndex >= 0 && WorkshopLayout.Instance != null)
+                    seat = WorkshopLayout.Instance.GetWaitingSeat(queueIndex);
                 if (seat != null)
                     SetDestination(seat.position, ClientVisualState.Waiting);
                 else
@@ -176,18 +176,18 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else
             {
-                if (currentState != ClientVisualState.Leaving && ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance != null)
+                if (currentState != ClientVisualState.Leaving && WorkshopLayout.Instance != null)
                 {
                     // Clients leave through bottom wall (Wall_Bottom) and fade out
-                    SetDestination(ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
+                    SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
                 }
             }
         }
 
         public void LeaveShop()
         {
-            if (ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance != null)
-                SetDestination(ElectronicsRepairTycoon.Buildings.WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
+            if (WorkshopLayout.Instance != null)
+                SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
         }
     }
 }

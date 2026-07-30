@@ -34,7 +34,6 @@ namespace ElectronicsRepairTycoon.Systems
         // ── Donut progress ring (new reusable component) ────────────
         private DonutProgressIndicator donut;
         private Building progressSubscribedBench;
-        private string currentDeviceCategory;
 
         public TechVisualState CurrentState => currentState;
         public string EmployeeId => employeeId;
@@ -122,8 +121,7 @@ namespace ElectronicsRepairTycoon.Systems
                 if (progressSubscribedBench != null)
                 {
                     progressSubscribedBench.OnRepairProgressChanged += OnProgressChanged;
-                    // Detect the device category for the icon
-                    DetectDeviceCategory();
+                    ResetProgressState();
                 }
             }
 
@@ -281,14 +279,7 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 isShown = true;
                 isCompleting = false;
-                string icon = DonutProgressIndicator.GetRepairIcon();
-                if (!string.IsNullOrEmpty(currentDeviceCategory))
-                {
-                    // Try to parse the category from the string
-                    if (System.Enum.TryParse<DeviceCategory>(currentDeviceCategory, out var cat))
-                        icon = DonutProgressIndicator.GetIconForCategory(cat);
-                }
-                donut.Show(icon);
+                donut.Show();
             }
 
             if (max > 0.001f)
@@ -308,20 +299,11 @@ namespace ElectronicsRepairTycoon.Systems
         private bool isShown;
         private bool isCompleting;
 
-        private void DetectDeviceCategory()
+        private void ResetProgressState()
         {
             // Reset state for new job
             isShown = false;
             isCompleting = false;
-
-            if (targetBench == null || targetBench.ActiveJob == null) return;
-            if (CustomerManager.Instance == null) return;
-
-            var dev = CustomerManager.Instance.FindDeviceDataByName(targetBench.ActiveJob.deviceDataId);
-            if (dev != null)
-                currentDeviceCategory = dev.category.ToString();
-            else
-                currentDeviceCategory = "";
         }
 
         private void OnDestroy()

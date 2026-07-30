@@ -6,11 +6,6 @@ namespace ElectronicsRepairTycoon.Systems
 {
     public class WorkshopEffects : MonoBehaviour
     {
-        [Header("Bench Effects")]
-        [SerializeField] private GameObject sparkPrefab;
-        [SerializeField] private GameObject floatingTextPrefab;
-        [SerializeField] private GameObject starPrefab;
-
         private void Start()
         {
             var benches = FindObjectsByType<Building>();
@@ -110,7 +105,7 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     isShown = true;
                     isCompleting = false;
-                    donut.Show(DonutProgressIndicator.GetRepairIcon());
+                    donut.Show();
                 }
 
                 donut.SetProgress(Mathf.Clamp01(progress));

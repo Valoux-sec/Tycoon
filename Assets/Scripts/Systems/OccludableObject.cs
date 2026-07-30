@@ -12,7 +12,6 @@ namespace ElectronicsRepairTycoon.Systems
         {
             public Material instance;
             public Color originalColor;
-            public bool wasOriginallyTransparent;
         }
 
         private class RendererData
@@ -52,7 +51,6 @@ namespace ElectronicsRepairTycoon.Systems
                     var md = new MatData();
                     md.instance = new Material(s);
                     md.originalColor = s.HasProperty("_BaseColor") ? s.GetColor("_BaseColor") : s.color;
-                    md.wasOriginallyTransparent = s.HasProperty("_Surface") && Mathf.Approximately(s.GetFloat("_Surface"), 1f);
                     rd.materials.Add(md);
                 }
 

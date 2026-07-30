@@ -1,13 +1,12 @@
 using UnityEngine;
 using UnityEngine.UI;
 using System.Collections;
-using ElectronicsRepairTycoon.Data;
 
 namespace ElectronicsRepairTycoon.Systems
 {
     /// <summary>
     /// Donut-shaped progress indicator that floats above a character or object.
-    /// Features: billboard, smooth fill, appear/disappear animations, center icon, completion flash.
+    /// Features: billboard, smooth fill, appear/disappear animations, completion flash.
     /// </summary>
     public class DonutProgressIndicator : MonoBehaviour
     {
@@ -39,18 +38,6 @@ namespace ElectronicsRepairTycoon.Systems
         private bool isShown;
         private bool isCompleting;
         private Camera cacheCamera;
-
-        // ── Icon map (text abbreviations — LiberationSans does NOT support emoji) ─
-        private static readonly string[] CategoryIcons = {
-            "PH",  // Smartphone
-            "TB",  // Tablet
-            "PC",  // PC
-            "LT",  // Laptop
-            "CS",  // Console
-            "TV",  // TV
-            "DR",  // Drone
-            "WT"   // Smartwatch
-        };
 
         private void Awake()
         {
@@ -129,8 +116,7 @@ namespace ElectronicsRepairTycoon.Systems
         /// <summary>
         /// Shows the donut ring with an appear animation.
         /// </summary>
-        /// <param name="icon">Emoji/icon character to display in center (e.g. "🔧"). Empty = no icon.</param>
-        public void Show(string icon = "")
+        public void Show()
         {
             if (activeAnim != null)
                 StopCoroutine(activeAnim);
@@ -317,25 +303,6 @@ namespace ElectronicsRepairTycoon.Systems
             tex.Apply();
             return tex;
         }
-
-        // ═══════════════════════════════════════════════════════════════
-        // STATIC ICON HELPERS
-        // ═══════════════════════════════════════════════════════════════
-
-        /// <summary>Returns an icon string for the given device category.</summary>
-        public static string GetIconForCategory(DeviceCategory category)
-        {
-            int idx = (int)category;
-            if (idx >= 0 && idx < CategoryIcons.Length)
-                return CategoryIcons[idx];
-            return "RX"; // default: repair
-        }
-
-        /// <summary>Returns a task icon string.</summary>
-        public static string GetRepairIcon() => "RX";
-        public static string GetCleanIcon() => "CL";
-        public static string GetStockIcon() => "ST";
-        public static string GetBuildIcon() => "BL";
 
         // ═══════════════════════════════════════════════════════════════
         // CLEANUP
