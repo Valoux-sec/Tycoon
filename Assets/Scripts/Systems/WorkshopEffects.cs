@@ -6,6 +6,11 @@ namespace ElectronicsRepairTycoon.Systems
 {
     public class WorkshopEffects : MonoBehaviour
     {
+        // Static caches to avoid per‑frame Camera.main and per‑init Resources.Load
+        internal static TMPro.TMP_FontAsset cachedFont;
+        private static Camera cachedCamera;
+        private static float lastCameraRefresh;
+
         private void Start()
         {
             var benches = FindObjectsByType<Building>();
@@ -19,6 +24,25 @@ namespace ElectronicsRepairTycoon.Systems
                 var handler = fx.AddComponent<BenchFX>();
                 handler.bench = bench;
             }
+
+            // Pre‑cache font and camera
+            if (cachedFont == null)
+                cachedFont = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            RefreshCameraCache();
+        }
+
+        private static void RefreshCameraCache()
+        {
+            cachedCamera = Camera.main;
+            lastCameraRefresh = Time.time;
+        }
+
+        public static Camera GetCachedCamera()
+        {
+            // Refresh every 5 seconds in case the camera object changes
+            if (cachedCamera == null || Time.time - lastCameraRefresh > 5f)
+                RefreshCameraCache();
+            return cachedCamera;
         }
 
         public void ShowFloatingText(Vector3 position, string text, Color color)
@@ -134,10 +158,9 @@ namespace ElectronicsRepairTycoon.Systems
             textMesh.fontSize = 3;
             textMesh.color = c;
             textMesh.alignment = TMPro.TextAlignmentOptions.Center;
-            // Keep billboard (always face camera) via look-at
 
-            var font = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
-            if (font != null) textMesh.font = font;
+            // Use the cached global font (loaded once by WorkshopEffects.Start)
+            if (WorkshopEffects.cachedFont != null) textMesh.font = WorkshopEffects.cachedFont;
         }
 
         private void Update()
@@ -145,10 +168,11 @@ namespace ElectronicsRepairTycoon.Systems
             timer += Time.deltaTime;
             transform.position += Vector3.up * 0.5f * Time.deltaTime;
 
-            // Billboard: always face the camera
-            if (Camera.main != null)
+            // Billboard: always face the camera (use cached camera to avoid Camera.main GC)
+            var cam = WorkshopEffects.GetCachedCamera();
+            if (cam != null)
             {
-                transform.rotation = Quaternion.LookRotation(Camera.main.transform.forward);
+                transform.rotation = Quaternion.LookRotation(cam.transform.forward);
             }
 
             // Fade out during the last fadeDuration seconds

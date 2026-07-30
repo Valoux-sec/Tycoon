@@ -129,6 +129,9 @@ namespace ElectronicsRepairTycoon.Buildings
 
         /// <summary>
         /// Clears the workbench, returning any active job to waiting state.
+        /// Note: does NOT fire OnRepairProgressChanged — that would confuse TechnicianVisual
+        /// (which would interpret (0,1) as either a new job or a spurious reset).
+        /// Instead, TechnicianVisual detects the cancel by monitoring ActiveJob in Update().
         /// </summary>
         public void CancelRepair()
         {
@@ -144,7 +147,7 @@ namespace ElectronicsRepairTycoon.Buildings
             activeJob = null;
 
             OnWorkstationStateChanged?.Invoke(this);
-            OnRepairProgressChanged?.Invoke(0, 1);
+            // OnRepairProgressChanged deliberately NOT fired here
         }
 
         /// <summary>

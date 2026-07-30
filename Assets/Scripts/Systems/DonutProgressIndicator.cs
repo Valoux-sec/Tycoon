@@ -32,12 +32,17 @@ namespace ElectronicsRepairTycoon.Systems
         private RectTransform canvasRt;
         private Image bgRing;
         private Image fillRing;
+        private TMPro.TextMeshPro centerLabel;
         private CanvasGroup canvasGroup;
 
         private Coroutine activeAnim;
-        private bool isShown;
-        private bool isCompleting;
+        [System.NonSerialized] public bool isShown;
+        [System.NonSerialized] public bool isCompleting;
         private Camera cacheCamera;
+
+        // Public accessors so TechnicianVisual doesn't need its own duplicate flags
+        public bool IsShown => isShown;
+        public bool IsCompleting => isCompleting;
 
         private void Awake()
         {
@@ -96,6 +101,24 @@ namespace ElectronicsRepairTycoon.Systems
             FitRingRect(fillRing.rectTransform);
             StoreTexture(fillTex, false);
 
+            // ── Center icon (TextMeshPro emoji) ────────────────────
+            var labelGo = new GameObject("CenterIcon", typeof(TMPro.TextMeshPro));
+            labelGo.transform.SetParent(go.transform, false);
+            centerLabel = labelGo.GetComponent<TMPro.TextMeshPro>();
+            centerLabel.text = "";
+            centerLabel.fontSize = 0.18f;
+            centerLabel.alignment = TMPro.TextAlignmentOptions.Center;
+            centerLabel.color = Color.white;
+            centerLabel.rectTransform.sizeDelta = new Vector2(outerDiameter * 0.55f, outerDiameter * 0.55f);
+            centerLabel.rectTransform.anchorMin = Vector2.zero;
+            centerLabel.rectTransform.anchorMax = Vector2.one;
+            centerLabel.rectTransform.offsetMin = Vector2.zero;
+            centerLabel.rectTransform.offsetMax = Vector2.zero;
+            // Cache font globally to avoid Resources.Load calls
+            if (cachedFont == null)
+                cachedFont = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            if (cachedFont != null) centerLabel.font = cachedFont;
+
             // Initial state
             go.SetActive(false);
         }
@@ -116,6 +139,13 @@ namespace ElectronicsRepairTycoon.Systems
         /// <summary>
         /// Shows the donut ring with an appear animation.
         /// </summary>
+        /// <summary>Sets the center emoji icon (e.g. "🔧", "📱", "💻").</summary>
+        public void SetIcon(string emoji)
+        {
+            if (centerLabel != null)
+                centerLabel.text = emoji;
+        }
+
         public void Show()
         {
             if (activeAnim != null)
@@ -123,6 +153,8 @@ namespace ElectronicsRepairTycoon.Systems
 
             isShown = true;
             isCompleting = false;
+
+            fullFill = false;
 
             fillRing.color = fillColor;
             fillRing.fillAmount = 0f;
@@ -134,10 +166,14 @@ namespace ElectronicsRepairTycoon.Systems
         /// <summary>
         /// Updates the progress value (0.0 to 1.0).
         /// </summary>
+        private bool fullFill; // has fill reached 100% (prevent SetProgress from overwriting completion)
+
         public void SetProgress(float t)
         {
-            if (!isShown || isCompleting || fillRing == null) return;
+            if (!isShown || isCompleting || fullFill || fillRing == null) return;
             fillRing.fillAmount = Mathf.Clamp01(t);
+            if (fillRing.fillAmount >= 1f)
+                fullFill = true;
         }
 
         /// <summary>
@@ -163,6 +199,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             isShown = false;
             isCompleting = false;
+            fullFill = false;
 
             if (ringCanvas != null)
                 ringCanvas.gameObject.SetActive(false);
@@ -310,6 +347,9 @@ namespace ElectronicsRepairTycoon.Systems
 
         private Texture2D cachedBgTex;
         private Texture2D cachedFillTex;
+
+        // Global font cache shared across all DonutProgressIndicator instances
+        private static TMPro.TMP_FontAsset cachedFont;
 
         private void OnDestroy()
         {
