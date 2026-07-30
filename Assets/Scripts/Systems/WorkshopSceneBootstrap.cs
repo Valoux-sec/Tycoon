@@ -19,8 +19,22 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Start()
         {
+            InitializeData();
+            Enable3D();
+        }
+
+        public void InitializeData()
+        {
             EnsureScriptableObjectReferences();
             EnsureDemoController();
+        }
+
+        public void Enable3D()
+        {
+            if (GetComponent<IsometricSetup>() == null)
+            {
+                gameObject.AddComponent<IsometricSetup>();
+            }
         }
 
         private void FixInputModule()
@@ -145,6 +159,10 @@ namespace ElectronicsRepairTycoon.Systems
                 CreateDevice("LaptopMotherboard", "Motherboard Repair", DeviceCategory.Laptop, "Dell", 5, 20f, 200, 40, 4f),
                 CreateDevice("ConsoleDisk", "Disk Drive Replacement", DeviceCategory.Console, "Sony", 4, 15f, 90, 20, 2f),
                 CreateDevice("PCDiagnostics", "Full Diagnostics", DeviceCategory.PC, "Custom", 3, 10f, 80, 18, 1.8f),
+                CreateDevice("TabletScreen", "Screen Digitizer", DeviceCategory.Tablette, "Lenovo", 3, 14f, 110, 22, 2.0f),
+                CreateDevice("TVPower", "Power Supply Unit", DeviceCategory.TV, "LG", 6, 25f, 150, 35, 3.5f),
+                CreateDevice("DroneMotor", "Motor Calibration", DeviceCategory.Drone, "DJI", 5, 18f, 130, 28, 2.8f),
+                CreateDevice("WatchBattery", "Smartwatch Battery", DeviceCategory.Smartwatch, "Apple", 2, 6f, 50, 12, 1.2f),
             };
         }
 
@@ -169,6 +187,8 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 CreateEmployee("employee_alex", "Alexandre", 1, 40, 1.15f, 1.05f, DeviceCategory.Smartphone),
                 CreateEmployee("employee_sarah", "Sarah", 2, 55, 1.2f, 1.1f, DeviceCategory.Laptop),
+                CreateEmployee("employee_marc", "Marc", 3, 65, 1.25f, 1.15f, DeviceCategory.Console),
+                CreateEmployee("employee_leila", "Leila", 4, 80, 1.3f, 1.2f, DeviceCategory.PC),
             };
         }
 

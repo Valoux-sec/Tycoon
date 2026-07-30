@@ -42,7 +42,13 @@ namespace ElectronicsRepairTycoon.Managers
 
         private void Start()
         {
-            // Attempt to load save game on startup
+            var bootstrap = GetComponent<WorkshopSceneBootstrap>();
+            if (bootstrap != null)
+            {
+                bootstrap.InitializeData();
+                bootstrap.Enable3D();
+            }
+
             if (saveManager != null)
             {
                 bool loaded = saveManager.LoadGame();

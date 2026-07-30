@@ -1,5 +1,7 @@
 using UnityEngine;
 
+using ElectronicsRepairTycoon.Data;
+
 namespace ElectronicsRepairTycoon.Utils
 {
     public static class SpriteGenerator

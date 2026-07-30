@@ -3,6 +3,7 @@ using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Buildings;
+using ElectronicsRepairTycoon.Utils;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -96,16 +97,20 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else
             {
-                // Fallback procedural visual generation
-                clientGO = new GameObject($"Client_{customer.customerName}", typeof(SpriteRenderer), typeof(ClientVisual));
+                clientGO = new GameObject($"Client_{customer.customerName}", typeof(ClientVisual));
                 clientGO.transform.SetParent(transform);
-                
-                // Assign a colorful round sprite to represent character
-                SpriteRenderer sr = clientGO.GetComponent<SpriteRenderer>();
-                sr.sprite = CreateProceduralCircleSprite();
-                // Assign random customer color
-                sr.color = new Color(Random.Range(0.4f, 1f), Random.Range(0.4f, 1f), Random.Range(0.4f, 1f));
-                sr.sortingOrder = 5;
+
+                var model = ModelGenerator.CreateChibiCharacter(false);
+                model.transform.SetParent(clientGO.transform);
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localScale = Vector3.one * 1.2f;
+
+                var anim = clientGO.AddComponent<CharacterAnimator3D>();
+                anim.Speed = 1f;
+                anim.State = CharAnimState.Walk;
+
+                var clientVis = clientGO.GetComponent<ClientVisual>();
+                clientVis.SetAnimator(anim);
             }
 
             ClientVisual visual = clientGO.GetComponent<ClientVisual>();
@@ -148,17 +153,18 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else
             {
-                // Fallback procedural visual generation
-                techGO = new GameObject("TechnicianVisual", typeof(SpriteRenderer), typeof(TechnicianVisual));
+                techGO = new GameObject("TechnicianVisual", typeof(TechnicianVisual));
                 techGO.transform.SetParent(transform);
-                techGO.transform.position = new Vector3(-1f, 1f, 0f); // Default position near work bench
+                techGO.transform.position = new Vector3(-1f, 0, 1f);
 
-                SpriteRenderer sr = techGO.GetComponent<SpriteRenderer>();
-                sr.sprite = CreateProceduralSquareSprite();
-                sr.color = new Color(0.2f, 0.6f, 1.0f); // Professional blue technician outfit
-                sr.sortingOrder = 6;
+                var model = ModelGenerator.CreateChibiCharacter(true);
+                model.transform.SetParent(techGO.transform);
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localScale = Vector3.one * 1.2f;
 
-                var techVisual = techGO.GetComponent<TechnicianVisual>();
+                var anim = techGO.AddComponent<CharacterAnimator3D>();
+                var techVis = techGO.GetComponent<TechnicianVisual>();
+                techVis.SetAnimator(anim);
             }
 
             instantiatedTechs.Add(techGO.GetComponent<TechnicianVisual>());

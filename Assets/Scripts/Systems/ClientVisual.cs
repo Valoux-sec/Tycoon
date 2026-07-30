@@ -13,29 +13,33 @@ namespace ElectronicsRepairTycoon.Systems
         Leaving
     }
 
-    /// <summary>
-    /// Handles the visual representation, movement, and animations of a customer in the shop.
-    /// </summary>
     public class ClientVisual : MonoBehaviour
     {
         [Header("State & Config")]
         [SerializeField] private float speed = 3.0f;
-        [SerializeField] private UnityEngine.UI.Image patienceIndicator; // Small 3D or UI slider above head
-        
+
         private string customerId;
         private ClientVisualState currentState = ClientVisualState.Walking;
         private Vector3 targetDestination;
         private bool isDestroying = false;
+        private CharacterAnimator3D animator;
 
         public string CustomerId => customerId;
         public ClientVisualState CurrentState => currentState;
+
+        public void SetAnimator(CharacterAnimator3D a)
+        {
+            animator = a;
+        }
 
         public void Initialize(string customerId, Vector3 spawnPos)
         {
             this.customerId = customerId;
             transform.position = spawnPos;
-            
-            // Move to counter first
+
+            if (animator == null)
+                animator = GetComponentInChildren<CharacterAnimator3D>();
+
             SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
         }
 
@@ -43,31 +47,47 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (isDestroying) return;
 
-            // Simple movement
             float step = speed * Time.deltaTime;
             transform.position = Vector3.MoveTowards(transform.position, targetDestination, step);
 
-            // Check if arrived at destination
             if (Vector3.Distance(transform.position, targetDestination) < 0.1f)
             {
                 OnArrivedAtDestination();
             }
 
-            // Update patience slider/visuals above head if present
             UpdatePatienceVisuals();
         }
 
         private void SetDestination(Vector3 dest, ClientVisualState nextState)
         {
             targetDestination = dest;
-            currentState = nextState;
+            SetAnimState(nextState);
+        }
+
+        private void SetAnimState(ClientVisualState visState)
+        {
+            currentState = visState;
+            if (animator == null) return;
+
+            switch (visState)
+            {
+                case ClientVisualState.Walking:
+                case ClientVisualState.Leaving:
+                    animator.State = CharAnimState.Walk;
+                    break;
+                case ClientVisualState.Waiting:
+                    animator.State = CharAnimState.Idle;
+                    break;
+                case ClientVisualState.Repairing:
+                    animator.State = CharAnimState.Idle;
+                    break;
+            }
         }
 
         private void OnArrivedAtDestination()
         {
             if (currentState == ClientVisualState.Walking)
             {
-                // If arrived at counter, find seat in waiting area
                 int queueIndex = GetQueueIndex();
                 if (queueIndex >= 0)
                 {
@@ -93,19 +113,18 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (CustomerManager.Instance == null) return;
             var customer = CustomerManager.Instance.GetCustomerById(customerId);
-            
+
             if (customer != null)
             {
-                // Update slider scale/color above head based on satisfaction (patience)
-                if (patienceIndicator != null)
+                if (currentState == ClientVisualState.Waiting || currentState == ClientVisualState.Repairing)
                 {
-                    patienceIndicator.fillAmount = customer.satisfaction;
-                    patienceIndicator.color = Color.Lerp(Color.red, Color.green, customer.satisfaction);
+                    float t = customer.satisfaction;
+                    if (t < 0.3f && animator != null)
+                        animator.State = CharAnimState.Idle;
                 }
             }
             else
             {
-                // Customer is no longer in manager (either completed or timed out), trigger departure
                 if (currentState != ClientVisualState.Leaving)
                 {
                     SetDestination(WorkshopLayout.Instance.exitPoint.position, ClientVisualState.Leaving);
@@ -113,9 +132,6 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
-        /// <summary>
-        /// Instructs the client to head towards the exit.
-        /// </summary>
         public void LeaveShop()
         {
             SetDestination(WorkshopLayout.Instance.exitPoint.position, ClientVisualState.Leaving);
