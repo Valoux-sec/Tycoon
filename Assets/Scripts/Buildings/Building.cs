@@ -260,11 +260,20 @@ namespace ElectronicsRepairTycoon.Buildings
             // Only benches with an assigned employee can automatically pick up jobs
             if (string.IsNullOrEmpty(assignedEmployeeId)) return;
 
+            // The assigned employee must actually be hired (or the free-agent placeholder).
+            bool hasValidTechnician = assignedEmployeeId == "free_agent" ||
+                (EmployeeManager.Instance != null && EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId) != null);
+            if (!hasValidTechnician) return;
+
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)
             {
                 // Skip customers whose devices are already being repaired on another bench
                 if (IsCustomerInRepair(cust.id))
+                    continue;
+
+                // Repairs only start once the client has physically reached the counter/waiting area.
+                if (!ClientVisual.CustomersAtCounter.Contains(cust.id))
                     continue;
 
                 // Look for an available device they brought

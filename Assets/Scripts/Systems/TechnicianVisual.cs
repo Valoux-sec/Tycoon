@@ -36,7 +36,7 @@ namespace ElectronicsRepairTycoon.Systems
         private Building progressSubscribedBench;
 
         // ── Cancel / job tracking ───────────────────────────────────
-        private bool wasRepairing;          // tracks ActiveJob null→non-null transitions
+        private string trackedJobId;        // id of the job currently driving the donut
         private bool didCatchUp;            // ensures catch-up runs only once after subscription
         private Building fallbackBench;     // cached free-agent fallback
 
@@ -164,6 +164,7 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     lastAssignedBenchId = assignedBenchId;
                     targetBench = null; // force re‑resolve
+                    trackedJobId = null; // bench changed; force re-detection of active job
                     TrySubscribeToBench();
                 }
             }
@@ -184,33 +185,30 @@ namespace ElectronicsRepairTycoon.Systems
 
             // ── 3. Movement & state logic ──
             bool isRepairing = targetBench.ActiveJob != null;
+            string currentJobId = isRepairing ? targetBench.ActiveJob.jobId : null;
 
-            // Detect cancel: was repairing, now not, and donut wasn't completing
-            if (wasRepairing && !isRepairing && donut != null && donut.IsShown && !donut.IsCompleting)
+            // Job cancelled / completed and no new job took its place
+            if (trackedJobId != null && currentJobId == null)
             {
-                donut.HideInstantly();
+                if (donut != null && donut.IsShown && !donut.IsCompleting)
+                    donut.HideInstantly();
             }
-
-            // Show donut immediately when a repair starts AND tech is at the bench.
-            // Don't show while walking — SetState(Walking) would hide it immediately,
-            // causing a show/hide loop that resets fillAmount to 0 every frame.
-            if (isRepairing && donut != null && !donut.IsShown && !donut.IsCompleting)
+            // New job (or first job) started. Interrupt any lingering completion animation.
+            else if (currentJobId != null && currentJobId != trackedJobId)
             {
-                float distToBench = Vector3.Distance(transform.position, targetBench.transform.position + benchOffset);
-                if (distToBench <= 0.15f) // tech is at the bench
+                if (donut != null)
                 {
                     donut.Show();
-                    // Set initial icon if we have a job
-                    if (targetBench.ActiveJob != null && CustomerManager.Instance != null)
+                    if (targetBench.ActiveJob != null)
                     {
-                        var dev = CustomerManager.Instance.FindDeviceDataByName(targetBench.ActiveJob.deviceDataId);
+                        var dev = CustomerManager.Instance?.FindDeviceDataByName(targetBench.ActiveJob.deviceDataId);
                         if (dev != null)
-                            donut.SetIcon(GetCategoryEmoji(dev.category));
+                            donut.SetIcon(SpriteGenerator.CreateDeviceIcon(dev.category));
                     }
                 }
             }
 
-            wasRepairing = isRepairing;
+            trackedJobId = currentJobId;
 
             // Keep the device icon synced with the assigned bench.
             if (benchDeviceIconParent == null || !benchDeviceIconParent.IsChildOf(targetBench.transform))
@@ -277,6 +275,7 @@ namespace ElectronicsRepairTycoon.Systems
             var job = targetBench.ActiveJob;
             if (job != null)
             {
+                trackedJobId = job.jobId; // keep the tracker in sync when catching up
                 float elapsed = job.baseRepairTime - job.remainingRepairTime;
                 float pct = Mathf.Clamp01(elapsed / Mathf.Max(job.baseRepairTime, 0.001f));
 
@@ -292,6 +291,7 @@ namespace ElectronicsRepairTycoon.Systems
             else
             {
                 // No job — hide the donut just in case
+                trackedJobId = null;
                 if (donut.IsShown)
                     donut.HideInstantly();
             }
@@ -328,23 +328,6 @@ namespace ElectronicsRepairTycoon.Systems
 
         // ── Device icon helpers ──────────────────────────────────────
 
-        /// <summary>Maps repair job category to a readable emoji for the donut center.</summary>
-        private string GetCategoryEmoji(DeviceCategory cat)
-        {
-            switch (cat)
-            {
-                case DeviceCategory.Smartphone: return "\uD83D\uDCF1"; // 📱
-                case DeviceCategory.Laptop:    return "\uD83D\uDCBB"; // 💻
-                case DeviceCategory.Console:   return "\uD83C\uDFAE"; // 🎮
-                case DeviceCategory.PC:        return "\uD83D\uDDA5\uFE0F"; // 🖥️
-                case DeviceCategory.TV:        return "\uD83D\uDCFA"; // 📺
-                case DeviceCategory.Drone:     return "\uD83D\uDE81"; // 🚁
-                case DeviceCategory.Smartwatch:return "\u231A";       // ⌚
-                case DeviceCategory.Tablette:  return "\uD83D\uDCF1"; // 📱
-                default:                      return "\uD83D\uDD27"; // 🔧
-            }
-        }
-
         private void UpdateBenchDevice()
         {
             bool hasJob = targetBench != null && targetBench.ActiveJob != null;
@@ -371,9 +354,9 @@ namespace ElectronicsRepairTycoon.Systems
                         benchDeviceModel.transform.localPosition = Vector3.zero;
                         benchDeviceModel.transform.localScale = Vector3.one;
 
-                        // Update donut center icon with the task emoji
+                        // Update donut center icon with the device sprite
                         if (donut != null)
-                            donut.SetIcon(GetCategoryEmoji(devCat));
+                            donut.SetIcon(SpriteGenerator.CreateDeviceIcon(devCat));
                     }
                 }
 
@@ -435,8 +418,13 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             // ── Ensure donut is visible during active repair ─────────
-            // Show if: new job starting (pct ≈ 0), OR donut not shown yet
-            // (handles race where technician subscribed after first tick)
+            // If a new job started while an old completion animation was still running,
+            // interrupt it and show the fresh progress immediately.
+            if (pct < 1f && donut.IsCompleting)
+            {
+                donut.Show();
+            }
+
             if (!donut.IsShown && !donut.IsCompleting)
             {
                 donut.Show();

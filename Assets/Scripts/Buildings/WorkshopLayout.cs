@@ -20,8 +20,14 @@ namespace ElectronicsRepairTycoon.Buildings
         [Header("Waiting Seats")]
         public Transform[] waitingSeats;
 
+        [Header("Queue Positions (in front of counter)")]
+        public Transform[] queuePositions;
+
         // Track which seat indices are currently occupied
         private HashSet<int> occupiedSeats = new HashSet<int>();
+        private HashSet<int> occupiedQueue = new HashSet<int>();
+
+        private bool queueInitialized;
 
         private void Awake()
         {
@@ -31,6 +37,43 @@ namespace ElectronicsRepairTycoon.Buildings
                 return;
             }
             Instance = this;
+        }
+
+        private void Update()
+        {
+            // Defer queue creation to first frame so counterPoint has its final position
+            // (IsometricSetup.Start moves it AFTER our Awake).
+            if (!queueInitialized && (queuePositions == null || queuePositions.Length == 0))
+            {
+                if (counterPoint == null) return; // not ready yet
+                queueInitialized = true;
+                AutoCreateQueuePositions();
+            }
+        }
+
+        /// <summary>
+        /// Creates queue positions in front of the counter automatically.
+        /// Positions are spaced 0.8 units apart along the negative Z axis (toward entrance).
+        /// </summary>
+        private void AutoCreateQueuePositions()
+        {
+            if (counterPoint == null) return; // still not ready
+
+            int queueCount = 5;
+            queuePositions = new Transform[queueCount];
+
+            Vector3 basePos = counterPoint.position;
+
+            for (int i = 0; i < queueCount; i++)
+            {
+                var go = new GameObject($"QueuePos_{i}");
+                go.transform.SetParent(transform);
+                // Queue in front of counter (negative Z = toward entrance)
+                go.transform.position = basePos + new Vector3(0, 0, -1.2f - i * 0.8f);
+                queuePositions[i] = go.transform;
+            }
+
+            Debug.Log($"[WorkshopLayout] Auto-created {queueCount} queue positions in front of counter at {basePos}.");
         }
 
         /// <summary>
@@ -68,6 +111,47 @@ namespace ElectronicsRepairTycoon.Buildings
                     break;
                 }
             }
+        }
+
+        /// <summary>Returns the first free queue position, or null if the queue is full.</summary>
+        public Transform OccupyNextFreeQueue()
+        {
+            if (queuePositions == null || queuePositions.Length == 0)
+                return null;
+
+            for (int i = 0; i < queuePositions.Length; i++)
+            {
+                if (!occupiedQueue.Contains(i))
+                {
+                    occupiedQueue.Add(i);
+                    return queuePositions[i];
+                }
+            }
+
+            return null; // queue full
+        }
+
+        /// <summary>Releases a queue position.</summary>
+        public void ReleaseQueue(Transform pos)
+        {
+            if (queuePositions == null) return;
+            for (int i = 0; i < queuePositions.Length; i++)
+            {
+                if (queuePositions[i] == pos)
+                {
+                    occupiedQueue.Remove(i);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>Reset queue occupancy to the first N positions (call after advancing queue).</summary>
+        public void ResetQueueOccupancy(int count)
+        {
+            occupiedQueue.Clear();
+            int limit = Mathf.Min(count, queuePositions != null ? queuePositions.Length : 0);
+            for (int i = 0; i < limit; i++)
+                occupiedQueue.Add(i);
         }
 
         // Legacy method kept for compatibility — occupiedSeats tracking is the new approach

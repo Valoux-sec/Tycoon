@@ -32,7 +32,7 @@ namespace ElectronicsRepairTycoon.Systems
         private RectTransform canvasRt;
         private Image bgRing;
         private Image fillRing;
-        private TMPro.TextMeshPro centerLabel;
+        private Image centerIcon;
         private CanvasGroup canvasGroup;
 
         private Coroutine activeAnim;
@@ -43,6 +43,8 @@ namespace ElectronicsRepairTycoon.Systems
         // Public accessors so TechnicianVisual doesn't need its own duplicate flags
         public bool IsShown => isShown;
         public bool IsCompleting => isCompleting;
+
+        private const int DONUT_SORTING_ORDER = 100;
 
         private void Awake()
         {
@@ -59,6 +61,9 @@ namespace ElectronicsRepairTycoon.Systems
 
             ringCanvas = go.GetComponent<Canvas>();
             ringCanvas.renderMode = RenderMode.WorldSpace;
+            ringCanvas.sortingOrder = DONUT_SORTING_ORDER; // render above most scene objects
+
+            // WorldSpace canvases stay on the Default layer so the scene camera renders them.
 
             canvasRt = go.GetComponent<RectTransform>();
             canvasRt.sizeDelta = new Vector2(outerDiameter, outerDiameter);
@@ -101,23 +106,18 @@ namespace ElectronicsRepairTycoon.Systems
             FitRingRect(fillRing.rectTransform);
             StoreTexture(fillTex, false);
 
-            // ── Center icon (TextMeshPro emoji) ────────────────────
-            var labelGo = new GameObject("CenterIcon", typeof(TMPro.TextMeshPro));
-            labelGo.transform.SetParent(go.transform, false);
-            centerLabel = labelGo.GetComponent<TMPro.TextMeshPro>();
-            centerLabel.text = "";
-            centerLabel.fontSize = 0.18f;
-            centerLabel.alignment = TMPro.TextAlignmentOptions.Center;
-            centerLabel.color = Color.white;
-            centerLabel.rectTransform.sizeDelta = new Vector2(outerDiameter * 0.55f, outerDiameter * 0.55f);
-            centerLabel.rectTransform.anchorMin = Vector2.zero;
-            centerLabel.rectTransform.anchorMax = Vector2.one;
-            centerLabel.rectTransform.offsetMin = Vector2.zero;
-            centerLabel.rectTransform.offsetMax = Vector2.zero;
-            // Cache font globally to avoid Resources.Load calls
-            if (cachedFont == null)
-                cachedFont = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
-            if (cachedFont != null) centerLabel.font = cachedFont;
+            // ── Center icon (Image sprite) ────────────────────
+            var iconGo = new GameObject("CenterIcon", typeof(Image));
+            iconGo.transform.SetParent(go.transform, false);
+            centerIcon = iconGo.GetComponent<Image>();
+            centerIcon.rectTransform.sizeDelta = new Vector2(outerDiameter * 0.55f, outerDiameter * 0.55f);
+            centerIcon.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            centerIcon.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            centerIcon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            centerIcon.rectTransform.anchoredPosition = Vector2.zero;
+            centerIcon.preserveAspect = true;
+            centerIcon.raycastTarget = false;
+            centerIcon.gameObject.SetActive(false);
 
             // Initial state
             go.SetActive(false);
@@ -136,16 +136,19 @@ namespace ElectronicsRepairTycoon.Systems
         // PUBLIC API
         // ═══════════════════════════════════════════════════════════════
 
+        /// <summary>Sets the center icon sprite (pass null to hide it).</summary>
+        public void SetIcon(Sprite iconSprite)
+        {
+            if (centerIcon != null)
+            {
+                centerIcon.sprite = iconSprite;
+                centerIcon.gameObject.SetActive(iconSprite != null);
+            }
+        }
+
         /// <summary>
         /// Shows the donut ring with an appear animation.
         /// </summary>
-        /// <summary>Sets the center emoji icon (e.g. "🔧", "📱", "💻").</summary>
-        public void SetIcon(string emoji)
-        {
-            if (centerLabel != null)
-                centerLabel.text = emoji;
-        }
-
         public void Show()
         {
             if (activeAnim != null)
@@ -159,6 +162,8 @@ namespace ElectronicsRepairTycoon.Systems
             fillRing.color = fillColor;
             fillRing.fillAmount = 0f;
 
+            // Reset alpha immediately in case a previous animation was interrupted
+            canvasGroup.alpha = 0f;
             ringCanvas.gameObject.SetActive(true);
             activeAnim = StartCoroutine(AnimateAppear());
         }
@@ -285,19 +290,15 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (ringCanvas == null || !ringCanvas.gameObject.activeInHierarchy) return;
 
-            if (cacheCamera == null)
+            // Re-check the camera every frame in case it is swapped or disabled.
+            if (cacheCamera == null || !cacheCamera.gameObject.activeInHierarchy)
                 cacheCamera = Camera.main;
             if (cacheCamera == null) return;
 
-            // In isometric view the camera only pans (doesn't rotate).
-            // Use camera.forward (stable) instead of computing direction from relative
-            // position (which changes as the camera moves, causing UI shake).
-            Vector3 fwd = cacheCamera.transform.forward;
-            fwd.y = 0f;
-            if (fwd.magnitude > 0.001f)
-            {
-                ringCanvas.transform.rotation = Quaternion.LookRotation(fwd);
-            }
+            // Billboard: make the canvas face the camera. For a WorldSpace UI canvas,
+            // we point its forward vector opposite to the camera's forward so its
+            // front side is always visible to the viewer.
+            ringCanvas.transform.forward = -cacheCamera.transform.forward;
         }
 
         // ═══════════════════════════════════════════════════════════════
@@ -348,9 +349,6 @@ namespace ElectronicsRepairTycoon.Systems
         private Texture2D cachedBgTex;
         private Texture2D cachedFillTex;
 
-        // Global font cache shared across all DonutProgressIndicator instances
-        private static TMPro.TMP_FontAsset cachedFont;
-
         private void OnDestroy()
         {
             if (activeAnim != null)
@@ -377,5 +375,6 @@ namespace ElectronicsRepairTycoon.Systems
             if (isBg) cachedBgTex = tex;
             else cachedFillTex = tex;
         }
+
     }
 }
