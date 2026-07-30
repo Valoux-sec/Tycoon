@@ -341,7 +341,15 @@ namespace ElectronicsRepairTycoon.UI
                     : $"<b>{role.roleName}</b>";
 
                 var descText = entry.transform.Find("Desc").GetComponent<TextMeshProUGUI>();
-                descText.text = $"{role.description}\n<color=#888>Salaire: {Format(role.dailyWage)}/jour | Spécialité: {role.specialization} | Vitesse: {role.baseSpeed * 100:F0}%</color>";
+                string assignmentText = "";
+                if (hired)
+                {
+                    string assignedBenchId = EmployeeManager.Instance?.GetBenchAssignedToEmployee(role.id);
+                    assignmentText = string.IsNullOrEmpty(assignedBenchId)
+                        ? "<color=#FBBF24>Non assigné</color>"
+                        : $"Assigné à : <color=#60A5FA>{assignedBenchId}</color>";
+                }
+                descText.text = $"{role.description}\n<color=#888>Salaire: {Format(role.dailyWage)}/jour | Spécialité: {role.specialization} | Vitesse: {role.baseSpeed * 100:F0}%</color>\n{assignmentText}";
 
                 if (!hired)
                 {

@@ -129,6 +129,9 @@ namespace ElectronicsRepairTycoon.Buildings
 
         /// <summary>
         /// Clears the workbench, returning any active job to waiting state.
+        /// Note: does NOT fire OnRepairProgressChanged — that would confuse TechnicianVisual
+        /// (which would interpret (0,1) as either a new job or a spurious reset).
+        /// Instead, TechnicianVisual detects the cancel by monitoring ActiveJob in Update().
         /// </summary>
         public void CancelRepair()
         {
@@ -144,7 +147,7 @@ namespace ElectronicsRepairTycoon.Buildings
             activeJob = null;
 
             OnWorkstationStateChanged?.Invoke(this);
-            OnRepairProgressChanged?.Invoke(0, 1);
+            // OnRepairProgressChanged deliberately NOT fired here
         }
 
         /// <summary>
@@ -230,7 +233,9 @@ namespace ElectronicsRepairTycoon.Buildings
             }
             activeJob = null;
             OnWorkstationStateChanged?.Invoke(this);
-            OnRepairProgressChanged?.Invoke(0, 1);
+            // Don't fire OnRepairProgressChanged here — it would interrupt the completion
+            // animation (green glow + fade) that was just triggered by the final progress event.
+            // The next job's AssignJob() will fire its own OnRepairProgressChanged when it starts.
             Debug.Log($"Repair complete! Earned {netPayout}€ (parts cost {materialCost}€), +{reputationReward:F1} Reputation, +{xpReward} XP.");
         }
 
@@ -245,16 +250,30 @@ namespace ElectronicsRepairTycoon.Buildings
 
         /// <summary>
         /// Automation helper for assigned employees to pick new jobs automatically.
+        /// Only benches with an assigned employee can auto-pick jobs — without this check,
+        /// every unstaffed bench would grab a customer, making a single employee look like
+        /// they're handling multiple repairs at once.
         /// </summary>
         private void TryAutomateJobSelection()
         {
             if (CustomerManager.Instance == null) return;
+            // Only benches with an assigned employee can automatically pick up jobs
+            if (string.IsNullOrEmpty(assignedEmployeeId)) return;
+
+            // The assigned employee must actually be hired (or the free-agent placeholder).
+            bool hasValidTechnician = assignedEmployeeId == "free_agent" ||
+                (EmployeeManager.Instance != null && EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId) != null);
+            if (!hasValidTechnician) return;
 
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)
             {
                 // Skip customers whose devices are already being repaired on another bench
                 if (IsCustomerInRepair(cust.id))
+                    continue;
+
+                // Repairs only start once the client has physically reached the counter/waiting area.
+                if (!ClientVisual.CustomersAtCounter.Contains(cust.id))
                     continue;
 
                 // Look for an available device they brought

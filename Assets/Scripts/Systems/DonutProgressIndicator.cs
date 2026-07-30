@@ -11,13 +11,14 @@ namespace ElectronicsRepairTycoon.Systems
     public class DonutProgressIndicator : MonoBehaviour
     {
         [Header("Dimensions")]
-        [SerializeField] private float outerDiameter = 0.45f;
+        [SerializeField] private float outerDiameter = 0.7f;
         [SerializeField] private float ringThicknessRatio = 0.42f; // 42% of outer radius
 
         [Header("Colors")]
-        [SerializeField] private Color bgColor = new Color(0.1f, 0.1f, 0.12f, 0.75f);
-        [SerializeField] private Color fillColor = new Color(0.15f, 0.55f, 1f, 1f); // Bright blue
-        [SerializeField] private Color completeColor = new Color(0.15f, 0.85f, 0.25f, 1f); // Green
+        // DEBUG: temporary bright colors to verify the donut is rendered in the right position.
+        [SerializeField] private Color bgColor = new Color(1f, 0f, 1f, 0.95f); // bright magenta
+        [SerializeField] private Color fillColor = new Color(0f, 1f, 1f, 1f); // bright cyan
+        [SerializeField] private Color completeColor = new Color(0f, 1f, 0f, 1f); // bright green
 
         [Header("Animation")]
         [SerializeField] private float appearDuration = 0.3f;
@@ -25,19 +26,27 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private float fadeOutDuration = 0.2f;
 
         [Header("Height Above Object")]
-        [SerializeField] private float heightOffset = 1.2f;
+        [SerializeField] private float heightOffset = 2.0f;
+        [SerializeField] private float cameraNudge = 0.25f; // pull slightly toward camera to avoid being occluded
 
         // Internal state
         private Canvas ringCanvas;
         private RectTransform canvasRt;
         private Image bgRing;
         private Image fillRing;
+        private Image centerIcon;
         private CanvasGroup canvasGroup;
 
         private Coroutine activeAnim;
-        private bool isShown;
-        private bool isCompleting;
+        [System.NonSerialized] public bool isShown;
+        [System.NonSerialized] public bool isCompleting;
         private Camera cacheCamera;
+
+        // Public accessors so TechnicianVisual doesn't need its own duplicate flags
+        public bool IsShown => isShown;
+        public bool IsCompleting => isCompleting;
+
+        private const int DONUT_SORTING_ORDER = 100;
 
         private void Awake()
         {
@@ -54,6 +63,11 @@ namespace ElectronicsRepairTycoon.Systems
 
             ringCanvas = go.GetComponent<Canvas>();
             ringCanvas.renderMode = RenderMode.WorldSpace;
+            ringCanvas.sortingOrder = DONUT_SORTING_ORDER; // render above most scene objects
+
+            // Inherit the layer from the parent (technician) so the camera culling mask
+            // that renders the character also renders the donut.
+            go.layer = gameObject.layer;
 
             canvasRt = go.GetComponent<RectTransform>();
             canvasRt.sizeDelta = new Vector2(outerDiameter, outerDiameter);
@@ -96,8 +110,34 @@ namespace ElectronicsRepairTycoon.Systems
             FitRingRect(fillRing.rectTransform);
             StoreTexture(fillTex, false);
 
+            // ── Center icon (Image sprite) ────────────────────
+            var iconGo = new GameObject("CenterIcon", typeof(Image));
+            iconGo.transform.SetParent(go.transform, false);
+            centerIcon = iconGo.GetComponent<Image>();
+            centerIcon.rectTransform.sizeDelta = new Vector2(outerDiameter * 0.55f, outerDiameter * 0.55f);
+            centerIcon.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            centerIcon.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            centerIcon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            centerIcon.rectTransform.anchoredPosition = Vector2.zero;
+            centerIcon.preserveAspect = true;
+            centerIcon.raycastTarget = false;
+            centerIcon.gameObject.SetActive(false);
+
+            // Apply the inherited layer to all children (Image GameObjects).
+            ApplyLayerRecursively(go, go.layer);
+
             // Initial state
             go.SetActive(false);
+        }
+
+        /// <summary>Sets the same layer on a GameObject and all of its descendants.</summary>
+        private void ApplyLayerRecursively(GameObject target, int layer)
+        {
+            target.layer = layer;
+            foreach (Transform child in target.transform)
+            {
+                ApplyLayerRecursively(child.gameObject, layer);
+            }
         }
 
         /// <summary>Sets both rings to fill their parent rect.</summary>
@@ -113,6 +153,16 @@ namespace ElectronicsRepairTycoon.Systems
         // PUBLIC API
         // ═══════════════════════════════════════════════════════════════
 
+        /// <summary>Sets the center icon sprite (pass null to hide it).</summary>
+        public void SetIcon(Sprite iconSprite)
+        {
+            if (centerIcon != null)
+            {
+                centerIcon.sprite = iconSprite;
+                centerIcon.gameObject.SetActive(iconSprite != null);
+            }
+        }
+
         /// <summary>
         /// Shows the donut ring with an appear animation.
         /// </summary>
@@ -124,9 +174,13 @@ namespace ElectronicsRepairTycoon.Systems
             isShown = true;
             isCompleting = false;
 
+            fullFill = false;
+
             fillRing.color = fillColor;
             fillRing.fillAmount = 0f;
 
+            // Reset alpha immediately in case a previous animation was interrupted
+            canvasGroup.alpha = 0f;
             ringCanvas.gameObject.SetActive(true);
             activeAnim = StartCoroutine(AnimateAppear());
         }
@@ -134,10 +188,14 @@ namespace ElectronicsRepairTycoon.Systems
         /// <summary>
         /// Updates the progress value (0.0 to 1.0).
         /// </summary>
+        private bool fullFill; // has fill reached 100% (prevent SetProgress from overwriting completion)
+
         public void SetProgress(float t)
         {
-            if (!isShown || isCompleting || fillRing == null) return;
+            if (!isShown || isCompleting || fullFill || fillRing == null) return;
             fillRing.fillAmount = Mathf.Clamp01(t);
+            if (fillRing.fillAmount >= 1f)
+                fullFill = true;
         }
 
         /// <summary>
@@ -163,6 +221,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             isShown = false;
             isCompleting = false;
+            fullFill = false;
 
             if (ringCanvas != null)
                 ringCanvas.gameObject.SetActive(false);
@@ -248,18 +307,25 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (ringCanvas == null || !ringCanvas.gameObject.activeInHierarchy) return;
 
-            if (cacheCamera == null)
+            // Re-check the camera every frame in case it is swapped or disabled.
+            if (cacheCamera == null || !cacheCamera.gameObject.activeInHierarchy)
                 cacheCamera = Camera.main;
             if (cacheCamera == null) return;
 
-            // In isometric view the camera only pans (doesn't rotate).
-            // Use camera.forward (stable) instead of computing direction from relative
-            // position (which changes as the camera moves, causing UI shake).
-            Vector3 fwd = cacheCamera.transform.forward;
-            fwd.y = 0f;
-            if (fwd.magnitude > 0.001f)
+            // Billboard: make the canvas face the camera. For a WorldSpace UI canvas,
+            // the front face must point toward the camera (not away from it), otherwise
+            // Unity's default UI material is culled by backface culling.
+            ringCanvas.transform.rotation = cacheCamera.transform.rotation;
+            ringCanvas.worldCamera = cacheCamera;
+
+            // Pull the donut slightly toward the camera so it isn't occluded by the
+            // technician's head or nearby bench geometry. We compute an absolute base
+            // position each frame to avoid accumulation.
+            if (cameraNudge > 0f)
             {
-                ringCanvas.transform.rotation = Quaternion.LookRotation(fwd);
+                Vector3 basePos = transform.position + Vector3.up * heightOffset;
+                Vector3 toCam = (cacheCamera.transform.position - basePos).normalized;
+                ringCanvas.transform.position = basePos + toCam * cameraNudge;
             }
         }
 
@@ -337,5 +403,17 @@ namespace ElectronicsRepairTycoon.Systems
             if (isBg) cachedBgTex = tex;
             else cachedFillTex = tex;
         }
+
+        // ═══════════════════════════════════════════════════════════════
+        // DEBUG GIZMO (Scene view)
+        // ═══════════════════════════════════════════════════════════════
+        private void OnDrawGizmosSelected()
+        {
+            if (ringCanvas == null) return;
+            Gizmos.color = Color.magenta;
+            Gizmos.DrawWireSphere(ringCanvas.transform.position, outerDiameter * 0.5f);
+            Gizmos.DrawWireCube(ringCanvas.transform.position, Vector3.one * outerDiameter * 0.25f);
+        }
+
     }
 }

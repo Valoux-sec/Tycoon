@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 using ElectronicsRepairTycoon.Data;
 
@@ -286,12 +287,21 @@ namespace ElectronicsRepairTycoon.Utils
             return Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 32);
         }
 
+        private static Dictionary<DeviceCategory, Sprite> _deviceIconCache = new Dictionary<DeviceCategory, Sprite>();
+
         public static Sprite CreateDeviceIcon(DeviceCategory category)
         {
-            int w = 24, h = 32;
-            var tex = new Texture2D(w, h);
+            if (_deviceIconCache.TryGetValue(category, out Sprite cached))
+                return cached;
 
-            Color frameColor, screenColor;
+            int w = 24, h = 32;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+
+            // Default colors
+            Color frameColor = new Color(0.2f, 0.2f, 0.22f);
+            Color screenColor = new Color(0.1f, 0.5f, 0.9f);
+            Color frameHighlight = Color.Lerp(frameColor, Color.white, 0.2f);
+
             switch (category)
             {
                 case DeviceCategory.Smartphone:
@@ -310,25 +320,37 @@ namespace ElectronicsRepairTycoon.Utils
                     frameColor = new Color(0.22f, 0.22f, 0.24f);
                     screenColor = new Color(0.0f, 0.6f, 0.8f);
                     break;
-                default:
-                    frameColor = new Color(0.2f, 0.2f, 0.22f);
-                    screenColor = new Color(0.1f, 0.5f, 0.9f);
+                case DeviceCategory.TV:
+                    frameColor = new Color(0.18f, 0.18f, 0.20f);
+                    screenColor = new Color(0.9f, 0.2f, 0.2f);
+                    break;
+                case DeviceCategory.Drone:
+                    frameColor = new Color(0.35f, 0.35f, 0.37f);
+                    screenColor = new Color(0.3f, 0.7f, 0.7f);
+                    break;
+                case DeviceCategory.Smartwatch:
+                    frameColor = new Color(0.15f, 0.15f, 0.17f);
+                    screenColor = new Color(0.2f, 0.8f, 0.5f);
+                    break;
+                case DeviceCategory.Tablette:
+                    frameColor = new Color(0.22f, 0.22f, 0.24f);
+                    screenColor = new Color(0.7f, 0.4f, 0.6f);
                     break;
             }
+
+            frameHighlight = Color.Lerp(frameColor, Color.white, 0.2f);
 
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {
                     Color c = Color.clear;
-                    bool border = (x == 0 || x == w - 1 || y == 0 || y == h - 1);
 
                     if (category == DeviceCategory.Laptop)
                     {
                         if (y > 14 && y < h - 3 && x > 1 && x < w - 2)
                         {
-                            if (y > 14 && y < h - 6) c = screenColor;
-                            else c = frameColor;
-                            if (border && y > 14) c = Color.Lerp(frameColor, Color.white, 0.2f);
+                            c = (y > 14 && y < h - 6) ? screenColor : frameColor;
+                            if (y == h - 3) c = frameHighlight;
                         }
                         else if (y >= h - 3)
                         {
@@ -344,9 +366,9 @@ namespace ElectronicsRepairTycoon.Utils
                                 c = screenColor;
                         }
                         if (y >= h - 3 && x > w / 2 - 4 && x < w / 2 + 4)
-                            c = Color.Lerp(frameColor, Color.white, 0.2f);
+                            c = frameHighlight;
                     }
-                    else if (category == DeviceCategory.PC)
+                    else if (category == DeviceCategory.PC || category == DeviceCategory.TV)
                     {
                         if (y > 2 && y < h - 8 && x > 1 && x < w - 2)
                         {
@@ -354,12 +376,50 @@ namespace ElectronicsRepairTycoon.Utils
                             if (y > 4 && y < h - 10 && x > 3 && x < w - 4)
                                 c = screenColor;
                         }
-                        if (y >= h - 8)
+                        if (y >= h - 8 && x > 2 && x < w - 3)
+                            c = frameColor;
+                        // TV antenna / stand detail
+                        if (category == DeviceCategory.TV && y > h - 6 && x == w / 2)
+                            c = frameHighlight;
+                    }
+                    else if (category == DeviceCategory.Drone)
+                    {
+                        // Body
+                        if (y > h / 2 - 3 && y < h / 2 + 3 && x > 6 && x < w - 7)
                         {
-                            if (x > 2 && x < w - 3) c = frameColor;
+                            c = frameColor;
+                            if (x > 8 && x < w - 9 && y > h / 2 - 2 && y < h / 2 + 2)
+                                c = screenColor;
+                        }
+                        // Cross arms
+                        if (Mathf.Abs(x - w / 2) < 4 && y > h / 2 - 1 && y < h / 2 + 1)
+                            c = frameColor;
+                        if (x > w / 2 - 2 && x < w / 2 + 2 && y > h / 2 - 4 && y < h / 2 + 4)
+                            c = frameColor;
+                    }
+                    else if (category == DeviceCategory.Smartwatch)
+                    {
+                        // Watch body
+                        if (x > 6 && x < w - 7 && y > 4 && y < h - 5)
+                        {
+                            c = frameColor;
+                            if (x > 7 && x < w - 8 && y > 6 && y < h - 7)
+                                c = screenColor;
+                        }
+                        // Straps
+                        if (x > w / 2 - 2 && x < w / 2 + 2 && (y <= 5 || y >= h - 6))
+                            c = frameColor;
+                    }
+                    else if (category == DeviceCategory.Tablette)
+                    {
+                        if (x > 0 && x < w - 1 && y > 4 && y < h - 5)
+                        {
+                            c = frameColor;
+                            if (x > 2 && x < w - 3 && y > 6 && y < h - 7)
+                                c = screenColor;
                         }
                     }
-                    else
+                    else // Smartphone default
                     {
                         if (x > 1 && x < w - 2 && y > 1 && y < h - 2)
                         {
@@ -371,7 +431,9 @@ namespace ElectronicsRepairTycoon.Utils
                     tex.SetPixel(x, y, c);
                 }
             tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32);
+            Sprite spr = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32);
+            _deviceIconCache[category] = spr;
+            return spr;
         }
 
         public static Sprite CreateSolid(Color color)
