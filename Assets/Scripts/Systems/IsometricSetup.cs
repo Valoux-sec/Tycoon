@@ -39,8 +39,9 @@ namespace ElectronicsRepairTycoon.Systems
             if (camData == null)
                 camData = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
             camData.renderShadows = true;
-            camData.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            camData.antialiasingQuality = UnityEngine.Rendering.Universal.AntialiasingQuality.Low;
+            // SMAA désactivé : il cause du shimmering (effet "vagues") en vue isométrique
+            // quand la caméra bouge, car les bords des objets changent de sous-pixel à chaque frame.
+            camData.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.None;
 
             if (cam.GetComponent<CameraController>() == null)
                 cam.gameObject.AddComponent<CameraController>();

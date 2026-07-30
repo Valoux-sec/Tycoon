@@ -35,6 +35,18 @@ namespace ElectronicsRepairTycoon.Systems
             ft.Init(text, color);
         }
 
+        private static Material cachedStarMat;
+        private static Material GetStarMaterial()
+        {
+            if (cachedStarMat == null)
+            {
+                cachedStarMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                cachedStarMat.color = new Color(1f, 0.85f, 0.1f);
+                cachedStarMat.SetFloat("_Smoothness", 0.8f);
+            }
+            return cachedStarMat;
+        }
+
         public void ShowStars(Vector3 position)
         {
             for (int i = 0; i < 5; i++)
@@ -42,10 +54,7 @@ namespace ElectronicsRepairTycoon.Systems
                 var star = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 star.transform.position = position + Random.insideUnitSphere * 0.3f;
                 star.transform.localScale = Vector3.one * 0.05f;
-                var starMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                starMat.color = new Color(1f, 0.85f, 0.1f);
-                starMat.SetFloat("_Smoothness", 0.8f);
-                star.GetComponent<MeshRenderer>().material = starMat;
+                star.GetComponent<MeshRenderer>().material = GetStarMaterial();
                 Destroy(star, 1f);
             }
         }
@@ -65,6 +74,19 @@ namespace ElectronicsRepairTycoon.Systems
         private DonutProgressIndicator donut;
         private bool isShown;
         private bool isCompleting;
+
+        // Cached spark material — created once, shared by all sparks to avoid GC pressure
+        private static Material sparkMat;
+        private static Material GetSparkMaterial()
+        {
+            if (sparkMat == null)
+            {
+                sparkMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                sparkMat.color = new Color(1f, 0.7f, 0.1f);
+                sparkMat.SetFloat("_Smoothness", 0.9f);
+            }
+            return sparkMat;
+        }
 
         private void Start()
         {
@@ -103,8 +125,9 @@ namespace ElectronicsRepairTycoon.Systems
                         effects.ShowStars(transform.position + new Vector3(0, 0.5f, 0));
                 }
 
+                // Reduce spark frequency to 0.5s instead of 0.3s to lower allocation pressure
                 sparkTimer += Time.deltaTime;
-                if (sparkTimer > 0.3f)
+                if (sparkTimer > 0.5f)
                 {
                     sparkTimer = 0;
                     SpawnSpark();
@@ -131,10 +154,7 @@ namespace ElectronicsRepairTycoon.Systems
                 Random.Range(-0.1f, 0.1f)
             );
             spark.transform.localScale = Vector3.one * 0.03f;
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.color = new Color(1f, 0.7f, 0.1f);
-            mat.SetFloat("_Smoothness", 0.9f);
-            spark.GetComponent<MeshRenderer>().material = mat;
+            spark.GetComponent<MeshRenderer>().material = GetSparkMaterial();
             Destroy(spark, 0.4f);
         }
     }
@@ -142,32 +162,51 @@ namespace ElectronicsRepairTycoon.Systems
     public class FloatingTextFX : MonoBehaviour
     {
         private float timer;
-        private string text;
+        private TMPro.TextMeshPro textMesh;
         private Color color;
+        private float fadeDuration = 0.4f;
 
         public void Init(string t, Color c)
         {
-            text = t;
             color = c;
+
+            // Standalone TextMeshPro (no Canvas needed — has its own MeshRenderer)
+            var go = new GameObject("FloatingLabel", typeof(TMPro.TextMeshPro));
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = new Vector3(0.02f, 0.02f, 0.02f);
+
+            textMesh = go.GetComponent<TMPro.TextMeshPro>();
+            textMesh.text = t;
+            textMesh.fontSize = 3;
+            textMesh.color = c;
+            textMesh.alignment = TMPro.TextAlignmentOptions.Center;
+            // Keep billboard (always face camera) via look-at
+
+            var font = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            if (font != null) textMesh.font = font;
         }
 
         private void Update()
         {
             timer += Time.deltaTime;
             transform.position += Vector3.up * 0.5f * Time.deltaTime;
+
+            // Billboard: always face the camera
+            if (Camera.main != null)
+            {
+                transform.rotation = Quaternion.LookRotation(Camera.main.transform.forward);
+            }
+
+            // Fade out during the last fadeDuration seconds
+            if (timer > 1.5f - fadeDuration && textMesh != null)
+            {
+                float alpha = Mathf.Lerp(1f, 0f, (timer - (1.5f - fadeDuration)) / fadeDuration);
+                textMesh.color = new Color(color.r, color.g, color.b, alpha);
+            }
+
             if (timer > 1.5f) Destroy(gameObject);
-        }
-
-        private void OnGUI()
-        {
-            if (Camera.main == null) return;
-            Vector3 screenPos = Camera.main.WorldToScreenPoint(transform.position);
-            if (screenPos.z < 0) return;
-
-            GUI.color = color;
-            GUI.skin.label.fontSize = 24;
-            GUI.skin.label.alignment = TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(screenPos.x - 50, Screen.height - screenPos.y - 20, 100, 40), text);
         }
     }
 }

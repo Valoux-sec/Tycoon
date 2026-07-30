@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.UI;
 using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Managers;
@@ -93,18 +92,26 @@ namespace ElectronicsRepairTycoon.Systems
                     targetBench = null;
                     if (!string.IsNullOrEmpty(assignedBenchId))
                     {
-                        var allBenches = FindObjectsByType<Building>();
-                        foreach (var b in allBenches)
+                        // Use ProductionSystem cache instead of FindObjectsByType (expensive)
+                        var allBenches = ProductionSystem.Instance?.GetBuildings();
+                        if (allBenches != null)
                         {
-                            if (b.BuildingId == assignedBenchId) { targetBench = b; break; }
+                            foreach (var b in allBenches)
+                            {
+                                if (b != null && b.BuildingId == assignedBenchId) { targetBench = b; break; }
+                            }
                         }
                     }
                 }
             }
 
-            // Fallback: if no bench assigned yet (free agent), grab any bench.
+            // Fallback: if no bench assigned yet (free agent), use ProductionSystem cache
             if (targetBench == null)
-                targetBench = FindAnyObjectByType<Building>();
+            {
+                var benches = ProductionSystem.Instance?.GetBuildings();
+                if (benches != null && benches.Length > 0)
+                    targetBench = benches[0];
+            }
 
             // Keep progress ring subscribed to the right bench
             if (targetBench != progressSubscribedBench)
@@ -229,12 +236,13 @@ namespace ElectronicsRepairTycoon.Systems
                     if (dev != null)
                     {
                         var renderers = benchDeviceModel.GetComponentsInChildren<MeshRenderer>();
+                        Color targetColor = GetCategoryColor(dev.category);
                         foreach (var mr in renderers)
                         {
                             if (mr.sharedMaterial != null && mr.sharedMaterial.color.r < 0.2f && mr.sharedMaterial.color.g < 0.2f && mr.sharedMaterial.color.b < 0.2f)
                                 continue;
-                            var mat = mr.material;
-                            mat.color = GetCategoryColor(dev.category);
+                            // Use sharedMaterial: model is unique per bench so no side effects
+                            mr.sharedMaterial.color = targetColor;
                         }
                     }
                 }

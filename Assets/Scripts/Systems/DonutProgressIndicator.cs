@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 using System.Collections;
 using ElectronicsRepairTycoon.Data;
 
@@ -34,7 +33,6 @@ namespace ElectronicsRepairTycoon.Systems
         private RectTransform canvasRt;
         private Image bgRing;
         private Image fillRing;
-        private TextMeshProUGUI centerIcon;
         private CanvasGroup canvasGroup;
 
         private Coroutine activeAnim;
@@ -111,25 +109,8 @@ namespace ElectronicsRepairTycoon.Systems
             FitRingRect(fillRing.rectTransform);
             StoreTexture(fillTex, false);
 
-            // ── Center icon ─────────────────────────────────────────
-            var iconGo = new GameObject("CenterIcon", typeof(RectTransform));
-            iconGo.transform.SetParent(go.transform, false);
-            centerIcon = iconGo.AddComponent<TextMeshProUGUI>();
-            centerIcon.text = "";
-            centerIcon.fontSize = 8;
-            centerIcon.alignment = TextAlignmentOptions.Center;
-            centerIcon.color = new Color(1, 1, 1, 0.6f);
-
-            var iconRt = centerIcon.GetComponent<RectTransform>();
-            float iconSize = outerDiameter * 0.55f;
-            iconRt.sizeDelta = new Vector2(iconSize, iconSize);
-            iconRt.anchoredPosition = Vector2.zero;
-
-            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
-            if (font != null) centerIcon.font = font;
-
-        // Initial state
-        go.SetActive(false);
+            // Initial state
+            go.SetActive(false);
         }
 
         /// <summary>Sets both rings to fill their parent rect.</summary>
@@ -157,7 +138,6 @@ namespace ElectronicsRepairTycoon.Systems
             isShown = true;
             isCompleting = false;
 
-            centerIcon.text = icon;
             fillRing.color = fillColor;
             fillRing.fillAmount = 0f;
 
@@ -286,13 +266,14 @@ namespace ElectronicsRepairTycoon.Systems
                 cacheCamera = Camera.main;
             if (cacheCamera == null) return;
 
-            // Billboard: face the camera but keep the ring horizontal-ish
-            // We only rotate around Y so the ring stays upright in isometric view
-            Vector3 dir = cacheCamera.transform.position - ringCanvas.transform.position;
-            dir.y = 0f;
-            if (dir.magnitude > 0.001f)
+            // In isometric view the camera only pans (doesn't rotate).
+            // Use camera.forward (stable) instead of computing direction from relative
+            // position (which changes as the camera moves, causing UI shake).
+            Vector3 fwd = cacheCamera.transform.forward;
+            fwd.y = 0f;
+            if (fwd.magnitude > 0.001f)
             {
-                ringCanvas.transform.rotation = Quaternion.LookRotation(dir);
+                ringCanvas.transform.rotation = Quaternion.LookRotation(fwd);
             }
         }
 

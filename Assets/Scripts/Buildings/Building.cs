@@ -253,6 +253,10 @@ namespace ElectronicsRepairTycoon.Buildings
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)
             {
+                // Skip customers whose devices are already being repaired on another bench
+                if (IsCustomerInRepair(cust.id))
+                    continue;
+
                 // Look for an available device they brought
                 foreach (var devId in cust.deviceDataIds)
                 {

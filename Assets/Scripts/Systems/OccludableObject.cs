@@ -13,7 +13,6 @@ namespace ElectronicsRepairTycoon.Systems
             public Material instance;
             public Color originalColor;
             public bool wasOriginallyTransparent;
-            public bool forceOpaque;
         }
 
         private class RendererData
@@ -54,7 +53,6 @@ namespace ElectronicsRepairTycoon.Systems
                     md.instance = new Material(s);
                     md.originalColor = s.HasProperty("_BaseColor") ? s.GetColor("_BaseColor") : s.color;
                     md.wasOriginallyTransparent = s.HasProperty("_Surface") && Mathf.Approximately(s.GetFloat("_Surface"), 1f);
-                    md.forceOpaque = false;
                     rd.materials.Add(md);
                 }
 
@@ -62,7 +60,13 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     var mats = new Material[rd.materials.Count];
                     for (int i = 0; i < rd.materials.Count; i++)
+                    {
                         mats[i] = rd.materials[i].instance;
+                        // Initialize all wall materials in transparent mode immediately.
+                        // This avoids shader keyword switching (opaque <-> transparent) at runtime,
+                        // which was causing constant material uploads and shimmering when dragging.
+                        SetSurface(mats[i], true);
+                    }
                     r.materials = mats;
                     rendererData.Add(rd);
                 }
@@ -135,6 +139,8 @@ namespace ElectronicsRepairTycoon.Systems
         public void SetTargetAlpha(float alpha)
         {
             targetAlpha = Mathf.Clamp01(alpha);
+            // Reset to force material update on next LateUpdate
+            lastAppliedAlpha = -1f;
         }
 
         public void Refresh()
@@ -142,36 +148,32 @@ namespace ElectronicsRepairTycoon.Systems
             CollectRenderers();
         }
 
+        private float lastAppliedAlpha = 1f;
+        private const float AlphaThreshold = 0.005f; // Skip updates smaller than 0.5%
+
         private void LateUpdate()
         {
             if (!initialized) return;
-            if (Mathf.Approximately(currentAlpha, targetAlpha))
-            {
-                if (currentAlpha >= 1f) return;
-            }
+
+            // Skip when at target and already fully opaque (stable state)
+            if (Mathf.Approximately(currentAlpha, targetAlpha) && currentAlpha >= 1f)
+                return;
 
             float speed = targetAlpha < currentAlpha ? fadeOutSpeed : fadeInSpeed;
             currentAlpha = Mathf.MoveTowards(currentAlpha, targetAlpha, speed * Time.deltaTime);
 
-            bool shouldBeTransparent = currentAlpha < 0.99f;
+            // Skip if the change is imperceptible — avoids redundant material modifications
+            // that cause shader property uploads and can introduce frame jitter.
+            if (Mathf.Abs(currentAlpha - lastAppliedAlpha) < AlphaThreshold)
+                return;
+            lastAppliedAlpha = currentAlpha;
 
             foreach (var rd in rendererData)
             {
                 foreach (var md in rd.materials)
                 {
-                    if (md.wasOriginallyTransparent) continue;
-
-                    if (shouldBeTransparent && !md.forceOpaque)
-                    {
-                        SetSurface(md.instance, true);
-                        md.forceOpaque = true;
-                    }
-                    else if (!shouldBeTransparent && md.forceOpaque)
-                    {
-                        SetSurface(md.instance, false);
-                        md.forceOpaque = false;
-                    }
-
+                    // Materials are already initialized in transparent mode (see CollectRenderers),
+                    // so we only need to update alpha — no more SetSurface/keyword switching.
                     var c = md.originalColor;
                     c.a = currentAlpha;
                     if (md.instance.HasProperty("_BaseColor"))
