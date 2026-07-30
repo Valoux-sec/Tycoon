@@ -322,6 +322,7 @@ namespace ElectronicsRepairTycoon.Systems
             // that would cause a show/hide loop resetting progress each frame.
             if (newState == TechVisualState.Idle && donut != null && !donut.IsCompleting)
             {
+                Debug.Log($"[TechnicianVisual] Hiding donut for {employeeId} on Idle state.");
                 donut.HideInstantly();
             }
         }

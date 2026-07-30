@@ -11,13 +11,14 @@ namespace ElectronicsRepairTycoon.Systems
     public class DonutProgressIndicator : MonoBehaviour
     {
         [Header("Dimensions")]
-        [SerializeField] private float outerDiameter = 0.45f;
+        [SerializeField] private float outerDiameter = 0.7f;
         [SerializeField] private float ringThicknessRatio = 0.42f; // 42% of outer radius
 
         [Header("Colors")]
-        [SerializeField] private Color bgColor = new Color(0.1f, 0.1f, 0.12f, 0.75f);
-        [SerializeField] private Color fillColor = new Color(0.15f, 0.55f, 1f, 1f); // Bright blue
-        [SerializeField] private Color completeColor = new Color(0.15f, 0.85f, 0.25f, 1f); // Green
+        // DEBUG: temporary bright colors to verify the donut is rendered in the right position.
+        [SerializeField] private Color bgColor = new Color(1f, 0f, 1f, 0.95f); // bright magenta
+        [SerializeField] private Color fillColor = new Color(0f, 1f, 1f, 1f); // bright cyan
+        [SerializeField] private Color completeColor = new Color(0f, 1f, 0f, 1f); // bright green
 
         [Header("Animation")]
         [SerializeField] private float appearDuration = 0.3f;
@@ -25,7 +26,8 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private float fadeOutDuration = 0.2f;
 
         [Header("Height Above Object")]
-        [SerializeField] private float heightOffset = 1.2f;
+        [SerializeField] private float heightOffset = 2.0f;
+        [SerializeField] private float cameraNudge = 0.25f; // pull slightly toward camera to avoid being occluded
 
         // Internal state
         private Canvas ringCanvas;
@@ -63,7 +65,9 @@ namespace ElectronicsRepairTycoon.Systems
             ringCanvas.renderMode = RenderMode.WorldSpace;
             ringCanvas.sortingOrder = DONUT_SORTING_ORDER; // render above most scene objects
 
-            // WorldSpace canvases stay on the Default layer so the scene camera renders them.
+            // Inherit the layer from the parent (technician) so the camera culling mask
+            // that renders the character also renders the donut.
+            go.layer = gameObject.layer;
 
             canvasRt = go.GetComponent<RectTransform>();
             canvasRt.sizeDelta = new Vector2(outerDiameter, outerDiameter);
@@ -119,8 +123,21 @@ namespace ElectronicsRepairTycoon.Systems
             centerIcon.raycastTarget = false;
             centerIcon.gameObject.SetActive(false);
 
+            // Apply the inherited layer to all children (Image GameObjects).
+            ApplyLayerRecursively(go, go.layer);
+
             // Initial state
             go.SetActive(false);
+        }
+
+        /// <summary>Sets the same layer on a GameObject and all of its descendants.</summary>
+        private void ApplyLayerRecursively(GameObject target, int layer)
+        {
+            target.layer = layer;
+            foreach (Transform child in target.transform)
+            {
+                ApplyLayerRecursively(child.gameObject, layer);
+            }
         }
 
         /// <summary>Sets both rings to fill their parent rect.</summary>
@@ -296,9 +313,20 @@ namespace ElectronicsRepairTycoon.Systems
             if (cacheCamera == null) return;
 
             // Billboard: make the canvas face the camera. For a WorldSpace UI canvas,
-            // we point its forward vector opposite to the camera's forward so its
-            // front side is always visible to the viewer.
-            ringCanvas.transform.forward = -cacheCamera.transform.forward;
+            // the front face must point toward the camera (not away from it), otherwise
+            // Unity's default UI material is culled by backface culling.
+            ringCanvas.transform.rotation = cacheCamera.transform.rotation;
+            ringCanvas.worldCamera = cacheCamera;
+
+            // Pull the donut slightly toward the camera so it isn't occluded by the
+            // technician's head or nearby bench geometry. We compute an absolute base
+            // position each frame to avoid accumulation.
+            if (cameraNudge > 0f)
+            {
+                Vector3 basePos = transform.position + Vector3.up * heightOffset;
+                Vector3 toCam = (cacheCamera.transform.position - basePos).normalized;
+                ringCanvas.transform.position = basePos + toCam * cameraNudge;
+            }
         }
 
         // ═══════════════════════════════════════════════════════════════
@@ -374,6 +402,17 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (isBg) cachedBgTex = tex;
             else cachedFillTex = tex;
+        }
+
+        // ═══════════════════════════════════════════════════════════════
+        // DEBUG GIZMO (Scene view)
+        // ═══════════════════════════════════════════════════════════════
+        private void OnDrawGizmosSelected()
+        {
+            if (ringCanvas == null) return;
+            Gizmos.color = Color.magenta;
+            Gizmos.DrawWireSphere(ringCanvas.transform.position, outerDiameter * 0.5f);
+            Gizmos.DrawWireCube(ringCanvas.transform.position, Vector3.one * outerDiameter * 0.25f);
         }
 
     }
