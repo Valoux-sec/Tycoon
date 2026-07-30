@@ -20,19 +20,22 @@ namespace ElectronicsRepairTycoon.Systems
 
         [Header("Drag")]
         [SerializeField] private bool dragPan = true;
+        [SerializeField] private float dragSmoothTime = 0.08f; // SmoothDamp time for wave-free dragging
 
         [Header("Touch")]
         [SerializeField] private float pinchZoomSpeed = 0.01f;
 
         private Camera cam;
         private Vector3 dragOrigin;
+        private Vector3 dragVelocity; // SmoothDamp velocity
         private bool isDragging;
         private Mouse mouse;
         private Touchscreen touchscreen;
         private bool touchEnabled;
         private Vector2 prevTouch1;
-        private Vector2 prevTouch2;
         private float prevPinchDist;
+
+        private Vector3 targetCameraPos; // Target position for smooth interpolation
 
         private void Awake()
         {
@@ -40,6 +43,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (cam == null) cam = Camera.main;
             mouse = Mouse.current;
             touchscreen = Touchscreen.current;
+            targetCameraPos = transform.position;
         }
 
         private void OnEnable()
@@ -91,7 +95,7 @@ namespace ElectronicsRepairTycoon.Systems
                     Vector3 current = GetWorldPos(t.screenPosition);
                     Vector3 move = dragOrigin - current;
                     move.y = 0;
-                    transform.position += move;
+                    targetCameraPos += move;
                     dragOrigin = current;
                 }
                 else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
@@ -120,7 +124,6 @@ namespace ElectronicsRepairTycoon.Systems
 
                 prevPinchDist = dist;
                 prevTouch1 = t1.screenPosition;
-                prevTouch2 = t2.screenPosition;
             }
             else
             {
@@ -167,9 +170,16 @@ namespace ElectronicsRepairTycoon.Systems
                 Vector3 current = GetMouseWorldPos();
                 Vector3 delta = dragOrigin - current;
                 delta.y = 0;
-                transform.position += delta;
+                // Dead zone: filter out single-frame pixel jitter without being "sticky".
+                if (delta.magnitude > 0.01f)
+                {
+                    targetCameraPos += delta;
+                }
                 dragOrigin = current;
             }
+
+            // Apply smooth interpolation to the actual camera position
+            transform.position = Vector3.SmoothDamp(transform.position, targetCameraPos, ref dragVelocity, dragSmoothTime);
         }
 
         private void HandleEdgeScroll()
@@ -188,7 +198,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (move.magnitude > 0.01f)
             {
                 move = Quaternion.Euler(0, -45, 0) * move.normalized;
-                transform.position += move * panSpeed * cam.orthographicSize * Time.deltaTime;
+                targetCameraPos += move * panSpeed * cam.orthographicSize * Time.deltaTime;
             }
         }
 
@@ -209,8 +219,10 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void ResetPosition()
         {
-            transform.position = new Vector3(0, 10, 0);
+            targetCameraPos = new Vector3(0, 10, 0);
+            transform.position = targetCameraPos;
             cam.orthographicSize = 7.5f;
+            dragVelocity = Vector3.zero;
         }
     }
 }
