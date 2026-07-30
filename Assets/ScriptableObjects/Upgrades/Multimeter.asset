@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f6c4d449a471e94d98ee82c9d826821, type: 3}
+  m_Name: Multimeter
+  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Data.UpgradeData
+  id: upgrade_multimeter_01
+  upgradeName: Fluke Digital Multimeter
+  description: High precision voltage & resistance analyzer. Reduces diagnostic mistakes,
+    raising quality.
+  cost: 75
+  icon: {fileID: 0}
+  speedMultiplierBonus: 0.05
+  qualityBonus: 0.2
+  unlocksCategory: 0
+  categoryToUnlock: 0

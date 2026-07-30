@@ -1,0 +1,293 @@
+using UnityEngine;
+using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Managers;
+using ElectronicsRepairTycoon.Systems;
+using ElectronicsRepairTycoon.Save;
+using System;
+
+namespace ElectronicsRepairTycoon.Buildings
+{
+    /// <summary>
+    /// Workstation that accepts and processes individual RepairJobs.
+    /// Factors in active tools (upgrades) and assigned technicians (employees).
+    /// </summary>
+    public class Building : MonoBehaviour, ITickable, ISaveable
+    {
+        [Header("Data & Configuration")]
+        [SerializeField] private BuildingData buildingData;
+
+        [Header("Runtime State")]
+        [SerializeField] private bool isUnlocked = true;
+
+        private RepairJob activeJob = null;
+        private string assignedEmployeeId = null;
+
+        // Custom events for UI updates
+        public event Action<Building> OnWorkstationStateChanged;
+        public event Action<float, float> OnRepairProgressChanged; // current time, max time
+
+        public BuildingData Data => buildingData;
+        public bool IsUnlocked => isUnlocked;
+        public RepairJob ActiveJob => activeJob;
+        public string AssignedEmployeeId => assignedEmployeeId;
+
+        private void Start()
+        {
+            if (TimeManager.Instance != null)
+            {
+                TimeManager.Instance.RegisterTickable(this);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (TimeManager.Instance != null)
+            {
+                TimeManager.Instance.UnregisterTickable(this);
+            }
+        }
+
+        /// <summary>
+        /// Logic tick dispatched by TimeManager.
+        /// </summary>
+        public void Tick(float deltaTime)
+        {
+            if (!isUnlocked || activeJob == null)
+            {
+                // If idle and we have an assigned employee, look for a waiting job in the queue automatically
+                if (activeJob == null && !string.IsNullOrEmpty(assignedEmployeeId))
+                {
+                    TryAutomateJobSelection();
+                }
+                return;
+            }
+
+            // Calculate total speed multiplier
+            float totalSpeedModifier = 1.0f;
+
+            // 1. Upgrade bonuses
+            if (UpgradeManager.Instance != null)
+            {
+                totalSpeedModifier += UpgradeManager.Instance.GetTotalSpeedBonus();
+            }
+
+            // 2. Assigned employee bonuses
+            if (EmployeeManager.Instance != null && !string.IsNullOrEmpty(assignedEmployeeId))
+            {
+                var emp = EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId);
+                if (emp != null)
+                {
+                    totalSpeedModifier += (emp.speedMultiplier - 1.0f);
+                }
+            }
+
+            // Progress the job
+            activeJob.remainingRepairTime -= deltaTime * totalSpeedModifier;
+            OnRepairProgressChanged?.Invoke(activeJob.baseRepairTime - activeJob.remainingRepairTime, activeJob.baseRepairTime);
+
+            if (activeJob.remainingRepairTime <= 0)
+            {
+                CompleteRepair();
+            }
+        }
+
+        /// <summary>
+        /// Assigns a waiting repair job to this workbench.
+        /// </summary>
+        public bool AssignJob(RepairJob job)
+        {
+            if (activeJob != null || job == null || job.state != RepairState.Waiting) return false;
+
+            activeJob = job;
+            activeJob.state = RepairState.InProgress;
+            OnWorkstationStateChanged?.Invoke(this);
+            OnRepairProgressChanged?.Invoke(0, activeJob.baseRepairTime);
+            return true;
+        }
+
+        /// <summary>
+        /// Clears the workbench, returning any active job to waiting state.
+        /// </summary>
+        public void CancelRepair()
+        {
+            if (activeJob == null) return;
+
+            activeJob.state = RepairState.Waiting;
+            activeJob.remainingRepairTime = activeJob.baseRepairTime;
+            activeJob = null;
+
+            OnWorkstationStateChanged?.Invoke(this);
+            OnRepairProgressChanged?.Invoke(0, 1);
+        }
+
+        /// <summary>
+        /// Completes the assigned repair job, adds payouts, and clears the bench.
+        /// </summary>
+        private void CompleteRepair()
+        {
+            if (activeJob == null) return;
+
+            activeJob.state = RepairState.Completed;
+
+            // Fetch device details
+            DeviceData device = null;
+            if (CustomerManager.Instance != null)
+            {
+                device = CustomerManager.Instance.FindDeviceDataByName(activeJob.deviceDataId);
+            }
+
+            double payout = activeJob.repairPrice;
+            int xpReward = device != null ? device.xpReward : 15;
+            float reputationReward = device != null ? device.reputationReward : 1.5f;
+
+            // Apply aggregate quality multiplier from upgrades and employees
+            float qualityModifier = 1.0f;
+            if (UpgradeManager.Instance != null)
+            {
+                qualityModifier += UpgradeManager.Instance.GetTotalQualityBonus();
+            }
+            if (EmployeeManager.Instance != null && !string.IsNullOrEmpty(assignedEmployeeId))
+            {
+                var emp = EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId);
+                if (emp != null)
+                {
+                    qualityModifier += (emp.qualityBonus - 1.0f);
+                }
+            }
+
+            reputationReward *= qualityModifier;
+
+            // Give rewards to Player
+            if (MoneyManager.Instance != null)
+            {
+                MoneyManager.Instance.AddMoney(payout);
+                MoneyManager.Instance.AddReputation(reputationReward);
+                MoneyManager.Instance.AddXP(xpReward);
+                MoneyManager.Instance.IncrementRepairsCompleted();
+
+                // Complete the customer relationship
+                if (CustomerManager.Instance != null)
+                {
+                    var cust = CustomerManager.Instance.GetCustomerById(activeJob.customerId);
+                    if (cust != null)
+                    {
+                        MoneyManager.Instance.IncrementClientsServed();
+                        CustomerManager.Instance.RemoveCustomer(cust.id);
+                    }
+                }
+            }
+
+            // Clear bench
+            activeJob = null;
+            OnWorkstationStateChanged?.Invoke(this);
+            OnRepairProgressChanged?.Invoke(0, 1);
+            Debug.Log($"Repair complete! Earned {payout}€, +{reputationReward:F1} Reputation, +{xpReward} XP.");
+        }
+
+        /// <summary>
+        /// Assigns or updates the employee working on this workbench.
+        /// </summary>
+        public void SetAssignedEmployee(string employeeId)
+        {
+            assignedEmployeeId = employeeId;
+            OnWorkstationStateChanged?.Invoke(this);
+        }
+
+        /// <summary>
+        /// Automation helper for assigned employees to pick new jobs automatically.
+        /// </summary>
+        private void TryAutomateJobSelection()
+        {
+            if (CustomerManager.Instance == null) return;
+
+            var customers = CustomerManager.Instance.GetActiveCustomers();
+            foreach (var cust in customers)
+            {
+                // Look for an available device they brought
+                foreach (var devId in cust.deviceDataIds)
+                {
+                    // Create and start job
+                    DeviceData data = CustomerManager.Instance.FindDeviceDataByName(devId);
+                    if (data != null)
+                    {
+                        RepairJob newJob = new RepairJob(Guid.NewGuid().ToString(), cust.id, data.name, data.baseRepairTime, data.repairPrice);
+                        if (AssignJob(newJob))
+                        {
+                            Debug.Log($"Employee automatically assigned job {data.deviceName} from {cust.customerName}.");
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        #region Save/Load System (ISaveable)
+
+        public void SaveState(SaveData saveData)
+        {
+            if (buildingData == null) return;
+
+            saveData.buildings.RemoveAll(b => b.buildingId == buildingData.id);
+
+            var bState = new BuildingSaveState
+            {
+                buildingId = buildingData.id,
+                level = 1, // flat level
+                isUnlocked = isUnlocked,
+                assignedEmployeeId = assignedEmployeeId
+            };
+
+            if (activeJob != null)
+            {
+                bState.activeJobId = activeJob.jobId;
+                saveData.activeJobs.RemoveAll(j => j.jobId == activeJob.jobId);
+                saveData.activeJobs.Add(new RepairJobSaveState
+                {
+                    jobId = activeJob.jobId,
+                    customerId = activeJob.customerId,
+                    deviceDataId = activeJob.deviceDataId,
+                    baseRepairTime = activeJob.baseRepairTime,
+                    remainingRepairTime = activeJob.remainingRepairTime,
+                    repairPrice = activeJob.repairPrice,
+                    state = (int)activeJob.state
+                });
+            }
+
+            saveData.buildings.Add(bState);
+        }
+
+        public void LoadState(SaveData saveData)
+        {
+            if (buildingData == null) return;
+
+            var state = saveData.buildings.Find(b => b.buildingId == buildingData.id);
+            if (state != null)
+            {
+                isUnlocked = state.isUnlocked;
+                assignedEmployeeId = state.assignedEmployeeId;
+
+                if (!string.IsNullOrEmpty(state.activeJobId))
+                {
+                    var jState = saveData.activeJobs.Find(j => j.jobId == state.activeJobId);
+                    if (jState != null)
+                    {
+                        activeJob = new RepairJob(jState.jobId, jState.customerId, jState.deviceDataId, jState.baseRepairTime, jState.repairPrice)
+                        {
+                            remainingRepairTime = jState.remainingRepairTime,
+                            state = (RepairState)jState.state
+                        };
+                    }
+                }
+                else
+                {
+                    activeJob = null;
+                }
+
+                OnWorkstationStateChanged?.Invoke(this);
+            }
+        }
+
+        #endregion
+    }
+}
+

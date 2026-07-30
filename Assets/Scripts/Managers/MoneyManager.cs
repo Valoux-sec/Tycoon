@@ -1,0 +1,178 @@
+using System;
+using UnityEngine;
+
+namespace ElectronicsRepairTycoon.Managers
+{
+    /// <summary>
+    /// Tracks and manages player currency (Euros), reputation, level, XP, and company metrics.
+    /// </summary>
+    public class MoneyManager : MonoBehaviour
+    {
+        public static MoneyManager Instance { get; private set; }
+
+        [Header("Initial Player Stats")]
+        [SerializeField] private double startingMoney = 100.0;
+        [SerializeField] private float startingReputation = 10.0f;
+        [SerializeField] private int startingLevel = 1;
+
+        // Current properties
+        public double Money { get; private set; }
+        public float Reputation { get; private set; }
+        public int Level { get; private set; }
+        public int XP { get; private set; }
+        public int WorkshopsCount { get; private set; } = 1;
+        public int EmployeesCount { get; private set; } = 0;
+        public int ClientsServesCount { get; private set; } = 0;
+        public int RepairsCompletedCount { get; private set; } = 0;
+
+        // Action Events
+        public event Action<double> OnMoneyChanged;
+        public event Action<float> OnReputationChanged;
+        public event Action<int> OnLevelChanged;
+        public event Action<int> OnXPChanged;
+        public event Action<int> OnWorkshopsCountChanged;
+        public event Action<int> OnEmployeesCountChanged;
+        public event Action<int> OnClientsServedChanged;
+        public event Action<int> OnRepairsCompletedChanged;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+
+            // Initialize
+            ResetStats();
+        }
+
+        /// <summary>
+        /// Resets statistics to default starting values.
+        /// </summary>
+        public void ResetStats()
+        {
+            Money = startingMoney;
+            Reputation = startingReputation;
+            Level = startingLevel;
+            XP = 0;
+            WorkshopsCount = 1;
+            EmployeesCount = 0;
+            ClientsServesCount = 0;
+            RepairsCompletedCount = 0;
+
+            NotifyAll();
+        }
+
+        /// <summary>
+        /// Load stats from save file.
+        /// </summary>
+        public void LoadStats(double loadedMoney, float loadedReputation, int loadedLevel, int loadedXP, int workshops, int employees, int clients, int repairs)
+        {
+            Money = loadedMoney;
+            Reputation = loadedReputation;
+            Level = loadedLevel;
+            XP = loadedXP;
+            WorkshopsCount = workshops;
+            EmployeesCount = employees;
+            ClientsServesCount = clients;
+            RepairsCompletedCount = repairs;
+
+            NotifyAll();
+        }
+
+        /// <summary>
+        /// Adds money to player's balance.
+        /// </summary>
+        public void AddMoney(double amount)
+        {
+            if (amount <= 0) return;
+            Money += amount;
+            OnMoneyChanged?.Invoke(Money);
+        }
+
+        /// <summary>
+        /// Attempts to spend a given amount. Returns true if successful.
+        /// </summary>
+        public bool TrySpendMoney(double amount)
+        {
+            if (amount <= 0) return false;
+            if (Money >= amount)
+            {
+                Money -= amount;
+                OnMoneyChanged?.Invoke(Money);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Adds reputation points, triggering level up check if necessary.
+        /// </summary>
+        public void AddReputation(float amount)
+        {
+            if (amount == 0) return;
+            Reputation += amount;
+            if (Reputation < 0) Reputation = 0;
+
+            OnReputationChanged?.Invoke(Reputation);
+        }
+
+        /// <summary>
+        /// Adds XP to player. Check for level up.
+        /// </summary>
+        public void AddXP(int amount)
+        {
+            if (amount <= 0) return;
+            XP += amount;
+            OnXPChanged?.Invoke(XP);
+
+            // Simple experience curve: level up every 100 XP
+            int newLevel = 1 + (XP / 100);
+            if (newLevel != Level)
+            {
+                Level = newLevel;
+                OnLevelChanged?.Invoke(Level);
+            }
+        }
+
+        public void IncrementRepairsCompleted()
+        {
+            RepairsCompletedCount++;
+            OnRepairsCompletedChanged?.Invoke(RepairsCompletedCount);
+        }
+
+        public void IncrementClientsServed()
+        {
+            ClientsServesCount++;
+            OnClientsServedChanged?.Invoke(ClientsServesCount);
+        }
+
+        public void SetEmployeesCount(int count)
+        {
+            EmployeesCount = count;
+            OnEmployeesCountChanged?.Invoke(EmployeesCount);
+        }
+
+        public void SetWorkshopsCount(int count)
+        {
+            WorkshopsCount = count;
+            OnWorkshopsCountChanged?.Invoke(WorkshopsCount);
+        }
+
+        private void NotifyAll()
+        {
+            OnMoneyChanged?.Invoke(Money);
+            OnReputationChanged?.Invoke(Reputation);
+            OnLevelChanged?.Invoke(Level);
+            OnXPChanged?.Invoke(XP);
+            OnWorkshopsCountChanged?.Invoke(WorkshopsCount);
+            OnEmployeesCountChanged?.Invoke(EmployeesCount);
+            OnClientsServedChanged?.Invoke(ClientsServesCount);
+            OnRepairsCompletedChanged?.Invoke(RepairsCompletedCount);
+        }
+    }
+}
+

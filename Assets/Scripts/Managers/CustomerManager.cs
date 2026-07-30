@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Save;
+using ElectronicsRepairTycoon.Systems;
+
+namespace ElectronicsRepairTycoon.Managers
+{
+    /// <summary>
+    /// Generates customers, manages their patience ticking, and handles the queue.
+    /// </summary>
+    public class CustomerManager : MonoBehaviour, ITickable, ISaveable
+    {
+        public static CustomerManager Instance { get; private set; }
+
+        [Header("Configuration")]
+        [SerializeField] private List<DeviceData> possibleDevices = new List<DeviceData>();
+        [SerializeField] private int maxQueueSize = 5;
+        [SerializeField] private float spawnInterval = 15.0f; // spawn client every 15s
+
+        private float spawnTimer = 0f;
+        private List<Customer> activeCustomers = new List<Customer>();
+        
+        // Random names pool
+        private string[] customerNames = {
+            "Alice", "Marc", "Jean", "Sofia", "Pierre", "Chloé", "Luc", "Emma",
+            "Thomas", "Léa", "David", "Julie", "Nicolas", "Sarah", "Antoine", "Manon"
+        };
+
+        public event Action OnCustomerQueueChanged;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+        }
+
+        private void Start()
+        {
+            if (TimeManager.Instance != null)
+            {
+                TimeManager.Instance.RegisterTickable(this);
+            }
+            spawnTimer = spawnInterval; // Spawn first client quickly
+        }
+
+        private void OnDestroy()
+        {
+            if (TimeManager.Instance != null)
+            {
+                TimeManager.Instance.UnregisterTickable(this);
+            }
+        }
+
+        /// <summary>
+        /// Ticks customer patience and spawns new customers periodically.
+        /// </summary>
+        public void Tick(float deltaTime)
+        {
+            // Spawn timer
+            spawnTimer -= deltaTime;
+            if (spawnTimer <= 0)
+            {
+                spawnTimer = spawnInterval;
+                TrySpawnCustomer();
+            }
+
+            // Patience ticking
+            bool changed = false;
+            for (int i = activeCustomers.Count - 1; i >= 0; i--)
+            {
+                var customer = activeCustomers[i];
+                customer.currentPatience -= deltaTime;
+                customer.satisfaction = Mathf.Clamp01(customer.currentPatience / customer.maxPatience);
+
+                if (customer.currentPatience <= 0)
+                {
+                    // Customer lost patience and left
+                    Debug.Log($"{customer.customerName} lost patience and left the shop.");
+                    if (MoneyManager.Instance != null)
+                    {
+                        MoneyManager.Instance.AddReputation(-2.0f); // penalty for leaving
+                    }
+                    activeCustomers.RemoveAt(i);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                OnCustomerQueueChanged?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// Generates a customer with realistic properties and a device.
+        /// </summary>
+        public void TrySpawnCustomer()
+        {
+            if (activeCustomers.Count >= maxQueueSize) return;
+
+            string id = Guid.NewGuid().ToString();
+            string randomName = customerNames[UnityEngine.Random.Range(0, customerNames.Length)];
+            int level = UnityEngine.Random.Range(1, 5);
+            float patience = UnityEngine.Random.Range(45.0f, 90.0f);
+
+            Customer newCustomer = new Customer(id, randomName, level, patience);
+
+            // Add an unlocked random device
+            DeviceData targetDevice = GetRandomUnlockedDevice();
+            if (targetDevice != null)
+            {
+                newCustomer.deviceDataIds.Add(targetDevice.name);
+                activeCustomers.Add(newCustomer);
+                OnCustomerQueueChanged?.Invoke();
+                Debug.Log($"Customer {randomName} entered with a {targetDevice.deviceName}.");
+            }
+        }
+
+        /// <summary>
+        /// Returns a random device from the pool of unlocked device categories.
+        /// </summary>
+        private DeviceData GetRandomUnlockedDevice()
+        {
+            List<DeviceData> unlocked = new List<DeviceData>();
+            foreach (var d in possibleDevices)
+            {
+                if (UpgradeManager.Instance == null || UpgradeManager.Instance.IsCategoryUnlocked(d.category))
+                {
+                    unlocked.Add(d);
+                }
+            }
+
+            if (unlocked.Count > 0)
+            {
+                return unlocked[UnityEngine.Random.Range(0, unlocked.Count)];
+            }
+            return possibleDevices.Count > 0 ? possibleDevices[0] : null; // Fallback
+        }
+
+        public List<Customer> GetActiveCustomers() => activeCustomers;
+
+        public Customer GetCustomerById(string id)
+        {
+            return activeCustomers.Find(c => c.id == id);
+        }
+
+        public void RemoveCustomer(string id)
+        {
+            activeCustomers.RemoveAll(c => c.id == id);
+            OnCustomerQueueChanged?.Invoke();
+        }
+
+        public DeviceData FindDeviceDataByName(string name)
+        {
+            return possibleDevices.Find(d => d.name == name);
+        }
+
+        #region ISaveable Implementation
+
+        public void SaveState(SaveData saveData)
+        {
+            saveData.customers.Clear();
+            foreach (var c in activeCustomers)
+            {
+                saveData.customers.Add(new CustomerSaveState
+                {
+                    id = c.id,
+                    customerName = c.customerName,
+                    level = c.level,
+                    maxPatience = c.maxPatience,
+                    currentPatience = c.currentPatience,
+                    satisfaction = c.satisfaction,
+                    deviceDataIds = new List<string>(c.deviceDataIds)
+                });
+            }
+        }
+
+        public void LoadState(SaveData saveData)
+        {
+            activeCustomers.Clear();
+            foreach (var cState in saveData.customers)
+            {
+                Customer c = new Customer(cState.id, cState.customerName, cState.level, cState.maxPatience);
+                c.currentPatience = cState.currentPatience;
+                c.satisfaction = cState.satisfaction;
+                c.deviceDataIds = new List<string>(cState.deviceDataIds);
+                activeCustomers.Add(c);
+            }
+            OnCustomerQueueChanged?.Invoke();
+        }
+
+        #endregion
+    }
+}

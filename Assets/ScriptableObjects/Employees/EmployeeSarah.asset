@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f747c1e36f9f6e943a6c7c63d374676e, type: 3}
+  m_Name: EmployeeSarah
+  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Data.EmployeeData
+  id: employee_sarah
+  employeeName: Sarah
+  level: 2
+  dailyWage: 70
+  speedMultiplier: 1.35
+  qualityBonus: 1.25
+  specialization: 3

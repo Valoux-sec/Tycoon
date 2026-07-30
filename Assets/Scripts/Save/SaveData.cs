@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+
+namespace ElectronicsRepairTycoon.Save
+{
+    [Serializable]
+    public class SaveData
+    {
+        // Player core stats
+        public double money;
+        public float reputation;
+        public int level;
+        public int xp;
+        public int workshopsCount;
+        public int employeesCount;
+        public int clientsServedCount;
+        public int repairsCompletedCount;
+
+        // Upgrades
+        public List<string> purchasedUpgradeIds = new List<string>();
+
+        // Customer System
+        public List<CustomerSaveState> customers = new List<CustomerSaveState>();
+        public List<string> customerQueueIds = new List<string>();
+
+        // Repair Jobs
+        public List<RepairJobSaveState> activeJobs = new List<RepairJobSaveState>();
+
+        // Employees
+        public List<EmployeeSaveState> hiredEmployees = new List<EmployeeSaveState>();
+
+        // Building states (e.g. level of each building)
+        public List<BuildingSaveState> buildings = new List<BuildingSaveState>();
+    }
+
+    [Serializable]
+    public class BuildingSaveState
+    {
+        public string buildingId;
+        public int level;
+        public bool isUnlocked;
+        public string assignedEmployeeId; // ID of the employee assigned to this bench
+        public string activeJobId; // ID of the active repair job on this bench
+    }
+
+    [Serializable]
+    public class CustomerSaveState
+    {
+        public string id;
+        public string customerName;
+        public int level;
+        public float maxPatience;
+        public float currentPatience;
+        public float satisfaction;
+        public List<string> deviceDataIds = new List<string>();
+    }
+
+    [Serializable]
+    public class RepairJobSaveState
+    {
+        public string jobId;
+        public string customerId;
+        public string deviceDataId;
+        public float baseRepairTime;
+        public float remainingRepairTime;
+        public double repairPrice;
+        public int state; // Maps to RepairState enum
+    }
+
+    [Serializable]
+    public class EmployeeSaveState
+    {
+        public string employeeId;
+        public string employeeName;
+        public int level;
+        public string assignedBenchId; // ID of the bench they are working on, if any
+    }
+}
+
