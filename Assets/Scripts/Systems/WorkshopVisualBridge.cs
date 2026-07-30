@@ -140,7 +140,7 @@ namespace ElectronicsRepairTycoon.Systems
                 currentEmpIds.Add(emp.id);
                 if (!instantiatedTechs.ContainsKey(emp.id))
                 {
-                    Vector3 offset = new Vector3(-0.5f + offsetIndex * 0.7f, 0, 0.5f);
+                    Vector3 offset = new Vector3(-0.5f + offsetIndex * 0.7f, 0, 0.9f);
                     SpawnTechnicianVisual(emp, offset);
                 }
                 offsetIndex++;
@@ -198,14 +198,28 @@ namespace ElectronicsRepairTycoon.Systems
             var visual = techGO.GetComponent<TechnicianVisual>();
             visual.Initialize(emp.id, offset);
 
+            // Find the bench this employee is actually assigned to, not just any bench.
+            Building assignedBench = null;
+            string benchId = EmployeeManager.Instance?.GetBenchAssignedToEmployee(emp.id);
+            if (!string.IsNullOrEmpty(benchId))
+            {
+                var allBenches = FindObjectsByType<Buildings.Building>();
+                foreach (var b in allBenches)
+                {
+                    if (b.BuildingId == benchId) { assignedBench = b; break; }
+                }
+            }
+            // Fallback: any bench is better than none.
+            if (assignedBench == null)
+                assignedBench = FindAnyObjectByType<Buildings.Building>();
+
             // Pre-set the target bench so the tech doesn't walk to a wrong fallback bench.
-            var defaultBench = FindAnyObjectByType<Buildings.Building>();
-            if (defaultBench != null)
-                visual.SetTargetBench(defaultBench);
+            if (assignedBench != null)
+                visual.SetTargetBench(assignedBench);
 
             // Spawn inside the workshop near the assigned bench, offset per tech.
-            Vector3 spawnPos = (defaultBench != null)
-                ? defaultBench.transform.position + offset + new Vector3(-1.5f, 0, -1f)
+            Vector3 spawnPos = (assignedBench != null)
+                ? assignedBench.transform.position + offset + new Vector3(-1.5f, 0, -1f)
                 : new Vector3(-1f, 0, 1f) + Vector3.right * instantiatedTechs.Count * 0.8f;
             spawnPos.y = 0f;
             techGO.transform.position = spawnPos;

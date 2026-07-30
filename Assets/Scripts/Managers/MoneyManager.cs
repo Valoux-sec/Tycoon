@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ElectronicsRepairTycoon.Managers
 {
@@ -35,6 +36,8 @@ namespace ElectronicsRepairTycoon.Managers
         public event Action<int> OnClientsServedChanged;
         public event Action<int> OnRepairsCompletedChanged;
 
+        private bool showDebugPanel = false;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -47,6 +50,53 @@ namespace ElectronicsRepairTycoon.Managers
 
             // Initialize
             ResetStats();
+        }
+
+        /// <summary>
+        /// Debug panel — press Backslash (\) to toggle, then click buttons to cheat resources.
+        /// </summary>
+        private void Update()
+        {
+            if (Keyboard.current != null && Keyboard.current.backslashKey.wasPressedThisFrame)
+            {
+                showDebugPanel = !showDebugPanel;
+            }
+        }
+
+        private void OnGUI()
+        {
+            if (!showDebugPanel) return;
+
+            int btnW = 140, btnH = 32, x = 12, y = 60;
+
+            GUI.Box(new Rect(8, 8, 160, 260), "💰 DEBUG CHEATS");
+
+            if (GUI.Button(new Rect(x, y, btnW, btnH), "+10 000 €"))
+            {
+                AddMoney(10000);
+                Debug.Log("CHEAT: +10 000 €");
+            }
+            y += btnH + 4;
+
+            if (GUI.Button(new Rect(x, y, btnW, btnH), "+100 000 €"))
+            {
+                AddMoney(100000);
+                Debug.Log("CHEAT: +100 000 €");
+            }
+            y += btnH + 4;
+
+            if (GUI.Button(new Rect(x, y, btnW, btnH), "+1 000 000 €"))
+            {
+                AddMoney(1000000);
+                Debug.Log("CHEAT: +1 000 000 €");
+            }
+            y += btnH + 4;
+
+            GUI.Label(new Rect(x, y, btnW, 20), $"Argent : {Money:F0} €");
+            y += 24;
+            GUI.Label(new Rect(x, y, btnW, 20), $"Réputation : {Reputation:F1}");
+            y += 24;
+            GUI.Label(new Rect(x, y, btnW, 20), $"XP : {XP} | Niv. {Level}");
         }
 
         /// <summary>

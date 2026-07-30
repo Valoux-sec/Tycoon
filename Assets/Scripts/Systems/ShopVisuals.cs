@@ -140,7 +140,8 @@ namespace ElectronicsRepairTycoon.Systems
             deviceIcon.transform.SetParent(benchGo.transform);
             deviceIcon.transform.localPosition = new Vector3(0, 0.45f, 0);
 
-            benchGo.AddComponent<Buildings.Building>();
+            var building = benchGo.AddComponent<Buildings.Building>();
+            building.SetBuildingId(benchId);
             benchGo.name = $"Bench_{benchId}";
 
             var layout = FindAnyObjectByType<Buildings.WorkshopLayout>();

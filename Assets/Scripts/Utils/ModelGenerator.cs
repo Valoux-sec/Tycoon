@@ -6,73 +6,234 @@ namespace ElectronicsRepairTycoon.Utils
     public static class ModelGenerator
     {
         private static readonly Color TechBlue = new Color(0.165f, 0.416f, 0.722f);
+        private static readonly Color TechDark = new Color(0.12f, 0.30f, 0.55f);
         private static readonly Color SkinColor = new Color(0.91f, 0.769f, 0.588f);
         private static readonly Color HairColor = new Color(0.29f, 0.22f, 0.14f);
-        private static readonly Color ClientShirt = new Color(0.8f, 0.75f, 0.7f);
-        private static readonly Color ClientPants = new Color(0.25f, 0.25f, 0.3f);
+        private static readonly Color HairHighlight = new Color(0.35f, 0.27f, 0.18f);
+        private static readonly Color ClientShirt = new Color(0.75f, 0.70f, 0.62f);
+        private static readonly Color ClientPants = new Color(0.22f, 0.22f, 0.28f);
+        private static readonly Color PantsDark = new Color(0.18f, 0.18f, 0.22f);
+        private static readonly Color ShoeColor = new Color(0.15f, 0.13f, 0.12f);
+        private static readonly Color EyeColor = new Color(0.05f, 0.05f, 0.08f);
+        private static readonly Color MouthColor = new Color(0.3f, 0.15f, 0.12f);
+        private static readonly Color HandColor = SkinColor;
 
+        /// <summary>
+        /// Creates a low-poly cartoon chibi character matching the detailed modeling guide:
+        /// Proportions → Head 36% | Neck 2% | Torso+Pelvis 28% | Legs 34% (~2.6 heads tall)
+        /// - Cube head, slightly wider than tall, flat-ish top
+        /// - Small neck cylinder
+        /// - Wide rectangular torso + separate pelvis block
+        /// - Two-segment arms (upper + forearm) with cube hands
+        /// - Two-segment legs (thigh + calf) with block feet / thick-soled shoes
+        /// - T-silhouette shoulders
+        /// - Hair as big geometric volumes
+        /// </summary>
         public static GameObject CreateChibiCharacter(bool isTechnician)
         {
             var root = new GameObject("ChibiChar");
             float s = 0.5f;
+            Color shirtColor = isTechnician ? TechBlue : ClientShirt;
 
-            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.transform.SetParent(root.transform);
-            body.transform.localPosition = new Vector3(0, s * 0.6f, 0);
-            body.transform.localScale = new Vector3(s * 0.7f, s * 0.5f, s * 0.45f);
-            var bodyMat = NewMat(isTechnician ? TechBlue : ClientShirt, 0.4f);
-            body.GetComponent<MeshRenderer>().material = bodyMat;
+            // ── LEGS (two-segment, 34% of total) ───────────────────────
+            // Foot pivot → thick-soled shoe
+            var footScale = new Vector3(s * 0.14f, s * 0.045f, s * 0.18f);
+            var calfScale  = new Vector3(s * 0.10f, s * 0.16f, s * 0.10f);
+            var thighScale = new Vector3(s * 0.12f, s * 0.18f, s * 0.12f);
 
-            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var calfL = CreateJointPivot("CalfL", new Vector3(-s * 0.18f, s * 0.18f, 0), root.transform);
+            CreateLimbSegment("LowerLegL", calfL.transform, new Vector3(0, -s * 0.10f, 0), calfScale, PantsDark);
+            var footL = CreateJointPivot("FootL", new Vector3(0, -s * 0.20f, s * 0.04f), calfL.transform);
+            CreateLimbSegment("ShoeL", footL.transform, Vector3.zero, footScale, ShoeColor);
+
+            var calfR = CreateJointPivot("CalfR", new Vector3(s * 0.18f, s * 0.18f, 0), root.transform);
+            CreateLimbSegment("LowerLegR", calfR.transform, new Vector3(0, -s * 0.10f, 0), calfScale, PantsDark);
+            var footR = CreateJointPivot("FootR", new Vector3(0, -s * 0.20f, s * 0.04f), calfR.transform);
+            CreateLimbSegment("ShoeR", footR.transform, Vector3.zero, footScale, ShoeColor);
+
+            // Hip pivots (thigh parent)
+            var legL = CreateJointPivot("LegL", new Vector3(-s * 0.18f, s * 0.50f, 0), root.transform);
+            CreateLimbSegment("ThighL", legL.transform, new Vector3(0, -s * 0.12f, 0), thighScale, PantsDark);
+            // Move calf under hip — SetParent preserves world position
+            calfL.transform.SetParent(legL.transform);
+
+            var legR = CreateJointPivot("LegR", new Vector3(s * 0.18f, s * 0.50f, 0), root.transform);
+            CreateLimbSegment("ThighR", legR.transform, new Vector3(0, -s * 0.12f, 0), thighScale, PantsDark);
+            // Move calf under hip — SetParent preserves world position
+            calfR.transform.SetParent(legR.transform);
+
+            // ── PELVIS (small block, ~4%) ──────────────────────────────
+            var pelvis = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pelvis.name = "Pelvis";
+            pelvis.transform.SetParent(root.transform);
+            pelvis.transform.localPosition = new Vector3(0, s * 0.58f, 0);
+            pelvis.transform.localScale = new Vector3(s * 0.72f, s * 0.07f, s * 0.38f);
+            pelvis.GetComponent<MeshRenderer>().material = NewMat(PantsDark, 0.3f);
+
+            // ── TORSO (~24%, almost a cube, wider than deep) ───────────
+            var torso = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            torso.name = "Body";
+            torso.transform.SetParent(root.transform);
+            torso.transform.localPosition = new Vector3(0, s * 0.78f, 0);
+            torso.transform.localScale = new Vector3(s * 0.75f, s * 0.28f, s * 0.42f);
+            torso.GetComponent<MeshRenderer>().material = NewMat(shirtColor, 0.3f);
+
+            // Belt at waist
+            var belt = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            belt.name = "Belt";
+            belt.transform.SetParent(root.transform);
+            belt.transform.localPosition = new Vector3(0, s * 0.625f, 0);
+            belt.transform.localScale = new Vector3(s * 0.78f, s * 0.03f, s * 0.44f);
+            belt.GetComponent<MeshRenderer>().material = NewMat(PantsDark, 0.5f);
+
+            // ── NECK (small cylinder, ~2%) ─────────────────────────────
+            var neck = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            neck.name = "Neck";
+            neck.transform.SetParent(root.transform);
+            neck.transform.localPosition = new Vector3(0, s * 0.94f, 0);
+            neck.transform.localScale = new Vector3(s * 0.10f, s * 0.025f, s * 0.10f);
+            neck.GetComponent<MeshRenderer>().material = NewMat(SkinColor, 0.45f);
+
+            // ── HEAD (cube, slightly wider than tall, ~36%) ────────────
+            var head = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            head.name = "Head";
             head.transform.SetParent(root.transform);
-            head.transform.localPosition = new Vector3(0, s * 1.15f, 0);
-            head.transform.localScale = new Vector3(s * 0.6f, s * 0.55f, s * 0.55f);
-            var headMat = NewMat(SkinColor, 0.5f);
-            head.GetComponent<MeshRenderer>().material = headMat;
+            head.transform.localPosition = new Vector3(0, s * 1.22f, 0);
+            // W 100%, H 95%, D 90% → wider than tall, hint of flat top
+            head.transform.localScale = new Vector3(s * 0.58f, s * 0.50f, s * 0.48f);
+            head.GetComponent<MeshRenderer>().material = NewMat(SkinColor, 0.4f);
 
-            var hair = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            hair.transform.SetParent(root.transform);
-            hair.transform.localPosition = new Vector3(0, s * 1.35f, s * 0.05f);
-            hair.transform.localScale = new Vector3(s * 0.55f, s * 0.2f, s * 0.45f);
-            var hairMat = NewMat(HairColor, 0.2f);
-            hair.GetComponent<MeshRenderer>().material = hairMat;
+            // Top flattening accent — a very thin dark cube on top of head
+            var headTop = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            headTop.name = "HeadTop";
+            headTop.transform.SetParent(head.transform);
+            headTop.transform.localPosition = new Vector3(0, s * 0.26f, 0);
+            headTop.transform.localScale = new Vector3(s * 0.52f, s * 0.015f, s * 0.40f);
+            headTop.GetComponent<MeshRenderer>().material = NewMat(
+                new Color(SkinColor.r * 0.85f, SkinColor.g * 0.85f, SkinColor.b * 0.85f), 0.2f);
 
-            if (isTechnician)
+            // Eyes: two black ovals, very spaced, mid-face
+            for (int side = -1; side <= 1; side += 2)
             {
-                var cap = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                cap.transform.SetParent(root.transform);
-                cap.transform.localPosition = new Vector3(0, s * 1.4f, 0);
-                cap.transform.localScale = new Vector3(s * 0.5f, s * 0.06f, s * 0.5f);
-                var capMat = NewMat(TechBlue, 0.4f);
-                cap.GetComponent<MeshRenderer>().material = capMat;
+                var eye = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                eye.name = side == -1 ? "EyeL" : "EyeR";
+                eye.transform.SetParent(head.transform);
+                eye.transform.localPosition = new Vector3(side * s * 0.14f, s * 0.05f, s * 0.22f);
+                eye.transform.localScale = new Vector3(s * 0.07f, s * 0.09f, s * 0.04f);
+                eye.GetComponent<MeshRenderer>().material = NewMat(EyeColor, 0.95f);
             }
 
+            // Mouth: simple line/curve
+            var mouth = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mouth.name = "Mouth";
+            mouth.transform.SetParent(head.transform);
+            mouth.transform.localPosition = new Vector3(0, -s * 0.10f, s * 0.23f);
+            mouth.transform.localScale = new Vector3(s * 0.14f, s * 0.012f, s * 0.005f);
+            mouth.GetComponent<MeshRenderer>().material = NewMat(MouthColor, 0.5f);
+
+            // ── HAIR (big geometric volumes) ───────────────────────────
+            var hairMain = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            hairMain.name = "HairMain";
+            hairMain.transform.SetParent(head.transform);
+            hairMain.transform.localPosition = new Vector3(0, s * 0.24f, s * 0.06f);
+            hairMain.transform.localScale = new Vector3(s * 0.50f, s * 0.16f, s * 0.38f);
+            hairMain.GetComponent<MeshRenderer>().material = NewMat(HairColor, 0.2f);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var hairSide = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                hairSide.name = side == -1 ? "HairSideL" : "HairSideR";
+                hairSide.transform.SetParent(head.transform);
+                hairSide.transform.localPosition = new Vector3(side * s * 0.24f, s * 0.10f, s * 0.08f);
+                hairSide.transform.localScale = new Vector3(s * 0.12f, s * 0.15f, s * 0.12f);
+                hairSide.GetComponent<MeshRenderer>().material = NewMat(HairHighlight, 0.2f);
+            }
+
+            var hairBack = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            hairBack.name = "HairBack";
+            hairBack.transform.SetParent(head.transform);
+            hairBack.transform.localPosition = new Vector3(0, s * 0.04f, -s * 0.22f);
+            hairBack.transform.localScale = new Vector3(s * 0.42f, s * 0.18f, s * 0.10f);
+            hairBack.GetComponent<MeshRenderer>().material = NewMat(HairColor, 0.15f);
+
+            // ── TECHNICIAN CAP ──────────────────────────────────────────
+            if (isTechnician)
+            {
+                var capBase = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                capBase.name = "Cap";
+                capBase.transform.SetParent(head.transform);
+                capBase.transform.localPosition = new Vector3(0, s * 0.24f, s * 0.03f);
+                capBase.transform.localScale = new Vector3(s * 0.42f, s * 0.06f, s * 0.42f);
+                capBase.GetComponent<MeshRenderer>().material = NewMat(TechBlue, 0.3f);
+
+                var visor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                visor.name = "Visor";
+                visor.transform.SetParent(capBase.transform);
+                visor.transform.localPosition = new Vector3(0, -s * 0.02f, s * 0.18f);
+                visor.transform.localScale = new Vector3(s * 0.42f, s * 0.03f, s * 0.10f);
+                visor.GetComponent<MeshRenderer>().material = NewMat(TechDark, 0.4f);
+            }
+
+            // ── ARMS (two-segment, T-silhouette shoulders) ─────────────
+            // Shoulders slightly outside torso width (T-silhouette)
+            var armL = CreateJointPivot("ArmL", new Vector3(-s * 0.44f, s * 0.90f, 0), root.transform);
+            var armR = CreateJointPivot("ArmR", new Vector3(s * 0.44f, s * 0.90f, 0), root.transform);
+
+            var upperArmScale = new Vector3(s * 0.11f, s * 0.22f, s * 0.11f);
+            var forearmScale  = new Vector3(s * 0.09f, s * 0.18f, s * 0.09f);
+            // Hand = wide flat cube (not a sphere)
+            var handScale     = new Vector3(s * 0.11f, s * 0.04f, s * 0.06f);
+
+            CreateLimbSegment("UpperArmL", armL.transform, new Vector3(0, -s * 0.12f, 0), upperArmScale, shirtColor);
+            var forearmL = CreateJointPivot("ForearmL", new Vector3(0, -s * 0.25f, 0), armL.transform);
+            CreateLimbSegment("LowerArmL", forearmL.transform, new Vector3(0, -s * 0.10f, 0), forearmScale, shirtColor);
+            CreateHand("HandL", forearmL.transform, new Vector3(0, -s * 0.21f, 0), handScale);
+
+            CreateLimbSegment("UpperArmR", armR.transform, new Vector3(0, -s * 0.12f, 0), upperArmScale, shirtColor);
+            var forearmR = CreateJointPivot("ForearmR", new Vector3(0, -s * 0.25f, 0), armR.transform);
+            CreateLimbSegment("LowerArmR", forearmR.transform, new Vector3(0, -s * 0.10f, 0), forearmScale, shirtColor);
+            CreateHand("HandR", forearmR.transform, new Vector3(0, -s * 0.21f, 0), handScale);
+
             root.AddComponent<OcclusionTarget>();
-
-            var lArm = CreateLimb("ArmL", new Vector3(-s * 0.5f, s * 0.65f, 0), new Vector3(s * 0.08f, s * 0.3f, s * 0.08f));
-            lArm.transform.SetParent(root.transform);
-            var rArm = CreateLimb("ArmR", new Vector3(s * 0.5f, s * 0.65f, 0), new Vector3(s * 0.08f, s * 0.3f, s * 0.08f));
-            rArm.transform.SetParent(root.transform);
-
-            var lLeg = CreateLimb("LegL", new Vector3(-s * 0.2f, s * 0.25f, 0), new Vector3(s * 0.1f, s * 0.25f, s * 0.1f));
-            lLeg.transform.SetParent(root.transform);
-            var rLeg = CreateLimb("LegR", new Vector3(s * 0.2f, s * 0.25f, 0), new Vector3(s * 0.1f, s * 0.25f, s * 0.1f));
-            rLeg.transform.SetParent(root.transform);
 
             return root;
         }
 
-        private static GameObject CreateLimb(string name, Vector3 pos, Vector3 scale)
+        private static GameObject CreateJointPivot(string name, Vector3 localPos, Transform parent)
         {
-            var limb = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            limb.name = name;
-            limb.transform.localPosition = pos;
-            limb.transform.localScale = scale;
-            limb.transform.localRotation = Quaternion.Euler(90, 0, 0);
-            var mat = NewMat(new Color(0.2f, 0.2f, 0.22f), 0.3f);
-            limb.GetComponent<MeshRenderer>().material = mat;
-            return limb;
+            var pivot = new GameObject(name);
+            pivot.transform.SetParent(parent);
+            pivot.transform.localPosition = localPos;
+            pivot.transform.localRotation = Quaternion.identity;
+            return pivot;
         }
+
+        private static GameObject CreateLimbSegment(string name, Transform parent, Vector3 localPos, Vector3 scale, Color color)
+        {
+            var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            seg.name = name;
+            seg.transform.SetParent(parent);
+            seg.transform.localPosition = localPos;
+            seg.transform.localScale = scale;
+            seg.GetComponent<MeshRenderer>().material = NewMat(color, 0.3f);
+            return seg;
+        }
+
+        /// <summary>Simple cube hand — wide, thin, no fingers.</summary>
+        private static GameObject CreateHand(string name, Transform parent, Vector3 localPos, Vector3 scale)
+        {
+            var hand = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            hand.name = name;
+            hand.transform.SetParent(parent);
+            hand.transform.localPosition = localPos;
+            hand.transform.localScale = scale;
+            hand.GetComponent<MeshRenderer>().material = NewMat(HandColor, 0.35f);
+            return hand;
+        }
+
+        // ═══════════════════════════════════════════════════════════════
+        // DEVICE MODELS (unchanged)
+        // ═══════════════════════════════════════════════════════════════
 
         public static GameObject CreateDeviceModel(string category)
         {
@@ -249,7 +410,6 @@ namespace ElectronicsRepairTycoon.Utils
             handle.transform.localPosition = new Vector3(0, 0.18f, 0);
             handle.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.2f, 0.22f), 0.6f);
 
-            // Clasp on front
             var clasp = GameObject.CreatePrimitive(PrimitiveType.Cube);
             clasp.transform.SetParent(root.transform);
             clasp.transform.localScale = new Vector3(0.08f, 0.04f, 0.04f);
@@ -284,14 +444,12 @@ namespace ElectronicsRepairTycoon.Utils
             bin.transform.localPosition = new Vector3(0, 0.1f, 0);
             bin.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.25f, 0.27f), 0.3f);
 
-            // Top rim
             var rim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             rim.transform.SetParent(root.transform);
             rim.transform.localScale = new Vector3(0.22f, 0.015f, 0.22f);
             rim.transform.localPosition = new Vector3(0, 0.21f, 0);
             rim.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.2f, 0.22f), 0.5f);
 
-            // Bottom base
             var baseRim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             baseRim.transform.SetParent(root.transform);
             baseRim.transform.localScale = new Vector3(0.22f, 0.01f, 0.22f);
@@ -315,14 +473,12 @@ namespace ElectronicsRepairTycoon.Utils
             shade.transform.localPosition = new Vector3(0, 0.35f, 0);
             shade.GetComponent<MeshRenderer>().material = NewMat(new Color(0.9f, 0.8f, 0.6f), 0.3f);
 
-            // Base
             var basePlate = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             basePlate.transform.SetParent(root.transform);
             basePlate.transform.localScale = new Vector3(0.12f, 0.02f, 0.12f);
             basePlate.transform.localPosition = new Vector3(0, 0.01f, 0);
             basePlate.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.5f);
 
-            // Bulb glow
             var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             bulb.transform.SetParent(root.transform);
             bulb.transform.localScale = new Vector3(0.08f, 0.1f, 0.08f);
@@ -445,14 +601,12 @@ namespace ElectronicsRepairTycoon.Utils
         {
             var root = new GameObject("PartsBin");
 
-            // Main tray
             var tray = GameObject.CreatePrimitive(PrimitiveType.Cube);
             tray.transform.SetParent(root.transform);
             tray.transform.localScale = new Vector3(0.35f, 0.06f, 0.25f);
             tray.transform.localPosition = new Vector3(0, 0.03f, 0);
             tray.GetComponent<MeshRenderer>().material = NewMat(new Color(0.3f, 0.45f, 0.6f), 0.4f);
 
-            // Divider walls (3 compartments)
             for (int i = -1; i <= 1; i += 2)
             {
                 var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -462,7 +616,6 @@ namespace ElectronicsRepairTycoon.Utils
                 wall.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.35f, 0.5f), 0.3f);
             }
 
-            // Small components inside
             var colors = new[] { Color.red, Color.yellow, new Color(0.1f, 0.5f, 0.1f) };
             for (int c = 0; c < 3; c++)
             {
@@ -479,21 +632,18 @@ namespace ElectronicsRepairTycoon.Utils
         {
             var root = new GameObject("WallClock");
 
-            // Body
             var body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             body.transform.SetParent(root.transform);
             body.transform.localScale = new Vector3(0.25f, 0.04f, 0.25f);
             body.transform.localPosition = new Vector3(0, 0, 0);
             body.GetComponent<MeshRenderer>().material = NewMat(new Color(0.9f, 0.9f, 0.85f), 0.3f);
 
-            // Frame ring
             var frame = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             frame.transform.SetParent(root.transform);
             frame.transform.localScale = new Vector3(0.28f, 0.03f, 0.28f);
             frame.transform.localPosition = new Vector3(0, -0.005f, 0);
             frame.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.6f);
 
-            // Hour hand
             var hourHand = GameObject.CreatePrimitive(PrimitiveType.Cube);
             hourHand.transform.SetParent(root.transform);
             hourHand.transform.localScale = new Vector3(0.02f, 0.01f, 0.08f);
@@ -501,7 +651,6 @@ namespace ElectronicsRepairTycoon.Utils
             hourHand.transform.localRotation = Quaternion.Euler(0, 0, 30);
             hourHand.GetComponent<MeshRenderer>().material = NewMat(Color.black, 0.5f);
 
-            // Minute hand
             var minHand = GameObject.CreatePrimitive(PrimitiveType.Cube);
             minHand.transform.SetParent(root.transform);
             minHand.transform.localScale = new Vector3(0.015f, 0.01f, 0.1f);
@@ -509,7 +658,6 @@ namespace ElectronicsRepairTycoon.Utils
             minHand.transform.localRotation = Quaternion.Euler(0, 0, -15);
             minHand.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.2f, 0.2f), 0.5f);
 
-            // Center dot
             var dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             dot.transform.SetParent(root.transform);
             dot.transform.localScale = new Vector3(0.03f, 0.03f, 0.03f);
@@ -523,7 +671,6 @@ namespace ElectronicsRepairTycoon.Utils
         {
             var root = new GameObject("Cord");
 
-            // Coiled cable (multiple small rings)
             for (int i = 0; i < 6; i++)
             {
                 var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -535,7 +682,6 @@ namespace ElectronicsRepairTycoon.Utils
                 ring.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.2f);
             }
 
-            // Plug end
             var plug = GameObject.CreatePrimitive(PrimitiveType.Cube);
             plug.transform.SetParent(root.transform);
             plug.transform.localScale = new Vector3(0.06f, 0.03f, 0.04f);
@@ -549,21 +695,18 @@ namespace ElectronicsRepairTycoon.Utils
         {
             var root = new GameObject("Poster");
 
-            // Paper
             var paper = GameObject.CreatePrimitive(PrimitiveType.Cube);
             paper.transform.SetParent(root.transform);
             paper.transform.localScale = new Vector3(0.6f, 0.8f, 0.01f);
             paper.transform.localPosition = new Vector3(0, 0.4f, 0);
             paper.GetComponent<MeshRenderer>().material = NewMat(new Color(0.95f, 0.93f, 0.85f), 0.2f);
 
-            // Red accent stripe
             var stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
             stripe.transform.SetParent(root.transform);
             stripe.transform.localScale = new Vector3(0.55f, 0.06f, 0.005f);
             stripe.transform.localPosition = new Vector3(0, 0.6f, 0.006f);
             stripe.GetComponent<MeshRenderer>().material = NewMat(new Color(0.9f, 0.2f, 0.15f), 0.3f);
 
-            // Blue square "image"
             var img = GameObject.CreatePrimitive(PrimitiveType.Cube);
             img.transform.SetParent(root.transform);
             img.transform.localScale = new Vector3(0.3f, 0.3f, 0.005f);
@@ -600,10 +743,6 @@ namespace ElectronicsRepairTycoon.Utils
             return mat;
         }
 
-        /// <summary>
-        /// Creates a detailed repair bench model (top, body, 4 legs, crossbar, drawer, handle)
-        /// as a child of the given parent. Higher-level benches get a larger scale.
-        /// </summary>
         public static GameObject CreateDetailedBench(GameObject parent, float scale = 1f)
         {
             var bench = new GameObject("BenchModel");
@@ -611,21 +750,18 @@ namespace ElectronicsRepairTycoon.Utils
             bench.transform.localPosition = Vector3.zero;
             bench.transform.localScale = Vector3.one * scale;
 
-            // Worktop
             var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
             top.transform.SetParent(bench.transform);
             top.transform.localPosition = new Vector3(0, 0.35f, 0);
             top.transform.localScale = new Vector3(2.8f, 0.08f, 1f);
             top.GetComponent<MeshRenderer>().material = NewMat(new Color(0.4f, 0.47f, 0.55f), 0.6f);
 
-            // Under-body
             var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
             body.transform.SetParent(bench.transform);
             body.transform.localPosition = new Vector3(0, 0.2f, 0);
             body.transform.localScale = new Vector3(2.6f, 0.22f, 0.9f);
             body.GetComponent<MeshRenderer>().material = NewMat(new Color(0.3f, 0.37f, 0.45f), 0.4f);
 
-            // 4 individual legs
             var legMat = NewMat(new Color(0.18f, 0.18f, 0.2f), 0.5f);
             float lx = 1.2f, lz = 0.38f;
             for (int xi = -1; xi <= 1; xi += 2)
@@ -640,21 +776,18 @@ namespace ElectronicsRepairTycoon.Utils
                 }
             }
 
-            // Cross bar
             var cross = GameObject.CreatePrimitive(PrimitiveType.Cube);
             cross.transform.SetParent(bench.transform);
             cross.transform.localPosition = new Vector3(0, 0.12f, 0);
             cross.transform.localScale = new Vector3(2.5f, 0.03f, 0.05f);
             cross.GetComponent<MeshRenderer>().material = NewMat(new Color(0.22f, 0.22f, 0.24f), 0.4f);
 
-            // Drawer
             var drawer = GameObject.CreatePrimitive(PrimitiveType.Cube);
             drawer.transform.SetParent(bench.transform);
             drawer.transform.localPosition = new Vector3(0, 0.23f, -0.43f);
             drawer.transform.localScale = new Vector3(1.2f, 0.08f, 0.04f);
             drawer.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.3f, 0.35f), 0.5f);
 
-            // Drawer handle
             var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             handle.transform.SetParent(bench.transform);
             handle.transform.localPosition = new Vector3(0, 0.25f, -0.45f);
