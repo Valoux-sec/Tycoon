@@ -19,6 +19,11 @@ namespace ElectronicsRepairTycoon.Systems
         private Dictionary<string, ClientVisual> instantiatedClients = new Dictionary<string, ClientVisual>();
         private Dictionary<string, TechnicianVisual> instantiatedTechs = new Dictionary<string, TechnicianVisual>();
         private readonly HashSet<Buildings.Building> registeredBenches = new HashSet<Buildings.Building>();
+        private const int MaxResyncAttempts = 40;
+        private const float ResyncRetryDelay = 0.25f;
+        private bool resyncPending;
+        private int resyncAttempts;
+        private float resyncRetryTimer;
 
         private void Start()
         {
@@ -56,6 +61,53 @@ namespace ElectronicsRepairTycoon.Systems
             registeredBenches.Add(bench);
         }
 
+        public void ResyncAll()
+        {
+            resyncPending = true;
+            resyncAttempts = 0;
+            resyncRetryTimer = 0f;
+            TryResyncAll();
+        }
+
+        private void Update()
+        {
+            if (!resyncPending) return;
+            if (resyncRetryTimer > 0f)
+            {
+                resyncRetryTimer -= Time.unscaledDeltaTime;
+                return;
+            }
+
+            TryResyncAll();
+        }
+
+        private void TryResyncAll()
+        {
+            if (CustomerManager.Instance == null || EmployeeManager.Instance == null || WorkshopLayout.Instance == null)
+            {
+                resyncAttempts++;
+                if (resyncAttempts >= MaxResyncAttempts)
+                {
+                    resyncPending = false;
+                    Debug.LogWarning("[Dbg][Bridge] ResyncAll abandoned: workshop dependencies were not ready.");
+                }
+                else
+                {
+                    resyncRetryTimer = ResyncRetryDelay;
+                }
+                return;
+            }
+
+            foreach (var bench in FindObjectsByType<Buildings.Building>(FindObjectsInactive.Include))
+            {
+                RegisterBench(bench);
+            }
+
+            SyncClientsWithManager();
+            SyncTechniciansWithManager();
+            resyncPending = false;
+        }
+
         private void OnDestroy()
         {
             if (CustomerManager.Instance != null)
@@ -83,18 +135,71 @@ namespace ElectronicsRepairTycoon.Systems
             // Use CustomerManager list for correct arrival order (dictionaries aren't ordered)
             if (CustomerManager.Instance == null) return;
             Debug.Log($"[Dbg][Bridge] OnRepairCompleted bench={bench?.BuildingId}, scanning queue to advance next client");
+            AdvanceNextQueuedClient();
+        }
+
+        private void AdvanceNextQueuedClient()
+        {
+            if (CustomerManager.Instance == null) return;
+
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)
             {
-                if (instantiatedClients.TryGetValue(cust.id, out var client) && client != null)
+                if (instantiatedClients.TryGetValue(cust.id, out var client) && client != null && client.IsQueued)
                 {
-                    if (client.IsQueued)
-                    {
-                        client.AdvanceToCounter();
-                        return; // only advance one client per completion
-                    }
+                    client.AdvanceToCounter();
+                    return;
                 }
             }
+        }
+
+        private void AdvanceQueuedClientsForAvailableBenches()
+        {
+            if (CustomerManager.Instance == null || EmployeeManager.Instance == null) return;
+
+            int availableBenches = 0;
+            var hired = EmployeeManager.Instance.GetHiredEmployees();
+            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
+            foreach (var bench in benches)
+            {
+                if (bench == null || !bench.IsUnlocked || bench.ActiveJob != null) continue;
+
+                string employeeId = EmployeeManager.Instance.GetEmployeeAssignedToBench(bench.BuildingId);
+                if (string.IsNullOrEmpty(employeeId))
+                    employeeId = bench.AssignedEmployeeId;
+
+                bool staffed = employeeId == "free_agent"
+                    ? hired.Count == 0
+                    : !string.IsNullOrEmpty(employeeId) && hired.Exists(emp => emp != null && emp.id == employeeId);
+                if (staffed) availableBenches++;
+            }
+
+            if (availableBenches == 0) return;
+
+            int readyCustomers = 0;
+            foreach (var customer in CustomerManager.Instance.GetActiveCustomers())
+            {
+                if (!Building.IsCustomerInRepair(customer.id) && ClientVisual.CustomersAtCounter.Contains(customer.id))
+                    readyCustomers++;
+            }
+
+            int clientsToAdvance = Mathf.Max(0, availableBenches - readyCustomers);
+            for (int i = 0; i < clientsToAdvance; i++)
+            {
+                int before = CountQueuedClients();
+                AdvanceNextQueuedClient();
+                if (CountQueuedClients() == before) break;
+            }
+        }
+
+        private int CountQueuedClients()
+        {
+            int count = 0;
+            foreach (var client in instantiatedClients.Values)
+            {
+                if (client != null && client.IsQueued) count++;
+            }
+            return count;
         }
 
         /// <summary>
@@ -149,7 +254,7 @@ namespace ElectronicsRepairTycoon.Systems
                 clientGO = new GameObject($"Client_{customer.customerName}", typeof(ClientVisual));
                 clientGO.transform.SetParent(transform);
 
-                var model = ModelGenerator.CreateChibiCharacter(false);
+                var model = ModelGenerator.CreateChibiCharacter(false, customer.isFemale);
                 model.transform.SetParent(clientGO.transform);
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localScale = Vector3.one * 1.2f;
@@ -161,6 +266,9 @@ namespace ElectronicsRepairTycoon.Systems
                 var clientVis = clientGO.GetComponent<ClientVisual>();
                 clientVis.SetAnimator(anim);
             }
+
+            if (customer.isFemale)
+                ModelGenerator.AddLongHair(clientGO);
 
             ClientVisual visual = clientGO.GetComponent<ClientVisual>();
             visual.Initialize(customer.id, WorkshopLayout.Instance.entrancePoint.position);
@@ -244,6 +352,8 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 instantiatedTechs.Remove(id);
             }
+
+            AdvanceQueuedClientsForAvailableBenches();
         }
 
         private void SpawnTechnicianVisual(EmployeeData emp, Vector3 offset)

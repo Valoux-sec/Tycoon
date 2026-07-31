@@ -173,7 +173,7 @@ namespace ElectronicsRepairTycoon.Systems
             go.transform.SetParent(transform, false);
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
-            go.transform.localScale = new Vector3(0.02f, 0.02f, 0.02f);
+            go.transform.localScale = Vector3.one;
 
             textMesh = go.GetComponent<TMPro.TextMeshPro>();
             textMesh.text = t;

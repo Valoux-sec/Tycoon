@@ -9,6 +9,7 @@ namespace ElectronicsRepairTycoon.Data
     {
         public string id;
         public string customerName;
+        public bool isFemale;
         public int level;
         public float maxPatience = 60f;
         public float currentPatience = 60f;
@@ -19,9 +20,15 @@ namespace ElectronicsRepairTycoon.Data
 
         // Constructor for dynamic generation
         public Customer(string id, string name, int lvl, float patience)
+            : this(id, name, lvl, patience, false)
+        {
+        }
+
+        public Customer(string id, string name, int lvl, float patience, bool isFemale)
         {
             this.id = id;
             this.customerName = name;
+            this.isFemale = isFemale;
             this.level = lvl;
             this.maxPatience = patience;
             this.currentPatience = patience;

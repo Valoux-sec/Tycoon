@@ -38,6 +38,11 @@ namespace ElectronicsRepairTycoon.Utils
         /// </summary>
         public static GameObject CreateChibiCharacter(bool isTechnician)
         {
+            return CreateChibiCharacter(isTechnician, false);
+        }
+
+        public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale)
+        {
             var root = new GameObject("ChibiChar");
             float s = 0.5f;
             Color shirtColor = isTechnician ? TechBlue : ClientShirt;
@@ -165,6 +170,9 @@ namespace ElectronicsRepairTycoon.Utils
                     new Vector3(s * 0.04f, s * 0.12f, s * 0.10f), HairHighlight, 0.05f);
             }
 
+            if (isFemale && !isTechnician)
+                AddLongHair(root);
+
             // ═══════════════════════════════════════════════════════════
             // TECHNICIAN CAP: blocky cylinder + flat visor
             // ═══════════════════════════════════════════════════════════
@@ -248,6 +256,110 @@ namespace ElectronicsRepairTycoon.Utils
             return root;
         }
 
+        public static void AddLongHair(GameObject characterRoot)
+        {
+            if (characterRoot == null) return;
+
+            Transform head = null;
+            foreach (var child in characterRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (child.name == "Head")
+                {
+                    head = child;
+                    break;
+                }
+            }
+
+            if (head == null) return;
+
+            if (head.Find("WigCap") != null) return;
+
+            Renderer headRenderer = head.GetComponent<Renderer>();
+            Bounds headBounds = headRenderer != null
+                ? headRenderer.localBounds
+                : new Bounds(Vector3.zero, Vector3.one);
+            Vector3 min = headBounds.min;
+            Vector3 max = headBounds.max;
+            float headWidth = Mathf.Max(0.1f, headBounds.size.x);
+            float headHeight = Mathf.Max(0.1f, headBounds.size.y);
+            float headDepth = Mathf.Max(0.1f, headBounds.size.z);
+
+            float shoulderY = min.y - headHeight * 0.9f;
+            Transform shoulder = FindShoulderAnchor(head);
+            if (shoulder != null)
+                shoulderY = head.InverseTransformPoint(shoulder.position).y;
+            shoulderY += headHeight * 0.12f;
+
+            float capHeight = headHeight * 0.72f;
+            CreatePrimitiveSphere("WigCap", head,
+                new Vector3(headBounds.center.x, max.y + capHeight * 0.22f, headBounds.center.z - headDepth * 0.08f),
+                new Vector3(headWidth * 1.14f, capHeight, headDepth * 1.08f), HairColor, 0.05f);
+
+            float backDepth = headDepth * 0.38f;
+            float backTop = max.y - headHeight * 0.05f;
+            float backBottom = shoulderY;
+            CreatePrimitiveCube("LongHairBack", head,
+                new Vector3(headBounds.center.x, (backTop + backBottom) * 0.5f, min.z - backDepth * 0.48f),
+                new Vector3(headWidth * 1.06f, backTop - backBottom, backDepth), HairColor, 0.05f);
+
+            float strandDepth = headDepth * 0.62f;
+            float strandZ = min.z + strandDepth * 0.48f;
+            float strandWidth = headWidth * 0.25f;
+            float sideOffset = max.x + strandWidth * 0.32f;
+            float strandTop = max.y - headHeight * 0.18f;
+            float strandBottom = shoulderY;
+            float strandHeight = Mathf.Max(headHeight * 0.75f, strandTop - strandBottom);
+            float segmentHeight = strandHeight / 3f;
+            float segmentTop = strandTop;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float upperHeight = segmentHeight * 1.08f;
+                float upperBottom = segmentTop - upperHeight;
+                var upper = CreatePrimitiveCube(side == -1 ? "LongHairLTop" : "LongHairRTop", head,
+                    new Vector3(side * sideOffset, (segmentTop + upperBottom) * 0.5f, strandZ),
+                    new Vector3(strandWidth, upperHeight, strandDepth), HairColor, 0.05f);
+                upper.transform.localRotation = Quaternion.Euler(0, 0, -side * 4f);
+
+                float middleTop = upperBottom + segmentHeight * 0.10f;
+                float middleBottom = middleTop - segmentHeight * 1.02f;
+                var middle = CreatePrimitiveCube(side == -1 ? "LongHairLMid" : "LongHairRMid", head,
+                    new Vector3(side * (sideOffset + strandWidth * 0.04f), (middleTop + middleBottom) * 0.5f, strandZ),
+                    new Vector3(strandWidth * 0.88f, middleTop - middleBottom, strandDepth * 0.90f), HairColor, 0.05f);
+                middle.transform.localRotation = Quaternion.Euler(0, 0, -side * 7f);
+
+                float tipTop = middleBottom + segmentHeight * 0.10f;
+                float tipBottom = strandBottom;
+                var tip = CreatePrimitiveCube(side == -1 ? "LongHairLTip" : "LongHairRTip", head,
+                    new Vector3(side * (sideOffset + strandWidth * 0.08f), (tipTop + tipBottom) * 0.5f, strandZ),
+                    new Vector3(strandWidth * 0.72f, Mathf.Max(headHeight * 0.18f, tipTop - tipBottom), strandDepth * 0.78f), HairColor, 0.05f);
+                tip.transform.localRotation = Quaternion.Euler(0, 0, -side * 11f);
+            }
+        }
+
+        private static Transform FindShoulderAnchor(Transform head)
+        {
+            if (head == null || head.parent == null) return null;
+
+            string[] shoulderNames =
+            {
+                "ArmL", "ArmLeft", "LeftArm", "ShoulderL", "ShoulderLeft", "LeftShoulder",
+                "Arm_R", "ArmRight", "RightArm", "ShoulderR", "ShoulderRight", "RightShoulder"
+            };
+
+            Transform[] transforms = head.parent.GetComponentsInChildren<Transform>(true);
+            foreach (string shoulderName in shoulderNames)
+            {
+                foreach (Transform candidate in transforms)
+                {
+                    if (candidate != head && candidate.name == shoulderName)
+                        return candidate;
+                }
+            }
+
+            return null;
+        }
+
         private static GameObject CreateJointPivot(string name, Vector3 localPos, Transform parent)
         {
             var pivot = new GameObject(name);
@@ -275,6 +387,18 @@ namespace ElectronicsRepairTycoon.Utils
             Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
         {
             var obj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            obj.name = name;
+            obj.transform.SetParent(parent);
+            obj.transform.localPosition = localPos;
+            obj.transform.localScale = scale;
+            obj.GetComponent<MeshRenderer>().material = NewMat(color, smoothness);
+            return obj;
+        }
+
+        private static GameObject CreatePrimitiveSphere(string name, Transform parent,
+            Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
+        {
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             obj.name = name;
             obj.transform.SetParent(parent);
             obj.transform.localPosition = localPos;
@@ -801,6 +925,36 @@ namespace ElectronicsRepairTycoon.Utils
             handle.GetComponent<MeshRenderer>().material = NewMat(new Color(0.85f, 0.85f, 0.8f), 0.3f);
 
             return root;
+        }
+
+        public static GameObject CreateRug()
+        {
+            var root = new GameObject("Rug3D");
+
+            var baseMat = NewMat(new Color(0.42f, 0.15f, 0.16f), 0.1f);
+            var edgeMat = NewMat(new Color(0.65f, 0.28f, 0.18f), 0.1f);
+
+            var rug = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rug.transform.SetParent(root.transform);
+            rug.transform.localPosition = new Vector3(0, 0.01f, 0);
+            rug.transform.localScale = new Vector3(3f, 0.02f, 2f);
+            rug.GetComponent<MeshRenderer>().material = baseMat;
+
+            CreateRugEdge(root.transform, new Vector3(0, 0.022f, -0.94f), new Vector3(2.9f, 0.012f, 0.08f), edgeMat);
+            CreateRugEdge(root.transform, new Vector3(0, 0.022f, 0.94f), new Vector3(2.9f, 0.012f, 0.08f), edgeMat);
+            CreateRugEdge(root.transform, new Vector3(-1.46f, 0.022f, 0), new Vector3(0.08f, 0.012f, 1.8f), edgeMat);
+            CreateRugEdge(root.transform, new Vector3(1.46f, 0.022f, 0), new Vector3(0.08f, 0.012f, 1.8f), edgeMat);
+
+            return root;
+        }
+
+        private static void CreateRugEdge(Transform parent, Vector3 localPosition, Vector3 localScale, Material material)
+        {
+            var edge = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            edge.transform.SetParent(parent);
+            edge.transform.localPosition = localPosition;
+            edge.transform.localScale = localScale;
+            edge.GetComponent<MeshRenderer>().material = material;
         }
 
         public static Material NewMat(Color color, float smoothness)

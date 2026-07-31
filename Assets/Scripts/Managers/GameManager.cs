@@ -44,8 +44,16 @@ namespace ElectronicsRepairTycoon.Managers
 
         private void Start()
         {
-            // WorkshopSceneBootstrap runs its own initialization in Start().
-            // Avoid calling InitializeData/Enable3D here to prevent duplicate 3D environment creation.
+            // Explicit boot sequence. The environment (benches, ProgressionManager, ShopVisuals)
+            // MUST exist before LoadGame runs, otherwise their LoadState is never dispatched and
+            // the saved progression / active job is silently dropped.
+            // EnsureInitialized is idempotent, so it is harmless if the bootstrap's own Start()
+            // already ran this frame.
+            var bootstrap = GetComponent<WorkshopSceneBootstrap>();
+            if (bootstrap != null)
+            {
+                bootstrap.EnsureInitialized();
+            }
 
             if (saveManager != null)
             {
