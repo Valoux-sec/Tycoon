@@ -71,6 +71,15 @@ namespace ElectronicsRepairTycoon.Data
         public DeviceCategory specialization;
         public int minLevel;
         public float experienceMultiplier = 1f;
+        public string promoteFromId;
+        public double promotionCost;
+        public double promotionDailyWage;
+        public float levelUpSpeedStep = 0.1f;
+        public float levelUpQualityStep = 0.1f;
+        public double levelUpCostBase = 300;
+        public double levelUpCostStep = 100;
+        public double levelUpWageIncrease = 5;
+        public int maxLevel = 10;
     }
 
     #endregion
@@ -352,7 +361,7 @@ namespace ElectronicsRepairTycoon.Data
                 new TechnicianRoleDef { id = "tech_intern", roleName = "Stagiaire", description = "Apprend sur le tas. Lent mais ne coûte pas cher.", hiringCost = 0, dailyWage = 15, baseSpeed = 0.7f, baseQuality = 0.8f, specialization = DeviceCategory.Smartphone, minLevel = 0, experienceMultiplier = 1.5f },
                 new TechnicianRoleDef { id = "tech_junior", roleName = "Technicien Junior", description = "Les bases sont acquises. Travaille correctement.", hiringCost = 300, dailyWage = 35, baseSpeed = 0.9f, baseQuality = 0.9f, specialization = DeviceCategory.Smartphone, minLevel = 2, experienceMultiplier = 1.2f },
                 new TechnicianRoleDef { id = "tech_regular", roleName = "Technicien", description = "Un technicien polyvalent et fiable.", hiringCost = 800, dailyWage = 55, baseSpeed = 1f, baseQuality = 1f, specialization = DeviceCategory.Smartphone, minLevel = 4, experienceMultiplier = 1f },
-                new TechnicianRoleDef { id = "tech_senior", roleName = "Technicien Senior", description = "Années d'expérience. Rapide et précis.", hiringCost = 2000, dailyWage = 80, baseSpeed = 1.2f, baseQuality = 1.15f, specialization = DeviceCategory.Smartphone, minLevel = 7, experienceMultiplier = 0.8f },
+                new TechnicianRoleDef { id = "tech_senior", roleName = "Technicien Senior", description = "Promotion d'un stagiaire confirmé. Rapide et précis.", hiringCost = 2000, dailyWage = 80, baseSpeed = 1.2f, baseQuality = 1.15f, specialization = DeviceCategory.Smartphone, minLevel = 7, experienceMultiplier = 0.8f, promoteFromId = "tech_intern", promotionCost = 2000, promotionDailyWage = 40 },
                 new TechnicianRoleDef { id = "tech_apple", roleName = "Expert Apple", description = "Spécialiste des produits Apple. Les répare les yeux fermés.", hiringCost = 5000, dailyWage = 120, baseSpeed = 1.3f, baseQuality = 1.4f, specialization = DeviceCategory.Tablette, minLevel = 10, experienceMultiplier = 0.7f },
                 new TechnicianRoleDef { id = "tech_console", roleName = "Expert Console", description = "King du déssoudage BGA et des réparations de console.", hiringCost = 5000, dailyWage = 110, baseSpeed = 1.3f, baseQuality = 1.3f, specialization = DeviceCategory.Console, minLevel = 10, experienceMultiplier = 0.7f },
                 new TechnicianRoleDef { id = "tech_pc", roleName = "Expert PC", description = "Diagnostic PC, Mac, serveurs. Il connaît tout.", hiringCost = 6000, dailyWage = 130, baseSpeed = 1.4f, baseQuality = 1.3f, specialization = DeviceCategory.PC, minLevel = 12, experienceMultiplier = 0.7f },

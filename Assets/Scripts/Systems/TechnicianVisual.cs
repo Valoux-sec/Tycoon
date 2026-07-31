@@ -43,6 +43,9 @@ namespace ElectronicsRepairTycoon.Systems
         public TechVisualState CurrentState => currentState;
         public string EmployeeId => employeeId;
 
+        // True for the placeholder tech that runs the shop before employees are hired.
+        private bool IsFreeAgent => string.IsNullOrEmpty(employeeId) || employeeId == "free_agent";
+
         public void SetAnimator(CharacterAnimator3D a)
         {
             animator = a;
@@ -100,7 +103,7 @@ namespace ElectronicsRepairTycoon.Systems
             // predate runtime-created benches (e.g. IsometricSetup.CreateBench), which
             // would make the technician watch the wrong bench and never see ActiveJob.
             Building bench = null;
-            if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
+            if (!IsFreeAgent && EmployeeManager.Instance != null)
             {
                 string assignedId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
                 if (!string.IsNullOrEmpty(assignedId))
@@ -113,19 +116,24 @@ namespace ElectronicsRepairTycoon.Systems
                             if (b != null && b.BuildingId == assignedId) { bench = b; break; }
                         }
                     }
-                    if (bench == null)
+                    if (bench == null && (targetBench != null || progressSubscribedBench != null))
                         Debug.Log($"[Dbg][Tech] {employeeId}: assigned bench '{assignedId}' NOT found in scene ({allBenches.Length} benches found)");
                 }
-                else
+                else if (targetBench != null || progressSubscribedBench != null)
                 {
+                    // Transition only: a hired employee without an assignment waits
+                    // idle instead of stealing another technician's bench.
                     Debug.Log($"[Dbg][Tech] {employeeId}: no bench assigned in EmployeeManager");
                 }
             }
 
-            // Fallback for free agent or unassigned employee
-            if (bench == null)
+            // Only the free_agent placeholder may fall back to any bench. A hired
+            // employee without an assignment must stay idle: falling back to
+            // benches[0] makes two technicians work the same job and triggers a
+            // per-frame re-subscribe loop (log spam).
+            if (bench == null && IsFreeAgent)
             {
-                if (fallbackBench != null && fallbackBench != null)
+                if (fallbackBench != null)
                 {
                     bench = fallbackBench;
                 }
@@ -140,13 +148,24 @@ namespace ElectronicsRepairTycoon.Systems
                 }
             }
 
-            if (bench != null)
+            if (bench == null)
             {
-                targetBench = bench;
-                if (!string.IsNullOrEmpty(bench.BuildingId))
-                    lastAssignedBenchId = bench.BuildingId;
-                Debug.Log($"[Dbg][Tech] {employeeId} subscribed to bench {bench.BuildingId} (hasJob={bench.ActiveJob != null})");
+                if (progressSubscribedBench != null)
+                {
+                    progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
+                    progressSubscribedBench = null;
+                }
+                trackedJobId = null;
+                if (donut != null && donut.IsShown && !donut.IsCompleting)
+                    donut.HideInstantly();
+                targetBench = null;
+                return;
             }
+
+            targetBench = bench;
+            if (!string.IsNullOrEmpty(bench.BuildingId))
+                lastAssignedBenchId = bench.BuildingId;
+            Debug.Log($"[Dbg][Tech] {employeeId} subscribed to bench {bench.BuildingId} (hasJob={bench.ActiveJob != null})");
 
             // Subscribe / re‑subscribe
             if (bench != progressSubscribedBench)
@@ -167,13 +186,13 @@ namespace ElectronicsRepairTycoon.Systems
         private void Update()
         {
             // ── 1. Keep bench subscription in sync (only when assignment changes) ──
-            if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
+            if (!IsFreeAgent && EmployeeManager.Instance != null)
             {
                 string assignedBenchId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
                 if (assignedBenchId != lastAssignedBenchId)
                 {
                     lastAssignedBenchId = assignedBenchId;
-                    targetBench = null; // force re‑resolve
+                    targetBench = null; // force re-resolve
                     trackedJobId = null; // bench changed; force re-detection of active job
                     TrySubscribeToBench();
                 }
@@ -182,8 +201,17 @@ namespace ElectronicsRepairTycoon.Systems
             // If no bench found yet, try once more (e.g. ProductionSystem not ready during Start)
             if (targetBench == null)
             {
-                TrySubscribeToBench();
-                if (targetBench == null) return;
+                if (IsFreeAgent || lastAssignedBenchId != null)
+                {
+                    TrySubscribeToBench();
+                    if (targetBench == null) return;
+                }
+                else
+                {
+                    // Hired employee without a bench assignment: wait idle until one is granted.
+                    SetState(TechVisualState.Idle);
+                    return;
+                }
             }
 
             // ── 2. Catch‑up: sync donut with current bench state after subscribing ──

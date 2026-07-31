@@ -21,6 +21,8 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private float speed = 3.0f;
         [SerializeField] private float fadeOutDuration = 0.5f;
         [SerializeField] private float patienceThreshold = 0.3f;
+        [SerializeField] private float seatApproachDistance = 0.55f;
+        [SerializeField] private float turnSpeed = 540f;
 
         private string customerId;
         private ClientVisualState currentState = ClientVisualState.Walking;
@@ -30,6 +32,7 @@ namespace ElectronicsRepairTycoon.Systems
         private CharacterAnimator3D animator;
         private Renderer[] childRenderers;
         private Transform occupiedSeat; // which seat the client is sitting on
+        private Transform pendingSeat; // seat being walked to, sat on upon arrival
         private Transform occupiedQueuePos; // which queue position the client is standing at
         private bool isQueued; // true when waiting in queue (not at counter yet)
 
@@ -53,7 +56,9 @@ namespace ElectronicsRepairTycoon.Systems
         public void Initialize(string customerId, Vector3 spawnPos)
         {
             this.customerId = customerId;
+            spawnPos.y = 0f;
             transform.position = spawnPos;
+            childRenderers = GetComponentsInChildren<Renderer>(true);
             Debug.Log($"[Dbg][Client] {customerId} Initialize() at {spawnPos}");
 
             if (animator == null)
@@ -114,7 +119,9 @@ namespace ElectronicsRepairTycoon.Systems
             if (isDestroying) return;
 
             float step = speed * Time.deltaTime;
-            transform.position = Vector3.MoveTowards(transform.position, targetDestination, step);
+            Vector3 before = transform.position;
+            transform.position = Vector3.MoveTowards(before, targetDestination, step);
+            FaceMoveDirection(transform.position - before);
 
             float dist = Vector3.Distance(transform.position, targetDestination);
             if (dist < 0.1f && !hasArrived)
@@ -132,8 +139,21 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void SetDestination(Vector3 dest, ClientVisualState nextState)
         {
+            dest.y = 0f;
             targetDestination = dest;
+            hasArrived = false;
             SetAnimState(nextState);
+        }
+
+        /// <summary>Turns the character toward its movement direction (the model faces its local +Z).</summary>
+        private void FaceMoveDirection(Vector3 delta)
+        {
+            delta.y = 0f;
+            if (delta.sqrMagnitude < 0.000001f) return;
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation,
+                Quaternion.LookRotation(delta.normalized, Vector3.up),
+                turnSpeed * Time.deltaTime);
         }
 
         private void SetAnimState(ClientVisualState visState)
@@ -169,21 +189,33 @@ namespace ElectronicsRepairTycoon.Systems
                     return;
                 }
 
+                // Reached the seat approach point → actually sit down on the chair
+                if (pendingSeat != null)
+                {
+                    SitOnSeat(pendingSeat);
+                    return;
+                }
+
                 // Not queued = arrived at counter → go sit on a seat
                 Transform seat = null;
                 if (WorkshopLayout.Instance != null)
                     seat = WorkshopLayout.Instance.OccupyNextFreeSeat();
-                if (seat != null)
+                bool isRealSeat = seat != null && WorkshopLayout.Instance != null
+                    && seat != WorkshopLayout.Instance.counterPoint;
+                if (isRealSeat)
                 {
                     occupiedSeat = seat;
-                    Vector3 seatFront = seat.position + new Vector3(0, 0, 0.8f);
-                    Debug.Log($"[Dbg][Client] {customerId} walking to seat {seat.name} front {seatFront}");
-                    SetDestination(seatFront, ClientVisualState.Waiting);
+                    pendingSeat = seat;
+                    Vector3 approach = seat.position + seat.forward * seatApproachDistance;
+                    Debug.Log($"[Dbg][Client] {customerId} walking to seat {seat.name} approach {approach}");
+                    SetDestination(approach, ClientVisualState.Walking);
                 }
                 else
                 {
-                    SetDestination(transform.position, ClientVisualState.Waiting);
-                    // No seat available, but the client is effectively at the counter.
+                    // No seat available: stand and wait at the counter.
+                    targetDestination = transform.position;
+                    currentState = ClientVisualState.Waiting;
+                    if (animator != null) animator.State = CharAnimState.Idle;
                     if (!string.IsNullOrEmpty(customerId))
                         CustomersAtCounter.Add(customerId);
                 }
@@ -198,6 +230,7 @@ namespace ElectronicsRepairTycoon.Systems
             else if (currentState == ClientVisualState.Leaving)
             {
                 isDestroying = true;
+                pendingSeat = null;
                 // Release seat and queue position on leave
                 if (occupiedSeat != null && WorkshopLayout.Instance != null)
                     WorkshopLayout.Instance.ReleaseSeat(occupiedSeat);
@@ -206,6 +239,22 @@ namespace ElectronicsRepairTycoon.Systems
                 Debug.Log($"[Dbg][Client] {customerId} leaving shop, fading out");
                 StartCoroutine(FadeOutAndDestroy());
             }
+        }
+
+        /// <summary>Snaps the client onto the chair (aligned with the seat) and plays the sitting pose.</summary>
+        private void SitOnSeat(Transform seat)
+        {
+            Vector3 pos = seat.position;
+            pos.y = 0f;
+            transform.position = pos;
+            transform.rotation = Quaternion.LookRotation(seat.forward, Vector3.up);
+            targetDestination = pos;
+            pendingSeat = null;
+            currentState = ClientVisualState.Waiting;
+            if (animator != null) animator.State = CharAnimState.Sit;
+            if (!string.IsNullOrEmpty(customerId))
+                CustomersAtCounter.Add(customerId);
+            Debug.Log($"[Dbg][Client] {customerId} sat on {seat.name} at {pos}");
         }
 
         private System.Collections.IEnumerator FadeOutAndDestroy()
@@ -263,6 +312,9 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 // Don't update patience visuals while client is queued (they're just waiting in line)
                 if (isQueued) return;
+
+                // Only re-assert the sitting pose for a client actually seated on a chair.
+                if (occupiedSeat == null || pendingSeat != null) return;
 
                 if (currentState == ClientVisualState.Waiting || currentState == ClientVisualState.Repairing)
                 {
