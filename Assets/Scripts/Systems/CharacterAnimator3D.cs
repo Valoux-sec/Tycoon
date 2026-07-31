@@ -48,6 +48,7 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 if (state != value)
                 {
+                    Debug.Log($"[Dbg][Anim] {gameObject.name}: state {state} -> {value}");
                     state = value;
                     idleCycleTimer = 0f; // reset idle cycle on state change
                 }

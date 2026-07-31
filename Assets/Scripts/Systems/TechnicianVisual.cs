@@ -95,14 +95,17 @@ namespace ElectronicsRepairTycoon.Systems
         /// </summary>
         private void TrySubscribeToBench()
         {
-            // Resolve assigned bench
+            // Resolve assigned bench. Use a fresh scene scan instead of
+            // ProductionSystem's cached list: that list is captured in Start() and may
+            // predate runtime-created benches (e.g. IsometricSetup.CreateBench), which
+            // would make the technician watch the wrong bench and never see ActiveJob.
             Building bench = null;
             if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
             {
                 string assignedId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
                 if (!string.IsNullOrEmpty(assignedId))
                 {
-                    var allBenches = ProductionSystem.Instance?.GetBuildings();
+                    var allBenches = FindObjectsByType<Building>();
                     if (allBenches != null)
                     {
                         foreach (var b in allBenches)
@@ -110,6 +113,12 @@ namespace ElectronicsRepairTycoon.Systems
                             if (b != null && b.BuildingId == assignedId) { bench = b; break; }
                         }
                     }
+                    if (bench == null)
+                        Debug.Log($"[Dbg][Tech] {employeeId}: assigned bench '{assignedId}' NOT found in scene ({allBenches.Length} benches found)");
+                }
+                else
+                {
+                    Debug.Log($"[Dbg][Tech] {employeeId}: no bench assigned in EmployeeManager");
                 }
             }
 
@@ -122,7 +131,7 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 else
                 {
-                    var benches = ProductionSystem.Instance?.GetBuildings();
+                    var benches = FindObjectsByType<Building>();
                     if (benches != null && benches.Length > 0)
                     {
                         bench = benches[0];
@@ -136,6 +145,7 @@ namespace ElectronicsRepairTycoon.Systems
                 targetBench = bench;
                 if (!string.IsNullOrEmpty(bench.BuildingId))
                     lastAssignedBenchId = bench.BuildingId;
+                Debug.Log($"[Dbg][Tech] {employeeId} subscribed to bench {bench.BuildingId} (hasJob={bench.ActiveJob != null})");
             }
 
             // Subscribe / re‑subscribe
@@ -191,20 +201,18 @@ namespace ElectronicsRepairTycoon.Systems
             if (trackedJobId != null && currentJobId == null)
             {
                 if (donut != null && donut.IsShown && !donut.IsCompleting)
+                {
+                    Debug.Log($"[Dbg][Tech] {employeeId}: job {trackedJobId} ended (cancel/complete), hiding donut");
                     donut.HideInstantly();
+                }
             }
             // New job (or first job) started. Interrupt any lingering completion animation.
             else if (currentJobId != null && currentJobId != trackedJobId)
             {
                 if (donut != null)
                 {
+                    Debug.Log($"[Dbg][Tech] {employeeId}: new job {currentJobId} detected, showing donut");
                     donut.Show();
-                    if (targetBench.ActiveJob != null)
-                    {
-                        var dev = CustomerManager.Instance?.FindDeviceDataByName(targetBench.ActiveJob.deviceDataId);
-                        if (dev != null)
-                            donut.SetIcon(SpriteGenerator.CreateDeviceIcon(dev.category));
-                    }
                 }
             }
 
@@ -301,6 +309,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (currentState == newState) return;
             currentState = newState;
+            Debug.Log($"[Dbg][Tech] {employeeId} state -> {newState}");
 
             if (animator == null) return;
 
@@ -340,24 +349,16 @@ namespace ElectronicsRepairTycoon.Systems
                     if (benchDeviceIconParent != null)
                     {
                         string cat = "Smartphone";
-                        DeviceCategory devCat = DeviceCategory.Smartphone;
                         if (CustomerManager.Instance != null)
                         {
                             var dev = CustomerManager.Instance.FindDeviceDataByName(targetBench.ActiveJob.deviceDataId);
                             if (dev != null)
-                            {
                                 cat = dev.category.ToString();
-                                devCat = dev.category;
-                            }
                         }
                         benchDeviceModel = ModelGenerator.CreateDeviceModel(cat);
                         benchDeviceModel.transform.SetParent(benchDeviceIconParent);
                         benchDeviceModel.transform.localPosition = Vector3.zero;
                         benchDeviceModel.transform.localScale = Vector3.one;
-
-                        // Update donut center icon with the device sprite
-                        if (donut != null)
-                            donut.SetIcon(SpriteGenerator.CreateDeviceIcon(devCat));
                     }
                 }
 

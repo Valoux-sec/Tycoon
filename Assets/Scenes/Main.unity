@@ -1280,7 +1280,7 @@ MonoBehaviour:
   upgradeButton: {fileID: 959042193}
   saveButton: {fileID: 1892765419}
   upgradeDetailsText: {fileID: 1888376202}
-  targetRepairBench: {fileID: 1624085263}
+  targetRepairBench: {fileID: 0}
   productionProgressBar: {fileID: 2036516807}
 --- !u!114 &597749015
 MonoBehaviour:
@@ -3401,7 +3401,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1624085264}
-  - component: {fileID: 1624085263}
   m_Layer: 0
   m_Name: RepairBench
   m_TagString: Untagged
@@ -3409,21 +3408,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1624085263
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1624085262}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 741f148ffee69814cbb198fb20f358db, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Buildings.Building
-  buildingData: {fileID: 0}
-  buildingId: bench_main
-  isUnlocked: 1
 --- !u!4 &1624085264
 Transform:
   m_ObjectHideFlags: 0

@@ -60,11 +60,17 @@ namespace ElectronicsRepairTycoon.UI
                 upgradeButton.onClick.AddListener(OnStartRepairClicked);
             }
 
-            // Bind target Repair Bench progress and upgrade info
+            // Bind target Repair Bench progress and upgrade info.
+            // The bench is no longer serialized in the scene (the legacy bench_main was
+            // removed); resolve the single active Building at runtime instead.
             if (targetRepairBench != null)
             {
                 targetRepairBench.OnWorkstationStateChanged += RefreshWorkstationUI;
                 RefreshWorkstationUI(targetRepairBench);
+            }
+            else
+            {
+                EnsureBenchResolved();
             }
 
             // Hide the HUD progress bar — progress is now displayed as donut rings above technicians
@@ -104,6 +110,10 @@ namespace ElectronicsRepairTycoon.UI
 
         private void Update()
         {
+            // The bench is created at runtime (IsometricSetup.CreateBench), possibly after
+            // this Start ran. Resolve it lazily so the UI tracks the real bench.
+            EnsureBenchResolved();
+
             // Update button text and interactable state
             if (upgradeButton != null && targetRepairBench != null)
             {
@@ -132,6 +142,22 @@ namespace ElectronicsRepairTycoon.UI
         }
 
         #region Display Updaters
+
+        /// <summary>
+        /// Resolves the single active Building (the runtime-created repair bench) once the
+        /// environment is set up, and subscribes to its state changes.
+        /// </summary>
+        private void EnsureBenchResolved()
+        {
+            if (targetRepairBench != null) return;
+
+            targetRepairBench = FindAnyObjectByType<Building>();
+            if (targetRepairBench != null)
+            {
+                targetRepairBench.OnWorkstationStateChanged += RefreshWorkstationUI;
+                RefreshWorkstationUI(targetRepairBench);
+            }
+        }
 
         private void UpdateMoneyDisplay(double currentMoney)
         {

@@ -50,7 +50,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             // Hire the default tech — auto-assignment to a free bench is handled by EmployeeManager.
             var hired = EmployeeManager.Instance.GetHiredEmployees();
-            if (!hired.Contains(defaultTech))
+            if (!hired.Exists(e => e != null && e.id == defaultTech.id))
             {
                 EmployeeManager.Instance.HireEmployee(defaultTech);
             }

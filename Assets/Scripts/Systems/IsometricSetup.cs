@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using ElectronicsRepairTycoon.Buildings;
+using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Utils;
 using static ElectronicsRepairTycoon.Utils.ModelGenerator;
 
@@ -291,6 +292,15 @@ namespace ElectronicsRepairTycoon.Systems
                 building = parent.AddComponent<Buildings.Building>();
             }
             building.SetBuildingId("bench_1");
+
+            // Make ProductionSystem aware of this runtime-created bench. Its cached list
+            // is captured in Start() and would otherwise miss this bench, leaving
+            // technicians / UI watching a stale (wrong) bench.
+            if (ProductionSystem.Instance != null)
+                ProductionSystem.Instance.FindActiveBuildings();
+
+            if (EmployeeManager.Instance != null)
+                EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
         }
 
         private void CreateCounter()
