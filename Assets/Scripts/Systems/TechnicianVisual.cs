@@ -71,6 +71,23 @@ namespace ElectronicsRepairTycoon.Systems
             benchOffset = offset;
         }
 
+        public void RefreshAssignment()
+        {
+            if (IsFreeAgent || EmployeeManager.Instance == null)
+            {
+                TrySubscribeToBench();
+                return;
+            }
+
+            string assignedBenchId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
+            targetBench = null;
+            lastAssignedBenchId = assignedBenchId;
+            trackedJobId = null;
+            TrySubscribeToBench();
+            if (targetBench == null)
+                SetState(TechVisualState.Idle);
+        }
+
         private void Start()
         {
             // Preserve idle position if already set by SetTargetBench at spawn time.

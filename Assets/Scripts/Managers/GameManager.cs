@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using ElectronicsRepairTycoon.Save;
 using ElectronicsRepairTycoon.Systems;
@@ -42,7 +43,7 @@ namespace ElectronicsRepairTycoon.Managers
             }
         }
 
-        private void Start()
+        private IEnumerator Start()
         {
             // Explicit boot sequence. The environment (benches, ProgressionManager, ShopVisuals)
             // MUST exist before LoadGame runs, otherwise their LoadState is never dispatched and
@@ -55,14 +56,20 @@ namespace ElectronicsRepairTycoon.Managers
                 bootstrap.EnsureInitialized();
             }
 
-            if (saveManager != null)
-            {
-                bool loaded = saveManager.LoadGame();
-                if (!loaded)
-                {
-                    Debug.Log("Starting fresh game profile.");
-                }
-            }
+            if (saveManager == null)
+                yield break;
+
+            bool loaded = saveManager.LoadGame();
+            if (loaded)
+                yield break;
+
+            // A fresh profile must wait until every scene Start() has completed. The
+            // New Game button naturally gets this delay because it reloads the scene;
+            // without it, TechnicianVisual can be created before the runtime bench and
+            // remain idle without its repair animation or progress subscription.
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            saveManager.StartFreshGame();
         }
 
         private void OnApplicationQuit()

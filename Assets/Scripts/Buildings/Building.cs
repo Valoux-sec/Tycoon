@@ -305,6 +305,19 @@ namespace ElectronicsRepairTycoon.Buildings
             return !string.IsNullOrEmpty(customerId) && customersInRepair.Contains(customerId);
         }
 
+        public static void ResetRepairRegistry()
+        {
+            customersInRepair.Clear();
+        }
+
+        private void ResetRuntimeState()
+        {
+            activeJob = null;
+            assignedEmployeeId = null;
+            isUnlocked = true;
+            OnWorkstationStateChanged?.Invoke(this);
+        }
+
         #region Save/Load System (ISaveable)
 
         public int SaveLoadOrder => SaveOrder.Buildings;
@@ -344,6 +357,8 @@ namespace ElectronicsRepairTycoon.Buildings
 
         public void LoadState(SaveData saveData)
         {
+            ResetRuntimeState();
+
             var buildings = saveData.buildings ?? new List<BuildingSaveState>();
             var activeJobs = saveData.activeJobs ?? new List<RepairJobSaveState>();
             var state = buildings.Find(b => b.buildingId == BuildingId);
