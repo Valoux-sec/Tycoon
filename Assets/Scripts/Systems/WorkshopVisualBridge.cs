@@ -105,6 +105,13 @@ namespace ElectronicsRepairTycoon.Systems
 
             SyncClientsWithManager();
             SyncTechniciansWithManager();
+
+            foreach (var tech in instantiatedTechs.Values)
+            {
+                if (tech != null)
+                    tech.RefreshAssignment();
+            }
+
             resyncPending = false;
         }
 
@@ -304,27 +311,31 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             // If no employees are hired yet, spawn a placeholder free-agent tech.
-            if (hired.Count == 0 && instantiatedTechs.Count == 0)
+            if (hired.Count == 0)
             {
-                var placeholderEmp = ScriptableObject.CreateInstance<EmployeeData>();
-                placeholderEmp.id = "free_agent";
-                placeholderEmp.employeeName = "Vous";
-                placeholderEmp.level = 1;
-                placeholderEmp.dailyWage = 0;
-                placeholderEmp.speedMultiplier = 1f;
-                placeholderEmp.qualityBonus = 1f;
-                currentEmpIds.Add(placeholderEmp.id);
-                // Use a proper offset so the tech stands in front of the bench, not inside it
-                Vector3 freeAgentOffset = new Vector3(-0.5f, 0, 0.9f);
-                SpawnTechnicianVisual(placeholderEmp, freeAgentOffset);
-
-                // Properly link the free agent to a bench so Building.TryAutomateJobSelection
-                // sees an assigned employee and allows job picking. Without this, every
-                // bench would auto-pick jobs regardless of staffing.
-                var firstBench = FindAnyObjectByType<Buildings.Building>();
-                if (firstBench != null)
+                if (!instantiatedTechs.ContainsKey("free_agent"))
                 {
-                    firstBench.SetAssignedEmployee(placeholderEmp.id);
+                    var placeholderEmp = ScriptableObject.CreateInstance<EmployeeData>();
+                    placeholderEmp.id = "free_agent";
+                    placeholderEmp.employeeName = "Vous";
+                    placeholderEmp.level = 1;
+                    placeholderEmp.dailyWage = 0;
+                    placeholderEmp.speedMultiplier = 1f;
+                    placeholderEmp.qualityBonus = 1f;
+                    // Use a proper offset so the tech stands in front of the bench, not inside it
+                    Vector3 freeAgentOffset = new Vector3(-0.5f, 0, 0.9f);
+                    SpawnTechnicianVisual(placeholderEmp, freeAgentOffset);
+                }
+
+                currentEmpIds.Add("free_agent");
+
+                // Re-apply this assignment on every synchronization. A fresh profile resets
+                // Building state after WorkshopVisualBridge.Start(), so only assigning when the
+                // visual is first created leaves the bench unstaffed and prevents auto-repair.
+                var firstBench = FindAnyObjectByType<Buildings.Building>();
+                if (firstBench != null && firstBench.AssignedEmployeeId != "free_agent")
+                {
+                    firstBench.SetAssignedEmployee("free_agent");
                 }
             }
 
