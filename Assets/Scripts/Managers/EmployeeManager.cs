@@ -96,7 +96,7 @@ namespace ElectronicsRepairTycoon.Managers
             foreach (var bench in benches)
             {
                 if (!bench.IsUnlocked) continue;
-                if (!string.IsNullOrEmpty(bench.AssignedEmployeeId)) continue;
+                if (!string.IsNullOrEmpty(bench.AssignedEmployeeId) && bench.AssignedEmployeeId != "free_agent") continue;
                 AssignToBench(employee.id, bench.BuildingId);
                 Debug.Log($"Auto-assigned {employee.employeeName} to bench {bench.BuildingId}.");
                 return;
@@ -360,7 +360,11 @@ namespace ElectronicsRepairTycoon.Managers
                     employeeId = emp.id,
                     employeeName = emp.employeeName,
                     level = emp.level,
-                    assignedBenchId = GetBenchAssignedToEmployee(emp.id)
+                    assignedBenchId = GetBenchAssignedToEmployee(emp.id),
+                    dailyWage = emp.dailyWage,
+                    speedMultiplier = emp.speedMultiplier,
+                    qualityBonus = emp.qualityBonus,
+                    specializationIndex = (int)emp.specialization
                 });
             }
         }
@@ -414,10 +418,12 @@ namespace ElectronicsRepairTycoon.Managers
                 data.id = template.id;
                 data.employeeName = string.IsNullOrEmpty(eState.employeeName) ? template.employeeName : eState.employeeName;
                 data.level = eState.level > 0 ? eState.level : template.level;
-                data.dailyWage = template.dailyWage;
-                data.speedMultiplier = template.speedMultiplier;
-                data.qualityBonus = template.qualityBonus;
-                data.specialization = template.specialization;
+                data.dailyWage = eState.dailyWage > 0 ? eState.dailyWage : template.dailyWage;
+                data.speedMultiplier = eState.speedMultiplier > 0 ? eState.speedMultiplier : template.speedMultiplier;
+                data.qualityBonus = eState.qualityBonus > 0 ? eState.qualityBonus : template.qualityBonus;
+                data.specialization = Enum.IsDefined(typeof(DeviceCategory), eState.specializationIndex)
+                    ? (DeviceCategory)eState.specializationIndex
+                    : template.specialization;
 
                 hiredEmployees.Add(data);
                 if (!string.IsNullOrEmpty(eState.assignedBenchId))

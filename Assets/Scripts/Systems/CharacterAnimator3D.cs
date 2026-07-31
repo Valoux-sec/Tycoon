@@ -21,6 +21,12 @@ namespace ElectronicsRepairTycoon.Systems
     {
         [SerializeField] private CharAnimState state = CharAnimState.Idle;
         [SerializeField] private float speed = 1f;
+        [SerializeField] private float seatSurfaceHeight = 0.124f;
+
+        // Model root (offset vertically when sitting) and its rest position
+        private Transform modelRoot;
+        private Vector3 modelRootOrig;
+        private float hipHeightAboveRoot;
 
         // Body parts
         private Transform head, body, pelvis;
@@ -61,6 +67,13 @@ namespace ElectronicsRepairTycoon.Systems
             set => speed = value;
         }
 
+        /// <summary>Height of the seat surface the character sits on, in world units above its root.</summary>
+        public float SeatSurfaceHeight
+        {
+            get => seatSurfaceHeight;
+            set => seatSurfaceHeight = value;
+        }
+
         private void Awake()
         {
             FindParts();
@@ -78,6 +91,9 @@ namespace ElectronicsRepairTycoon.Systems
                     break;
                 }
             }
+
+            modelRoot = chibiRoot != transform ? chibiRoot : null;
+            if (modelRoot != null) modelRootOrig = modelRoot.localPosition;
 
             foreach (Transform child in chibiRoot)
             {
@@ -112,11 +128,16 @@ namespace ElectronicsRepairTycoon.Systems
             if (rForearm) rForearmRotOrig = rForearm.localRotation;
             if (lCalf)    lCalfRotOrig    = lCalf.localRotation;
             if (rCalf)    rCalfRotOrig    = rCalf.localRotation;
+
+            hipHeightAboveRoot = lLeg != null ? lLeg.position.y - transform.position.y : 0f;
         }
 
         private void Update()
         {
             timer += Time.deltaTime * speed;
+
+            if (modelRoot != null && state != CharAnimState.Sit)
+                modelRoot.localPosition = modelRootOrig;
 
             switch (state)
             {
@@ -359,28 +380,31 @@ namespace ElectronicsRepairTycoon.Systems
         {
             float t = timer * 0.8f;
 
-            // Lower body to seat height
-            SetBodyY(-0.12f);
+            // Lower the whole model so the hips rest on the seat surface
+            if (modelRoot != null)
+                modelRoot.localPosition = modelRootOrig + new Vector3(0, seatSurfaceHeight - hipHeightAboveRoot, 0);
+
+            SetBodyY(0f);
             SetBodyRot(Vector3.zero);
             if (pelvis) pelvis.localRotation = pelvisRotOrig;
 
-            // Thighs forward (horizontal)
-            if (lLeg) lLeg.localRotation = lLegRotOrig * Quaternion.Euler(85f, 0, 0);
-            if (rLeg) rLeg.localRotation = rLegRotOrig * Quaternion.Euler(85f, 0, 0);
+            // Thighs forward (horizontal): negative X rotation swings the limb toward +Z
+            if (lLeg) lLeg.localRotation = lLegRotOrig * Quaternion.Euler(-85f, 0, 0);
+            if (rLeg) rLeg.localRotation = rLegRotOrig * Quaternion.Euler(-85f, 0, 0);
 
-            // Calves hanging down (vertical)
-            if (lCalf) lCalf.localRotation = lCalfRotOrig * Quaternion.Euler(-80f, 0, 0);
-            if (rCalf) rCalf.localRotation = rCalfRotOrig * Quaternion.Euler(-80f, 0, 0);
+            // Calves back down to vertical (cancels the thigh rotation, keeps a slight forward tilt)
+            if (lCalf) lCalf.localRotation = lCalfRotOrig * Quaternion.Euler(80f, 0, 0);
+            if (rCalf) rCalf.localRotation = rCalfRotOrig * Quaternion.Euler(80f, 0, 0);
 
-            // Arms resting on lap
+            // Arms hanging forward, hands resting on the knees
             if (lArm)
-                lArm.localRotation = lArmRotOrig * Quaternion.Euler(-55f, 0, 30f);
+                lArm.localRotation = lArmRotOrig * Quaternion.Euler(-30f, 0, 10f);
             if (rArm)
-                rArm.localRotation = rArmRotOrig * Quaternion.Euler(-55f, 0, -30f);
+                rArm.localRotation = rArmRotOrig * Quaternion.Euler(-30f, 0, -10f);
             if (lForearm)
-                lForearm.localRotation = lForearmRotOrig * Quaternion.Euler(-60f, 0, 0);
+                lForearm.localRotation = lForearmRotOrig * Quaternion.Euler(-30f, 0, 0);
             if (rForearm)
-                rForearm.localRotation = rForearmRotOrig * Quaternion.Euler(-60f, 0, 0);
+                rForearm.localRotation = rForearmRotOrig * Quaternion.Euler(-30f, 0, 0);
 
             // Gentle idle head motion
             if (head)
@@ -408,6 +432,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void ResetPose()
         {
+            if (modelRoot != null) modelRoot.localPosition = modelRootOrig;
             if (head)   { head.localPosition = headOrig; head.localRotation = headRotOrig; }
             if (body)   body.localPosition = bodyOrig;
             if (pelvis) pelvis.localRotation = pelvisRotOrig;

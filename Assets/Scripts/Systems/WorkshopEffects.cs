@@ -1,6 +1,7 @@
 using UnityEngine;
 using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Managers;
+using System.Collections.Generic;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -10,25 +11,46 @@ namespace ElectronicsRepairTycoon.Systems
         internal static TMPro.TMP_FontAsset cachedFont;
         private static Camera cachedCamera;
         private static float lastCameraRefresh;
+        private readonly HashSet<Building> registeredBenches = new HashSet<Building>();
 
         private void Start()
         {
             var benches = FindObjectsByType<Building>();
             foreach (var bench in benches)
             {
-                bench.OnRepairCompleted += OnRepairComplete;
-
-                var fx = new GameObject($"FX_{bench.name}");
-                fx.transform.SetParent(bench.transform);
-                fx.transform.localPosition = new Vector3(0, 0.5f, 0);
-                var handler = fx.AddComponent<BenchFX>();
-                handler.bench = bench;
+                RegisterBench(bench);
             }
 
             // Pre‑cache font and camera
             if (cachedFont == null)
                 cachedFont = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
             RefreshCameraCache();
+        }
+
+        /// <summary>
+        /// Subscribes a bench to the completion FX (payout text + stars) and spawns its FX anchor.
+        /// Idempotent, so it is safe to call both from Start() and from runtime bench-creation sites.
+        /// </summary>
+        public void RegisterBench(Building bench)
+        {
+            if (bench == null || registeredBenches.Contains(bench)) return;
+            registeredBenches.Add(bench);
+            bench.OnRepairCompleted += OnRepairComplete;
+
+            var fx = new GameObject($"FX_{bench.name}");
+            fx.transform.SetParent(bench.transform);
+            fx.transform.localPosition = new Vector3(0, 0.5f, 0);
+            var handler = fx.AddComponent<BenchFX>();
+            handler.bench = bench;
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var bench in registeredBenches)
+            {
+                if (bench != null) bench.OnRepairCompleted -= OnRepairComplete;
+            }
+            registeredBenches.Clear();
         }
 
         private static void RefreshCameraCache()

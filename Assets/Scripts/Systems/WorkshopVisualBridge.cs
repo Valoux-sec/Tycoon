@@ -18,6 +18,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private Dictionary<string, ClientVisual> instantiatedClients = new Dictionary<string, ClientVisual>();
         private Dictionary<string, TechnicianVisual> instantiatedTechs = new Dictionary<string, TechnicianVisual>();
+        private readonly HashSet<Buildings.Building> registeredBenches = new HashSet<Buildings.Building>();
 
         private void Start()
         {
@@ -31,16 +32,28 @@ namespace ElectronicsRepairTycoon.Systems
                 EmployeeManager.Instance.OnEmployeesChanged += SyncTechniciansWithManager;
             }
 
-            // Subscribe to repair completion to advance the client queue
+            // Subscribe to repair completion to advance the client queue.
+            // Benches created at runtime (purchased workbenches) call RegisterBench() themselves.
             var buildings = FindObjectsByType<Buildings.Building>();
             foreach (var b in buildings)
             {
-                b.OnRepairCompleted += OnRepairCompleted;
+                RegisterBench(b);
             }
 
             // Perform initial synchronization
             SyncClientsWithManager();
             SyncTechniciansWithManager();
+        }
+
+        /// <summary>
+        /// Subscribes a bench to the queue-advance handler. Idempotent, so it is safe to call
+        /// both from Start() and from runtime bench-creation sites (IsometricSetup, ShopVisuals).
+        /// </summary>
+        public void RegisterBench(Buildings.Building bench)
+        {
+            if (bench == null || registeredBenches.Contains(bench)) return;
+            bench.OnRepairCompleted += OnRepairCompleted;
+            registeredBenches.Add(bench);
         }
 
         private void OnDestroy()
@@ -55,11 +68,11 @@ namespace ElectronicsRepairTycoon.Systems
                 EmployeeManager.Instance.OnEmployeesChanged -= SyncTechniciansWithManager;
             }
 
-            var buildings = FindObjectsByType<Buildings.Building>();
-            foreach (var b in buildings)
+            foreach (var b in registeredBenches)
             {
-                b.OnRepairCompleted -= OnRepairCompleted;
+                if (b != null) b.OnRepairCompleted -= OnRepairCompleted;
             }
+            registeredBenches.Clear();
         }
 
         /// <summary>
@@ -271,8 +284,10 @@ namespace ElectronicsRepairTycoon.Systems
                     if (b.BuildingId == benchId) { assignedBench = b; break; }
                 }
             }
-            // Fallback: any bench is better than none.
-            if (assignedBench == null)
+            // Fallback: only the free_agent placeholder may fall back to any bench.
+            // A hired employee without a bench assignment must stay idle — pointing
+            // him at a random bench makes two technicians work the same job.
+            if (assignedBench == null && emp.id == "free_agent")
                 assignedBench = FindAnyObjectByType<Buildings.Building>();
 
             // Pre-set the target bench so the tech doesn't walk to a wrong fallback bench.
