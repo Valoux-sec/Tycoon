@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.EnhancedTouch;
+using UnityEngine.EventSystems;
 using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
@@ -11,10 +13,11 @@ namespace ElectronicsRepairTycoon.Systems
         [Header("Pan")]
         [SerializeField] private float panSpeed = 0.5f;
         [SerializeField] private float panBorderSize = 20f;
-        [SerializeField] private bool edgeScroll = true;
+        [SerializeField] private bool edgeScroll = false;
 
         [Header("Zoom")]
         [SerializeField] private float zoomSpeed = 1f;
+        [SerializeField] private float wheelZoomPerNotch = 6f;
         [SerializeField] private float minSize = 3f;
         [SerializeField] private float maxSize = 20f;
 
@@ -37,12 +40,16 @@ namespace ElectronicsRepairTycoon.Systems
 
         private Vector3 targetCameraPos; // Target position for smooth interpolation
 
+        private PointerEventData cachedPointerData;
+        private List<RaycastResult> cachedRaycastResults;
+
         private void Awake()
         {
             cam = GetComponent<Camera>();
             if (cam == null) cam = Camera.main;
             mouse = Mouse.current;
             touchscreen = Touchscreen.current;
+            edgeScroll = false;
             targetCameraPos = transform.position;
         }
 
@@ -76,6 +83,8 @@ namespace ElectronicsRepairTycoon.Systems
                 HandleDrag();
                 HandleEdgeScroll();
             }
+
+            transform.position = Vector3.SmoothDamp(transform.position, targetCameraPos, ref dragVelocity, dragSmoothTime);
         }
 
         private void HandleTouch()
@@ -83,12 +92,18 @@ namespace ElectronicsRepairTycoon.Systems
             if (Touch.activeTouches.Count == 1)
             {
                 var t = Touch.activeTouches[0];
-                Vector2 delta = t.screenPosition - (isDragging ? prevTouch1 : t.screenPosition);
 
                 if (t.phase == TouchPhase.Began)
                 {
-                    isDragging = true;
-                    dragOrigin = GetWorldPos(t.screenPosition);
+                    if (IsTouchOverUI(t.screenPosition))
+                    {
+                        isDragging = false;
+                    }
+                    else
+                    {
+                        isDragging = true;
+                        dragOrigin = GetWorldPos(t.screenPosition);
+                    }
                 }
                 else if (t.phase == TouchPhase.Moved && isDragging)
                 {
@@ -112,14 +127,25 @@ namespace ElectronicsRepairTycoon.Systems
                 var t2 = Touch.activeTouches[1];
                 float dist = Vector2.Distance(t1.screenPosition, t2.screenPosition);
 
-                if (prevPinchDist > 0)
+                if (prevPinchDist > 0 && Mathf.Abs(dist - prevPinchDist) > 0.01f)
                 {
-                    float delta = dist - prevPinchDist;
-                    cam.orthographicSize = Mathf.Clamp(
-                        cam.orthographicSize - delta * pinchZoomSpeed,
+                    Vector2 midpoint = (t1.screenPosition + t2.screenPosition) * 0.5f;
+                    float oldSize = cam.orthographicSize;
+                    float newSize = Mathf.Clamp(
+                        oldSize - (dist - prevPinchDist) * pinchZoomSpeed,
                         minSize,
                         maxSize
                     );
+                    if (!Mathf.Approximately(newSize, oldSize))
+                    {
+                        Vector3 worldBefore = GetWorldPos(midpoint);
+                        cam.orthographicSize = newSize;
+                        Vector3 worldAfter = GetWorldPos(midpoint);
+
+                        Vector3 delta = worldBefore - worldAfter;
+                        delta.y = 0;
+                        targetCameraPos += delta;
+                    }
                 }
 
                 prevPinchDist = dist;
@@ -135,14 +161,24 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (mouse == null) return;
             float scroll = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(scroll) > 1f)
-            {
-                cam.orthographicSize = Mathf.Clamp(
-                    cam.orthographicSize - Mathf.Sign(scroll) * zoomSpeed * 0.5f,
-                    minSize,
-                    maxSize
-                );
-            }
+            if (Mathf.Abs(scroll) < 0.001f) return;
+
+            float notches = scroll * 0.008333f;
+            float oldSize = cam.orthographicSize;
+            float newSize = Mathf.Clamp(
+                oldSize - notches * wheelZoomPerNotch * zoomSpeed,
+                minSize,
+                maxSize
+            );
+            if (Mathf.Approximately(newSize, oldSize)) return;
+
+            Vector3 worldBefore = GetMouseWorldPos();
+            cam.orthographicSize = newSize;
+            Vector3 worldAfter = GetMouseWorldPos();
+
+            Vector3 delta = worldBefore - worldAfter;
+            delta.y = 0;
+            targetCameraPos += delta;
         }
 
         private void HandleDrag()
@@ -156,6 +192,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (leftDown || middleDown)
             {
+                if (IsPointerOverUI()) return;
                 dragOrigin = GetMouseWorldPos();
                 isDragging = true;
             }
@@ -177,9 +214,6 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 dragOrigin = current;
             }
-
-            // Apply smooth interpolation to the actual camera position
-            transform.position = Vector3.SmoothDamp(transform.position, targetCameraPos, ref dragVelocity, dragSmoothTime);
         }
 
         private void HandleEdgeScroll()
@@ -208,6 +242,30 @@ namespace ElectronicsRepairTycoon.Systems
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
             float t = -ray.origin.y / ray.direction.y;
             return ray.GetPoint(t);
+        }
+
+        /// <summary>True when the pointer is over a UI element (drag pan must not start there).</summary>
+        private bool IsPointerOverUI()
+        {
+            if (EventSystem.current == null) return false;
+            if (Pointer.current != null && EventSystem.current.IsPointerOverGameObject(Pointer.current.deviceId))
+                return true;
+            return EventSystem.current.IsPointerOverGameObject();
+        }
+
+        /// <summary>True when the touch position hits a UI element (pan must not start there).</summary>
+        private bool IsTouchOverUI(Vector2 screenPos)
+        {
+            if (EventSystem.current == null) return false;
+            if (cachedPointerData == null)
+                cachedPointerData = new PointerEventData(EventSystem.current);
+            if (cachedRaycastResults == null)
+                cachedRaycastResults = new List<RaycastResult>();
+
+            cachedPointerData.position = screenPos;
+            cachedRaycastResults.Clear();
+            EventSystem.current.RaycastAll(cachedPointerData, cachedRaycastResults);
+            return cachedRaycastResults.Count > 0;
         }
 
         private Vector3 GetWorldPos(Vector2 screenPos)

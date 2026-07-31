@@ -36,9 +36,12 @@ namespace ElectronicsRepairTycoon.UI
         private TextMeshProUGUI repLabel;
         private TextMeshProUGUI shopLevelLabel;
         private Button toggleBtn;
+        private TextMeshProUGUI newGameButtonText;
         private bool isOpen;
         private ProgressionTab activeTab = ProgressionTab.Shop;
         private Dictionary<ProgressionTab, GameObject> tabPages = new Dictionary<ProgressionTab, GameObject>();
+        private bool confirmNewGame;
+        private float confirmNewGameTime;
 
         private static readonly string[] TabNames = {
             "Boutique", "Établis", "Techniciens", "Formation",
@@ -50,6 +53,7 @@ namespace ElectronicsRepairTycoon.UI
         {
             CreateCanvas();
             CreateToggleButton();
+            CreateNewGameButton();
             CreatePanel();
             CreateTabBar();
             CreateContentArea();
@@ -98,6 +102,52 @@ namespace ElectronicsRepairTycoon.UI
             txt.color = Color.white;
 
             toggleBtn.onClick.AddListener(Toggle);
+        }
+
+        private void CreateNewGameButton()
+        {
+            var newGameBtn = new GameObject("NewGameButton", typeof(RectTransform)).AddComponent<Button>();
+            newGameBtn.transform.SetParent(canvas.transform, false);
+            var rt = newGameBtn.GetComponent<RectTransform>();
+            rt.anchoredPosition = new Vector2(290, -480);
+            rt.sizeDelta = new Vector2(160, 40);
+
+            var img = newGameBtn.gameObject.AddComponent<Image>();
+            img.color = new Color(0.7f, 0.2f, 0.15f);
+
+            newGameButtonText = MakeLabel(newGameBtn.gameObject, "Label", new Vector2(0, 0), new Vector2(160, 40));
+            newGameButtonText.text = "NOUVELLE PARTIE";
+            newGameButtonText.fontSize = 14;
+            newGameButtonText.alignment = TextAlignmentOptions.Center;
+            newGameButtonText.color = Color.white;
+
+            newGameBtn.onClick.AddListener(OnNewGameClicked);
+        }
+
+        private void Update()
+        {
+            if (confirmNewGame && Time.time - confirmNewGameTime > 3f)
+            {
+                confirmNewGame = false;
+                if (newGameButtonText != null)
+                    newGameButtonText.text = "NOUVELLE PARTIE";
+            }
+        }
+
+        private void OnNewGameClicked()
+        {
+            if (!confirmNewGame)
+            {
+                confirmNewGame = true;
+                confirmNewGameTime = Time.time;
+                if (newGameButtonText != null)
+                    newGameButtonText.text = "CONFIRMER ?";
+                return;
+            }
+
+            confirmNewGame = false;
+            var restarter = new GameObject("NewGameRestarter");
+            restarter.AddComponent<NewGameRestarter>().Run();
         }
 
         private void CreatePanel()
@@ -318,44 +368,108 @@ namespace ElectronicsRepairTycoon.UI
         private void RenderTechniciansTab()
         {
             var pm = ProgressionManager.Instance;
+            var em = EmployeeManager.Instance;
             if (pm?.content == null) return;
 
             MakeTitle("Recrutement de Techniciens");
-            MakeDesc($"Établis: {pm.GetHiredTechnicianCount()} / {pm.GetMaxTechnicians()}");
+            MakeDesc($"Établis: {pm.GetWorkbenchCount()} | Techniciens: {pm.GetHiredTechnicianCount()} / {pm.GetMaxTechnicians()}");
 
             float y = 80;
             foreach (var role in pm.content.technicianRoles)
             {
+                bool upgradeOnly = !string.IsNullOrEmpty(role.promoteFromId);
+                bool promoted = pm.IsTechnicianPromoted(role.id);
                 bool hired = pm.IsTechnicianHired(role.id);
-                bool canHire = pm.CanHireTechnician(role.id);
-                bool atCapacity = pm.GetHiredTechnicianCount() >= pm.GetMaxTechnicians() && !hired;
-
-                string hireLabel = hired ? "EMBAUCHÉ" : $"Embaucher {Format(role.hiringCost)}";
 
                 var entry = CreateBaseEntry(role.id, contentArea, y, 70);
                 y += 75;
 
                 var nameText = entry.transform.Find("Name").GetComponent<TextMeshProUGUI>();
+                var descText = entry.transform.Find("Desc").GetComponent<TextMeshProUGUI>();
+
+                if (upgradeOnly)
+                {
+                    string stats = $"<color=#888>Salaire: {Format(role.promotionDailyWage)}/jour | Vitesse: {role.baseSpeed * 100:F0}% | Qualité: {role.baseQuality * 100:F0}%</color>";
+                    if (promoted)
+                    {
+                        var emp = pm.GetTechnicianEmployee(role.id);
+                        string liveStats = emp != null
+                            ? $"<color=#888>Niveau: {emp.level} | Salaire: {Format(emp.dailyWage)}/jour | Vitesse: {emp.speedMultiplier * 100:F0}% | Qualité: {emp.qualityBonus * 100:F0}%</color>"
+                            : stats;
+                        nameText.text = $"<b>{role.roleName}</b> <color=#4ADE80>AMÉLIORÉ</color>";
+                        descText.text = $"{role.description}\n{liveStats}";
+                        AddLevelUpButton(entry, pm, role);
+                    }
+                    else
+                    {
+                        nameText.text = $"<b>{role.roleName}</b> <color=#FBBF24>PROMOTION</color>";
+                        bool internHired = pm.IsTechnicianHired(role.promoteFromId);
+                        string req = internHired ? "" : "\n<color=#F87171>Requiert un stagiaire embauché</color>";
+                        descText.text = $"{role.description}\n{stats}{req}";
+
+                        if (internHired)
+                        {
+                            bool canPromote = pm.CanPromoteTechnician(role.id);
+                            var costLabel = CreateCostLabel(entry, role.promotionCost, !canPromote);
+                            if (costLabel != null)
+                            {
+                                costLabel.text = $"Promotion: {Format(role.promotionCost)}";
+                                costLabel.color = canPromote ? Color.white : new Color(1f, 0.3f, 0.3f);
+                            }
+                            CreateBuyButton(entry, "Améliorer", canPromote, () =>
+                            {
+                                if (pm.PromoteTechnician(role.id))
+                                {
+                                    var fx = FindAnyObjectByType<WorkshopEffects>();
+                                    if (fx != null) fx.ShowStars(transform.position + new Vector3(0, 1, 0));
+                                    Refresh();
+                                }
+                            });
+                        }
+                    }
+                    continue;
+                }
+
+                bool canHire = pm.CanHireTechnician(role.id);
+                bool atCapacity = !hired && pm.GetHiredTechnicianCount() >= pm.GetMaxTechnicians();
+                bool noFreeBench = !hired && pm.GetHiredTechnicianCount() >= pm.GetWorkbenchCount();
+
                 nameText.text = hired
                     ? $"<b>{role.roleName}</b> <color=#4ADE80>EMBAUCHÉ</color>"
                     : $"<b>{role.roleName}</b>";
 
-                var descText = entry.transform.Find("Desc").GetComponent<TextMeshProUGUI>();
-                string assignmentText = "";
-                if (hired)
+                double wage = role.dailyWage;
+                float speed = role.baseSpeed;
+                float quality = role.baseQuality;
+                int level = 1;
+                if (em != null)
                 {
-                    string assignedBenchId = EmployeeManager.Instance?.GetBenchAssignedToEmployee(role.id);
+                    var emp = em.GetEmployeeById(role.id);
+                    if (emp != null)
+                    {
+                        wage = emp.dailyWage;
+                        speed = emp.speedMultiplier;
+                        quality = emp.qualityBonus;
+                        level = emp.level;
+                    }
+                }
+
+                string assignmentText = "";
+                if (hired && em != null)
+                {
+                    string assignedBenchId = em.GetBenchAssignedToEmployee(role.id);
                     assignmentText = string.IsNullOrEmpty(assignedBenchId)
                         ? "<color=#FBBF24>Non assigné</color>"
                         : $"Assigné à : <color=#60A5FA>{assignedBenchId}</color>";
                 }
-                descText.text = $"{role.description}\n<color=#888>Salaire: {Format(role.dailyWage)}/jour | Spécialité: {role.specialization} | Vitesse: {role.baseSpeed * 100:F0}%</color>\n{assignmentText}";
+                descText.text = $"{role.description}\n<color=#888>Niveau: {level} | Salaire: {Format(wage)}/jour | Spécialité: {role.specialization} | Vitesse: {speed * 100:F0}% | Qualité: {quality * 100:F0}%</color>\n{assignmentText}";
 
                 if (!hired)
                 {
                     var costLabel = CreateCostLabel(entry, role.hiringCost, !canHire);
                     if (atCapacity) costLabel.text = "SLOT PLEIN";
-                    CreateBuyButton(entry, hireLabel, canHire, () =>
+                    else if (noFreeBench) costLabel.text = "PAS D'ÉTABLI LIBRE";
+                    CreateBuyButton(entry, $"Embaucher {Format(role.hiringCost)}", canHire, () =>
                     {
                         if (pm.HireTechnician(role.id))
                         {
@@ -363,7 +477,48 @@ namespace ElectronicsRepairTycoon.UI
                         }
                     });
                 }
+                else
+                {
+                    AddLevelUpButton(entry, pm, role);
+                }
             }
+        }
+
+        /// <summary>
+        /// Adds the individual level-up button for a hired technician.
+        /// Each level adds speed/quality and a small flat wage increase; the
+        /// upgrade cost grows slightly per level, so every upgrade stays profitable.
+        /// </summary>
+        private void AddLevelUpButton(GameObject entry, ProgressionManager pm, TechnicianRoleDef role)
+        {
+            var emp = pm.GetTechnicianEmployee(role.id);
+            if (emp == null) return;
+
+            int maxLevel = pm.GetTechnicianMaxLevel(role.id);
+            if (emp.level >= maxLevel)
+            {
+                var maxLabel = MakeLabel(entry, "LevelMax", new Vector2(470, 20), new Vector2(150, 25));
+                maxLabel.text = "NIVEAU MAX";
+                maxLabel.fontSize = 12;
+                maxLabel.color = new Color(0.6f, 0.6f, 0.6f);
+                maxLabel.alignment = TextAlignmentOptions.Left;
+                return;
+            }
+
+            int cost = pm.GetTechnicianLevelUpCost(role.id);
+            bool canUpgrade = pm.CanUpgradeTechnician(role.id);
+
+            var costLabel = CreateCostLabel(entry, cost, !canUpgrade);
+            costLabel.text = $"Niv {emp.level} → {emp.level + 1}: {Format(cost)}";
+            CreateBuyButton(entry, "Améliorer", canUpgrade, () =>
+            {
+                if (pm.UpgradeTechnician(role.id))
+                {
+                    var fx = FindAnyObjectByType<WorkshopEffects>();
+                    if (fx != null) fx.ShowStars(transform.position + new Vector3(0, 1, 0));
+                    Refresh();
+                }
+            });
         }
 
         private void RenderTrainingTab()

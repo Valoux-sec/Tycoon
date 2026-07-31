@@ -90,9 +90,9 @@ namespace ElectronicsRepairTycoon.Systems
             MoveObject("RepairBenchVisual", new Vector3(3.5f, 0, 0.8f), Vector3.one);
             MoveObject("DeviceShelf", new Vector3(3.5f, 1.5f, 3.8f), Vector3.one);
 
-            MoveObject("Seat_1", new Vector3(-4.5f, 0.2f, -2), Vector3.one);
-            MoveObject("Seat_2", new Vector3(-3, 0.2f, -2), Vector3.one);
-            MoveObject("Seat_3", new Vector3(-1.5f, 0.2f, -2), Vector3.one);
+            MoveObject("Seat_1", new Vector3(-4.5f, 0, -2), Vector3.one);
+            MoveObject("Seat_2", new Vector3(-3, 0, -2), Vector3.one);
+            MoveObject("Seat_3", new Vector3(-1.5f, 0, -2), Vector3.one);
 
             MoveObject("Plant_1", new Vector3(6, 0, -3), Vector3.one);
             MoveObject("Plant_2", new Vector3(-6, 0, 3.2f), Vector3.one);
@@ -301,6 +301,14 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (EmployeeManager.Instance != null)
                 EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
+
+            var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
+            if (bridge != null)
+                bridge.RegisterBench(building);
+
+            var effects = FindAnyObjectByType<WorkshopEffects>();
+            if (effects != null)
+                effects.RegisterBench(building);
         }
 
         private void CreateCounter()

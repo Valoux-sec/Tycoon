@@ -19,6 +19,7 @@ namespace ElectronicsRepairTycoon.Managers
         private int currentShopLevelIndex = 0;
         private List<string> purchasedWorkbenchIds = new List<string>();
         private List<string> hiredTechnicianIds = new List<string>();
+        private List<string> promotedTechnicianIds = new List<string>();
         private List<string> completedTrainingIds = new List<string>();
         private List<string> activatedSupplierIds = new List<string>();
         private List<string> completedResearchIds = new List<string>();
@@ -54,6 +55,18 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 content = ProgressionContent.CreateDefault();
             }
+            EnsureStartingWorkbench();
+        }
+
+        public void EnsureStartingWorkbench()
+        {
+            if (content == null) return;
+            var bench1 = content.workbenches.Find(w => w.id == "bench_1");
+            if (bench1 == null) return;
+            if (!purchasedWorkbenchIds.Contains(bench1.id))
+                purchasedWorkbenchIds.Add(bench1.id);
+            if (!purchasedIds.Contains(bench1.id))
+                purchasedIds.Add(bench1.id);
         }
 
         #region Shop Evolution
@@ -728,8 +741,11 @@ namespace ElectronicsRepairTycoon.Managers
             if (hiredTechnicianIds.Contains(technicianId)) return false;
             var def = content?.technicianRoles.Find(t => t.id == technicianId);
             if (def == null) return false;
+            if (!string.IsNullOrEmpty(def.promoteFromId)) return false;
+            if (GetHiredTechnicianCount() >= GetMaxTechnicians()) return false;
+            if (GetHiredTechnicianCount() >= GetWorkbenchCount()) return false;
             if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.hiringCost) return false;
-            return hiredTechnicianIds.Count < GetMaxTechnicians();
+            return true;
         }
 
         public bool HireTechnician(string technicianId)
@@ -758,8 +774,110 @@ namespace ElectronicsRepairTycoon.Managers
             return true;
         }
 
+        public bool CanPromoteTechnician(string roleId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            if (def == null) return false;
+            if (string.IsNullOrEmpty(def.promoteFromId)) return false;
+            if (promotedTechnicianIds.Contains(roleId)) return false;
+            if (!hiredTechnicianIds.Contains(def.promoteFromId)) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.promotionCost) return false;
+            return true;
+        }
+
+        public bool PromoteTechnician(string roleId)
+        {
+            if (!CanPromoteTechnician(roleId)) return false;
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.promotionCost)) return false;
+
+            var emp = EmployeeManager.Instance?.GetEmployeeById(def.promoteFromId);
+            if (emp != null)
+            {
+                emp.employeeName = def.roleName;
+                emp.level = Mathf.Max(emp.level, def.minLevel);
+                emp.dailyWage = def.promotionDailyWage;
+                emp.speedMultiplier = def.baseSpeed;
+                emp.qualityBonus = def.baseQuality;
+                emp.specialization = def.specialization;
+            }
+
+            promotedTechnicianIds.Add(roleId);
+            purchasedIds.Add(roleId);
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Technician promoted: {def.roleName}");
+            return true;
+        }
+
+        public bool IsTechnicianPromoted(string roleId)
+        {
+            return promotedTechnicianIds.Contains(roleId);
+        }
+
+        /// <summary>
+        /// Resolves the actual EmployeeData backing a technician role. Promotion-only
+        /// roles (e.g. tech_senior) share the employee of their promoteFromId.
+        /// </summary>
+        public EmployeeData GetTechnicianEmployee(string roleId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            if (def == null) return null;
+            string employeeId = string.IsNullOrEmpty(def.promoteFromId) ? def.id : def.promoteFromId;
+            return EmployeeManager.Instance?.GetEmployeeById(employeeId);
+        }
+
+        public int GetTechnicianMaxLevel(string roleId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            return def != null ? Mathf.Max(1, def.maxLevel) : 1;
+        }
+
+        public int GetTechnicianLevelUpCost(string roleId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var emp = GetTechnicianEmployee(roleId);
+            if (def == null || emp == null) return 0;
+            int level = Mathf.Max(1, emp.level);
+            return Mathf.RoundToInt((float)(def.levelUpCostBase + def.levelUpCostStep * (level - 1)));
+        }
+
+        public bool CanUpgradeTechnician(string roleId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var emp = GetTechnicianEmployee(roleId);
+            if (def == null || emp == null) return false;
+            if (emp.level >= GetTechnicianMaxLevel(roleId)) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetTechnicianLevelUpCost(roleId)) return false;
+            return true;
+        }
+
+        public bool UpgradeTechnician(string roleId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var emp = GetTechnicianEmployee(roleId);
+            if (def == null || emp == null) return false;
+            if (emp.level >= GetTechnicianMaxLevel(roleId)) return false;
+            if (MoneyManager.Instance == null) return false;
+
+            int cost = GetTechnicianLevelUpCost(roleId);
+            if (!MoneyManager.Instance.TrySpendMoney(cost)) return false;
+
+            emp.level++;
+            emp.speedMultiplier += def.levelUpSpeedStep;
+            emp.qualityBonus += def.levelUpQualityStep;
+            emp.dailyWage += def.levelUpWageIncrease;
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Technician upgraded: {emp.employeeName} -> Niveau {emp.level} (coût {cost}€, salaire {emp.dailyWage}€/jour)");
+            return true;
+        }
+
         public int GetHiredTechnicianCount()
         {
+            if (EmployeeManager.Instance != null)
+                return EmployeeManager.Instance.GetHiredEmployees().Count;
             return hiredTechnicianIds.Count;
         }
 
@@ -824,6 +942,7 @@ namespace ElectronicsRepairTycoon.Managers
             saveData.shopLevelIndex = currentShopLevelIndex;
             saveData.purchasedWorkbenchIds = new List<string>(purchasedWorkbenchIds);
             saveData.hiredTechnicianIds = new List<string>(hiredTechnicianIds);
+            saveData.promotedTechnicianIds = new List<string>(promotedTechnicianIds);
             saveData.completedTrainingIds = new List<string>(completedTrainingIds);
             saveData.activatedSupplierIds = new List<string>(activatedSupplierIds);
             saveData.completedResearchIds = new List<string>(completedResearchIds);
@@ -839,6 +958,7 @@ namespace ElectronicsRepairTycoon.Managers
             currentShopLevelIndex = saveData.shopLevelIndex;
             purchasedWorkbenchIds = new List<string>(saveData.purchasedWorkbenchIds ?? new List<string>());
             hiredTechnicianIds = new List<string>(saveData.hiredTechnicianIds ?? new List<string>());
+            promotedTechnicianIds = new List<string>(saveData.promotedTechnicianIds ?? new List<string>());
             completedTrainingIds = new List<string>(saveData.completedTrainingIds ?? new List<string>());
             activatedSupplierIds = new List<string>(saveData.activatedSupplierIds ?? new List<string>());
             completedResearchIds = new List<string>(saveData.completedResearchIds ?? new List<string>());
@@ -853,6 +973,7 @@ namespace ElectronicsRepairTycoon.Managers
                 contractProgress[progressKeys[i]] = progressValues[i];
             }
 
+            EnsureStartingWorkbench();
             OnProgressionChanged?.Invoke();
         }
 

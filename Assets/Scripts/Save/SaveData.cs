@@ -37,6 +37,7 @@ namespace ElectronicsRepairTycoon.Save
         public int shopLevelIndex = 0;
         public List<string> purchasedWorkbenchIds = new List<string>();
         public List<string> hiredTechnicianIds = new List<string>();
+        public List<string> promotedTechnicianIds = new List<string>();
         public List<string> completedTrainingIds = new List<string>();
         public List<string> activatedSupplierIds = new List<string>();
         public List<string> completedResearchIds = new List<string>();
@@ -87,6 +88,10 @@ namespace ElectronicsRepairTycoon.Save
         public string employeeName;
         public int level;
         public string assignedBenchId; // ID of the bench they are working on, if any
+        public double dailyWage;
+        public float speedMultiplier;
+        public float qualityBonus;
+        public int specializationIndex;
     }
 }
 

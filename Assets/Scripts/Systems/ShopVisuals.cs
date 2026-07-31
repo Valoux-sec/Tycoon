@@ -153,6 +153,17 @@ namespace ElectronicsRepairTycoon.Systems
             if (EmployeeManager.Instance != null)
                 EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
 
+            if (ProductionSystem.Instance != null)
+                ProductionSystem.Instance.FindActiveBuildings();
+
+            var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
+            if (bridge != null)
+                bridge.RegisterBench(building);
+
+            var effects = FindAnyObjectByType<WorkshopEffects>();
+            if (effects != null)
+                effects.RegisterBench(building);
+
             Debug.Log($"Workbench visual created: {def.name} at {def.placementPosition}");
         }
 
