@@ -21,6 +21,8 @@ namespace ElectronicsRepairTycoon.Systems
         }
 
         private List<RendererData> rendererData = new List<RendererData>();
+        private Collider[] colliders;
+        private static readonly RaycastHit[] occlusionHits = new RaycastHit[32];
 
         private float currentAlpha = 1f;
         private float targetAlpha = 1f;
@@ -29,6 +31,7 @@ namespace ElectronicsRepairTycoon.Systems
         private void Awake()
         {
             CollectRenderers();
+            colliders = GetComponentsInChildren<Collider>(true);
         }
 
         private void CollectRenderers()
@@ -78,16 +81,49 @@ namespace ElectronicsRepairTycoon.Systems
             if (!initialized || camera == null) return false;
 
             Vector3 targetScreenPos = camera.WorldToScreenPoint(targetWorldPos);
-            float targetDepth = targetScreenPos.z;
-            if (targetDepth < 0) return false;
+            if (targetScreenPos.z <= 0f) return false;
+            if (!camera.pixelRect.Contains(new Vector2(targetScreenPos.x, targetScreenPos.y)))
+                return false;
 
+            if (colliders != null && colliders.Length > 0)
+            {
+                Ray ray = camera.ScreenPointToRay(new Vector2(targetScreenPos.x, targetScreenPos.y));
+                float rayDistance = Vector3.Dot(targetWorldPos - ray.origin, ray.direction);
+                if (rayDistance <= 0.001f) return false;
+
+                int hitCount = Physics.RaycastNonAlloc(
+                    ray,
+                    occlusionHits,
+                    rayDistance,
+                    Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore);
+
+                for (int i = 0; i < hitCount; i++)
+                {
+                    Collider hitCollider = occlusionHits[i].collider;
+                    if (hitCollider == null) continue;
+
+                    Transform hitTransform = hitCollider.transform;
+                    if (hitTransform == transform || hitTransform.IsChildOf(transform))
+                        return true;
+                }
+
+                return false;
+            }
+
+            return CheckOccludesWithoutCollider(targetScreenPos, camera);
+        }
+
+        private bool CheckOccludesWithoutCollider(Vector3 targetScreenPos, Camera camera)
+        {
             Vector2 target2D = new Vector2(targetScreenPos.x, targetScreenPos.y);
+            float targetDepth = targetScreenPos.z;
 
             foreach (var rd in rendererData)
             {
                 var bounds = rd.renderer.bounds;
-                float depth = GetBoundsCenterDepth(bounds, camera);
-                if (depth <= 0 || depth >= targetDepth) continue;
+                float depth = camera.WorldToScreenPoint(bounds.center).z;
+                if (depth <= 0f || depth >= targetDepth) continue;
 
                 if (IsPointInsideScreenBounds(bounds, target2D, camera))
                     return true;
@@ -96,42 +132,40 @@ namespace ElectronicsRepairTycoon.Systems
             return false;
         }
 
-        private static float GetBoundsCenterDepth(Bounds bounds, Camera camera)
-        {
-            return camera.WorldToScreenPoint(bounds.center).z;
-        }
-
         private static bool IsPointInsideScreenBounds(Bounds bounds, Vector2 point, Camera camera)
         {
             var c = bounds.center;
             var e = bounds.extents;
             Vector3[] corners = new Vector3[8];
             corners[0] = c + new Vector3(-e.x, -e.y, -e.z);
-            corners[1] = c + new Vector3( e.x, -e.y, -e.z);
-            corners[2] = c + new Vector3(-e.x,  e.y, -e.z);
-            corners[3] = c + new Vector3( e.x,  e.y, -e.z);
-            corners[4] = c + new Vector3(-e.x, -e.y,  e.z);
-            corners[5] = c + new Vector3( e.x, -e.y,  e.z);
-            corners[6] = c + new Vector3(-e.x,  e.y,  e.z);
-            corners[7] = c + new Vector3( e.x,  e.y,  e.z);
+            corners[1] = c + new Vector3(e.x, -e.y, -e.z);
+            corners[2] = c + new Vector3(-e.x, e.y, -e.z);
+            corners[3] = c + new Vector3(e.x, e.y, -e.z);
+            corners[4] = c + new Vector3(-e.x, -e.y, e.z);
+            corners[5] = c + new Vector3(e.x, -e.y, e.z);
+            corners[6] = c + new Vector3(-e.x, e.y, e.z);
+            corners[7] = c + new Vector3(e.x, e.y, e.z);
 
-            float minX = float.MaxValue, minY = float.MaxValue;
-            float maxX = float.MinValue, maxY = float.MinValue;
+            float minX = float.MaxValue;
+            float minY = float.MaxValue;
+            float maxX = float.MinValue;
+            float maxY = float.MinValue;
             bool anyInFront = false;
 
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < corners.Length; i++)
             {
-                Vector3 sp = camera.WorldToScreenPoint(corners[i]);
-                if (sp.z < 0) continue;
+                Vector3 screenPoint = camera.WorldToScreenPoint(corners[i]);
+                if (screenPoint.z < 0f) continue;
                 anyInFront = true;
-                if (sp.x < minX) minX = sp.x;
-                if (sp.x > maxX) maxX = sp.x;
-                if (sp.y < minY) minY = sp.y;
-                if (sp.y > maxY) maxY = sp.y;
+                minX = Mathf.Min(minX, screenPoint.x);
+                minY = Mathf.Min(minY, screenPoint.y);
+                maxX = Mathf.Max(maxX, screenPoint.x);
+                maxY = Mathf.Max(maxY, screenPoint.y);
             }
 
-            if (!anyInFront) return false;
-            return point.x >= minX && point.x <= maxX && point.y >= minY && point.y <= maxY;
+            return anyInFront
+                && point.x >= minX && point.x <= maxX
+                && point.y >= minY && point.y <= maxY;
         }
 
         public void SetTargetAlpha(float alpha)
@@ -139,6 +173,23 @@ namespace ElectronicsRepairTycoon.Systems
             targetAlpha = Mathf.Clamp01(alpha);
             // Reset to force material update on next LateUpdate
             lastAppliedAlpha = -1f;
+        }
+
+        public void SetBaseColor(Color color)
+        {
+            foreach (var rd in rendererData)
+            {
+                foreach (var md in rd.materials)
+                {
+                    md.originalColor = color;
+                    var appliedColor = color;
+                    appliedColor.a = currentAlpha;
+                    if (md.instance.HasProperty("_BaseColor"))
+                        md.instance.SetColor("_BaseColor", appliedColor);
+                    else
+                        md.instance.color = appliedColor;
+                }
+            }
         }
 
         public void Refresh()

@@ -272,7 +272,7 @@ namespace ElectronicsRepairTycoon.Utils
 
             if (head == null) return;
 
-            if (head.Find("WigCap") != null) return;
+            if (head.Find("WigCapBase") != null) return;
 
             Renderer headRenderer = head.GetComponent<Renderer>();
             Bounds headBounds = headRenderer != null
@@ -291,9 +291,21 @@ namespace ElectronicsRepairTycoon.Utils
             shoulderY += headHeight * 0.12f;
 
             float capHeight = headHeight * 0.72f;
-            CreatePrimitiveSphere("WigCap", head,
-                new Vector3(headBounds.center.x, max.y + capHeight * 0.22f, headBounds.center.z - headDepth * 0.08f),
-                new Vector3(headWidth * 1.14f, capHeight, headDepth * 1.08f), HairColor, 0.05f);
+            Vector3 capCenter = new Vector3(
+                headBounds.center.x,
+                max.y + capHeight * 0.22f,
+                headBounds.center.z - headDepth * 0.08f);
+            Vector3 capScale = new Vector3(headWidth * 1.14f, capHeight, headDepth * 1.08f);
+
+            CreatePrimitiveCube("WigCapBase", head,
+                capCenter,
+                new Vector3(capScale.x, capScale.y * 0.80f, capScale.z * 0.80f), HairColor, 0.05f);
+            CreatePrimitiveCube("WigCapTop", head,
+                capCenter,
+                new Vector3(capScale.x * 0.80f, capScale.y, capScale.z * 0.80f), HairColor, 0.05f);
+            CreatePrimitiveCube("WigCapDepth", head,
+                capCenter,
+                new Vector3(capScale.x * 0.80f, capScale.y * 0.80f, capScale.z), HairColor, 0.05f);
 
             float backDepth = headDepth * 0.38f;
             float backTop = max.y - headHeight * 0.05f;
@@ -382,23 +394,23 @@ namespace ElectronicsRepairTycoon.Utils
             return obj;
         }
 
+        private static GameObject CreatePrimitiveCube(string name, Transform parent,
+            Vector3 localPos, Vector3 scale, Material material)
+        {
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            obj.name = name;
+            obj.transform.SetParent(parent);
+            obj.transform.localPosition = localPos;
+            obj.transform.localScale = scale;
+            obj.GetComponent<MeshRenderer>().material = material;
+            return obj;
+        }
+
         /// <summary>Creates a Cylinder primitive with the character's flat matte material.</summary>
         private static GameObject CreatePrimitiveCylinder(string name, Transform parent,
             Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
         {
             var obj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            obj.name = name;
-            obj.transform.SetParent(parent);
-            obj.transform.localPosition = localPos;
-            obj.transform.localScale = scale;
-            obj.GetComponent<MeshRenderer>().material = NewMat(color, smoothness);
-            return obj;
-        }
-
-        private static GameObject CreatePrimitiveSphere(string name, Transform parent,
-            Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
-        {
-            var obj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             obj.name = name;
             obj.transform.SetParent(parent);
             obj.transform.localPosition = localPos;
@@ -754,39 +766,71 @@ namespace ElectronicsRepairTycoon.Utils
         public static GameObject CreatePlant(float scale)
         {
             var root = new GameObject("Plant3D");
-            float s = scale;
+            float s = Mathf.Max(0.1f, scale);
+            Material potMat = NewMat(new Color(0.58f, 0.29f, 0.16f), 0.15f);
+            Material potLightMat = NewMat(new Color(0.72f, 0.40f, 0.22f), 0.15f);
+            Material soilMat = NewMat(new Color(0.20f, 0.12f, 0.07f), 0f);
+            Material trunkMat = NewMat(new Color(0.28f, 0.15f, 0.08f), 0.05f);
+            Material leafDarkMat = NewMat(new Color(0.12f, 0.35f, 0.14f), 0.05f);
+            Material leafMat = NewMat(new Color(0.20f, 0.52f, 0.20f), 0.05f);
+            Material leafLightMat = NewMat(new Color(0.32f, 0.64f, 0.24f), 0.05f);
 
-            var pot = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            pot.transform.SetParent(root.transform);
-            pot.transform.localPosition = new Vector3(0, s * 0.15f, 0);
-            pot.transform.localScale = new Vector3(s * 0.4f, s * 0.3f, s * 0.4f);
-            pot.GetComponent<MeshRenderer>().material = NewMat(new Color(0.4f, 0.25f, 0.15f), 0.3f);
+            CreatePrimitiveCube("PotBase", root.transform,
+                new Vector3(0, s * 0.035f, 0),
+                new Vector3(s * 0.58f, s * 0.07f, s * 0.58f), potLightMat);
+            CreatePrimitiveCube("PotBody", root.transform,
+                new Vector3(0, s * 0.16f, 0),
+                new Vector3(s * 0.48f, s * 0.24f, s * 0.48f), potMat);
+            CreatePrimitiveCube("PotRim", root.transform,
+                new Vector3(0, s * 0.295f, 0),
+                new Vector3(s * 0.56f, s * 0.055f, s * 0.56f), potLightMat);
+            CreatePrimitiveCube("Soil", root.transform,
+                new Vector3(0, s * 0.326f, 0),
+                new Vector3(s * 0.42f, s * 0.025f, s * 0.42f), soilMat);
 
-            var soil = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            soil.transform.SetParent(root.transform);
-            soil.transform.localPosition = new Vector3(0, s * 0.3f, 0);
-            soil.transform.localScale = new Vector3(s * 0.35f, s * 0.03f, s * 0.35f);
-            soil.GetComponent<MeshRenderer>().material = NewMat(new Color(0.3f, 0.2f, 0.1f), 0.2f);
+            CreatePrimitiveCube("Trunk", root.transform,
+                new Vector3(0, s * 0.58f, 0),
+                new Vector3(s * 0.10f, s * 0.55f, s * 0.10f), trunkMat);
+            CreatePrimitiveCube("BranchL", root.transform,
+                new Vector3(-s * 0.12f, s * 0.76f, 0),
+                new Vector3(s * 0.22f, s * 0.055f, s * 0.055f), trunkMat);
+            CreatePrimitiveCube("BranchR", root.transform,
+                new Vector3(s * 0.12f, s * 0.82f, s * 0.015f),
+                new Vector3(s * 0.22f, s * 0.055f, s * 0.055f), trunkMat);
 
-            for (int i = 0; i < 5; i++)
-            {
-                var leaf = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                leaf.transform.SetParent(root.transform);
-                float a = i * 72f * Mathf.Deg2Rad;
-                float r = s * 0.25f;
-                leaf.transform.localPosition = new Vector3(
-                    Mathf.Cos(a) * r,
-                    s * 0.45f + Mathf.Sin(i * 1.3f) * s * 0.08f,
-                    Mathf.Sin(a) * r
-                );
-                leaf.transform.localScale = new Vector3(s * 0.2f, s * 0.18f, s * 0.2f);
-                leaf.GetComponent<MeshRenderer>().material = NewMat(
-                    Color.Lerp(new Color(0.2f, 0.5f, 0.2f), new Color(0.3f, 0.6f, 0.25f), i * 0.1f),
-                    0.3f
-                );
-            }
+            CreatePlantLeaf(root.transform, "LeafCore", new Vector3(0, s * 0.94f, 0),
+                new Vector3(s * 0.24f, s * 0.22f, s * 0.24f), Quaternion.identity, leafDarkMat);
+            CreatePlantLeaf(root.transform, "LeafLeftUpper", new Vector3(-s * 0.19f, s * 0.91f, -s * 0.02f),
+                new Vector3(s * 0.18f, s * 0.18f, s * 0.20f), Quaternion.identity, leafMat);
+            CreatePlantLeaf(root.transform, "LeafRightUpper", new Vector3(s * 0.20f, s * 0.94f, -s * 0.01f),
+                new Vector3(s * 0.18f, s * 0.20f, s * 0.18f), Quaternion.identity, leafLightMat);
+            CreatePlantLeaf(root.transform, "LeafFrontUpper", new Vector3(0, s * 0.90f, s * 0.16f),
+                new Vector3(s * 0.20f, s * 0.16f, s * 0.14f), Quaternion.identity, leafMat);
+            CreatePlantLeaf(root.transform, "LeafBackUpper", new Vector3(-s * 0.04f, s * 1.06f, -s * 0.14f),
+                new Vector3(s * 0.22f, s * 0.16f, s * 0.16f), Quaternion.identity, leafDarkMat);
+            CreatePlantLeaf(root.transform, "LeafLeftTop", new Vector3(-s * 0.12f, s * 1.13f, -s * 0.04f),
+                new Vector3(s * 0.17f, s * 0.17f, s * 0.16f), Quaternion.identity, leafMat);
+            CreatePlantLeaf(root.transform, "LeafRightTop", new Vector3(s * 0.14f, s * 1.16f, -s * 0.02f),
+                new Vector3(s * 0.16f, s * 0.18f, s * 0.17f), Quaternion.identity, leafLightMat);
+            CreatePlantLeaf(root.transform, "LeafTop", new Vector3(0, s * 1.30f, -s * 0.03f),
+                new Vector3(s * 0.14f, s * 0.14f, s * 0.14f), Quaternion.identity, leafLightMat);
+            CreatePlantLeaf(root.transform, "LeafFrontSmall", new Vector3(s * 0.08f, s * 1.08f, s * 0.15f),
+                new Vector3(s * 0.14f, s * 0.14f, s * 0.12f), Quaternion.identity, leafMat);
 
             return root;
+        }
+
+        private static GameObject CreatePlantLeaf(Transform parent, string name, Vector3 localPosition,
+            Vector3 localScale, Quaternion localRotation, Material material)
+        {
+            var leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            leaf.name = name;
+            leaf.transform.SetParent(parent);
+            leaf.transform.localPosition = localPosition;
+            leaf.transform.localRotation = localRotation;
+            leaf.transform.localScale = localScale;
+            leaf.GetComponent<MeshRenderer>().material = material;
+            return leaf;
         }
 
         public static GameObject CreatePartsBin()
