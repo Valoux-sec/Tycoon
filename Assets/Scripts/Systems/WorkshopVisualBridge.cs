@@ -69,6 +69,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             // Use CustomerManager list for correct arrival order (dictionaries aren't ordered)
             if (CustomerManager.Instance == null) return;
+            Debug.Log($"[Dbg][Bridge] OnRepairCompleted bench={bench?.BuildingId}, scanning queue to advance next client");
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)
             {
@@ -124,6 +125,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void SpawnClientVisual(Customer customer)
         {
+            Debug.Log($"[Dbg][Bridge] SpawnClientVisual {customer.customerName} ({customer.id})");
             GameObject clientGO;
             if (clientVisualTemplate != null)
             {
@@ -233,6 +235,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void SpawnTechnicianVisual(EmployeeData emp, Vector3 offset)
         {
+            Debug.Log($"[Dbg][Bridge] SpawnTechnicianVisual {emp.employeeName} ({emp.id}) offset {offset}");
             GameObject techGO;
             if (technicianVisualTemplate != null)
             {
@@ -275,6 +278,7 @@ namespace ElectronicsRepairTycoon.Systems
             // Pre-set the target bench so the tech doesn't walk to a wrong fallback bench.
             if (assignedBench != null)
                 visual.SetTargetBench(assignedBench);
+            Debug.Log($"[Dbg][Bridge] {emp.id} resolved assignedBench={(assignedBench != null ? assignedBench.BuildingId : "NULL")} (saved benchId='{benchId}')");
 
             // Spawn inside the workshop near the assigned bench, offset per tech.
             Vector3 spawnPos = (assignedBench != null)

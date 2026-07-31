@@ -90,10 +90,12 @@ namespace ElectronicsRepairTycoon.Buildings
                 if (!occupiedSeats.Contains(i))
                 {
                     occupiedSeats.Add(i);
+                    Debug.Log($"[Dbg][Queue] OccupyNextFreeSeat -> index {i} ({waitingSeats[i].name}), occupied now {occupiedSeats.Count}/{waitingSeats.Length}");
                     return waitingSeats[i];
                 }
             }
 
+            Debug.Log($"[Dbg][Queue] OccupyNextFreeSeat: no free seat, fallback to counter");
             return counterPoint; // fallback
         }
 
@@ -108,6 +110,7 @@ namespace ElectronicsRepairTycoon.Buildings
                 if (waitingSeats[i] == seat)
                 {
                     occupiedSeats.Remove(i);
+                    Debug.Log($"[Dbg][Queue] ReleaseSeat index {i}, occupied now {occupiedSeats.Count}/{waitingSeats.Length}");
                     break;
                 }
             }
@@ -124,10 +127,12 @@ namespace ElectronicsRepairTycoon.Buildings
                 if (!occupiedQueue.Contains(i))
                 {
                     occupiedQueue.Add(i);
+                    Debug.Log($"[Dbg][Queue] OccupyNextFreeQueue -> index {i}, occupied now {occupiedQueue.Count}/{queuePositions.Length}");
                     return queuePositions[i];
                 }
             }
 
+            Debug.Log($"[Dbg][Queue] OccupyNextFreeQueue: queue FULL ({occupiedQueue.Count}/{queuePositions.Length})");
             return null; // queue full
         }
 
@@ -140,6 +145,7 @@ namespace ElectronicsRepairTycoon.Buildings
                 if (queuePositions[i] == pos)
                 {
                     occupiedQueue.Remove(i);
+                    Debug.Log($"[Dbg][Queue] ReleaseQueue index {i}, occupied now {occupiedQueue.Count}/{queuePositions.Length}");
                     break;
                 }
             }
@@ -152,6 +158,7 @@ namespace ElectronicsRepairTycoon.Buildings
             int limit = Mathf.Min(count, queuePositions != null ? queuePositions.Length : 0);
             for (int i = 0; i < limit; i++)
                 occupiedQueue.Add(i);
+            Debug.Log($"[Dbg][Queue] ResetQueueOccupancy({count}) -> first {limit} slots occupied");
         }
 
         // Legacy method kept for compatibility — occupiedSeats tracking is the new approach

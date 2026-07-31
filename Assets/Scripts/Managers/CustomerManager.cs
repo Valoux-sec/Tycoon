@@ -136,7 +136,7 @@ namespace ElectronicsRepairTycoon.Managers
                 if (customer.currentPatience <= 0)
                 {
                     // Customer lost patience and left
-                    Debug.Log($"{customer.customerName} lost patience and left the shop.");
+                    Debug.Log($"[Dbg][Spawn] {customer.customerName} ({customer.id}) lost patience and left the shop, remaining customers={activeCustomers.Count - 1}");
                     if (MoneyManager.Instance != null)
                     {
                         MoneyManager.Instance.AddReputation(-2.0f); // penalty for leaving
@@ -157,11 +157,18 @@ namespace ElectronicsRepairTycoon.Managers
         /// </summary>
         public void TrySpawnCustomer()
         {
-            if (activeCustomers.Count >= effectiveMaxQueue) return;
+            if (activeCustomers.Count >= effectiveMaxQueue)
+            {
+                Debug.Log($"[Dbg][Spawn] TrySpawnCustomer blocked: queue full ({activeCustomers.Count}/{effectiveMaxQueue})");
+                return;
+            }
 
             // No technician available yet (or EmployeeManager not ready): customers don't enter the shop.
             if (EmployeeManager.Instance == null || !EmployeeManager.Instance.IsAnyTechnicianAvailable())
+            {
+                Debug.Log($"[Dbg][Spawn] TrySpawnCustomer blocked: no technician available (EmployeeManager ready={EmployeeManager.Instance != null})");
                 return;
+            }
 
             string id = Guid.NewGuid().ToString();
             string randomName = customerNames[UnityEngine.Random.Range(0, customerNames.Length)];
@@ -177,7 +184,11 @@ namespace ElectronicsRepairTycoon.Managers
                 newCustomer.deviceDataIds.Add(targetDevice.name);
                 activeCustomers.Add(newCustomer);
                 OnCustomerQueueChanged?.Invoke();
-                Debug.Log($"Customer {randomName} entered with a {targetDevice.deviceName}.");
+                Debug.Log($"[Dbg][Spawn] {randomName} ({id}) spawned with {targetDevice.deviceName}, activeCustomers={activeCustomers.Count}");
+            }
+            else
+            {
+                Debug.Log($"[Dbg][Spawn] TrySpawnCustomer: no unlocked device available ({randomName} not spawned)");
             }
         }
 
