@@ -31,10 +31,12 @@ namespace ElectronicsRepairTycoon.Managers
         private float spawnTimer = 0f;
         private List<Customer> activeCustomers = new List<Customer>();
         
-        // Random names pool
-        private string[] customerNames = {
-            "Alice", "Marc", "Jean", "Sofia", "Pierre", "Chloé", "Luc", "Emma",
-            "Thomas", "Léa", "David", "Julie", "Nicolas", "Sarah", "Antoine", "Manon"
+        private string[] maleCustomerNames = {
+            "Marc", "Jean", "Pierre", "Luc", "Thomas", "David", "Nicolas", "Antoine"
+        };
+
+        private string[] femaleCustomerNames = {
+            "Alice", "Sofia", "Chloé", "Emma", "Léa", "Julie", "Sarah", "Manon"
         };
 
         public event Action OnCustomerQueueChanged;
@@ -171,11 +173,14 @@ namespace ElectronicsRepairTycoon.Managers
             }
 
             string id = Guid.NewGuid().ToString();
-            string randomName = customerNames[UnityEngine.Random.Range(0, customerNames.Length)];
+            bool hasFemaleCustomer = activeCustomers.Exists(customer => customer != null && customer.isFemale);
+            bool isFemale = !hasFemaleCustomer || UnityEngine.Random.value < 0.5f;
+            string[] namePool = isFemale ? femaleCustomerNames : maleCustomerNames;
+            string randomName = namePool[UnityEngine.Random.Range(0, namePool.Length)];
             int level = UnityEngine.Random.Range(1, 5);
             float patience = UnityEngine.Random.Range(45.0f, 90.0f);
 
-            Customer newCustomer = new Customer(id, randomName, level, patience);
+            Customer newCustomer = new Customer(id, randomName, level, patience, isFemale);
 
             // Add an unlocked random device
             DeviceData targetDevice = GetRandomUnlockedDevice();
@@ -238,6 +243,8 @@ namespace ElectronicsRepairTycoon.Managers
 
         #region ISaveable Implementation
 
+        public int SaveLoadOrder => SaveOrder.Customers;
+
         public void SaveState(SaveData saveData)
         {
             saveData.customers.Clear();
@@ -247,6 +254,7 @@ namespace ElectronicsRepairTycoon.Managers
                 {
                     id = c.id,
                     customerName = c.customerName,
+                    isFemale = c.isFemale,
                     level = c.level,
                     maxPatience = c.maxPatience,
                     currentPatience = c.currentPatience,
@@ -263,12 +271,19 @@ namespace ElectronicsRepairTycoon.Managers
             foreach (var cState in savedCustomers)
             {
                 if (cState == null) continue;
-                Customer c = new Customer(cState.id, cState.customerName, cState.level, cState.maxPatience);
+                Customer c = new Customer(cState.id, cState.customerName, cState.level, cState.maxPatience, cState.isFemale);
                 c.currentPatience = cState.currentPatience;
                 c.satisfaction = cState.satisfaction;
                 c.deviceDataIds = new List<string>(cState.deviceDataIds ?? new List<string>());
                 activeCustomers.Add(c);
             }
+
+            if (activeCustomers.Count > 0 && !activeCustomers.Exists(customer => customer != null && customer.isFemale))
+            {
+                Customer firstCustomer = activeCustomers[0];
+                firstCustomer.isFemale = true;
+            }
+
             OnCustomerQueueChanged?.Invoke();
         }
 

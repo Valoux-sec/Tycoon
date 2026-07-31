@@ -350,6 +350,8 @@ namespace ElectronicsRepairTycoon.Managers
 
         #region ISaveable Implementation
 
+        public int SaveLoadOrder => SaveOrder.Employees;
+
         public void SaveState(SaveData saveData)
         {
             saveData.hiredEmployees.Clear();

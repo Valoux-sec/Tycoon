@@ -13,11 +13,28 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private float orthoSize = 7.5f;
         [SerializeField] private float tiltAngle = 35f;
         [SerializeField] private float rotateAngle = -45f;
+        [SerializeField] private float cameraHeight = 10f;
+        [SerializeField] private Vector3 cameraFocus = Vector3.zero;
+
+        private const string FillLightName = "FillLight";
 
         private bool environmentCreated = false;
+        private bool setupDone = false;
 
         private void Start()
         {
+            RunSetup();
+        }
+
+        /// <summary>
+        /// Full idempotent setup. Waypoints are converted BEFORE the 3D environment is built,
+        /// so furniture is created against the final positions.
+        /// </summary>
+        public void RunSetup()
+        {
+            if (setupDone) return;
+            setupDone = true;
+
             SetupCamera();
             SetupLighting();
             ConvertTo3DPositions();
@@ -32,9 +49,9 @@ namespace ElectronicsRepairTycoon.Systems
             cam.orthographic = true;
             cam.orthographicSize = orthoSize;
             cam.transform.rotation = Quaternion.Euler(tiltAngle, rotateAngle, 0);
-            cam.transform.position = new Vector3(0, 10, 0);
+            cam.transform.position = CameraController.FramePosition(cameraFocus, tiltAngle, rotateAngle, cameraHeight);
             cam.nearClipPlane = 0.1f;
-            cam.farClipPlane = 50f;
+            cam.farClipPlane = 60f;
 
             var camData = cam.GetComponent<UniversalAdditionalCameraData>();
             if (camData == null)
@@ -50,7 +67,10 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void SetupLighting()
         {
-            var main = FindAnyObjectByType<Light>();
+            // Resolve the main light explicitly, skipping our own fill light. Using
+            // FindAnyObjectByType<Light>() would eventually return the FillLight created below
+            // and promote it to main light, making lighting depend on call order.
+            var main = FindMainLight();
             if (main != null)
             {
                 main.type = LightType.Directional;
@@ -61,9 +81,17 @@ namespace ElectronicsRepairTycoon.Systems
                 main.shadowStrength = 0.7f;
             }
 
-            var fill = new GameObject("FillLight");
-            fill.transform.SetParent(transform);
-            var fillLight = fill.AddComponent<Light>();
+            var fill = transform.Find(FillLightName);
+            if (fill == null)
+            {
+                var fillObject = new GameObject(FillLightName);
+                fillObject.transform.SetParent(transform);
+                fill = fillObject.transform;
+            }
+
+            var fillLight = fill.GetComponent<Light>();
+            if (fillLight == null)
+                fillLight = fill.gameObject.AddComponent<Light>();
             fillLight.type = LightType.Directional;
             fillLight.transform.rotation = Quaternion.Euler(20, 135, 0);
             fillLight.intensity = 0.5f;
@@ -72,6 +100,18 @@ namespace ElectronicsRepairTycoon.Systems
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.25f, 0.27f, 0.3f);
+        }
+
+        private Light FindMainLight()
+        {
+            Light fallback = null;
+            foreach (var light in FindObjectsByType<Light>(FindObjectsInactive.Include))
+            {
+                if (light == null || light.gameObject.name == FillLightName) continue;
+                if (light.type == LightType.Directional) return light;
+                if (fallback == null) fallback = light;
+            }
+            return fallback;
         }
 
         private void ConvertTo3DPositions()
@@ -112,6 +152,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void Create3DEnvironment()
         {
+            ConvertTo3DPositions();
+
             // Prevent double-creation when called from both IsometricSetup.Start()
             // and WorkshopSceneBootstrap.Enable3D().
             if (environmentCreated) return;
@@ -123,7 +165,7 @@ namespace ElectronicsRepairTycoon.Systems
                 MoveWaypoint(layout.entrancePoint, new Vector3(0, 0, -4.5f));
                 MoveWaypoint(layout.counterPoint, new Vector3(-3, 0, 0.2f));
                 MoveWaypoint(layout.exitPoint, new Vector3(0, 0, 4.2f));
-                MoveWaypoint(layout.repairBenchPoint, new Vector3(1.7f, 0, 0.2f));
+                MoveWaypoint(layout.repairBenchPoint, new Vector3(3.5f, 0, 0.8f));
 
                 if (layout.waitingSeats != null && layout.waitingSeats.Length >= 3)
                 {
@@ -143,45 +185,44 @@ namespace ElectronicsRepairTycoon.Systems
         private void CreateExtraDecor()
         {
             // --- Workbench area (right side) ---
-            PlaceDecor(CreateToolbox(), new Vector3(5.0f, 0.07f, 1.5f));
-            PlaceDecor(CreateBox(), new Vector3(5.3f, 0.1f, 2.2f));
-            PlaceDecor(CreateBox(), new Vector3(5.0f, 0.3f, 2.0f));
-            PlaceDecor(CreateTrash(), new Vector3(6.0f, 0.1f, 0));
-            // Screwdrivers on the bench top (anchor at y=0 + top local 0.35 + half 0.04 = 0.39)
-            PlaceDecor(CreateScrewdriver(), new Vector3(3.0f, 0.39f, 0.5f));
-            PlaceDecor(CreateScrewdriver(), new Vector3(4.0f, 0.39f, 1.0f));
-            // Parts bin on bench
+            PlaceDecor(CreateToolbox(), new Vector3(5.0f, 0f, 1.5f));
+            PlaceDecor(CreateBox(), new Vector3(5.3f, 0f, 2.2f));
+            PlaceDecor(CreateBox(), new Vector3(5.0f, 0.3f, 2.2f));
+            PlaceDecor(CreateTrash(), new Vector3(6.0f, 0.01f, 0));
+            PlaceDecor(CreateScrewdriver(), new Vector3(3.0f, 0.44f, 0.5f));
+            PlaceDecor(CreateScrewdriver(), new Vector3(4.0f, 0.44f, 1.0f));
             PlaceDecor(CreatePartsBin(), new Vector3(4.7f, 0.39f, 1.2f));
-            // Cord on floor
-            PlaceDecor(CreateExtensionCord(), new Vector3(5.7f, 0.02f, 2.5f));
+            PlaceDecor(CreateExtensionCord(), new Vector3(5.7f, 0.01f, 2.5f));
 
             // --- Counter area (left side) ---
-            // CounterDesk at y=0 + top local 0.35 + half 0.04 = 0.39
             PlaceDecor(CreateMonitor(), new Vector3(-3.2f, 0.39f, 1.42f));
-            PlaceDecor(CreateMug(), new Vector3(-2.5f, 0.39f, 1.3f));
+            PlaceDecor(CreateMug(), new Vector3(-2.5f, 0.43f, 1.3f));
 
-            // --- Ceiling / wall lamps (on floor) ---
+            // --- Floor props ---
             PlaceDecor(CreateLamp(), new Vector3(0, 0, 3.5f));
             PlaceDecor(CreateLamp(), new Vector3(0, 0, -3.5f));
+            PlaceDecor(CreateRug(), new Vector3(-3f, 0.015f, -2f));
 
             // --- Wall decorations ---
             var clock = CreateWallClock();
-            clock.transform.position = new Vector3(-6.8f, 2.2f, 2f);
-            clock.transform.SetParent(transform);
+            clock.transform.SetParent(transform, true);
+            clock.transform.position = new Vector3(-7.02f, 2.2f, 2f);
+            clock.transform.rotation = Quaternion.Euler(0, 0, -90);
 
             var poster = CreatePoster();
-            poster.transform.position = new Vector3(-6.8f, 1f, -0.5f);
-            poster.transform.SetParent(transform);
+            poster.transform.SetParent(transform, true);
+            poster.transform.position = new Vector3(-7.02f, 1.35f, -0.5f);
+            poster.transform.rotation = Quaternion.Euler(0, 90, 0);
 
             // Floor items
-            PlaceDecor(CreateBox(), new Vector3(-5f, 0.1f, -3f));
+            PlaceDecor(CreateBox(), new Vector3(-5f, 0f, -3f));
             PlaceDecor(CreatePartsBin(), new Vector3(2.7f, 0.05f, -2.5f));
         }
 
         private void PlaceDecor(GameObject obj, Vector3 position)
         {
+            obj.transform.SetParent(transform, true);
             obj.transform.position = position;
-            obj.transform.SetParent(transform);
         }
 
         private void InitEffects()

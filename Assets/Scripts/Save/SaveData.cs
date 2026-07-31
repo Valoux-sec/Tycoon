@@ -19,6 +19,10 @@ namespace ElectronicsRepairTycoon.Save
         // Upgrades
         public List<string> purchasedUpgradeIds = new List<string>();
 
+        // Device availability granted by progression (training / machines / research)
+        public List<int> unlockedCategoryIndices = new List<int>();
+        public List<string> unlockedDeviceIds = new List<string>();
+
         // Customer System
         public List<CustomerSaveState> customers = new List<CustomerSaveState>();
         public List<string> customerQueueIds = new List<string>();
@@ -62,6 +66,7 @@ namespace ElectronicsRepairTycoon.Save
     {
         public string id;
         public string customerName;
+        public bool isFemale;
         public int level;
         public float maxPatience;
         public float currentPatience;

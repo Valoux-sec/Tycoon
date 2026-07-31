@@ -201,13 +201,13 @@ namespace ElectronicsRepairTycoon.Managers
             completedTrainingIds.Add(trainingId);
             purchasedIds.Add(trainingId);
 
-            if (def.speedBonus > 0 || def.qualityBonus > 0)
-            {
-                UpgradeManager.Instance?.ApplyGlobalBonus(def.speedBonus, def.qualityBonus);
-            }
+            // Speed/quality bonuses are NOT pushed to UpgradeManager: they are derived from
+            // completedTrainingIds by GetTotalSpeedBonus/GetTotalQualityBonus. Pushing them too
+            // would double-count them during the session and halve them after a reload.
             if (def.unlocksNewDevices)
             {
                 UpgradeManager.Instance?.UnlockCategory(def.unlocksCategory);
+                UpgradeManager.Instance?.UnlockDevices(def.deviceIdsToUnlock);
             }
 
             OnTrainingCompleted?.Invoke(trainingId);
@@ -260,11 +260,8 @@ namespace ElectronicsRepairTycoon.Managers
             if (def == null || MoneyManager.Instance == null) return false;
             if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
 
+            // Bonuses are derived from purchasedIds — see CompleteTraining.
             purchasedIds.Add(toolId);
-            if (def.speedBonus > 0 || def.qualityBonus > 0)
-            {
-                UpgradeManager.Instance?.ApplyGlobalBonus(def.speedBonus, def.qualityBonus);
-            }
 
             OnProgressionChanged?.Invoke();
             Debug.Log($"Tool purchased: {def.name}");
@@ -304,11 +301,8 @@ namespace ElectronicsRepairTycoon.Managers
             if (def == null || MoneyManager.Instance == null) return false;
             if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
 
+            // Bonuses are derived from purchasedIds — see CompleteTraining.
             purchasedIds.Add(machineId);
-            if (def.speedBonus > 0 || def.qualityBonus > 0)
-            {
-                UpgradeManager.Instance?.ApplyGlobalBonus(def.speedBonus, def.qualityBonus);
-            }
             if (def.unlocksDeviceCategories != null)
             {
                 foreach (var cat in def.unlocksDeviceCategories)
@@ -677,16 +671,10 @@ namespace ElectronicsRepairTycoon.Managers
             if (def == null || MoneyManager.Instance == null) return false;
             if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
 
+            // Bonuses and cost reduction are derived from completedResearchIds — see CompleteTraining.
             purchasedIds.Add(researchId);
+            completedResearchIds.Add(researchId);
 
-            if (def.speedBonus > 0 || def.qualityBonus > 0)
-            {
-                UpgradeManager.Instance?.ApplyGlobalBonus(def.speedBonus, def.qualityBonus);
-            }
-            if (def.costReduction > 0)
-            {
-                UpgradeManager.Instance?.ApplyCostReduction(def.costReduction);
-            }
             if (def.unlocksDeviceCategories != null)
             {
                 foreach (var cat in def.unlocksDeviceCategories)
@@ -695,7 +683,6 @@ namespace ElectronicsRepairTycoon.Managers
                 }
             }
 
-            completedResearchIds.Add(researchId);
             OnResearchCompleted?.Invoke(researchId);
             OnProgressionChanged?.Invoke();
             Debug.Log($"Research completed: {def.name}");
@@ -932,9 +919,26 @@ namespace ElectronicsRepairTycoon.Managers
             return bonus;
         }
 
+        /// <summary>
+        /// Total parts cost reduction (0..1) granted by completed research. Derived from the
+        /// saved purchase list so it survives a reload identically.
+        /// </summary>
+        public float GetTotalCostReduction()
+        {
+            float reduction = 0;
+            foreach (var id in completedResearchIds)
+            {
+                var r = FindResearch(id);
+                if (r != null) reduction += r.costReduction;
+            }
+            return reduction;
+        }
+
         #endregion
 
         #region Save/Load
+
+        public int SaveLoadOrder => SaveOrder.Progression;
 
         public void SaveState(SaveData saveData)
         {

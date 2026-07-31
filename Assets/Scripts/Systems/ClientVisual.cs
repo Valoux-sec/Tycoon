@@ -118,6 +118,9 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (isDestroying) return;
 
+            if (!isQueued && currentState == ClientVisualState.Waiting && !string.IsNullOrEmpty(customerId))
+                CustomersAtCounter.Add(customerId);
+
             float step = speed * Time.deltaTime;
             Vector3 before = transform.position;
             transform.position = Vector3.MoveTowards(before, targetDestination, step);
@@ -231,11 +234,17 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 isDestroying = true;
                 pendingSeat = null;
-                // Release seat and queue position on leave
+                // Release any slot not already released by LeaveShop()
                 if (occupiedSeat != null && WorkshopLayout.Instance != null)
+                {
                     WorkshopLayout.Instance.ReleaseSeat(occupiedSeat);
+                    occupiedSeat = null;
+                }
                 if (occupiedQueuePos != null && WorkshopLayout.Instance != null)
+                {
                     WorkshopLayout.Instance.ReleaseQueue(occupiedQueuePos);
+                    occupiedQueuePos = null;
+                }
                 Debug.Log($"[Dbg][Client] {customerId} leaving shop, fading out");
                 StartCoroutine(FadeOutAndDestroy());
             }
@@ -336,10 +345,33 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!string.IsNullOrEmpty(customerId))
                 CustomersAtCounter.Remove(customerId);
-            Debug.Log($"[Dbg][Client] {customerId} LeaveShop()");
 
             if (WorkshopLayout.Instance != null)
-                SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
+            {
+                if (occupiedSeat != null)
+                {
+                    WorkshopLayout.Instance.ReleaseSeat(occupiedSeat);
+                    occupiedSeat = null;
+                }
+
+                if (occupiedQueuePos != null)
+                {
+                    WorkshopLayout.Instance.ReleaseQueue(occupiedQueuePos);
+                    occupiedQueuePos = null;
+                }
+            }
+
+            pendingSeat = null;
+            Debug.Log($"[Dbg][Client] {customerId} LeaveShop(), waiting slot released");
+
+            if (WorkshopLayout.Instance == null || WorkshopLayout.Instance.entrancePoint == null)
+            {
+                isDestroying = true;
+                Destroy(gameObject);
+                return;
+            }
+
+            SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
         }
 
         private void OnDestroy()

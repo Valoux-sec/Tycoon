@@ -273,18 +273,20 @@ namespace ElectronicsRepairTycoon.Systems
             float step = speed * Time.deltaTime;
             transform.position = Vector3.MoveTowards(transform.position, targetDestination, step);
 
-            float distanceToTarget = Vector3.Distance(transform.position, targetDestination);
+            Vector3 horizontalOffset = transform.position - targetDestination;
+            horizontalOffset.y = 0f;
+            float distanceToTarget = horizontalOffset.magnitude;
 
-            if (distanceToTarget > 0.1f)
-            {
-                SetState(TechVisualState.Walking);
-            }
-            else if (isRepairing)
+            if (isRepairing && distanceToTarget <= 0.2f)
             {
                 Vector3 pos = targetBench.transform.position + benchOffset;
                 pos.y = 0f;
                 idlePosition = pos;
                 SetState(TechVisualState.Repairing);
+            }
+            else if (distanceToTarget > 0.2f)
+            {
+                SetState(TechVisualState.Walking);
             }
             else
             {
@@ -335,28 +337,34 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void SetState(TechVisualState newState)
         {
-            if (currentState == newState) return;
+            bool stateChanged = currentState != newState;
             currentState = newState;
-            Debug.Log($"[Dbg][Tech] {employeeId} state -> {newState}");
+            if (stateChanged)
+                Debug.Log($"[Dbg][Tech] {employeeId} state -> {newState}");
 
-            if (animator == null) return;
+            if (animator == null)
+                animator = GetComponentInChildren<CharacterAnimator3D>();
 
-            switch (newState)
+            if (animator != null)
             {
-                case TechVisualState.Idle:
-                    animator.State = CharAnimState.Idle;
-                    break;
-                case TechVisualState.Walking:
-                    animator.State = CharAnimState.Walk;
-                    break;
-                case TechVisualState.Repairing:
-                    animator.State = CharAnimState.Repair;
-                    break;
+                CharAnimState animatorState = CharAnimState.Idle;
+                switch (newState)
+                {
+                    case TechVisualState.Idle:
+                        animatorState = CharAnimState.Idle;
+                        break;
+                    case TechVisualState.Walking:
+                        animatorState = CharAnimState.Walk;
+                        break;
+                    case TechVisualState.Repairing:
+                        animatorState = CharAnimState.Repair;
+                        break;
+                }
+
+                if (animator.State != animatorState)
+                    animator.State = animatorState;
             }
 
-            // Hide donut only when entering Idle (no active repair).
-            // Walking during an active repair must NOT hide the donut —
-            // that would cause a show/hide loop resetting progress each frame.
             if (newState == TechVisualState.Idle && donut != null && !donut.IsCompleting)
             {
                 Debug.Log($"[TechnicianVisual] Hiding donut for {employeeId} on Idle state.");
