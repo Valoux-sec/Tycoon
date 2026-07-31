@@ -45,7 +45,10 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Start()
         {
-            targetCamera = Camera.main;
+            targetCamera = ResolveTargetCamera();
+            Debug.Log(targetCamera != null
+                ? $"[Dbg][Occ] Camera active: {targetCamera.name} ({targetCamera.transform.position})"
+                : "[Dbg][Occ] No active camera found");
 
             var existingTargets = FindObjectsByType<OcclusionTarget>();
             foreach (var t in existingTargets)
@@ -74,8 +77,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Update()
         {
-            if (targetCamera == null)
-                targetCamera = Camera.main;
+            if (targetCamera == null || !targetCamera.isActiveAndEnabled)
+                targetCamera = ResolveTargetCamera();
             if (targetCamera == null) return;
 
             timer += Time.deltaTime;
@@ -96,7 +99,11 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CheckOcclusionScreenSpace()
         {
-            if (targets.Count == 0 || allOccludables.Count == 0) return;
+            if (targets.Count == 0 || allOccludables.Count == 0)
+            {
+                ClearActiveOccluders();
+                return;
+            }
 
             var newOccluders = new HashSet<OccludableObject>();
 
@@ -119,16 +126,51 @@ namespace ElectronicsRepairTycoon.Systems
             foreach (var occ in activeOccluders)
             {
                 if (occ != null && !newOccluders.Contains(occ))
+                {
                     occ.SetTargetAlpha(1f);
+                    Debug.Log($"[Dbg][Occ] {occ.name} -> opaque");
+                }
             }
 
             foreach (var occ in newOccluders)
             {
-                if (occ != null)
+                if (occ != null && !activeOccluders.Contains(occ))
+                {
                     occ.SetTargetAlpha(minAlpha);
+                    Debug.Log($"[Dbg][Occ] {occ.name} -> transparent ({minAlpha:F2})");
+                }
             }
 
             activeOccluders = newOccluders;
+        }
+
+        private Camera ResolveTargetCamera()
+        {
+            var main = Camera.main;
+            if (main != null && main.isActiveAndEnabled) return main;
+
+            var cameras = Camera.allCameras;
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                if (cameras[i] != null && cameras[i].isActiveAndEnabled)
+                    return cameras[i];
+            }
+
+            return null;
+        }
+
+        private void ClearActiveOccluders()
+        {
+            foreach (var occ in activeOccluders)
+            {
+                if (occ != null)
+                {
+                    occ.SetTargetAlpha(1f);
+                    Debug.Log($"[Dbg][Occ] {occ.name} -> opaque (targets cleared)");
+                }
+            }
+
+            activeOccluders.Clear();
         }
     }
 }

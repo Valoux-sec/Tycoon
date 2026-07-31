@@ -53,30 +53,10 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void UpdateWallsAndFloor(ShopLevelDef level)
         {
-            var wallLeft = GameObject.Find("Wall_Left");
-            if (wallLeft != null)
-            {
-                var mr = wallLeft.GetComponent<MeshRenderer>();
-                if (mr != null) mr.material.color = level.wallColor;
-            }
-            var wallRight = GameObject.Find("Wall_Right");
-            if (wallRight != null)
-            {
-                var mr = wallRight.GetComponent<MeshRenderer>();
-                if (mr != null) mr.material.color = level.wallColor;
-            }
-            var wallTop = GameObject.Find("Wall_Top");
-            if (wallTop != null)
-            {
-                var mr = wallTop.GetComponent<MeshRenderer>();
-                if (mr != null) mr.material.color = level.wallColor;
-            }
-            var wallBottom = GameObject.Find("Wall_Bottom");
-            if (wallBottom != null)
-            {
-                var mr = wallBottom.GetComponent<MeshRenderer>();
-                if (mr != null) mr.material.color = level.wallColor;
-            }
+            SetWallColor("Wall_Left", level.wallColor);
+            SetWallColor("Wall_Right", level.wallColor);
+            SetWallColor("Wall_Top", level.wallColor);
+            SetWallColor("Wall_Bottom", level.wallColor);
 
             var floor3d = GameObject.Find("Floor3D");
             if (floor3d != null)
@@ -84,6 +64,23 @@ namespace ElectronicsRepairTycoon.Systems
                 var mr = floor3d.GetComponent<MeshRenderer>();
                 if (mr != null) mr.material.color = level.floorColor;
             }
+        }
+
+        private void SetWallColor(string wallName, Color color)
+        {
+            var wall = GameObject.Find(wallName);
+            if (wall == null) return;
+
+            var occludable = wall.GetComponent<OccludableObject>();
+            if (occludable != null)
+            {
+                occludable.SetBaseColor(color);
+                return;
+            }
+
+            var renderer = wall.GetComponent<MeshRenderer>();
+            if (renderer != null)
+                renderer.material.color = color;
         }
 
         private void ApplyVisualChange(VisualChange change)
@@ -100,10 +97,16 @@ namespace ElectronicsRepairTycoon.Systems
             if (change.createIfMissing || change.newScale != Vector3.one)
                 go.transform.localScale = change.newScale;
 
-            var mr = go.GetComponent<MeshRenderer>();
-            if (mr != null && mr.sharedMaterial != null)
+            var occludable = go.GetComponent<OccludableObject>();
+            if (occludable != null)
             {
-                mr.sharedMaterial.color = change.newColor;
+                occludable.SetBaseColor(change.newColor);
+            }
+            else
+            {
+                var mr = go.GetComponent<MeshRenderer>();
+                if (mr != null && mr.sharedMaterial != null)
+                    mr.sharedMaterial.color = change.newColor;
             }
         }
 
