@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
+using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.Save
@@ -69,6 +70,36 @@ namespace ElectronicsRepairTycoon.Save
         }
 
         /// <summary>
+        /// Resets every runtime manager to the same empty state used by Nouvelle partie.
+        /// </summary>
+        public void StartFreshGame()
+        {
+            if (MoneyManager.Instance != null)
+                MoneyManager.Instance.ResetStats();
+
+            Building.ResetRepairRegistry();
+            ClientVisual.ResetCounterRegistry();
+
+            var emptyData = new SaveData();
+            foreach (var saveable in CollectSaveables())
+            {
+                try
+                {
+                    saveable.LoadState(emptyData);
+                }
+                catch (System.Exception ex)
+                {
+                    var mono = saveable as MonoBehaviour;
+                    string who = mono != null ? $"{mono.GetType().Name} ({mono.name})" : saveable.GetType().Name;
+                    Debug.LogError($"Fresh game reset failed on {who}: {ex}");
+                }
+            }
+
+            RunPostLoadSync();
+            Debug.Log("Starting fresh game profile with default state.");
+        }
+
+        /// <summary>
         /// Loads the game state from JSON if it exists.
         /// </summary>
         /// <returns>True if load was successful, false otherwise.</returns>
@@ -84,6 +115,8 @@ namespace ElectronicsRepairTycoon.Save
             {
                 string json = File.ReadAllText(saveFilePath);
                 SaveData data = JsonUtility.FromJson<SaveData>(json);
+                Building.ResetRepairRegistry();
+                ClientVisual.ResetCounterRegistry();
 
                 // Apply player data to MoneyManager
                 if (MoneyManager.Instance != null)

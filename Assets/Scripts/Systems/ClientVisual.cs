@@ -43,6 +43,11 @@ namespace ElectronicsRepairTycoon.Systems
         // Tracks customers that have arrived at the counter/waiting area and are ready for service.
         public static readonly HashSet<string> CustomersAtCounter = new HashSet<string>();
 
+        public static void ResetCounterRegistry()
+        {
+            CustomersAtCounter.Clear();
+        }
+
         public void SetAnimator(CharacterAnimator3D a)
         {
             animator = a;
