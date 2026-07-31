@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
+using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.Save
 {
@@ -56,13 +58,9 @@ namespace ElectronicsRepairTycoon.Save
             }
 
             // Gather building data from registered ISaveables
-            var saveables = FindObjectsByType<MonoBehaviour>();
-            foreach (var mono in saveables)
+            foreach (var saveable in CollectSaveables())
             {
-                if (mono is ISaveable saveable)
-                {
-                    saveable.SaveState(data);
-                }
+                saveable.SaveState(data);
             }
 
             string json = JsonUtility.ToJson(data, true);
@@ -102,22 +100,22 @@ namespace ElectronicsRepairTycoon.Save
                     );
                 }
 
-                // Apply building data to registered ISaveables
-                var saveables = FindObjectsByType<MonoBehaviour>();
-                foreach (var mono in saveables)
+                // Apply building data to registered ISaveables, in SaveOrder.
+                foreach (var saveable in CollectSaveables())
                 {
-                    if (mono is ISaveable saveable)
+                    try
                     {
-                        try
-                        {
-                            saveable.LoadState(data);
-                        }
-                        catch (System.Exception ex)
-                        {
-                            Debug.LogError($"LoadState failed on {mono.GetType().Name} ({mono.name}): {ex}");
-                        }
+                        saveable.LoadState(data);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        var mono = saveable as MonoBehaviour;
+                        string who = mono != null ? $"{mono.GetType().Name} ({mono.name})" : saveable.GetType().Name;
+                        Debug.LogError($"LoadState failed on {who}: {ex}");
                     }
                 }
+
+                RunPostLoadSync();
 
                 Debug.Log("Game loaded successfully.");
                 return true;
@@ -126,6 +124,44 @@ namespace ElectronicsRepairTycoon.Save
             {
                 Debug.LogError($"Failed to load game: {e.Message}");
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// Collects every ISaveable in the scene sorted by <see cref="ISaveable.SaveLoadOrder"/>,
+        /// so save/load dispatch never depends on the undefined FindObjectsByType order.
+        /// </summary>
+        private List<ISaveable> CollectSaveables()
+        {
+            var result = new List<ISaveable>();
+            foreach (var mono in FindObjectsByType<MonoBehaviour>())
+            {
+                if (mono is ISaveable saveable) result.Add(saveable);
+            }
+            result.Sort((a, b) => a.SaveLoadOrder.CompareTo(b.SaveLoadOrder));
+            return result;
+        }
+
+        /// <summary>
+        /// Reconciles the systems that cannot be restored by LoadState alone: bench/employee
+        /// assignments, the bench registry, and the 2D visuals.
+        /// </summary>
+        private void RunPostLoadSync()
+        {
+            if (EmployeeManager.Instance != null)
+            {
+                EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
+            }
+
+            if (ProductionSystem.Instance != null)
+            {
+                ProductionSystem.Instance.FindActiveBuildings();
+            }
+
+            var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
+            if (bridge != null)
+            {
+                bridge.ResyncAll();
             }
         }
     }

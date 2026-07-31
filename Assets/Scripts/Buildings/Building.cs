@@ -307,6 +307,8 @@ namespace ElectronicsRepairTycoon.Buildings
 
         #region Save/Load System (ISaveable)
 
+        public int SaveLoadOrder => SaveOrder.Buildings;
+
         public void SaveState(SaveData saveData)
         {
             string id = BuildingId;

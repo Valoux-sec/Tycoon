@@ -275,9 +275,21 @@ namespace ElectronicsRepairTycoon.Systems
             return ray.GetPoint(t);
         }
 
+        /// <summary>
+        /// Position an isometric camera must sit at so that its view ray hits <paramref name="focus"/>
+        /// at ground level. A camera parked at the world origin looks far outside the room.
+        /// </summary>
+        public static Vector3 FramePosition(Vector3 focus, float tiltAngle, float yawAngle, float height)
+        {
+            Vector3 forward = Quaternion.Euler(tiltAngle, yawAngle, 0) * Vector3.forward;
+            float drop = Mathf.Max(0.001f, -forward.y);
+            return focus - forward * (height / drop);
+        }
+
         public void ResetPosition()
         {
-            targetCameraPos = new Vector3(0, 10, 0);
+            Vector3 euler = transform.rotation.eulerAngles;
+            targetCameraPos = FramePosition(Vector3.zero, euler.x, euler.y, 10f);
             transform.position = targetCameraPos;
             cam.orthographicSize = 7.5f;
             dragVelocity = Vector3.zero;

@@ -12,6 +12,8 @@ namespace ElectronicsRepairTycoon.Systems
 {
     public class WorkshopSceneBootstrap : MonoBehaviour
     {
+        private bool initialized = false;
+
         private void Awake()
         {
             FixInputModule();
@@ -20,17 +22,24 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Start()
         {
+            EnsureInitialized();
+        }
+
+        /// <summary>
+        /// Explicit, idempotent boot sequence. Called by GameManager.Start() BEFORE
+        /// SaveManager.LoadGame() so every ISaveable (ProgressionManager, the runtime
+        /// Building components...) already exists when LoadState is dispatched.
+        /// Order: data pools -> progression managers -> 3D environment and benches -> UI -> occlusion.
+        /// </summary>
+        public void EnsureInitialized()
+        {
+            if (initialized) return;
+            initialized = true;
+
             InitializeData();
-            Enable3D();
             SetupProgression();
+            Enable3D();
             SetupUI();
-            // Ensure camera is set up before occlusion manager
-            var iso = GetComponent<IsometricSetup>();
-            if (iso != null)
-            {
-                iso.SetupCamera();
-                iso.SetupLighting();
-            }
             SetupOcclusion();
         }
 
@@ -42,12 +51,14 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void Enable3D()
         {
-            if (GetComponent<IsometricSetup>() == null)
-            {
-                gameObject.AddComponent<IsometricSetup>();
-            }
             var iso = GetComponent<IsometricSetup>();
-            iso.Create3DEnvironment();
+            if (iso == null)
+            {
+                iso = gameObject.AddComponent<IsometricSetup>();
+            }
+            // RunSetup covers camera, lighting, waypoint conversion and the 3D environment
+            // in the correct order, and is idempotent.
+            iso.RunSetup();
         }
 
         private void SetupUI()

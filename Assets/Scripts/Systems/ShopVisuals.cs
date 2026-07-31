@@ -128,9 +128,16 @@ namespace ElectronicsRepairTycoon.Systems
                 return;
             }
 
+            // Guard against duplicates: OnWorkbenchAdded is reachable both from the
+            // OnWorkbenchPurchased event and from UpdateExistingWorkbenches(), which runs on
+            // every ApplyShopLevel(). Two Building components sharing a BuildingId would make
+            // two technicians work the same job.
+            if (BenchExists(benchId)) return;
+
             var benchGo = new GameObject($"Workbench_{benchId}");
+            benchGo.transform.SetParent(transform, true);
             benchGo.transform.position = new Vector3(def.placementPosition.x, 0f, def.placementPosition.z);
-            benchGo.transform.SetParent(transform);
+            benchGo.transform.localScale = Vector3.one;
 
             // Use the same detailed bench model as the main bench, scaled by level.
             float benchScale = 1f + (def.level - 1) * 0.1f;
@@ -142,7 +149,6 @@ namespace ElectronicsRepairTycoon.Systems
 
             var building = benchGo.AddComponent<Buildings.Building>();
             building.SetBuildingId(benchId);
-            benchGo.name = $"Bench_{benchId}";
 
             var layout = FindAnyObjectByType<Buildings.WorkshopLayout>();
             if (layout != null)
@@ -184,15 +190,26 @@ namespace ElectronicsRepairTycoon.Systems
             if (purchased == null) return;
             foreach (var bench in purchased)
             {
-                // bench_1 lives on RepairBenchVisual, not as a separate Workbench_ GameObject.
-                var existing = (bench.id == "bench_1")
-                    ? GameObject.Find("RepairBenchVisual")
-                    : GameObject.Find($"Workbench_{bench.id}");
-                if (existing == null)
+                if (!BenchExists(bench.id))
                 {
                     OnWorkbenchAdded(bench.id);
                 }
             }
+        }
+
+        /// <summary>
+        /// Existence check based on the functional BuildingId rather than the GameObject name:
+        /// GameObject.Find misses inactive objects and breaks as soon as a bench is renamed.
+        /// </summary>
+        private static bool BenchExists(string benchId)
+        {
+            if (string.IsNullOrEmpty(benchId)) return false;
+            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Include);
+            foreach (var b in benches)
+            {
+                if (b != null && b.BuildingId == benchId) return true;
+            }
+            return false;
         }
 
         private void PlacePurchasedItems()
@@ -243,23 +260,72 @@ namespace ElectronicsRepairTycoon.Systems
             var existing = GameObject.Find($"Deco_{def.id}");
             if (existing != null) return;
 
+            if (def.id == "deco_clock" && GameObject.Find("WallClock") != null)
+                return;
+
             var go = new GameObject($"Deco_{def.id}");
+            go.transform.SetParent(transform, true);
             go.transform.position = def.placementPosition;
             go.transform.localScale = def.placementScale;
-            go.transform.SetParent(transform);
 
+            var model = CreateDecorationModel(def);
+            model.transform.SetParent(go.transform, false);
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one;
+            ApplyWallDecorationRotation(model.transform, def);
+        }
+
+        private void ApplyWallDecorationRotation(Transform model, DecorationDef def)
+        {
+            Vector3 position = def.placementPosition;
+            bool onLeftOrRightWall = Mathf.Abs(Mathf.Abs(position.x) - 7f) < 0.75f;
+            bool onTopOrBottomWall = Mathf.Abs(Mathf.Abs(position.z) - 4f) < 0.75f;
+            if (!onLeftOrRightWall && !onTopOrBottomWall) return;
+
+            string key = string.IsNullOrEmpty(def.visualPrefabType)
+                ? def.id.ToLowerInvariant()
+                : def.visualPrefabType.ToLowerInvariant();
+            bool isClock = key.Contains("clock");
+
+            if (onLeftOrRightWall)
+            {
+                model.localRotation = isClock
+                    ? Quaternion.Euler(0f, 0f, position.x < 0f ? -90f : 90f)
+                    : Quaternion.Euler(0f, position.x < 0f ? 90f : -90f, 0f);
+            }
+            else if (isClock)
+            {
+                model.localRotation = Quaternion.Euler(position.z < 0f ? 90f : -90f, 0f, 0f);
+            }
+            else
+            {
+                model.localRotation = position.z < 0f
+                    ? Quaternion.identity
+                    : Quaternion.Euler(0f, 180f, 0f);
+            }
+        }
+
+        private GameObject CreateDecorationModel(DecorationDef def)
+        {
+            string key = string.IsNullOrEmpty(def.visualPrefabType)
+                ? def.id.ToLowerInvariant()
+                : def.visualPrefabType.ToLowerInvariant();
+
+            if (key.Contains("plant"))
+                return ModelGenerator.CreatePlant(0.8f);
+            if (key.Contains("clock"))
+                return ModelGenerator.CreateWallClock();
+            if (key.Contains("painting") || key.Contains("poster") || key.Contains("logo") || key.Contains("neon"))
+                return ModelGenerator.CreatePoster();
+
+            var fallback = new GameObject("DecorationModel");
             var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            cube.transform.SetParent(go.transform);
-            cube.transform.localPosition = Vector3.zero;
-            cube.transform.localScale = Vector3.one;
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.color = new Color(
-                UnityEngine.Random.Range(0.3f, 0.9f),
-                UnityEngine.Random.Range(0.3f, 0.9f),
-                UnityEngine.Random.Range(0.3f, 0.9f)
-            );
-            mat.SetFloat("_Smoothness", 0.4f);
-            cube.GetComponent<MeshRenderer>().material = mat;
+            cube.transform.SetParent(fallback.transform, false);
+            cube.transform.localPosition = new Vector3(0, 0.25f, 0);
+            cube.transform.localScale = new Vector3(0.8f, 0.5f, 0.12f);
+            cube.GetComponent<MeshRenderer>().material = ModelGenerator.NewMat(new Color(0.45f, 0.32f, 0.22f), 0.25f);
+            return fallback;
         }
 
         private void PlaceMachineVisual(MachineDef def)
@@ -268,9 +334,9 @@ namespace ElectronicsRepairTycoon.Systems
             if (existing != null) return;
 
             var go = new GameObject($"Machine_{def.id}");
+            go.transform.SetParent(transform, true);
             go.transform.position = def.placementPosition;
             go.transform.localScale = def.placementScale;
-            go.transform.SetParent(transform);
 
             var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
             body.transform.SetParent(go.transform);
@@ -297,9 +363,9 @@ namespace ElectronicsRepairTycoon.Systems
             if (existing != null) return;
 
             var go = new GameObject($"Reception_{def.id}");
+            go.transform.SetParent(transform, true);
             go.transform.position = def.placementPosition;
             go.transform.localScale = def.placementScale;
-            go.transform.SetParent(transform);
 
             var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
             cube.transform.SetParent(go.transform);
@@ -317,13 +383,24 @@ namespace ElectronicsRepairTycoon.Systems
             if (existing != null) return;
 
             var go = new GameObject($"Tool_{def.id}");
+            go.transform.SetParent(transform, true);
             go.transform.position = def.shelfPosition;
             go.transform.localScale = def.shelfScale;
-            go.transform.SetParent(transform);
 
-            var toolObj = ModelGenerator.CreateToolbox();
-            toolObj.transform.SetParent(go.transform);
+            GameObject toolObj;
+            string toolType = string.IsNullOrEmpty(def.visualPrefabType)
+                ? "toolbox"
+                : def.visualPrefabType.ToLowerInvariant();
+            if (toolType.Contains("screwdriver"))
+                toolObj = ModelGenerator.CreateScrewdriver();
+            else if (toolType.Contains("monitor"))
+                toolObj = ModelGenerator.CreateMonitor();
+            else
+                toolObj = ModelGenerator.CreateToolbox();
+
+            toolObj.transform.SetParent(go.transform, false);
             toolObj.transform.localPosition = Vector3.zero;
+            toolObj.transform.localRotation = Quaternion.identity;
             toolObj.transform.localScale = Vector3.one;
 
             var toolRenderer = toolObj.GetComponentInChildren<MeshRenderer>();
