@@ -54,18 +54,12 @@ namespace ElectronicsRepairTycoon.Systems
         {
             this.customerId = customerId;
             transform.position = spawnPos;
+            Debug.Log($"[Dbg][Client] {customerId} Initialize() at {spawnPos}");
 
             if (animator == null)
                 animator = GetComponentInChildren<CharacterAnimator3D>();
 
             if (WorkshopLayout.Instance == null) return;
-
-            // No technician available: turn the client away immediately.
-            if (EmployeeManager.Instance != null && !EmployeeManager.Instance.IsAnyTechnicianAvailable())
-            {
-                LeaveShop();
-                return;
-            }
 
             // If any bench is currently repairing, this client must queue
             if (IsTechnicianBusy())
@@ -75,12 +69,15 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     isQueued = true;
                     occupiedQueuePos = queuePos;
+                    Debug.Log($"[Dbg][Client] {customerId} queued at {queuePos.name} (pos {queuePos.position})");
                     SetDestination(queuePos.position, ClientVisualState.Walking);
                     return;
                 }
                 // Queue full — go to counter anyway (will wait on seat)
+                Debug.Log($"[Dbg][Client] {customerId} queue full, going to counter anyway");
             }
 
+            Debug.Log($"[Dbg][Client] {customerId} walking to counter {WorkshopLayout.Instance.counterPoint.position}");
             SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
         }
 
@@ -101,11 +98,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!isQueued) return;
 
-            if (EmployeeManager.Instance != null && !EmployeeManager.Instance.IsAnyTechnicianAvailable())
-            {
-                LeaveShop();
-                return;
-            }
+            Debug.Log($"[Dbg][Client] {customerId} AdvanceToCounter()");
             isQueued = false;
             if (occupiedQueuePos != null && WorkshopLayout.Instance != null)
             {
@@ -165,6 +158,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void OnArrivedAtDestination()
         {
+            Debug.Log($"[Dbg][Client] {customerId} arrived (state={currentState}, isQueued={isQueued}, dest={targetDestination})");
             if (currentState == ClientVisualState.Walking)
             {
                 // If queued, client just arrived at queue position — stay standing (not sitting)
@@ -183,6 +177,7 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     occupiedSeat = seat;
                     Vector3 seatFront = seat.position + new Vector3(0, 0, 0.8f);
+                    Debug.Log($"[Dbg][Client] {customerId} walking to seat {seat.name} front {seatFront}");
                     SetDestination(seatFront, ClientVisualState.Waiting);
                 }
                 else
@@ -198,6 +193,7 @@ namespace ElectronicsRepairTycoon.Systems
                 // Client has reached a waiting seat/counter area and is ready for service.
                 if (!string.IsNullOrEmpty(customerId))
                     CustomersAtCounter.Add(customerId);
+                Debug.Log($"[Dbg][Client] {customerId} seated at counter, CustomersAtCounter now contains {customerId}: {CustomersAtCounter.Contains(customerId)}");
             }
             else if (currentState == ClientVisualState.Leaving)
             {
@@ -207,6 +203,7 @@ namespace ElectronicsRepairTycoon.Systems
                     WorkshopLayout.Instance.ReleaseSeat(occupiedSeat);
                 if (occupiedQueuePos != null && WorkshopLayout.Instance != null)
                     WorkshopLayout.Instance.ReleaseQueue(occupiedQueuePos);
+                Debug.Log($"[Dbg][Client] {customerId} leaving shop, fading out");
                 StartCoroutine(FadeOutAndDestroy());
             }
         }
@@ -287,6 +284,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!string.IsNullOrEmpty(customerId))
                 CustomersAtCounter.Remove(customerId);
+            Debug.Log($"[Dbg][Client] {customerId} LeaveShop()");
 
             if (WorkshopLayout.Instance != null)
                 SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
@@ -296,6 +294,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!string.IsNullOrEmpty(customerId))
                 CustomersAtCounter.Remove(customerId);
+            Debug.Log($"[Dbg][Client] {customerId} OnDestroy(), CustomersAtCounter has {customerId}: {CustomersAtCounter.Contains(customerId)}");
         }
     }
 }

@@ -150,6 +150,9 @@ namespace ElectronicsRepairTycoon.Systems
                 RegisterBenchWaypoint(benchId, def.placementPosition + new Vector3(-1.8f, 0, -0.6f));
             }
 
+            if (EmployeeManager.Instance != null)
+                EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
+
             Debug.Log($"Workbench visual created: {def.name} at {def.placementPosition}");
         }
 

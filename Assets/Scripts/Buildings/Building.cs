@@ -124,6 +124,7 @@ namespace ElectronicsRepairTycoon.Buildings
             }
             OnWorkstationStateChanged?.Invoke(this);
             OnRepairProgressChanged?.Invoke(0, activeJob.baseRepairTime);
+            Debug.Log($"[Dbg][Repair] {BuildingId} AssignJob {job.deviceDataId} (jobId {job.jobId}) for customer {job.customerId}, duration {job.baseRepairTime}s");
             return true;
         }
 
@@ -137,6 +138,7 @@ namespace ElectronicsRepairTycoon.Buildings
         {
             if (activeJob == null) return;
 
+            Debug.Log($"[Dbg][Repair] {BuildingId} CancelRepair job {activeJob.jobId} ({activeJob.deviceDataId}) for customer {activeJob.customerId}");
             if (!string.IsNullOrEmpty(activeJob.customerId))
             {
                 customersInRepair.Remove(activeJob.customerId);
@@ -158,6 +160,7 @@ namespace ElectronicsRepairTycoon.Buildings
             if (activeJob == null) return;
 
             activeJob.state = RepairState.Completed;
+            Debug.Log($"[Dbg][Repair] {BuildingId} CompleteRepair job {activeJob.jobId} ({activeJob.deviceDataId}) for customer {activeJob.customerId}");
 
             // Fetch device details
             DeviceData device = null;

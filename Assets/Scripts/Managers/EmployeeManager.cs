@@ -104,6 +104,41 @@ namespace ElectronicsRepairTycoon.Managers
         }
 
         /// <summary>
+        /// Reassigns any hired employee that lost its bench (empty or stale assignment).
+        /// Also repairs the dict vs Building-field desync: when a bench is created at
+        /// runtime AFTER save load, LoadState records the assignment in the dict but
+        /// cannot set the (not-yet-existing) Building component, so the bench's
+        /// AssignedEmployeeId stays empty. Called after save load and after new benches
+        /// are created at runtime.
+        /// </summary>
+        public void EnsureAllHiredEmployeesAssigned()
+        {
+            if (hiredEmployees == null) return;
+            foreach (var emp in hiredEmployees)
+            {
+                if (emp == null) continue;
+                string benchId = GetBenchAssignedToEmployee(emp.id);
+                if (IsEmployeeProperlyAssigned(emp.id, benchId)) continue;
+                if (!string.IsNullOrEmpty(benchId))
+                    assignments.Remove(emp.id);
+                AutoAssignToFreeBench(emp);
+            }
+        }
+
+        /// <summary>Returns true if a Building with the given ID exists AND has the employee assigned to it.</summary>
+        private bool IsEmployeeProperlyAssigned(string employeeId, string benchId)
+        {
+            if (string.IsNullOrEmpty(benchId)) return false;
+            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
+            foreach (var b in benches)
+            {
+                if (b != null && b.BuildingId == benchId)
+                    return b.AssignedEmployeeId == employeeId;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Clears all hired employees. Used during save load to rebuild from progression data.
         /// </summary>
         public void ClearHiredEmployees()
@@ -117,7 +152,7 @@ namespace ElectronicsRepairTycoon.Managers
             assignments.Clear();
             if (MoneyManager.Instance != null)
             {
-                MoneyManager.Instance.SetEmployeesCount(0);
+                MoneyManager.Instance.SetEmployeesCount(hiredEmployees.Count);
             }
             OnEmployeesChanged?.Invoke();
         }
@@ -227,15 +262,24 @@ namespace ElectronicsRepairTycoon.Managers
             var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
             foreach (var bench in benches)
             {
-                if (!bench.IsUnlocked || string.IsNullOrEmpty(bench.AssignedEmployeeId))
+                if (!bench.IsUnlocked)
                     continue;
 
                 // free_agent counts as a technician only while no real employees are hired
                 if (bench.AssignedEmployeeId == "free_agent")
                     return true;
 
-                var emp = hiredEmployees.Find(e => e.id == bench.AssignedEmployeeId);
-                if (emp != null)
+                if (!string.IsNullOrEmpty(bench.AssignedEmployeeId))
+                {
+                    var emp = hiredEmployees.Find(e => e.id == bench.AssignedEmployeeId);
+                    if (emp != null) return true;
+                }
+
+                // Fallback: the manager dict is authoritative even when the Building
+                // field is stale (bench created at runtime after LoadState couldn't
+                // set it). Trust the dict + actual bench existence.
+                string empId = GetEmployeeAssignedToBench(bench.BuildingId);
+                if (!string.IsNullOrEmpty(empId) && hiredEmployees.Exists(e => e.id == empId))
                     return true;
             }
             return false;
@@ -350,7 +394,20 @@ namespace ElectronicsRepairTycoon.Managers
                     }
                 }
 
-                if (template == null) continue;
+                // If no template exists yet (the candidates pool may not be populated if
+                // LoadGame runs before data initialization), rebuild a minimal employee from
+                // the save state so hired employees and bench assignments are never dropped.
+                if (template == null)
+                {
+                    template = ScriptableObject.CreateInstance<EmployeeData>();
+                    template.id = eState.employeeId;
+                    template.employeeName = string.IsNullOrEmpty(eState.employeeName) ? eState.employeeId : eState.employeeName;
+                    template.level = Mathf.Max(1, eState.level);
+                    template.dailyWage = 40;
+                    template.speedMultiplier = 1f;
+                    template.qualityBonus = 1f;
+                    template.specialization = DeviceCategory.Smartphone;
+                }
 
                 // Always create a runtime copy so saved level/name are honored and the asset isn't mutated.
                 EmployeeData data = ScriptableObject.CreateInstance<EmployeeData>();
