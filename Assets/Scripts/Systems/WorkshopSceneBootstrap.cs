@@ -39,6 +39,7 @@ namespace ElectronicsRepairTycoon.Systems
             InitializeData();
             SetupProgression();
             Enable3D();
+            SetupExteriorVisuals();
             SetupUI();
             SetupOcclusion();
         }
@@ -59,6 +60,14 @@ namespace ElectronicsRepairTycoon.Systems
             // RunSetup covers camera, lighting, waypoint conversion and the 3D environment
             // in the correct order, and is idempotent.
             iso.RunSetup();
+        }
+
+        private void SetupExteriorVisuals()
+        {
+            var exterior = GetComponent<ElectronicsRepairTycoon.Systems.Exterior.ExteriorEnvironmentController>();
+            if (exterior == null)
+                exterior = gameObject.AddComponent<ElectronicsRepairTycoon.Systems.Exterior.ExteriorEnvironmentController>();
+            exterior.EnsureBuilt();
         }
 
         private void SetupUI()

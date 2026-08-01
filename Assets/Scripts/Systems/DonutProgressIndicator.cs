@@ -168,11 +168,12 @@ namespace ElectronicsRepairTycoon.Systems
         /// Updates the progress value (0.0 to 1.0).
         /// </summary>
         private bool fullFill; // has fill reached 100% (prevent SetProgress from overwriting completion)
+        private const float ProgressCompleteThreshold = 1f;
         public void SetProgress(float t)
         {
             if (!isShown || isCompleting || fullFill || fillRing == null) return;
             fillRing.fillAmount = Mathf.Clamp01(t);
-            if (fillRing.fillAmount >= 1f)
+            if (fillRing.fillAmount >= ProgressCompleteThreshold)
                 fullFill = true;
         }
 
