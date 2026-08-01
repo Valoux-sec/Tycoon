@@ -451,55 +451,15 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void RefreshShopRows(ProgressionManager pm, double money)
         {
-            if (pm.content.shopLevels == null) return;
+            var next = pm.GetNextShopLevel();
+            if (next == null) return;
 
-            float reputation = MoneyManager.Instance != null ? MoneyManager.Instance.Reputation : 0f;
-            var blockedRows = new List<(string key, string label, string price, bool locked, bool canAfford,
-                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)>();
-
-            for (int i = 0; i < pm.content.shopLevels.Count; i++)
-            {
-                var level = pm.content.shopLevels[i];
-                if (level == null) continue;
-
-                bool isOwned = i <= pm.CurrentShopLevelIndex;
-                bool isNext = i == pm.CurrentShopLevelIndex + 1;
-                string key = $"Shop_{level.id}";
-
-                if (isOwned)
-                {
-                    string status = i == pm.CurrentShopLevelIndex ? "Actuel" : "Acquis";
-                    string ownedLabel = $"{level.name} · {level.maxWorkbenches} établis · {level.maxTechnicians} techs";
-                    var row = CreateActionRow(key, ownedLabel, "—", true, false, "Agrandir", null,
-                        menuRows.Count, status);
-                    menuRows.Add(row);
-                    continue;
-                }
-
-                string price = $"Rép. {level.reputationRequired} | {FormatMoney(level.cost)}";
-                bool canAfford = isNext
-                    ? pm.CanUpgradeShop()
-                    : money >= level.cost && reputation >= level.reputationRequired;
-
-                if (isNext)
-                {
-                    string nextLabel = $"{level.name} → {level.maxWorkbenches} établis · {level.maxTechnicians} techs · stock {level.maxStockSize}";
-                    var row = CreateActionRow(key, nextLabel,
-                        price, false, canAfford, "Agrandir", () => pm.UpgradeShop(), menuRows.Count);
-                    menuRows.Add(row);
-                    continue;
-                }
-
-                string blockedLabel = $"{level.name} · {level.maxWorkbenches} établis · {level.maxTechnicians} techs";
-                blockedRows.Add((key, blockedLabel, price, true, false, "Agrandir", "Bloqué", null));
-            }
-
-            foreach (var data in blockedRows)
-            {
-                var row = CreateActionRow(data.key, data.label, data.price, data.locked, data.canAfford,
-                    data.buttonText, data.action, menuRows.Count, data.lockedText);
-                menuRows.Add(row);
-            }
+            bool canUpgrade = pm.CanUpgradeShop();
+            string label = $"{next.name} → {next.maxWorkbenches} établis · {next.maxTechnicians} techs · stock {next.maxStockSize}";
+            string price = $"Rép. {next.reputationRequired} | {FormatMoney(next.cost)}";
+            var row = CreateActionRow("Shop_Next", label, price, false, canUpgrade,
+                "Agrandir", () => pm.UpgradeShop(), menuRows.Count);
+            menuRows.Add(row);
         }
 
         private void RefreshWorkbenchRows(ProgressionManager pm, double money)
