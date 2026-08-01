@@ -140,35 +140,50 @@ namespace ElectronicsRepairTycoon.Systems
             var slot = pm.FindSlot(benchId);
             if (slot == null) return;
 
-            var benchGo = new GameObject($"Workbench_{benchId}");
-            benchGo.transform.SetParent(transform, true);
+            var benchGo = FindPersistentWorkbenchVisual(benchId);
             Vector3 benchPosition;
-            if (IsometricSetup.Instance != null)
+            if (benchGo == null)
             {
-                if (!IsometricSetup.Instance.TryGetWorkbenchPosition(benchId, out benchPosition))
+                benchGo = new GameObject($"Workbench_{benchId}");
+                benchGo.transform.SetParent(transform, true);
+                if (IsometricSetup.Instance != null)
                 {
-                    Destroy(benchGo);
-                    Debug.LogWarning($"Workbench creation skipped: no free position for {benchId}.");
-                    return;
+                    if (!IsometricSetup.Instance.TryGetWorkbenchPosition(benchId, out benchPosition))
+                    {
+                        Destroy(benchGo);
+                        Debug.LogWarning($"Workbench creation skipped: no free position for {benchId}.");
+                        return;
+                    }
                 }
+                else
+                {
+                    benchPosition = slot.placementPosition;
+                }
+                benchGo.transform.position = benchPosition;
             }
             else
             {
-                benchPosition = slot.placementPosition;
+                benchGo.SetActive(true);
+                benchPosition = benchGo.transform.position;
             }
 
             benchPosition.y = 0f;
             benchGo.transform.position = benchPosition;
             benchGo.transform.localScale = Vector3.one;
 
-            // Same detailed model as the main bench; tier is shown by color, not size.
-            ModelGenerator.CreateDetailedBench(benchGo);
+            if (benchGo.transform.Find("BenchModel") == null)
+                ModelGenerator.CreateDetailedBench(benchGo);
 
-            var deviceIcon = new GameObject("ActiveDeviceIcon");
-            deviceIcon.transform.SetParent(benchGo.transform);
-            deviceIcon.transform.localPosition = new Vector3(0, 0.45f, 0);
+            if (benchGo.transform.Find("ActiveDeviceIcon") == null)
+            {
+                var deviceIcon = new GameObject("ActiveDeviceIcon");
+                deviceIcon.transform.SetParent(benchGo.transform);
+                deviceIcon.transform.localPosition = new Vector3(0, 0.45f, 0);
+            }
 
-            var building = benchGo.AddComponent<Buildings.Building>();
+            var building = benchGo.GetComponent<Buildings.Building>();
+            if (building == null)
+                building = benchGo.AddComponent<Buildings.Building>();
             building.SetBuildingId(benchId);
             building.RefreshWorkbenchTier();
             RestoreSavedBuildingState(building);
@@ -241,6 +256,14 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var pm = ProgressionManager.Instance;
             if (pm == null) return;
+
+            foreach (var visual in FindObjectsByType<PersistentWorkbenchVisual>(FindObjectsInactive.Include))
+            {
+                if (visual == null || string.IsNullOrEmpty(visual.BenchId)) continue;
+                if (!pm.IsWorkbenchOwned(visual.BenchId) && visual.GetComponent<Buildings.Building>() == null)
+                    visual.gameObject.SetActive(false);
+            }
+
             foreach (var id in pm.GetPurchasedWorkbenchIds())
             {
                 if (!BenchExists(id))
@@ -251,11 +274,22 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     var bench = FindBench(id);
                     if (bench == null) continue;
+                    bench.gameObject.SetActive(true);
                     bench.RefreshWorkbenchTier();
                     var tier = pm.GetWorkbenchTier(id);
                     if (tier != null) ModelGenerator.ApplyBenchTierColor(bench.gameObject, tier.tierColor);
                 }
             }
+        }
+
+        private static GameObject FindPersistentWorkbenchVisual(string benchId)
+        {
+            foreach (var visual in FindObjectsByType<PersistentWorkbenchVisual>(FindObjectsInactive.Include))
+            {
+                if (visual != null && visual.BenchId == benchId)
+                    return visual.gameObject;
+            }
+            return null;
         }
 
         /// <summary>
@@ -281,7 +315,9 @@ namespace ElectronicsRepairTycoon.Systems
         private void PlacePurchasedItems()
         {
             var pm = ProgressionManager.Instance;
-            if (pm == null) return;
+            if (pm == null || pm.content == null) return;
+
+            SyncPersistentProgressionVisuals(pm);
 
             foreach (var deco in pm.content.decorations)
             {
@@ -320,6 +356,15 @@ namespace ElectronicsRepairTycoon.Systems
         {
             UpdateExistingWorkbenches();
             PlacePurchasedItems();
+        }
+
+        private void SyncPersistentProgressionVisuals(ProgressionManager pm)
+        {
+            foreach (var visual in FindObjectsByType<PersistentProgressionVisual>(FindObjectsInactive.Include))
+            {
+                if (visual == null || string.IsNullOrEmpty(visual.VisualId)) continue;
+                visual.gameObject.SetActive(pm.IsPurchased(visual.VisualId));
+            }
         }
 
         private void PlaceDecorationVisual(DecorationDef def)
