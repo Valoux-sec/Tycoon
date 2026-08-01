@@ -4,14 +4,18 @@ using UnityEngine.UI;
 using TMPro;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Save;
+using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.UI.Inspection
 {
     /// <summary>
     /// New clean top HUD, always visible. Shows money / reputation / level / XP and an
-    /// "Améliorations" button that opens a menu with two tabs — « ÉTABLIS » (purchase /
-    /// upgrade rows opening the 3D inspection flow) and « EMPLOYÉS » (hiring / promotion /
-    /// level-up rows). Coexists with the legacy UIManager HUD until the transition is finished.
+    /// "Améliorations" button that opens a menu with six tabs — « BOUTIQUE » (shop level /
+    /// upgrades), « ÉTABLIS » (purchase / upgrade rows executed through ProgressionManager),
+    /// « EMPLOYÉS » (hiring / promotion / level-up rows), « FORMATION » (cumulative training)
+    ///, « OUTILS » (unique cumulative purchases) and « SYSTÈME » (save, new game and test resources).
+    /// The only screen HUD; repair jobs are selected automatically by staffed workbenches.
     /// </summary>
     public class TopBarHUD : MonoBehaviour
     {
@@ -19,7 +23,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private static readonly Color ActiveTabColor = new Color(0.15f, 0.6f, 0.8f);
         private static readonly Color InactiveTabColor = new Color(0.22f, 0.28f, 0.34f);
 
-        private enum MenuTab { Workbenches, Employees }
+        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, System }
 
         private Canvas canvas;
         private GameObject topBar;
@@ -32,8 +36,12 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private readonly List<GameObject> menuRows = new List<GameObject>();
         private bool menuOpen;
         private MenuTab currentTab = MenuTab.Workbenches;
+        private Button shopTabButton;
         private Button workbenchTabButton;
         private Button employeeTabButton;
+        private Button trainingTabButton;
+        private Button toolsTabButton;
+        private Button systemTabButton;
         private GameObject confirmPanel;
         private TextMeshProUGUI confirmTitleText;
         private TextMeshProUGUI confirmPriceText;
@@ -47,7 +55,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             CreateTopBar();
             CreateMenu();
             CreateConfirmPanel();
-            HideLegacyTopHud();
 
             if (MoneyManager.Instance != null)
             {
@@ -84,8 +91,17 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
         }
 
-        private void OnMoneyChanged(double money) => RefreshStats();
-        private void OnReputationChanged(float reputation) => RefreshStats();
+        private void OnMoneyChanged(double money)
+        {
+            RefreshStats();
+            if (menuOpen) RefreshMenu();
+        }
+
+        private void OnReputationChanged(float reputation)
+        {
+            RefreshStats();
+            if (menuOpen) RefreshMenu();
+        }
         private void OnLevelChanged(int level) => RefreshStats();
         private void OnXPChanged(int xp) => RefreshStats();
         private void OnShopLevelChanged(int levelIndex) => RefreshMenu();
@@ -170,10 +186,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             tabRt.offsetMin = new Vector2(0, -TabBarHeight);
             tabRt.offsetMax = new Vector2(0, 0);
 
-            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-100, 0), new Vector2(180, 30),
+            const float systemTabWidth = 100f;
+            shopTabButton = MakeButton(tabBar, "TabShop", new Vector2(-250, 0), new Vector2(systemTabWidth, 30),
+                InactiveTabColor, "BOUTIQUE", () => SelectTab(MenuTab.Shop));
+            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-150, 0), new Vector2(systemTabWidth, 30),
                 ActiveTabColor, "ÉTABLIS", () => SelectTab(MenuTab.Workbenches));
-            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(80, 0), new Vector2(180, 30),
+            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(-50, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "EMPLOYÉS", () => SelectTab(MenuTab.Employees));
+            trainingTabButton = MakeButton(tabBar, "TabTraining", new Vector2(50, 0), new Vector2(systemTabWidth, 30),
+                InactiveTabColor, "FORMATION", () => SelectTab(MenuTab.Training));
+            toolsTabButton = MakeButton(tabBar, "TabTools", new Vector2(150, 0), new Vector2(systemTabWidth, 30),
+                InactiveTabColor, "OUTILS", () => SelectTab(MenuTab.Tools));
+            systemTabButton = MakeButton(tabBar, "TabSystem", new Vector2(250, 0), new Vector2(systemTabWidth, 30),
+                InactiveTabColor, "SYSTÈME", () => SelectTab(MenuTab.System));
 
             menuPanel.SetActive(false);
         }
@@ -183,6 +208,29 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             menuOpen = !menuOpen;
             if (menuPanel != null) menuPanel.SetActive(menuOpen);
             if (!menuOpen) CancelArmed();
+        }
+
+        private void SaveCurrentGame()
+        {
+            CancelArmed();
+
+            var saveManager = GameManager.Instance != null
+                ? GameManager.Instance.SaveManager
+                : FindAnyObjectByType<SaveManager>();
+            if (saveManager == null)
+            {
+                Debug.LogWarning("[Dbg][Save] Impossible de sauvegarder : SaveManager introuvable.");
+                return;
+            }
+
+            saveManager.SaveGame();
+            Debug.Log("[Dbg][Save] Partie sauvegardée depuis le HUD.");
+        }
+
+        private void ExecuteNewGame()
+        {
+            var restarter = new GameObject("NewGameRestarter");
+            restarter.AddComponent<NewGameRestarter>().Run();
         }
 
         private void CreateConfirmPanel()
@@ -266,6 +314,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void RefreshMenu()
         {
+            CancelArmed();
+
             foreach (var row in menuRows)
             {
                 if (row != null) Destroy(row);
@@ -281,11 +331,23 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
             switch (currentTab)
             {
+                case MenuTab.Shop:
+                    RefreshShopRows(pm, money);
+                    break;
                 case MenuTab.Workbenches:
                     RefreshWorkbenchRows(pm, money);
                     break;
                 case MenuTab.Employees:
                     RefreshEmployeeRows(pm, money);
+                    break;
+                case MenuTab.Training:
+                    RefreshTrainingRows(pm, money);
+                    break;
+                case MenuTab.Tools:
+                    RefreshToolRows(pm, money);
+                    break;
+                case MenuTab.System:
+                    RefreshSystemRows();
                     break;
             }
 
@@ -304,53 +366,280 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void UpdateTabStyles()
         {
+            if (shopTabButton != null && shopTabButton.targetGraphic != null)
+                shopTabButton.targetGraphic.color = currentTab == MenuTab.Shop ? ActiveTabColor : InactiveTabColor;
             if (workbenchTabButton != null && workbenchTabButton.targetGraphic != null)
                 workbenchTabButton.targetGraphic.color = currentTab == MenuTab.Workbenches ? ActiveTabColor : InactiveTabColor;
             if (employeeTabButton != null && employeeTabButton.targetGraphic != null)
                 employeeTabButton.targetGraphic.color = currentTab == MenuTab.Employees ? ActiveTabColor : InactiveTabColor;
+            if (trainingTabButton != null && trainingTabButton.targetGraphic != null)
+                trainingTabButton.targetGraphic.color = currentTab == MenuTab.Training ? ActiveTabColor : InactiveTabColor;
+            if (toolsTabButton != null && toolsTabButton.targetGraphic != null)
+                toolsTabButton.targetGraphic.color = currentTab == MenuTab.Tools ? ActiveTabColor : InactiveTabColor;
+            if (systemTabButton != null && systemTabButton.targetGraphic != null)
+                systemTabButton.targetGraphic.color = currentTab == MenuTab.System ? ActiveTabColor : InactiveTabColor;
+        }
+
+        private void RefreshSystemRows()
+        {
+            var saveRow = CreateActionRow(
+                "System_Save",
+                "Sauvegarder la partie",
+                "Écriture immédiate",
+                false,
+                true,
+                "SAUVEGARDER",
+                SaveCurrentGame,
+                menuRows.Count);
+            menuRows.Add(saveRow);
+
+            var newGameRow = CreateActionRow(
+                "System_NewGame",
+                "Nouvelle partie",
+                "La sauvegarde actuelle sera supprimée",
+                false,
+                true,
+                "RECOMMENCER",
+                ExecuteNewGame,
+                menuRows.Count);
+            menuRows.Add(newGameRow);
+
+            var moneyRow = CreateActionRow(
+                "System_FullMoney",
+                "Plein d’argent",
+                "+1 000 000 €",
+                false,
+                true,
+                "AJOUTER",
+                AddFullMoney,
+                menuRows.Count);
+            menuRows.Add(moneyRow);
+
+            var reputationRow = CreateActionRow(
+                "System_FullReputation",
+                "Pleine réputation",
+                "+1 000 réputation",
+                false,
+                true,
+                "AJOUTER",
+                AddFullReputation,
+                menuRows.Count);
+            menuRows.Add(reputationRow);
+        }
+
+        private void AddFullMoney()
+        {
+            if (MoneyManager.Instance == null) return;
+            MoneyManager.Instance.AddMoney(1000000);
+            Debug.Log("[Dbg][Cheat] +1 000 000 € ajouté depuis le menu système.");
+        }
+
+        private void AddFullReputation()
+        {
+            if (MoneyManager.Instance == null) return;
+            MoneyManager.Instance.AddReputation(1000);
+            Debug.Log("[Dbg][Cheat] +1 000 réputation ajoutée depuis le menu système.");
+        }
+
+        private void RefreshToolRows(ProgressionManager pm, double money)
+        {
+            if (pm.content.tools == null) return;
+
+            var blockedRows = new List<(string key, string label, string price, bool locked, bool canAfford,
+                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)>();
+
+            foreach (var tool in pm.content.tools)
+            {
+                if (tool == null) continue;
+
+                if (pm.IsPurchased(tool.id))
+                {
+                    var ownedRow = CreateActionRow($"Tool_{tool.id}", tool.name, "—", true, false,
+                        "Acheter", null, menuRows.Count, "Possédé");
+                    menuRows.Add(ownedRow);
+                    continue;
+                }
+
+                bool prerequisitesMet = AreToolPrerequisitesMet(pm, tool);
+                string price = FormatMoney(tool.cost);
+                if (!prerequisitesMet)
+                {
+                    blockedRows.Add(($"Tool_{tool.id}", tool.name, price, true, false,
+                        "Acheter", "Bloqué", null));
+                    continue;
+                }
+
+                bool canAfford = pm.CanPurchaseTool(tool.id);
+                var row = CreateActionRow($"Tool_{tool.id}", tool.name, price, false, canAfford,
+                    "Acheter", () => pm.PurchaseTool(tool.id), menuRows.Count);
+                menuRows.Add(row);
+            }
+
+            foreach (var data in blockedRows)
+            {
+                var row = CreateActionRow(data.key, data.label, data.price, data.locked, data.canAfford,
+                    data.buttonText, data.action, menuRows.Count, data.lockedText);
+                menuRows.Add(row);
+            }
+        }
+
+        private static bool AreToolPrerequisitesMet(ProgressionManager pm, ToolDef tool)
+        {
+            if (tool.requiredUpgradeIds == null) return true;
+            foreach (var requiredId in tool.requiredUpgradeIds)
+            {
+                if (!pm.IsPurchased(requiredId)) return false;
+            }
+            return true;
+        }
+
+        private void RefreshTrainingRows(ProgressionManager pm, double money)
+        {
+            if (pm.content.trainingCourses == null) return;
+
+            var blockedRows = new List<(string key, string label, string price, bool locked, bool canAfford,
+                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)>();
+
+            foreach (var training in pm.content.trainingCourses)
+            {
+                if (training == null) continue;
+
+                if (pm.IsTrainingCompleted(training.id))
+                {
+                    var completedRow = CreateActionRow($"Training_{training.id}", training.name, "—", true, false,
+                        "Se former", null, menuRows.Count, "Validée");
+                    menuRows.Add(completedRow);
+                    continue;
+                }
+
+                bool prerequisitesMet = AreTrainingPrerequisitesMet(pm, training);
+                string price = FormatMoney(training.cost);
+                if (!prerequisitesMet)
+                {
+                    blockedRows.Add(($"Training_{training.id}", training.name, price, true, false,
+                        "Se former", "Bloqué", null));
+                    continue;
+                }
+
+                bool canAfford = pm.CanStartTraining(training.id);
+                var row = CreateActionRow($"Training_{training.id}", training.name, price, false, canAfford,
+                    "Se former", () => pm.CompleteTraining(training.id), menuRows.Count);
+                menuRows.Add(row);
+            }
+
+            foreach (var data in blockedRows)
+            {
+                var row = CreateActionRow(data.key, data.label, data.price, data.locked, data.canAfford,
+                    data.buttonText, data.action, menuRows.Count, data.lockedText);
+                menuRows.Add(row);
+            }
+        }
+
+        private static bool AreTrainingPrerequisitesMet(ProgressionManager pm, TrainingDef training)
+        {
+            if (training.requiredTrainingIds == null) return true;
+            foreach (var requiredId in training.requiredTrainingIds)
+            {
+                if (!pm.IsTrainingCompleted(requiredId)) return false;
+            }
+            return true;
+        }
+
+        private void RefreshShopRows(ProgressionManager pm, double money)
+        {
+            var next = pm.GetNextShopLevel();
+            if (next == null) return;
+
+            bool canUpgrade = pm.CanUpgradeShop();
+            string label = $"{next.name} → {next.maxWorkbenches} établis · {next.maxTechnicians} techs · stock {next.maxStockSize}";
+            string price = $"Rép. {next.reputationRequired} | {FormatMoney(next.cost)}";
+            var row = CreateActionRow("Shop_Next", label, price, false, canUpgrade,
+                "Agrandir", () => pm.UpgradeShop(), menuRows.Count);
+            menuRows.Add(row);
         }
 
         private void RefreshWorkbenchRows(ProgressionManager pm, double money)
         {
             bool capacityReached = pm.GetWorkbenchCount() >= pm.GetMaxWorkbenches();
-            var rows = new List<(InspectionTarget target, bool locked, bool canAfford)>();
+            var rows = new List<(string key, string label, string price, bool locked, bool canAfford,
+                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)>();
+            var blockedPurchase = default((string key, string label, string price, bool locked, bool canAfford,
+                string buttonText, string lockedText, UnityEngine.Events.UnityAction action));
+            bool hasBlockedPurchase = false;
+            var nextFreeSlot = pm.GetNextFreeSlot();
 
-            // Buying a bench is always possible while a slot is free and the room has capacity.
-            // At full capacity it is physically impossible → « Bloqué ».
-            var slot = pm.GetNextFreeSlot();
-            if (slot != null)
+            if (pm.content.workbenchSlots != null)
             {
-                var buyTarget = InspectionTarget.ForPurchase(pm, slot);
-                if (buyTarget != null)
-                    rows.Add((buyTarget, capacityReached, money >= buyTarget.cost));
+                foreach (var slot in pm.content.workbenchSlots)
+                {
+                    if (slot == null) continue;
+
+                    if (pm.IsWorkbenchOwned(slot.id))
+                    {
+                        if (pm.IsWorkbenchMaxLevel(slot.id))
+                        {
+                            var tier = pm.GetWorkbenchTier(slot.id);
+                            string tierName = tier != null ? tier.name : "Niveau max";
+                            rows.Add((
+                                $"Max_{slot.id}",
+                                $"Établi {slot.id} ({tierName})",
+                                "—",
+                                true,
+                                false,
+                                "Améliorer",
+                                "Niveau max",
+                                null));
+                            continue;
+                        }
+
+                        var upTarget = InspectionTarget.ForUpgrade(pm, slot.id, slot);
+                        if (upTarget == null) continue;
+                        rows.Add((
+                            $"Upgrade_{upTarget.benchId}",
+                            $"Améliorer {upTarget.benchId} → {upTarget.tier.name}",
+                            FormatMoney(upTarget.cost),
+                            false,
+                            money >= upTarget.cost,
+                            "Améliorer",
+                            "Bloqué",
+                            () => pm.UpgradeWorkbench(upTarget.benchId)));
+                        continue;
+                    }
+
+                    if (nextFreeSlot == null || slot.id != nextFreeSlot.id) continue;
+                    var buyTarget = InspectionTarget.ForPurchase(pm, slot);
+                    if (buyTarget == null) continue;
+
+                    var purchaseRow = (
+                        "Buy_Workbench",
+                        "Nouvel établi basique",
+                        FormatMoney(buyTarget.cost),
+                        capacityReached,
+                        money >= buyTarget.cost,
+                        "Acheter",
+                        "Bloqué",
+                        capacityReached ? null : (UnityEngine.Events.UnityAction)(() => pm.PurchaseWorkbench()));
+
+                    if (capacityReached)
+                    {
+                        blockedPurchase = purchaseRow;
+                        hasBlockedPurchase = true;
+                    }
+                    else
+                    {
+                        rows.Add(purchaseRow);
+                    }
+                }
             }
 
-            // One row per owned bench that still has a tier above it.
-            foreach (var id in pm.GetPurchasedWorkbenchIds())
-            {
-                if (pm.IsWorkbenchMaxLevel(id)) continue;
-                var ownedSlot = pm.FindSlot(id);
-                if (ownedSlot == null) continue;
-                var upTarget = InspectionTarget.ForUpgrade(pm, id, ownedSlot);
-                if (upTarget != null)
-                    rows.Add((upTarget, false, money >= upTarget.cost));
-            }
+            if (hasBlockedPurchase)
+                rows.Add(blockedPurchase);
 
             for (int i = 0; i < rows.Count; i++)
             {
-                var t = rows[i].target;
-                string label = t.kind == InspectionTarget.Kind.Purchase
-                    ? "Nouvel établi basique"
-                    : $"Améliorer {t.benchId} → {t.tier.name}";
-                string rowKey = t.kind == InspectionTarget.Kind.Purchase ? "Buy_Workbench" : $"Upgrade_{t.benchId}";
-                string buttonText = t.kind == InspectionTarget.Kind.Purchase ? "Acheter" : "Améliorer";
-                var row = CreateActionRow(rowKey, label, FormatMoney(t.cost), rows[i].locked, rows[i].canAfford,
-                    buttonText,
-                    () =>
-                    {
-                        if (t.kind == InspectionTarget.Kind.Purchase) pm.PurchaseWorkbench();
-                        else pm.UpgradeWorkbench(t.benchId);
-                    }, i);
+                var data = rows[i];
+                var row = CreateActionRow(data.key, data.label, data.price, data.locked, data.canAfford,
+                    data.buttonText, data.action, i, data.lockedText);
                 menuRows.Add(row);
             }
         }
@@ -477,18 +766,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (reputationText != null) reputationText.text = $"Réputation : {mm.Reputation:F1}";
             if (levelText != null) levelText.text = $"Niveau : {mm.Level}";
             if (xpText != null) xpText.text = $"XP : {mm.XP}";
-        }
-
-        /// <summary>
-        /// Deactivates the legacy top stats bar (HUDPanel with Money/Reputation/Level).
-        /// The new TopBarHUD replaces it during the HUD transition; the rest of the
-        /// legacy UI (buttons, queue panel) is left untouched.
-        /// </summary>
-        private void HideLegacyTopHud()
-        {
-            var legacy = GameObject.Find("HUDPanel");
-            if (legacy != null)
-                legacy.SetActive(false);
         }
 
         private TextMeshProUGUI MakeLabel(GameObject parent, string name, Vector2 pos, Vector2 size)

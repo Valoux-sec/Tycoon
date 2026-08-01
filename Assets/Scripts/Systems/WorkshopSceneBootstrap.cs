@@ -41,7 +41,6 @@ namespace ElectronicsRepairTycoon.Systems
             SetupProgression();
             Enable3D();
             SetupExteriorVisuals();
-            SetupUI();
             SetupInspection();
             SetupOcclusion();
         }
@@ -70,16 +69,6 @@ namespace ElectronicsRepairTycoon.Systems
             if (exterior == null)
                 exterior = gameObject.AddComponent<ElectronicsRepairTycoon.Systems.Exterior.ExteriorEnvironmentController>();
             exterior.EnsureBuilt();
-        }
-
-        private void SetupUI()
-        {
-            if (FindAnyObjectByType<MainProgressionPanel>() == null)
-            {
-                var panelGo = new GameObject("MainProgressionPanel");
-                panelGo.transform.SetParent(transform);
-                panelGo.AddComponent<MainProgressionPanel>();
-            }
         }
 
         private void SetupInspection()

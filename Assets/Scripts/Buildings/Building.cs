@@ -377,7 +377,11 @@ namespace ElectronicsRepairTycoon.Buildings
                 buildingId = id,
                 level = ProgressionManager.Instance != null ? ProgressionManager.Instance.GetWorkbenchLevel(id) : 1,
                 isUnlocked = isUnlocked,
-                assignedEmployeeId = assignedEmployeeId
+                assignedEmployeeId = assignedEmployeeId,
+                hasSavedPosition = true,
+                positionX = transform.position.x,
+                positionY = transform.position.y,
+                positionZ = transform.position.z
             };
 
             if (activeJob != null)
@@ -410,6 +414,10 @@ namespace ElectronicsRepairTycoon.Buildings
             {
                 isUnlocked = state.isUnlocked;
                 assignedEmployeeId = state.assignedEmployeeId;
+                if (state.hasSavedPosition)
+                {
+                    transform.position = new Vector3(state.positionX, state.positionY, state.positionZ);
+                }
                 if (!string.IsNullOrEmpty(state.activeJobId))
                 {
                     var jState = activeJobs.Find(j => j.jobId == state.activeJobId);
