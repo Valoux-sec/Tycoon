@@ -39,6 +39,8 @@ namespace ElectronicsRepairTycoon.Systems
         private float prevPinchDist;
 
         private Vector3 targetCameraPos; // Target position for smooth interpolation
+        private float targetOrthoSize;   // Target orthographic size for smooth zoom
+        private bool interactionLocked;  // While true, pan/zoom/drag are disabled (inspection mode)
 
         private PointerEventData cachedPointerData;
         private List<RaycastResult> cachedRaycastResults;
@@ -51,6 +53,7 @@ namespace ElectronicsRepairTycoon.Systems
             touchscreen = Touchscreen.current;
             edgeScroll = false;
             targetCameraPos = transform.position;
+            targetOrthoSize = cam != null ? cam.orthographicSize : 7.5f;
         }
 
         private void OnEnable()
@@ -75,16 +78,24 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (cam == null || !cam.orthographic) return;
 
-            if (touchEnabled)
-                HandleTouch();
-            else if (mouse != null)
+            if (!interactionLocked)
             {
-                HandleZoom();
-                HandleDrag();
-                HandleEdgeScroll();
+                if (touchEnabled)
+                    HandleTouch();
+                else if (mouse != null)
+                {
+                    HandleZoom();
+                    HandleDrag();
+                    HandleEdgeScroll();
+                }
             }
 
             transform.position = Vector3.SmoothDamp(transform.position, targetCameraPos, ref dragVelocity, dragSmoothTime);
+
+            if (!Mathf.Approximately(cam.orthographicSize, targetOrthoSize))
+            {
+                cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, targetOrthoSize, 8f * Time.deltaTime);
+            }
         }
 
         private void HandleTouch()
@@ -292,6 +303,30 @@ namespace ElectronicsRepairTycoon.Systems
             targetCameraPos = FramePosition(Vector3.zero, euler.x, euler.y, 10f);
             transform.position = targetCameraPos;
             cam.orthographicSize = 7.5f;
+            targetOrthoSize = cam.orthographicSize;
+            dragVelocity = Vector3.zero;
+        }
+
+        /// <summary>
+        /// While locked, the camera ignores all pan/zoom/drag input. Used by the
+        /// inspection mode so the view stays framed on the improvement being previewed.
+        /// </summary>
+        public void SetInteractionLocked(bool locked)
+        {
+            interactionLocked = locked;
+            if (locked) isDragging = false;
+        }
+
+        /// <summary>
+        /// Smoothly move the camera to frame <paramref name="focus"/> at the given zoom,
+        /// keeping the current altitude so the framing feels consistent with manual panning.
+        /// </summary>
+        public void FocusOn(Vector3 focus, float orthoSize)
+        {
+            Vector3 euler = transform.rotation.eulerAngles;
+            float height = Mathf.Max(0.001f, transform.position.y);
+            targetCameraPos = FramePosition(focus, euler.x, euler.y, height);
+            targetOrthoSize = Mathf.Clamp(orthoSize, minSize, maxSize);
             dragVelocity = Vector3.zero;
         }
     }
