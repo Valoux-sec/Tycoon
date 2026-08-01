@@ -91,16 +91,36 @@ namespace ElectronicsRepairTycoon.Systems
             SetDestination(WorkshopLayout.Instance.counterPoint.position, ClientVisualState.Walking);
         }
 
-        /// <summary>Returns true if any bench has an active repair job.</summary>
+        /// <summary>Returns true only when every staffed bench is already occupied.</summary>
         private bool IsTechnicianBusy()
         {
-            var buildings = ProductionSystem.Instance?.GetBuildings();
-            if (buildings == null) return false;
-            foreach (var b in buildings)
+            var buildings = FindObjectsByType<Building>(FindObjectsInactive.Exclude);
+            if (buildings == null || buildings.Length == 0) return false;
+
+            int staffedBenches = 0;
+            int busyStaffedBenches = 0;
+            var hiredEmployees = EmployeeManager.Instance?.GetHiredEmployees();
+
+            foreach (var building in buildings)
             {
-                if (b != null && b.ActiveJob != null) return true;
+                if (building == null || !building.IsUnlocked) continue;
+
+                string employeeId = EmployeeManager.Instance?.GetEmployeeAssignedToBench(building.BuildingId);
+                if (string.IsNullOrEmpty(employeeId))
+                    employeeId = building.AssignedEmployeeId;
+
+                bool staffed = employeeId == "free_agent"
+                    ? hiredEmployees == null || hiredEmployees.Count == 0
+                    : !string.IsNullOrEmpty(employeeId) && hiredEmployees != null &&
+                      hiredEmployees.Exists(employee => employee != null && employee.id == employeeId);
+                if (!staffed) continue;
+
+                staffedBenches++;
+                if (building.ActiveJob != null)
+                    busyStaffedBenches++;
             }
-            return false;
+
+            return staffedBenches > 0 && busyStaffedBenches >= staffedBenches;
         }
 
         /// <summary>Called by WorkshopVisualBridge when it's this client's turn.</summary>
