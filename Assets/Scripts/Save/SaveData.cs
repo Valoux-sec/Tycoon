@@ -39,7 +39,8 @@ namespace ElectronicsRepairTycoon.Save
         // Progression system (ProgressionManager)
         public List<string> progressionPurchasedIds = new List<string>();
         public int shopLevelIndex = 0;
-        public List<string> purchasedWorkbenchIds = new List<string>();
+        public List<WorkbenchSaveState> workbenchLevels = new List<WorkbenchSaveState>();
+        public List<string> purchasedWorkbenchIds = new List<string>(); // legacy, migrated on load
         public List<string> hiredTechnicianIds = new List<string>();
         public List<string> promotedTechnicianIds = new List<string>();
         public List<string> completedTrainingIds = new List<string>();
@@ -49,6 +50,13 @@ namespace ElectronicsRepairTycoon.Save
         public List<string> completedContractIds = new List<string>();
         public List<string> contractProgressKeys = new List<string>();
         public List<int> contractProgressValues = new List<int>();
+    }
+
+    [Serializable]
+    public class WorkbenchSaveState
+    {
+        public string benchId; // slot id, e.g. "bench_1"
+        public int level;      // tier index, 0 = Basique
     }
 
     [Serializable]

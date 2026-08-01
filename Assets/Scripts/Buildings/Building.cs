@@ -23,6 +23,7 @@ namespace ElectronicsRepairTycoon.Buildings
 
         private RepairJob activeJob = null;
         private string assignedEmployeeId = null;
+        private WorkbenchDef workbenchTier = null;
 
         // Fast lookup of customers whose devices are currently being repaired on any bench.
         private static HashSet<string> customersInRepair = new HashSet<string>();
@@ -47,6 +48,12 @@ namespace ElectronicsRepairTycoon.Buildings
             {
                 TimeManager.Instance.RegisterTickable(this);
             }
+            RefreshWorkbenchTier();
+            if (ProgressionManager.Instance != null)
+            {
+                ProgressionManager.Instance.OnWorkbenchUpgraded += OnWorkbenchUpgraded;
+                ProgressionManager.Instance.OnProgressionChanged += OnProgressionChanged;
+            }
         }
 
         private void OnDestroy()
@@ -55,6 +62,31 @@ namespace ElectronicsRepairTycoon.Buildings
             {
                 TimeManager.Instance.UnregisterTickable(this);
             }
+            if (ProgressionManager.Instance != null)
+            {
+                ProgressionManager.Instance.OnWorkbenchUpgraded -= OnWorkbenchUpgraded;
+                ProgressionManager.Instance.OnProgressionChanged -= OnProgressionChanged;
+            }
+        }
+
+        private void OnWorkbenchUpgraded(string benchId, int level)
+        {
+            if (benchId == BuildingId) RefreshWorkbenchTier();
+        }
+
+        private void OnProgressionChanged()
+        {
+            RefreshWorkbenchTier();
+        }
+
+        /// <summary>
+        /// Re-resolves the bench tier (upgrade ladder level) from ProgressionManager.
+        /// Called on Start, after save load, and whenever the bench is upgraded.
+        /// </summary>
+        public void RefreshWorkbenchTier()
+        {
+            if (ProgressionManager.Instance != null)
+                workbenchTier = ProgressionManager.Instance.GetWorkbenchTier(BuildingId);
         }
 
         /// <summary>
@@ -94,6 +126,12 @@ namespace ElectronicsRepairTycoon.Buildings
                 {
                     totalSpeedModifier += (emp.speedMultiplier - 1.0f);
                 }
+            }
+
+            // 3. Workbench tier bonus (upgraded benches repair faster)
+            if (workbenchTier != null)
+            {
+                totalSpeedModifier += (workbenchTier.speedMultiplier - 1.0f);
             }
 
             // Clamp speed so a negative or zero multiplier cannot halt or reverse progress.
@@ -196,6 +234,12 @@ namespace ElectronicsRepairTycoon.Buildings
                 {
                     qualityModifier += (emp.qualityBonus - 1.0f);
                 }
+            }
+
+            // Bench tier quality bonus (upgraded benches produce better repairs)
+            if (workbenchTier != null)
+            {
+                qualityModifier += (workbenchTier.qualityMultiplier - 1.0f);
             }
 
             reputationReward *= qualityModifier;
@@ -331,7 +375,7 @@ namespace ElectronicsRepairTycoon.Buildings
             var bState = new BuildingSaveState
             {
                 buildingId = id,
-                level = 1, // flat level
+                level = ProgressionManager.Instance != null ? ProgressionManager.Instance.GetWorkbenchLevel(id) : 1,
                 isUnlocked = isUnlocked,
                 assignedEmployeeId = assignedEmployeeId
             };
@@ -366,7 +410,6 @@ namespace ElectronicsRepairTycoon.Buildings
             {
                 isUnlocked = state.isUnlocked;
                 assignedEmployeeId = state.assignedEmployeeId;
-
                 if (!string.IsNullOrEmpty(state.activeJobId))
                 {
                     var jState = activeJobs.Find(j => j.jobId == state.activeJobId);
@@ -388,6 +431,9 @@ namespace ElectronicsRepairTycoon.Buildings
                     activeJob = null;
                 }
 
+                // ProgressionManager (order 10) restores workbench levels before Buildings
+                // (order 20), so the tier is available here.
+                RefreshWorkbenchTier();
                 OnWorkstationStateChanged?.Invoke(this);
             }
         }

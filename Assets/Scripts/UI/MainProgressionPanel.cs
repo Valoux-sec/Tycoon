@@ -68,11 +68,14 @@ namespace ElectronicsRepairTycoon.UI
 
         private void CreateCanvas()
         {
-            var existing = FindAnyObjectByType<Canvas>();
-            if (existing != null)
+            var existing = FindObjectsByType<Canvas>();
+            foreach (var c in existing)
             {
-                canvas = existing;
-                return;
+                if (c != null && c.renderMode != RenderMode.WorldSpace)
+                {
+                    canvas = c;
+                    return;
+                }
             }
 
             var go = new GameObject("ProgressionCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -341,26 +344,67 @@ namespace ElectronicsRepairTycoon.UI
             MakeDesc($"Établis achetés: {pm.GetWorkbenchCount()} / {pm.GetMaxWorkbenches()}");
 
             float y = 80;
-            foreach (var bench in pm.content.workbenches)
+            foreach (var slot in pm.content.workbenchSlots)
             {
-                bool owned = pm.IsPurchased(bench.id);
-                bool canBuy = pm.CanPurchaseWorkbench(bench.id) && pm.GetWorkbenchCount() < pm.GetMaxWorkbenches();
+                if (slot == null) continue;
+                bool owned = pm.IsWorkbenchOwned(slot.id);
                 bool slotAvailable = pm.GetWorkbenchCount() < pm.GetMaxWorkbenches();
 
-                var entry = CreateBaseEntry(bench.id, contentArea, y, 70);
+                var entry = CreateBaseEntry(slot.id, contentArea, y, 70);
                 y += 75;
 
                 var nameText = entry.transform.Find("Name").GetComponent<TextMeshProUGUI>();
-                nameText.text = owned ? $"<b>{bench.name}</b> <color=#4ADE80>ACTIF</color>" : $"<b>{bench.name}</b>";
-
                 var descText = entry.transform.Find("Desc").GetComponent<TextMeshProUGUI>();
-                descText.text = owned ? bench.description : $"{bench.description}\n<color=#FFD700>Vitesse: +{(bench.speedMultiplier - 1) * 100:F0}% | Qualité: +{(bench.qualityMultiplier - 1) * 100:F0}%</color>";
 
-                if (!owned)
+                if (owned)
                 {
-                    var costLabel = CreateCostLabel(entry, bench.cost, !canBuy);
-                    if (!slotAvailable) costLabel.text = "SLOT PLEIN";
-                    else CreateBuyButton(entry, "Acheter", canBuy, () => { if (pm.PurchaseWorkbench(bench.id)) Refresh(); });
+                    var tier = pm.GetWorkbenchTier(slot.id);
+                    var next = pm.GetNextWorkbenchTier(slot.id);
+                    nameText.text = tier != null
+                        ? $"<b>{tier.name}</b> <color=#4ADE80>ACTIF</color>"
+                        : $"<b>{slot.id}</b> <color=#4ADE80>ACTIF</color>";
+
+                    if (next != null)
+                    {
+                        string bonus = $"<color=#FFD700>Vitesse: +{(next.speedMultiplier - 1) * 100:F0}% | Qualité: +{(next.qualityMultiplier - 1) * 100:F0}%</color>";
+                        descText.text = tier != null
+                            ? $"{tier.description}\nProchain palier : <b>{next.name}</b> ({Format(next.cost)})\n{bonus}"
+                            : $"Prochain palier : <b>{next.name}</b> ({Format(next.cost)})\n{bonus}";
+
+                        bool canUpgrade = pm.CanUpgradeWorkbench(slot.id);
+                        CreateCostLabel(entry, next.cost, !canUpgrade);
+                        CreateBuyButton(entry, "Améliorer", canUpgrade, () =>
+                        {
+                            if (pm.UpgradeWorkbench(slot.id)) Refresh();
+                        });
+                    }
+                    else
+                    {
+                        descText.text = tier != null
+                            ? $"{tier.description}\n<color=#888>Niveau maximum atteint.</color>"
+                            : "<color=#888>Niveau maximum atteint.</color>";
+                    }
+                }
+                else
+                {
+                    var basic = pm.content.workbenchTiers.Count > 0 ? pm.content.workbenchTiers[0] : null;
+                    string baseName = basic != null ? basic.name : "Établi Basique";
+                    nameText.text = $"<b>{baseName}</b>";
+
+                    if (slotAvailable)
+                    {
+                        bool canBuy = pm.CanPurchaseWorkbench();
+                        descText.text = $"Nouvel établi (niveau Basique). Prix : {Format(pm.GetNewWorkbenchCost())}";
+                        CreateCostLabel(entry, pm.GetNewWorkbenchCost(), !canBuy);
+                        CreateBuyButton(entry, "Acheter", canBuy, () =>
+                        {
+                            if (pm.PurchaseWorkbench()) Refresh();
+                        });
+                    }
+                    else
+                    {
+                        descText.text = "Emplacement indisponible : agrandissez l'atelier.";
+                    }
                 }
             }
         }

@@ -1009,6 +1009,19 @@ namespace ElectronicsRepairTycoon.Utils
             return mat;
         }
 
+        /// <summary>
+        /// Recolors the work surface of a bench built by CreateDetailedBench (child named
+        /// "BenchModel/BenchTop"). Bench tier upgrades are visualized by color, not size.
+        /// </summary>
+        public static void ApplyBenchTierColor(GameObject root, Color color)
+        {
+            if (root == null) return;
+            var top = root.transform.Find("BenchModel/BenchTop");
+            if (top == null) return;
+            var mr = top.GetComponent<MeshRenderer>();
+            if (mr != null) mr.material.color = color;
+        }
+
         public static GameObject CreateDetailedBench(GameObject parent, float scale = 1f)
         {
             var bench = new GameObject("BenchModel");
@@ -1017,6 +1030,7 @@ namespace ElectronicsRepairTycoon.Utils
             bench.transform.localScale = Vector3.one * scale;
 
             var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            top.name = "BenchTop";
             top.transform.SetParent(bench.transform);
             top.transform.localPosition = new Vector3(0, 0.35f, 0);
             top.transform.localScale = new Vector3(2.8f, 0.08f, 1f);
