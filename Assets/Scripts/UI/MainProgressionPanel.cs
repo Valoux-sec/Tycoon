@@ -447,11 +447,11 @@ namespace ElectronicsRepairTycoon.UI
                     else
                     {
                         nameText.text = $"<b>{role.roleName}</b> <color=#FBBF24>PROMOTION</color>";
-                        bool internHired = pm.IsTechnicianHired(role.promoteFromId);
-                        string req = internHired ? "" : "\n<color=#F87171>Requiert un stagiaire embauché</color>";
+                        bool sourceReady = pm.HasEmployeeWithRole(role.promoteFromId);
+                        string req = sourceReady ? "" : "\n<color=#F87171>Requiert le rôle précédent</color>";
                         descText.text = $"{role.description}\n{stats}{req}";
 
-                        if (internHired)
+                        if (sourceReady)
                         {
                             bool canPromote = pm.CanPromoteTechnician(role.id);
                             var costLabel = CreateCostLabel(entry, role.promotionCost, !canPromote);

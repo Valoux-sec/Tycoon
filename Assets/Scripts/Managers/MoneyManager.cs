@@ -11,6 +11,29 @@ namespace ElectronicsRepairTycoon.Managers
     {
         public static MoneyManager Instance { get; private set; }
 
+        // Static snapshot of the last known stats. OnApplicationQuit can fire on the
+        // save manager AFTER this singleton has already been torn down (Editor play mode
+        // exit ordering), making MoneyManager.Instance a stale/null reference. SaveGame()
+        // falls back to these values so the save never gets a zeroed stats block while
+        // the rest of the progression (ISaveables) is still written correctly.
+        private static double savedMoney;
+        private static float savedReputation;
+        private static int savedLevel;
+        private static int savedXP;
+        private static int savedWorkshopsCount;
+        private static int savedEmployeesCount;
+        private static int savedClientsServedCount;
+        private static int savedRepairsCompletedCount;
+
+        public static double SavedMoney => savedMoney;
+        public static float SavedReputation => savedReputation;
+        public static int SavedLevel => savedLevel;
+        public static int SavedXP => savedXP;
+        public static int SavedWorkshopsCount => savedWorkshopsCount;
+        public static int SavedEmployeesCount => savedEmployeesCount;
+        public static int SavedClientsServedCount => savedClientsServedCount;
+        public static int SavedRepairsCompletedCount => savedRepairsCompletedCount;
+
         [Header("Initial Player Stats")]
         [SerializeField] private double startingMoney = 500.0;
         [SerializeField] private float startingReputation = 10.0f;
@@ -50,6 +73,23 @@ namespace ElectronicsRepairTycoon.Managers
 
             // Initialize
             ResetStats();
+        }
+
+        private void OnDestroy()
+        {
+            UpdateSnapshot();
+        }
+
+        private void UpdateSnapshot()
+        {
+            savedMoney = Money;
+            savedReputation = Reputation;
+            savedLevel = Level;
+            savedXP = XP;
+            savedWorkshopsCount = WorkshopsCount;
+            savedEmployeesCount = EmployeesCount;
+            savedClientsServedCount = ClientsServesCount;
+            savedRepairsCompletedCount = RepairsCompletedCount;
         }
 
         /// <summary>
@@ -137,6 +177,7 @@ namespace ElectronicsRepairTycoon.Managers
         {
             if (amount <= 0) return;
             Money += amount;
+            UpdateSnapshot();
             OnMoneyChanged?.Invoke(Money);
         }
 
@@ -152,6 +193,7 @@ namespace ElectronicsRepairTycoon.Managers
             if (Money >= amount)
             {
                 Money -= amount;
+                UpdateSnapshot();
                 OnMoneyChanged?.Invoke(Money);
                 return true;
             }
@@ -167,6 +209,7 @@ namespace ElectronicsRepairTycoon.Managers
             Reputation += amount;
             if (Reputation < 0) Reputation = 0;
 
+            UpdateSnapshot();
             OnReputationChanged?.Invoke(Reputation);
         }
 
@@ -177,6 +220,7 @@ namespace ElectronicsRepairTycoon.Managers
         {
             if (amount <= 0) return;
             XP += amount;
+            UpdateSnapshot();
             OnXPChanged?.Invoke(XP);
 
             // Simple experience curve: level up every 100 XP
@@ -191,29 +235,34 @@ namespace ElectronicsRepairTycoon.Managers
         public void IncrementRepairsCompleted()
         {
             RepairsCompletedCount++;
+            UpdateSnapshot();
             OnRepairsCompletedChanged?.Invoke(RepairsCompletedCount);
         }
 
         public void IncrementClientsServed()
         {
             ClientsServesCount++;
+            UpdateSnapshot();
             OnClientsServedChanged?.Invoke(ClientsServesCount);
         }
 
         public void SetEmployeesCount(int count)
         {
             EmployeesCount = count;
+            UpdateSnapshot();
             OnEmployeesCountChanged?.Invoke(EmployeesCount);
         }
 
         public void SetWorkshopsCount(int count)
         {
             WorkshopsCount = count;
+            UpdateSnapshot();
             OnWorkshopsCountChanged?.Invoke(WorkshopsCount);
         }
 
         private void NotifyAll()
         {
+            UpdateSnapshot();
             OnMoneyChanged?.Invoke(Money);
             OnReputationChanged?.Invoke(Reputation);
             OnLevelChanged?.Invoke(Level);

@@ -9,13 +9,18 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 {
     /// <summary>
     /// New clean top HUD, always visible. Shows money / reputation / level / XP and an
-    /// "Améliorations" button that opens a menu listing every purchasable improvement
-    /// (workbenches for now); each row opens the 3D inspection flow through
-    /// InspectionController.BeginInspection. Coexists with the legacy UIManager HUD until
-    /// the transition is finished.
+    /// "Améliorations" button that opens a menu with two tabs — « ÉTABLIS » (purchase /
+    /// upgrade rows opening the 3D inspection flow) and « EMPLOYÉS » (hiring / promotion /
+    /// level-up rows). Coexists with the legacy UIManager HUD until the transition is finished.
     /// </summary>
     public class TopBarHUD : MonoBehaviour
     {
+        private const float TabBarHeight = 40f;
+        private static readonly Color ActiveTabColor = new Color(0.15f, 0.6f, 0.8f);
+        private static readonly Color InactiveTabColor = new Color(0.22f, 0.28f, 0.34f);
+
+        private enum MenuTab { Workbenches, Employees }
+
         private Canvas canvas;
         private GameObject topBar;
         private TextMeshProUGUI moneyText;
@@ -26,12 +31,22 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private GameObject menuPanel;
         private readonly List<GameObject> menuRows = new List<GameObject>();
         private bool menuOpen;
+        private MenuTab currentTab = MenuTab.Workbenches;
+        private Button workbenchTabButton;
+        private Button employeeTabButton;
+        private GameObject confirmPanel;
+        private TextMeshProUGUI confirmTitleText;
+        private TextMeshProUGUI confirmPriceText;
+        private Button confirmBuyButton;
+        private string armedKey;
+        private UnityEngine.Events.UnityAction armedAction;
 
         private void Start()
         {
             CreateCanvas();
             CreateTopBar();
             CreateMenu();
+            CreateConfirmPanel();
             HideLegacyTopHud();
 
             if (MoneyManager.Instance != null)
@@ -146,6 +161,20 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             var bg = menuPanel.GetComponent<Image>();
             bg.color = new Color(0.05f, 0.07f, 0.09f, 0.95f);
 
+            var tabBar = new GameObject("TabBar", typeof(RectTransform));
+            tabBar.transform.SetParent(menuPanel.transform, false);
+            var tabRt = tabBar.GetComponent<RectTransform>();
+            tabRt.anchorMin = new Vector2(0, 1);
+            tabRt.anchorMax = new Vector2(1, 1);
+            tabRt.pivot = new Vector2(0.5f, 1);
+            tabRt.offsetMin = new Vector2(0, -TabBarHeight);
+            tabRt.offsetMax = new Vector2(0, 0);
+
+            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-100, 0), new Vector2(180, 30),
+                ActiveTabColor, "ÉTABLIS", () => SelectTab(MenuTab.Workbenches));
+            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(80, 0), new Vector2(180, 30),
+                InactiveTabColor, "EMPLOYÉS", () => SelectTab(MenuTab.Employees));
+
             menuPanel.SetActive(false);
         }
 
@@ -153,6 +182,86 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             menuOpen = !menuOpen;
             if (menuPanel != null) menuPanel.SetActive(menuOpen);
+            if (!menuOpen) CancelArmed();
+        }
+
+        private void CreateConfirmPanel()
+        {
+            confirmPanel = new GameObject("ConfirmPanel", typeof(RectTransform), typeof(Image));
+            confirmPanel.transform.SetParent(canvas.transform, false);
+            var rt = confirmPanel.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0);
+            rt.anchorMax = new Vector2(0.5f, 0);
+            rt.pivot = new Vector2(0.5f, 0);
+            rt.anchoredPosition = new Vector2(0, 24);
+            rt.sizeDelta = new Vector2(640, 76);
+
+            var bg = confirmPanel.GetComponent<Image>();
+            bg.color = new Color(0.05f, 0.07f, 0.09f, 0.96f);
+
+            confirmTitleText = MakeLabel(confirmPanel, "Title", new Vector2(-250, 14), new Vector2(340, 26));
+            confirmTitleText.fontSize = 14;
+            confirmTitleText.alignment = TextAlignmentOptions.Left;
+
+            confirmPriceText = MakeLabel(confirmPanel, "Price", new Vector2(-250, -14), new Vector2(200, 22));
+            confirmPriceText.fontSize = 12;
+            confirmPriceText.color = new Color(1f, 0.85f, 0.4f);
+            confirmPriceText.alignment = TextAlignmentOptions.Left;
+
+            confirmBuyButton = MakeButton(confirmPanel, "ConfirmBuy", new Vector2(150, 0), new Vector2(180, 46),
+                new Color(0.15f, 0.6f, 0.8f), "Acheter", ExecuteArmed);
+            var buyLabel = confirmBuyButton.GetComponentInChildren<TextMeshProUGUI>();
+            if (buyLabel != null) buyLabel.fontSize = 13;
+
+            MakeButton(confirmPanel, "Cancel", new Vector2(280, 0), new Vector2(80, 40),
+                new Color(0.22f, 0.28f, 0.34f), "Annuler", CancelArmed);
+
+            confirmPanel.SetActive(false);
+        }
+
+        /// <summary>
+        /// Two-step confirmation: the first click on an action row only arms it and shows the
+        /// bottom confirm panel. Confirming executes the action — either by pressing the panel's
+        /// buy button or by clicking the same row again. Clicking a different row re-arms to it.
+        /// </summary>
+        private void ArmAction(string rowKey, string label, string price, string buttonText, bool canAfford, UnityEngine.Events.UnityAction action)
+        {
+            if (armedAction != null && armedKey == rowKey)
+            {
+                ExecuteArmed();
+                return;
+            }
+
+            armedKey = rowKey;
+            armedAction = action;
+
+            if (confirmTitleText != null) confirmTitleText.text = label;
+            if (confirmPriceText != null) confirmPriceText.text = price;
+            if (confirmBuyButton != null)
+            {
+                var labelGo = confirmBuyButton.GetComponentInChildren<TextMeshProUGUI>();
+                if (labelGo != null) labelGo.text = buttonText;
+                if (confirmBuyButton.targetGraphic != null)
+                    confirmBuyButton.targetGraphic.color = canAfford ? new Color(0.15f, 0.6f, 0.8f) : new Color(0.22f, 0.28f, 0.34f);
+            }
+            if (confirmPanel != null) confirmPanel.SetActive(true);
+        }
+
+        private void ExecuteArmed()
+        {
+            if (armedAction == null) return;
+            var action = armedAction;
+            armedAction = null;
+            armedKey = null;
+            if (confirmPanel != null) confirmPanel.SetActive(false);
+            action();
+        }
+
+        private void CancelArmed()
+        {
+            armedAction = null;
+            armedKey = null;
+            if (confirmPanel != null) confirmPanel.SetActive(false);
         }
 
         private void RefreshMenu()
@@ -169,8 +278,41 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (pm?.content == null) return;
 
             double money = MoneyManager.Instance != null ? MoneyManager.Instance.Money : 0;
-            bool capacityReached = pm.GetWorkbenchCount() >= pm.GetMaxWorkbenches();
 
+            switch (currentTab)
+            {
+                case MenuTab.Workbenches:
+                    RefreshWorkbenchRows(pm, money);
+                    break;
+                case MenuTab.Employees:
+                    RefreshEmployeeRows(pm, money);
+                    break;
+            }
+
+            var rt = menuPanel.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(640, Mathf.Max(60, TabBarHeight + menuRows.Count * 48 + 12));
+        }
+
+        private void SelectTab(MenuTab tab)
+        {
+            if (currentTab == tab) return;
+            CancelArmed();
+            currentTab = tab;
+            UpdateTabStyles();
+            RefreshMenu();
+        }
+
+        private void UpdateTabStyles()
+        {
+            if (workbenchTabButton != null && workbenchTabButton.targetGraphic != null)
+                workbenchTabButton.targetGraphic.color = currentTab == MenuTab.Workbenches ? ActiveTabColor : InactiveTabColor;
+            if (employeeTabButton != null && employeeTabButton.targetGraphic != null)
+                employeeTabButton.targetGraphic.color = currentTab == MenuTab.Employees ? ActiveTabColor : InactiveTabColor;
+        }
+
+        private void RefreshWorkbenchRows(ProgressionManager pm, double money)
+        {
+            bool capacityReached = pm.GetWorkbenchCount() >= pm.GetMaxWorkbenches();
             var rows = new List<(InspectionTarget target, bool locked, bool canAfford)>();
 
             // Buying a bench is always possible while a slot is free and the room has capacity.
@@ -195,10 +337,90 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
 
             for (int i = 0; i < rows.Count; i++)
-                menuRows.Add(CreateActionRow(rows[i].target, rows[i].locked, rows[i].canAfford, i));
+            {
+                var t = rows[i].target;
+                string label = t.kind == InspectionTarget.Kind.Purchase
+                    ? "Nouvel établi basique"
+                    : $"Améliorer {t.benchId} → {t.tier.name}";
+                string rowKey = t.kind == InspectionTarget.Kind.Purchase ? "Buy_Workbench" : $"Upgrade_{t.benchId}";
+                string buttonText = t.kind == InspectionTarget.Kind.Purchase ? "Acheter" : "Améliorer";
+                var row = CreateActionRow(rowKey, label, FormatMoney(t.cost), rows[i].locked, rows[i].canAfford,
+                    buttonText,
+                    () =>
+                    {
+                        if (t.kind == InspectionTarget.Kind.Purchase) pm.PurchaseWorkbench();
+                        else pm.UpgradeWorkbench(t.benchId);
+                    }, i);
+                menuRows.Add(row);
+            }
+        }
 
-            var rt = menuPanel.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(640, Mathf.Max(60, rows.Count * 48 + 12));
+        private void RefreshEmployeeRows(ProgressionManager pm, double money)
+        {
+            int rowIndex = 0;
+            int totalHired = pm.GetHiredTechnicianCount();
+
+            // x rows: one per physically employed employee (one technician per bench).
+            // Each row advances that employee one step in the chain
+            // (Stagiaire → Technicien → Junior → Senior); at the last role the row
+            // becomes the level-up, then a « Niveau max » lock.
+            var em = EmployeeManager.Instance;
+            if (em != null)
+            {
+                foreach (var employee in em.GetHiredEmployees())
+                {
+                    if (employee == null) continue;
+                    var role = pm.GetEmployeeRole(employee);
+                    if (role == null) continue;
+                    string roleId = role.id;
+                    string capturedId = employee.id;
+
+                    var next = pm.GetNextTechnicianRole(roleId);
+                    if (next != null)
+                    {
+                        string label = $"{employee.employeeName} ({role.roleName}) → {next.roleName}";
+                        string capturedRole = next.id;
+                        var row = CreateActionRow($"Promo_{employee.id}", label, FormatMoney(next.promotionCost),
+                            false, money >= next.promotionCost, "Promouvoir",
+                            () => pm.PromoteTechnician(capturedRole, capturedId), rowIndex);
+                        menuRows.Add(row);
+                        rowIndex++;
+                    }
+                    else if (employee.level < pm.GetTechnicianMaxLevel(roleId))
+                    {
+                        int cost = pm.GetTechnicianLevelUpCost(roleId, capturedId);
+                        string label = $"{employee.employeeName} ({role.roleName}) Niv {employee.level} → {employee.level + 1}";
+                        string capturedRole = roleId;
+                        var row = CreateActionRow($"LvlUp_{employee.id}", label, FormatMoney(cost), false, money >= cost,
+                            "Améliorer", () => pm.UpgradeTechnician(capturedRole, capturedId), rowIndex);
+                        menuRows.Add(row);
+                        rowIndex++;
+                    }
+                    else
+                    {
+                        var maxRow = CreateActionRow($"Max_{employee.id}",
+                            $"{employee.employeeName} ({role.roleName}) Niv {employee.level}",
+                            "—", true, false, "Améliorer", null, rowIndex, "Niveau max");
+                        menuRows.Add(maxRow);
+                        rowIndex++;
+                    }
+                }
+            }
+
+            // +1 row: the next hire (base role). « Bloqué » only when it is physically
+            // impossible — all benches occupied (no "place physique") or technician cap reached.
+            var baseRole = pm.GetHireableTechnicianRole();
+            if (baseRole != null)
+            {
+                bool maxTechs = totalHired >= pm.GetMaxTechnicians();
+                bool noEmptyBench = totalHired >= pm.GetWorkbenchCount();
+                bool locked = maxTechs || noEmptyBench;
+                string label = totalHired > 0 ? $"Embaucher un {baseRole.roleName}" : baseRole.roleName;
+                var hireRow = CreateActionRow("Hire_Next", label, FormatMoney(baseRole.hiringCost), locked,
+                    money >= baseRole.hiringCost, "Embaucher", () => pm.HireTechnician(baseRole.id), rowIndex);
+                menuRows.Add(hireRow);
+                rowIndex++;
+            }
         }
 
         private GameObject CreateRowBase(string name, int index)
@@ -209,24 +431,23 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             rt.anchorMin = new Vector2(0.5f, 1);
             rt.anchorMax = new Vector2(0.5f, 1);
             rt.pivot = new Vector2(0.5f, 1);
-            rt.anchoredPosition = new Vector2(0, -12 - index * 48);
+            rt.anchoredPosition = new Vector2(0, -TabBarHeight - 12 - index * 48);
             rt.sizeDelta = new Vector2(620, 44);
             return row;
         }
 
-        private GameObject CreateActionRow(InspectionTarget target, bool locked, bool canAfford, int index)
+        private GameObject CreateActionRow(string rowName, string label, string price, bool locked, bool canAfford,
+            string buttonText, UnityEngine.Events.UnityAction onClick, int index, string lockedText = "Bloqué")
         {
-            var row = CreateRowBase($"Action_{target.benchId}", index);
+            var row = CreateRowBase(rowName, index);
 
             var nameLabel = MakeLabel(row, "Label", new Vector2(-180, 0), new Vector2(260, 30));
-            nameLabel.text = target.kind == InspectionTarget.Kind.Purchase
-                ? "Nouvel établi basique"
-                : $"Améliorer {target.benchId} → {target.tier.name}";
+            nameLabel.text = label;
             nameLabel.fontSize = 13;
             nameLabel.alignment = TextAlignmentOptions.Left;
 
             var priceLabel = MakeLabel(row, "Price", new Vector2(70, 0), new Vector2(90, 30));
-            priceLabel.text = FormatMoney(target.cost);
+            priceLabel.text = price;
             priceLabel.fontSize = 13;
             priceLabel.color = new Color(1f, 0.85f, 0.4f);
             priceLabel.alignment = TextAlignmentOptions.Left;
@@ -235,17 +456,15 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             {
                 nameLabel.color = new Color(0.62f, 0.62f, 0.66f);
                 priceLabel.color = new Color(0.62f, 0.62f, 0.66f);
-                MakeLockedLabel(row, "Locked", new Vector2(220, 0), new Vector2(180, 36));
+                MakeLockedLabel(row, "Locked", new Vector2(220, 0), new Vector2(180, 36), lockedText);
                 return row;
             }
 
-            var captured = target;
-            MakeButton(row, "Inspect", new Vector2(220, 0), new Vector2(180, 36),
+            MakeButton(row, "Action", new Vector2(220, 0), new Vector2(180, 36),
                 canAfford ? new Color(0.15f, 0.6f, 0.8f) : new Color(0.22f, 0.28f, 0.34f),
-                target.kind == InspectionTarget.Kind.Purchase ? "Acheter" : "Améliorer",
-                () => InspectionController.Instance?.BeginInspection(captured));
-            var label = row.transform.Find("Inspect").GetComponentInChildren<TextMeshProUGUI>();
-            if (label != null) label.fontSize = 11;
+                buttonText, () => ArmAction(rowName, label, price, buttonText, canAfford, onClick));
+            var labelGo = row.transform.Find("Action").GetComponentInChildren<TextMeshProUGUI>();
+            if (labelGo != null) labelGo.fontSize = 11;
 
             return row;
         }
@@ -288,10 +507,10 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             return tmp;
         }
 
-        private TextMeshProUGUI MakeLockedLabel(GameObject parent, string name, Vector2 pos, Vector2 size)
+        private TextMeshProUGUI MakeLockedLabel(GameObject parent, string name, Vector2 pos, Vector2 size, string text = "Bloqué")
         {
             var label = MakeLabel(parent, name, pos, size);
-            label.text = "Bloqué";
+            label.text = text;
             label.fontSize = 12;
             label.color = new Color(0.62f, 0.62f, 0.66f);
             label.alignment = TextAlignmentOptions.Center;

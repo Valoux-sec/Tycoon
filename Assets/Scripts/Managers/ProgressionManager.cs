@@ -849,18 +849,18 @@ namespace ElectronicsRepairTycoon.Managers
 
         public bool CanPromoteTechnician(string roleId, string employeeId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var def = FindTechnicianRole(roleId);
             var emp = GetTechnicianEmployeeById(employeeId);
             if (def == null || emp == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
-            if (emp.roleId != def.promoteFromId && !(string.IsNullOrEmpty(emp.roleId) && emp.id == def.promoteFromId)) return false;
-            if (promotedTechnicianIds.Contains(employeeId) || promotedTechnicianIds.Contains(roleId)) return false;
+            var empRole = GetEmployeeRole(emp);
+            if (empRole == null || empRole.id != def.promoteFromId) return false;
             if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.promotionCost) return false;
             return true;
         }
 
         public bool PromoteTechnician(string roleId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var def = FindTechnicianRole(roleId);
             var emp = def != null ? GetTechnicianEmployee(def.promoteFromId) : null;
             return emp != null && PromoteTechnician(roleId, emp.id);
         }
@@ -868,7 +868,7 @@ namespace ElectronicsRepairTycoon.Managers
         public bool PromoteTechnician(string roleId, string employeeId)
         {
             if (!CanPromoteTechnician(roleId, employeeId)) return false;
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var def = FindTechnicianRole(roleId);
             var emp = GetTechnicianEmployeeById(employeeId);
             if (def == null || emp == null || MoneyManager.Instance == null) return false;
             if (!MoneyManager.Instance.TrySpendMoney(def.promotionCost)) return false;
@@ -881,7 +881,9 @@ namespace ElectronicsRepairTycoon.Managers
             emp.qualityBonus = def.baseQuality;
             emp.specialization = def.specialization;
 
-            promotedTechnicianIds.Add(employeeId);
+            // The chain is per-employee: an employee climbs Stagiaire → Technicien →
+            // Junior → Senior one step at a time, so never block on a previous promotion.
+            promotedTechnicianIds.Add(roleId);
             purchasedIds.Add(roleId);
 
             OnProgressionChanged?.Invoke();
@@ -901,8 +903,8 @@ namespace ElectronicsRepairTycoon.Managers
             foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
             {
                 if (employee == null) continue;
-                if (employee.roleId == roleId || (string.IsNullOrEmpty(employee.roleId) && employee.id == roleId))
-                    count++;
+                var role = GetEmployeeRole(employee);
+                if (role != null && role.id == roleId) count++;
             }
             return count;
         }
@@ -920,18 +922,72 @@ namespace ElectronicsRepairTycoon.Managers
             return candidate;
         }
 
+        public TechnicianRoleDef FindTechnicianRole(string roleId)
+        {
+            if (string.IsNullOrEmpty(roleId)) return null;
+            return content?.technicianRoles.Find(t => t != null && t.id == roleId);
+        }
+
+        /// <summary>
+        /// Resolves the role currently backing an employee. Legacy employees saved without a
+        /// roleId (and whose id matches no role, e.g. the old candidate-pool assets) are
+        /// treated as the base hireable role so they stay improvable through the chain.
+        /// </summary>
+        public TechnicianRoleDef GetEmployeeRole(EmployeeData employee)
+        {
+            if (employee == null) return null;
+            string roleId = string.IsNullOrEmpty(employee.roleId) ? employee.id : employee.roleId;
+            var def = FindTechnicianRole(roleId);
+            if (def != null) return def;
+            return GetHireableTechnicianRole();
+        }
+
+        /// <summary>
+        /// The role that is directly hireable — the chain base (Stagiaire), i.e. the
+        /// only role without promoteFromId. Every other role is reached by promotion.
+        /// </summary>
+        public TechnicianRoleDef GetHireableTechnicianRole()
+        {
+            if (content == null) return null;
+            return content.technicianRoles.Find(t => t != null && string.IsNullOrEmpty(t.promoteFromId));
+        }
+
+        /// <summary>
+        /// The next step in the promotion chain for an employee currently in roleId.
+        /// Returns null when roleId is already the last role.
+        /// </summary>
+        public TechnicianRoleDef GetNextTechnicianRole(string roleId)
+        {
+            if (content == null || string.IsNullOrEmpty(roleId)) return null;
+            return content.technicianRoles.Find(t => t != null && t.promoteFromId == roleId);
+        }
+
+        public bool HasEmployeeWithRole(string roleId)
+        {
+            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(roleId)) return false;
+            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
+            {
+                if (employee == null) continue;
+                var role = GetEmployeeRole(employee);
+                if (role != null && role.id == roleId) return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Resolves the actual EmployeeData backing a technician role. Promotion-only
         /// roles (e.g. tech_senior) share the employee of their promoteFromId.
         /// </summary>
         public EmployeeData GetTechnicianEmployee(string roleId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var def = FindTechnicianRole(roleId);
             if (def == null || EmployeeManager.Instance == null) return null;
 
             foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
             {
-                if (employee != null && employee.roleId == roleId)
+                if (employee == null) continue;
+                var empRole = GetEmployeeRole(employee);
+                if (empRole != null && empRole.id == roleId)
                     return employee;
             }
 
@@ -939,7 +995,8 @@ namespace ElectronicsRepairTycoon.Managers
             foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
             {
                 if (employee == null) continue;
-                if (employee.roleId == sourceRoleId || (string.IsNullOrEmpty(employee.roleId) && employee.id == sourceRoleId))
+                var empRole = GetEmployeeRole(employee);
+                if (empRole != null && empRole.id == sourceRoleId)
                     return employee;
             }
 
