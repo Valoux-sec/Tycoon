@@ -17,6 +17,12 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private Vector3 cameraFocus = Vector3.zero;
 
         private const string FillLightName = "FillLight";
+        private const float RoomWidth = 14f;
+        private const float RoomDepth = 8f;
+        private const float WallHeight = 3f;
+        private const float WallThickness = 0.3f;
+        private const float RoomHalfWidth = RoomWidth * 0.5f;
+        private const float RoomHalfDepth = RoomDepth * 0.5f;
 
         private bool environmentCreated = false;
         private bool setupDone = false;
@@ -116,14 +122,14 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void ConvertTo3DPositions()
         {
-            MoveObject("Floor", Vector3.zero, new Vector3(14, 1, 8));
-            MoveObject("LeftWall", new Vector3(-7.2f, 1.5f, 0), new Vector3(0.4f, 3f, 8.4f));
-            MoveObject("RightWall", new Vector3(7.2f, 1.5f, 0), new Vector3(0.4f, 3f, 8.4f));
-            MoveObject("TopWall", new Vector3(0, 1.5f, 4.2f), new Vector3(14.8f, 3f, 0.4f));
-            MoveObject("BottomWall", new Vector3(0, 1.5f, -4.2f), new Vector3(14.8f, 3f, 0.4f));
+            MoveObject("Floor", Vector3.zero, new Vector3(RoomWidth, 1f, RoomDepth));
+            MoveObject("LeftWall", new Vector3(-RoomHalfWidth - WallThickness * 0.5f, WallHeight * 0.5f, 0), new Vector3(WallThickness, WallHeight, RoomDepth + WallThickness * 2f));
+            MoveObject("RightWall", new Vector3(RoomHalfWidth + WallThickness * 0.5f, WallHeight * 0.5f, 0), new Vector3(WallThickness, WallHeight, RoomDepth + WallThickness * 2f));
+            MoveObject("TopWall", new Vector3(0, WallHeight * 0.5f, RoomHalfDepth + WallThickness * 0.5f), new Vector3(RoomWidth, WallHeight, WallThickness));
+            MoveObject("BottomWall", new Vector3(0, WallHeight * 0.5f, -RoomHalfDepth - WallThickness * 0.5f), new Vector3(RoomWidth, WallHeight, WallThickness));
 
-            MoveObject("EntranceDoor", new Vector3(0, 1.1f, -4.2f), new Vector3(1.2f, 2.2f, 0.12f));
-            MoveObject("ExitDoor", new Vector3(0, 1.1f, 4.2f), new Vector3(1.2f, 2.2f, 0.12f));
+            MoveObject("EntranceDoor", new Vector3(0, 1.1f, -RoomHalfDepth - WallThickness * 0.5f), new Vector3(1.2f, 2.2f, 0.12f));
+            MoveObject("ExitDoor", new Vector3(0, 1.1f, RoomHalfDepth + WallThickness * 0.5f), new Vector3(1.2f, 2.2f, 0.12f));
 
             MoveObject("CounterDesk", new Vector3(-3, 0, 1), Vector3.one);
             MoveObject("CashRegister", new Vector3(-3, 0.39f, 1.15f), Vector3.one);
@@ -145,6 +151,12 @@ namespace ElectronicsRepairTycoon.Systems
             if (go == null) return;
             go.transform.position = position;
             go.transform.localScale = scale;
+
+            if (name == "LeftWall" || name == "RightWall" || name == "TopWall" || name == "BottomWall")
+            {
+                go.SetActive(false);
+                return;
+            }
 
             var sr = go.GetComponent<SpriteRenderer>();
             if (sr != null) sr.enabled = false;
@@ -245,7 +257,7 @@ namespace ElectronicsRepairTycoon.Systems
             var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.name = "Floor3D";
             floor.transform.position = new Vector3(0, -0.05f, 0);
-            floor.transform.localScale = new Vector3(14.2f, 0.1f, 8.2f);
+            floor.transform.localScale = new Vector3(RoomWidth, 0.1f, RoomDepth);
             var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             mat.color = new Color(0.2f, 0.2f, 0.22f);
             mat.SetFloat("_Smoothness", 0.3f);
@@ -264,16 +276,22 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateWalls()
         {
-            float h = 3f, t = 0.3f;
-            CreateWallBox("Wall_Left", new Vector3(-7.2f, h * 0.5f, 0), new Vector3(t, h, 8.4f));
-            CreateWallBox("Wall_Right", new Vector3(7.2f, h * 0.5f, 0), new Vector3(t, h, 8.4f));
-            CreateWallBox("Wall_Top", new Vector3(0, h * 0.5f, 4.2f), new Vector3(14.4f, h, t));
-            CreateWallBox("Wall_Bottom", new Vector3(0, h * 0.5f, -4.2f), new Vector3(14.4f, h, t));
+            float wallY = WallHeight * 0.5f;
+            float wallX = RoomHalfWidth + WallThickness * 0.5f;
+            float wallZ = RoomHalfDepth + WallThickness * 0.5f;
+            float sideLength = RoomDepth + WallThickness * 2f;
 
-            CreateWallBox("Baseboard_Left", new Vector3(-7.2f, 0.08f, 0), new Vector3(t + 0.05f, 0.15f, 8.4f + 0.1f));
-            CreateWallBox("Baseboard_Right", new Vector3(7.2f, 0.08f, 0), new Vector3(t + 0.05f, 0.15f, 8.4f + 0.1f));
-            CreateWallBox("Baseboard_Top", new Vector3(0, 0.08f, 4.2f), new Vector3(14.4f + 0.1f, 0.15f, t + 0.05f));
-            CreateWallBox("Baseboard_Bottom", new Vector3(0, 0.08f, -4.2f), new Vector3(14.4f + 0.1f, 0.15f, t + 0.05f));
+            CreateWallBox("Wall_Left", new Vector3(-wallX, wallY, 0), new Vector3(WallThickness, WallHeight, sideLength));
+            CreateWallBox("Wall_Right", new Vector3(wallX, wallY, 0), new Vector3(WallThickness, WallHeight, sideLength));
+            CreateWallBox("Wall_Top", new Vector3(0, wallY, wallZ), new Vector3(RoomWidth, WallHeight, WallThickness));
+            CreateWallBox("Wall_Bottom", new Vector3(0, wallY, -wallZ), new Vector3(RoomWidth, WallHeight, WallThickness));
+
+            float baseboardY = 0.08f;
+            float baseboardThickness = WallThickness + 0.05f;
+            CreateWallBox("Baseboard_Left", new Vector3(-wallX, baseboardY, 0), new Vector3(baseboardThickness, 0.15f, sideLength + 0.1f));
+            CreateWallBox("Baseboard_Right", new Vector3(wallX, baseboardY, 0), new Vector3(baseboardThickness, 0.15f, sideLength + 0.1f));
+            CreateWallBox("Baseboard_Top", new Vector3(0, baseboardY, wallZ), new Vector3(RoomWidth + 0.1f, 0.15f, baseboardThickness));
+            CreateWallBox("Baseboard_Bottom", new Vector3(0, baseboardY, -wallZ), new Vector3(RoomWidth + 0.1f, 0.15f, baseboardThickness));
         }
 
         private void CreateWallBox(string name, Vector3 pos, Vector3 scale)
