@@ -58,6 +58,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (bench == null || registeredBenches.Contains(bench)) return;
             bench.OnRepairCompleted += OnRepairCompleted;
+            bench.OnWorkstationStateChanged += OnWorkstationStateChanged;
             registeredBenches.Add(bench);
         }
 
@@ -129,7 +130,11 @@ namespace ElectronicsRepairTycoon.Systems
 
             foreach (var b in registeredBenches)
             {
-                if (b != null) b.OnRepairCompleted -= OnRepairCompleted;
+                if (b != null)
+                {
+                    b.OnRepairCompleted -= OnRepairCompleted;
+                    b.OnWorkstationStateChanged -= OnWorkstationStateChanged;
+                }
             }
             registeredBenches.Clear();
         }
@@ -143,6 +148,13 @@ namespace ElectronicsRepairTycoon.Systems
             if (CustomerManager.Instance == null) return;
             Debug.Log($"[Dbg][Bridge] OnRepairCompleted bench={bench?.BuildingId}, scanning queue to advance next client");
             AdvanceNextQueuedClient();
+        }
+
+        private void OnWorkstationStateChanged(Building bench)
+        {
+            // When one bench claims a client, immediately feed another staffed idle bench
+            // from the queue instead of waiting for the first repair to complete.
+            AdvanceQueuedClientsForAvailableBenches();
         }
 
         private void AdvanceNextQueuedClient()
@@ -246,6 +258,11 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 instantiatedClients.Remove(id);
             }
+
+            // A newly spawned client may have entered the queue while another bench was busy.
+            // Re-evaluate immediately so an idle staffed bench can receive it without waiting
+            // for a repair completion event.
+            AdvanceQueuedClientsForAvailableBenches();
         }
 
         private void SpawnClientVisual(Customer customer)

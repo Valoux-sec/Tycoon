@@ -82,7 +82,7 @@ namespace ElectronicsRepairTycoon.Managers
             AutoAssignToFreeBench(employee);
 
             OnEmployeesChanged?.Invoke();
-            Debug.Log($"Hired employee: {employee.employeeName}");
+            Debug.Log($"Hired employee: {employee.employeeName} ({employee.id}, role={employee.roleId})");
             return true;
         }
 
@@ -98,7 +98,7 @@ namespace ElectronicsRepairTycoon.Managers
                 if (!bench.IsUnlocked) continue;
                 if (!string.IsNullOrEmpty(bench.AssignedEmployeeId) && bench.AssignedEmployeeId != "free_agent") continue;
                 AssignToBench(employee.id, bench.BuildingId);
-                Debug.Log($"Auto-assigned {employee.employeeName} to bench {bench.BuildingId}.");
+                Debug.Log($"Auto-assigned {employee.employeeName} ({employee.id}) to bench {bench.BuildingId}.");
                 return;
             }
         }
@@ -360,6 +360,7 @@ namespace ElectronicsRepairTycoon.Managers
                 saveData.hiredEmployees.Add(new EmployeeSaveState
                 {
                     employeeId = emp.id,
+                    roleId = emp.roleId,
                     employeeName = emp.employeeName,
                     level = emp.level,
                     assignedBenchId = GetBenchAssignedToEmployee(emp.id),
@@ -381,16 +382,26 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 if (string.IsNullOrEmpty(eState.employeeId)) continue;
 
+                string savedRoleId = eState.roleId;
                 EmployeeData template = candidatesPool?.Find(candidate => candidate != null && candidate.id == eState.employeeId);
 
-                // If not in the base pool, rebuild the dynamic progression technician
+                if (string.IsNullOrEmpty(savedRoleId) && ProgressionManager.Instance != null && ProgressionManager.Instance.content != null)
+                {
+                    var matchingRole = ProgressionManager.Instance.content.technicianRoles.Find(role =>
+                        role.id == eState.employeeId || eState.employeeId.StartsWith(role.id + "_"));
+                    if (matchingRole != null)
+                        savedRoleId = matchingRole.id;
+                }
+
+                // If not in the base pool, rebuild the dynamic progression technician.
                 if (template == null && ProgressionManager.Instance != null && ProgressionManager.Instance.content != null)
                 {
-                    var def = ProgressionManager.Instance.content.technicianRoles.Find(t => t.id == eState.employeeId);
+                    var def = ProgressionManager.Instance.content.technicianRoles.Find(t => t.id == savedRoleId);
                     if (def != null)
                     {
                         template = ScriptableObject.CreateInstance<EmployeeData>();
                         template.id = def.id;
+                        template.roleId = def.id;
                         template.employeeName = def.roleName;
                         template.level = 1;
                         template.dailyWage = def.dailyWage;
@@ -407,6 +418,7 @@ namespace ElectronicsRepairTycoon.Managers
                 {
                     template = ScriptableObject.CreateInstance<EmployeeData>();
                     template.id = eState.employeeId;
+                    template.roleId = savedRoleId;
                     template.employeeName = string.IsNullOrEmpty(eState.employeeName) ? eState.employeeId : eState.employeeName;
                     template.level = Mathf.Max(1, eState.level);
                     template.dailyWage = 40;
@@ -417,7 +429,8 @@ namespace ElectronicsRepairTycoon.Managers
 
                 // Always create a runtime copy so saved level/name are honored and the asset isn't mutated.
                 EmployeeData data = ScriptableObject.CreateInstance<EmployeeData>();
-                data.id = template.id;
+                data.id = eState.employeeId;
+                data.roleId = string.IsNullOrEmpty(savedRoleId) ? template.roleId : savedRoleId;
                 data.employeeName = string.IsNullOrEmpty(eState.employeeName) ? template.employeeName : eState.employeeName;
                 data.level = eState.level > 0 ? eState.level : template.level;
                 data.dailyWage = eState.dailyWage > 0 ? eState.dailyWage : template.dailyWage;

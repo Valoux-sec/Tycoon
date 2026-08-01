@@ -430,12 +430,13 @@ namespace ElectronicsRepairTycoon.UI
                     continue;
                 }
 
+                int hiredCount = pm.GetHiredTechnicianCount(role.id);
                 bool canHire = pm.CanHireTechnician(role.id);
-                bool atCapacity = !hired && pm.GetHiredTechnicianCount() >= pm.GetMaxTechnicians();
-                bool noFreeBench = !hired && pm.GetHiredTechnicianCount() >= pm.GetWorkbenchCount();
+                bool atCapacity = !canHire && pm.GetHiredTechnicianCount() >= pm.GetMaxTechnicians();
+                bool noFreeBench = !canHire && pm.GetHiredTechnicianCount() >= pm.GetWorkbenchCount();
 
                 nameText.text = hired
-                    ? $"<b>{role.roleName}</b> <color=#4ADE80>EMBAUCHÉ</color>"
+                    ? $"<b>{role.roleName}</b> <color=#4ADE80>EMBAUCHÉ ({hiredCount})</color>"
                     : $"<b>{role.roleName}</b>";
 
                 double wage = role.dailyWage;
@@ -444,7 +445,7 @@ namespace ElectronicsRepairTycoon.UI
                 int level = 1;
                 if (em != null)
                 {
-                    var emp = em.GetEmployeeById(role.id);
+                    var emp = pm.GetTechnicianEmployee(role.id);
                     if (emp != null)
                     {
                         wage = emp.dailyWage;
@@ -457,19 +458,23 @@ namespace ElectronicsRepairTycoon.UI
                 string assignmentText = "";
                 if (hired && em != null)
                 {
-                    string assignedBenchId = em.GetBenchAssignedToEmployee(role.id);
+                    var assignedEmployee = pm.GetTechnicianEmployee(role.id);
+                    string assignedBenchId = assignedEmployee != null
+                        ? em.GetBenchAssignedToEmployee(assignedEmployee.id)
+                        : null;
                     assignmentText = string.IsNullOrEmpty(assignedBenchId)
                         ? "<color=#FBBF24>Non assigné</color>"
                         : $"Assigné à : <color=#60A5FA>{assignedBenchId}</color>";
                 }
                 descText.text = $"{role.description}\n<color=#888>Niveau: {level} | Salaire: {Format(wage)}/jour | Spécialité: {role.specialization} | Vitesse: {speed * 100:F0}% | Qualité: {quality * 100:F0}%</color>\n{assignmentText}";
 
-                if (!hired)
+                if (canHire)
                 {
-                    var costLabel = CreateCostLabel(entry, role.hiringCost, !canHire);
-                    if (atCapacity) costLabel.text = "SLOT PLEIN";
-                    else if (noFreeBench) costLabel.text = "PAS D'ÉTABLI LIBRE";
-                    CreateBuyButton(entry, $"Embaucher {Format(role.hiringCost)}", canHire, () =>
+                    var costLabel = CreateCostLabel(entry, role.hiringCost, false);
+                    costLabel.text = hired
+                        ? $"Encore : {Format(role.hiringCost)}"
+                        : Format(role.hiringCost);
+                    CreateBuyButton(entry, "Embaucher", true, () =>
                     {
                         if (pm.HireTechnician(role.id))
                         {
@@ -477,21 +482,51 @@ namespace ElectronicsRepairTycoon.UI
                         }
                     });
                 }
-                else
+                else if (atCapacity || noFreeBench)
                 {
-                    AddLevelUpButton(entry, pm, role);
+                    var costLabel = CreateCostLabel(entry, role.hiringCost, true);
+                    costLabel.text = atCapacity ? "SLOT PLEIN" : "PAS D'ÉTABLI LIBRE";
+                }
+                if (hired && em != null)
+                {
+                    foreach (var employee in em.GetHiredEmployees())
+                    {
+                        if (employee == null) continue;
+                        bool sameRole = employee.roleId == role.id ||
+                            (string.IsNullOrEmpty(employee.roleId) && employee.id == role.id);
+                        if (sameRole)
+                            RenderHiredTechnicianRow(pm, role, employee, ref y);
+                    }
                 }
             }
         }
 
-        /// <summary>
-        /// Adds the individual level-up button for a hired technician.
-        /// Each level adds speed/quality and a small flat wage increase; the
-        /// upgrade cost grows slightly per level, so every upgrade stays profitable.
-        /// </summary>
+        private void RenderHiredTechnicianRow(ProgressionManager pm, TechnicianRoleDef role, EmployeeData employee, ref float y)
+        {
+            var entry = CreateBaseEntry($"employee_{employee.id}", contentArea, y, 58);
+            y += 63;
+
+            var nameText = entry.transform.Find("Name").GetComponent<TextMeshProUGUI>();
+            nameText.text = $"<b>{employee.employeeName}</b> <color=#60A5FA>{employee.id}</color>";
+
+            var descText = entry.transform.Find("Desc").GetComponent<TextMeshProUGUI>();
+            string assignedBenchId = EmployeeManager.Instance?.GetBenchAssignedToEmployee(employee.id);
+            descText.text = $"Niveau: {employee.level} | Salaire: {Format(employee.dailyWage)}/jour | " +
+                $"<color=#888>Établi: {(string.IsNullOrEmpty(assignedBenchId) ? "Non assigné" : assignedBenchId)}</color>";
+
+            AddLevelUpButton(entry, pm, role, employee.id);
+        }
+
         private void AddLevelUpButton(GameObject entry, ProgressionManager pm, TechnicianRoleDef role)
         {
             var emp = pm.GetTechnicianEmployee(role.id);
+            if (emp != null)
+                AddLevelUpButton(entry, pm, role, emp.id);
+        }
+
+        private void AddLevelUpButton(GameObject entry, ProgressionManager pm, TechnicianRoleDef role, string employeeId)
+        {
+            var emp = pm.GetTechnicianEmployeeById(employeeId);
             if (emp == null) return;
 
             int maxLevel = pm.GetTechnicianMaxLevel(role.id);
@@ -505,14 +540,14 @@ namespace ElectronicsRepairTycoon.UI
                 return;
             }
 
-            int cost = pm.GetTechnicianLevelUpCost(role.id);
-            bool canUpgrade = pm.CanUpgradeTechnician(role.id);
+            int cost = pm.GetTechnicianLevelUpCost(role.id, employeeId);
+            bool canUpgrade = pm.CanUpgradeTechnician(role.id, employeeId);
 
             var costLabel = CreateCostLabel(entry, cost, !canUpgrade);
             costLabel.text = $"Niv {emp.level} → {emp.level + 1}: {Format(cost)}";
             CreateBuyButton(entry, "Améliorer", canUpgrade, () =>
             {
-                if (pm.UpgradeTechnician(role.id))
+                if (pm.UpgradeTechnician(role.id, employeeId))
                 {
                     var fx = FindAnyObjectByType<WorkshopEffects>();
                     if (fx != null) fx.ShowStars(transform.position + new Vector3(0, 1, 0));

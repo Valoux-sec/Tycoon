@@ -6,6 +6,7 @@ namespace ElectronicsRepairTycoon.Data
     public class EmployeeData : ScriptableObject
     {
         public string id;
+        public string roleId;
         public string employeeName;
         public int level = 1;
         public double dailyWage = 45.0; // Daily salary in Euros

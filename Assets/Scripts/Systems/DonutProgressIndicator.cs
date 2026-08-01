@@ -154,7 +154,6 @@ namespace ElectronicsRepairTycoon.Systems
             isCompleting = false;
 
             fullFill = false;
-            lastPctMilestone = -1;
 
             fillRing.color = fillColor;
             fillRing.fillAmount = 0f;
@@ -162,8 +161,6 @@ namespace ElectronicsRepairTycoon.Systems
             // Reset alpha immediately in case a previous animation was interrupted
             canvasGroup.alpha = 0f;
             ringCanvas.gameObject.SetActive(true);
-            Debug.Log($"[Dbg][Donut] Show() on {transform.parent?.name}");
-            LogFirstShowDiagnostics();
             activeAnim = StartCoroutine(AnimateAppear());
         }
 
@@ -171,36 +168,10 @@ namespace ElectronicsRepairTycoon.Systems
         /// Updates the progress value (0.0 to 1.0).
         /// </summary>
         private bool fullFill; // has fill reached 100% (prevent SetProgress from overwriting completion)
-        private int lastPctMilestone = -1; // debug: last logged progress milestone (0, 25, 50, 75, 100)
-
-        private bool didLogFirstShow; // one-time diagnostic so repeated show/hide doesn't spam
-
-        private void LogFirstShowDiagnostics()
-        {
-            if (didLogFirstShow) return;
-            didLogFirstShow = true;
-
-            var cam = Camera.main;
-            string camInfo = cam != null
-                ? $"{cam.name} pos={cam.transform.position} rot={cam.transform.eulerAngles} ortho={cam.orthographic} culling={cam.cullingMask}"
-                : "NULL";
-            Debug.Log($"[Donut] Show() — canvas active={ringCanvas.gameObject.activeInHierarchy} " +
-                $"pos={ringCanvas.transform.position} rot={ringCanvas.transform.eulerAngles} " +
-                $"sizeDelta={canvasRt.sizeDelta} layer={ringCanvas.gameObject.layer} " +
-                $"camera: {camInfo}");
-        }
-
-
         public void SetProgress(float t)
         {
             if (!isShown || isCompleting || fullFill || fillRing == null) return;
             fillRing.fillAmount = Mathf.Clamp01(t);
-            int milestone = Mathf.FloorToInt(fillRing.fillAmount * 4f) * 25;
-            if (milestone != lastPctMilestone)
-            {
-                lastPctMilestone = milestone;
-                Debug.Log($"[Dbg][Donut] SetProgress {milestone}% on {transform.parent?.name}");
-            }
             if (fillRing.fillAmount >= 1f)
                 fullFill = true;
         }
@@ -215,7 +186,6 @@ namespace ElectronicsRepairTycoon.Systems
                 StopCoroutine(activeAnim);
 
             isCompleting = true;
-            Debug.Log($"[Dbg][Donut] Complete() on {transform.parent?.name}");
             activeAnim = StartCoroutine(AnimateCompletion());
         }
 
@@ -233,7 +203,6 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (ringCanvas != null)
                 ringCanvas.gameObject.SetActive(false);
-            Debug.Log($"[Dbg][Donut] HideInstantly() on {transform.parent?.name}");
         }
 
         // ═══════════════════════════════════════════════════════════════
@@ -306,7 +275,6 @@ namespace ElectronicsRepairTycoon.Systems
             isShown = false;
             isCompleting = false;
             ringCanvas.gameObject.SetActive(false);
-            Debug.Log($"[Dbg][Donut] completion animation finished, hidden on {transform.parent?.name}");
         }
 
         // ═══════════════════════════════════════════════════════════════
