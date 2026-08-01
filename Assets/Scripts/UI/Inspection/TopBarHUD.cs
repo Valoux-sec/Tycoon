@@ -9,9 +9,10 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 {
     /// <summary>
     /// New clean top HUD, always visible. Shows money / reputation / level / XP and an
-    /// "Améliorations" button that opens a menu with four tabs — « BOUTIQUE » (shop level /
+    /// "Améliorations" button that opens a menu with five tabs — « BOUTIQUE » (shop level /
     /// upgrades), « ÉTABLIS » (purchase / upgrade rows executed through ProgressionManager),
-    /// « EMPLOYÉS » (hiring / promotion / level-up rows) and « FORMATION » (cumulative training).
+    /// « EMPLOYÉS » (hiring / promotion / level-up rows), « FORMATION » (cumulative training)
+    /// and « OUTILS » (unique cumulative purchases).
     /// Coexists with the legacy UIManager HUD until the transition is finished.
     /// </summary>
     public class TopBarHUD : MonoBehaviour
@@ -20,7 +21,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private static readonly Color ActiveTabColor = new Color(0.15f, 0.6f, 0.8f);
         private static readonly Color InactiveTabColor = new Color(0.22f, 0.28f, 0.34f);
 
-        private enum MenuTab { Shop, Workbenches, Employees, Training }
+        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools }
 
         private Canvas canvas;
         private GameObject topBar;
@@ -37,6 +38,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Button workbenchTabButton;
         private Button employeeTabButton;
         private Button trainingTabButton;
+        private Button toolsTabButton;
         private GameObject confirmPanel;
         private TextMeshProUGUI confirmTitleText;
         private TextMeshProUGUI confirmPriceText;
@@ -182,14 +184,16 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             tabRt.offsetMin = new Vector2(0, -TabBarHeight);
             tabRt.offsetMax = new Vector2(0, 0);
 
-            shopTabButton = MakeButton(tabBar, "TabShop", new Vector2(-232.5f, 0), new Vector2(150, 30),
+            shopTabButton = MakeButton(tabBar, "TabShop", new Vector2(-240, 0), new Vector2(120, 30),
                 InactiveTabColor, "BOUTIQUE", () => SelectTab(MenuTab.Shop));
-            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-77.5f, 0), new Vector2(150, 30),
+            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-120, 0), new Vector2(120, 30),
                 ActiveTabColor, "ÉTABLIS", () => SelectTab(MenuTab.Workbenches));
-            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(77.5f, 0), new Vector2(150, 30),
+            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(0, 0), new Vector2(120, 30),
                 InactiveTabColor, "EMPLOYÉS", () => SelectTab(MenuTab.Employees));
-            trainingTabButton = MakeButton(tabBar, "TabTraining", new Vector2(232.5f, 0), new Vector2(150, 30),
+            trainingTabButton = MakeButton(tabBar, "TabTraining", new Vector2(120, 0), new Vector2(120, 30),
                 InactiveTabColor, "FORMATION", () => SelectTab(MenuTab.Training));
+            toolsTabButton = MakeButton(tabBar, "TabTools", new Vector2(240, 0), new Vector2(120, 30),
+                InactiveTabColor, "OUTILS", () => SelectTab(MenuTab.Tools));
 
             menuPanel.SetActive(false);
         }
@@ -309,6 +313,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 case MenuTab.Training:
                     RefreshTrainingRows(pm, money);
                     break;
+                case MenuTab.Tools:
+                    RefreshToolRows(pm, money);
+                    break;
             }
 
             var rt = menuPanel.GetComponent<RectTransform>();
@@ -334,6 +341,60 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 employeeTabButton.targetGraphic.color = currentTab == MenuTab.Employees ? ActiveTabColor : InactiveTabColor;
             if (trainingTabButton != null && trainingTabButton.targetGraphic != null)
                 trainingTabButton.targetGraphic.color = currentTab == MenuTab.Training ? ActiveTabColor : InactiveTabColor;
+            if (toolsTabButton != null && toolsTabButton.targetGraphic != null)
+                toolsTabButton.targetGraphic.color = currentTab == MenuTab.Tools ? ActiveTabColor : InactiveTabColor;
+        }
+
+        private void RefreshToolRows(ProgressionManager pm, double money)
+        {
+            if (pm.content.tools == null) return;
+
+            var blockedRows = new List<(string key, string label, string price, bool locked, bool canAfford,
+                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)>();
+
+            foreach (var tool in pm.content.tools)
+            {
+                if (tool == null) continue;
+
+                if (pm.IsPurchased(tool.id))
+                {
+                    var ownedRow = CreateActionRow($"Tool_{tool.id}", tool.name, "—", true, false,
+                        "Acheter", null, menuRows.Count, "Possédé");
+                    menuRows.Add(ownedRow);
+                    continue;
+                }
+
+                bool prerequisitesMet = AreToolPrerequisitesMet(pm, tool);
+                string price = FormatMoney(tool.cost);
+                if (!prerequisitesMet)
+                {
+                    blockedRows.Add(($"Tool_{tool.id}", tool.name, price, true, false,
+                        "Acheter", "Bloqué", null));
+                    continue;
+                }
+
+                bool canAfford = pm.CanPurchaseTool(tool.id);
+                var row = CreateActionRow($"Tool_{tool.id}", tool.name, price, false, canAfford,
+                    "Acheter", () => pm.PurchaseTool(tool.id), menuRows.Count);
+                menuRows.Add(row);
+            }
+
+            foreach (var data in blockedRows)
+            {
+                var row = CreateActionRow(data.key, data.label, data.price, data.locked, data.canAfford,
+                    data.buttonText, data.action, menuRows.Count, data.lockedText);
+                menuRows.Add(row);
+            }
+        }
+
+        private static bool AreToolPrerequisitesMet(ProgressionManager pm, ToolDef tool)
+        {
+            if (tool.requiredUpgradeIds == null) return true;
+            foreach (var requiredId in tool.requiredUpgradeIds)
+            {
+                if (!pm.IsPurchased(requiredId)) return false;
+            }
+            return true;
         }
 
         private void RefreshTrainingRows(ProgressionManager pm, double money)
