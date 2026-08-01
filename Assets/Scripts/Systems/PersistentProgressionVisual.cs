@@ -13,3 +13,4 @@ namespace ElectronicsRepairTycoon.Systems
             visualId = id;
         }
     }
+}

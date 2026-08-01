@@ -295,7 +295,10 @@ namespace ElectronicsRepairTycoon.Systems
                 ModelGenerator.AddLongHair(clientGO);
 
             ClientVisual visual = clientGO.GetComponent<ClientVisual>();
-            visual.Initialize(customer.id, WorkshopLayout.Instance.entrancePoint.position);
+            var clientSpawnPoint = WorkshopLayout.Instance.GetClientSpawnPoint();
+            visual.Initialize(customer.id, clientSpawnPoint != null
+                ? clientSpawnPoint.position
+                : Vector3.zero);
 
             clientGO.AddComponent<OcclusionTarget>();
 
@@ -433,12 +436,25 @@ namespace ElectronicsRepairTycoon.Systems
                 visual.SetTargetBench(assignedBench);
             Debug.Log($"[Dbg][Bridge] {emp.id} resolved assignedBench={(assignedBench != null ? assignedBench.BuildingId : "NULL")} (saved benchId='{benchId}')");
 
-            // Spawn inside the workshop near the assigned bench, offset per tech.
-            Vector3 spawnPos = (assignedBench != null)
-                ? (IsometricSetup.Instance != null
+            // Spawn at the editable workshop point. If no point is configured, retain the
+            // previous bench-relative fallback for legacy scenes.
+            var layout = WorkshopLayout.Instance;
+            var technicianSpawnPoint = layout != null ? layout.GetTechnicianSpawnPoint() : null;
+            Vector3 spawnPos;
+            if (technicianSpawnPoint != null)
+            {
+                spawnPos = technicianSpawnPoint.position + Vector3.right * instantiatedTechs.Count * 0.8f;
+            }
+            else if (assignedBench != null)
+            {
+                spawnPos = (IsometricSetup.Instance != null
                     ? IsometricSetup.Instance.GetWorkbenchApproachPosition(assignedBench.BuildingId)
-                    : assignedBench.transform.position + new Vector3(0f, 0f, -0.9f)) + offset + new Vector3(-1.2f, 0, 0f)
-                : new Vector3(-1f, 0, 1f) + Vector3.right * instantiatedTechs.Count * 0.8f;
+                    : assignedBench.transform.position + new Vector3(0f, 0f, -0.9f)) + offset + new Vector3(-1.2f, 0, 0f);
+            }
+            else
+            {
+                spawnPos = new Vector3(-1f, 0, 1f) + Vector3.right * instantiatedTechs.Count * 0.8f;
+            }
             spawnPos.y = 0f;
             techGO.transform.position = spawnPos;
 

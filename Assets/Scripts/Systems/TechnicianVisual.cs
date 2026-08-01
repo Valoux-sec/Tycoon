@@ -398,9 +398,13 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (bench == null) return transform.position;
 
-            Vector3 accessPosition = IsometricSetup.Instance != null
-                ? IsometricSetup.Instance.GetWorkbenchApproachPosition(bench.BuildingId)
-                : bench.transform.position + new Vector3(0f, 0f, -0.9f);
+            var layout = WorkshopLayout.Instance;
+            var workPoint = layout != null ? layout.GetWorkbenchWorkPoint(bench.BuildingId) : null;
+            Vector3 accessPosition = workPoint != null
+                ? workPoint.position
+                : (IsometricSetup.Instance != null
+                    ? IsometricSetup.Instance.GetWorkbenchApproachPosition(bench.BuildingId)
+                    : bench.transform.position + new Vector3(0f, 0f, -0.9f));
             return accessPosition + benchOffset;
         }
 

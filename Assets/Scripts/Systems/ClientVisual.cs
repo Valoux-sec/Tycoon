@@ -361,7 +361,9 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 if (currentState != ClientVisualState.Leaving && WorkshopLayout.Instance != null)
                 {
-                    SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
+                    var exitPoint = WorkshopLayout.Instance.GetClientExitPoint();
+                    if (exitPoint != null)
+                        SetDestination(exitPoint.position, ClientVisualState.Leaving);
                 }
             }
         }
@@ -389,14 +391,22 @@ namespace ElectronicsRepairTycoon.Systems
             pendingSeat = null;
             Debug.Log($"[Dbg][Client] {customerId} LeaveShop(), waiting slot released");
 
-            if (WorkshopLayout.Instance == null || WorkshopLayout.Instance.entrancePoint == null)
+            if (WorkshopLayout.Instance == null)
             {
                 isDestroying = true;
                 Destroy(gameObject);
                 return;
             }
 
-            SetDestination(WorkshopLayout.Instance.entrancePoint.position, ClientVisualState.Leaving);
+            var exitPoint = WorkshopLayout.Instance.GetClientExitPoint();
+            if (exitPoint == null)
+            {
+                isDestroying = true;
+                Destroy(gameObject);
+                return;
+            }
+
+            SetDestination(exitPoint.position, ClientVisualState.Leaving);
         }
 
         private void OnDestroy()

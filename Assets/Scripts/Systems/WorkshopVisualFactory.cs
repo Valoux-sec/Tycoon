@@ -10,6 +10,8 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var go = new GameObject($"Machine_{def.id}");
             go.transform.SetParent(parent, true);
+            var marker = go.AddComponent<PersistentProgressionVisual>();
+            marker.SetVisualId(def.id);
             go.transform.position = def.placementPosition;
             go.transform.localScale = def.placementScale;
 
@@ -37,6 +39,8 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var go = new GameObject($"Reception_{def.id}");
             go.transform.SetParent(parent, true);
+            var marker = go.AddComponent<PersistentProgressionVisual>();
+            marker.SetVisualId(def.id);
             go.transform.position = def.placementPosition;
             go.transform.localScale = def.placementScale;
 
@@ -55,6 +59,8 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var go = new GameObject($"Tool_{def.id}");
             go.transform.SetParent(parent, true);
+            var marker = go.AddComponent<PersistentProgressionVisual>();
+            marker.SetVisualId(def.id);
             go.transform.position = def.shelfPosition;
             go.transform.localScale = def.shelfScale;
 
@@ -77,7 +83,18 @@ namespace ElectronicsRepairTycoon.Systems
             var toolRenderer = toolObj.GetComponentInChildren<MeshRenderer>();
             if (toolRenderer != null)
             {
-                toolRenderer.material.color = new Color(0.55f, 0.55f, 0.55f);
+                var toolColor = new Color(0.55f, 0.55f, 0.55f);
+                if (Application.isPlaying)
+                {
+                    toolRenderer.material.color = toolColor;
+                }
+                else if (toolRenderer.sharedMaterial != null)
+                {
+                    var editorMaterial = new Material(toolRenderer.sharedMaterial);
+                    editorMaterial.name = toolRenderer.name + " [Editor Instance]";
+                    editorMaterial.color = toolColor;
+                    toolRenderer.sharedMaterial = editorMaterial;
+                }
             }
             return go;
         }

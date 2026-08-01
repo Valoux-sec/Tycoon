@@ -241,15 +241,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var layout = FindAnyObjectByType<Buildings.WorkshopLayout>();
             if (layout == null) return;
-            var existing = layout.transform.Find($"BenchWaypoint_{benchId}");
-            if (existing != null)
-            {
-                existing.position = position;
-                return;
-            }
-            var wp = new GameObject($"BenchWaypoint_{benchId}");
-            wp.transform.SetParent(layout.transform);
-            wp.transform.position = position;
+            layout.EnsureWorkbenchWorkPoint(benchId, position);
         }
 
         private void UpdateExistingWorkbenches()
@@ -442,88 +434,52 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void PlaceMachineVisual(MachineDef def)
         {
-            var existing = GameObject.Find($"Machine_{def.id}");
-            if (existing != null) return;
-
-            var go = new GameObject($"Machine_{def.id}");
-            go.transform.SetParent(transform, true);
-            go.transform.position = def.placementPosition;
-            go.transform.localScale = def.placementScale;
-
-            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            body.transform.SetParent(go.transform);
-            body.transform.localPosition = Vector3.zero;
-            body.transform.localScale = Vector3.one;
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.color = new Color(0.2f, 0.3f, 0.5f);
-            mat.SetFloat("_Smoothness", 0.7f);
-            body.GetComponent<MeshRenderer>().material = mat;
-
-            var screen = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            screen.transform.SetParent(go.transform);
-            screen.transform.localPosition = new Vector3(0, 0.7f, 0.3f);
-            screen.transform.localScale = new Vector3(0.5f, 0.3f, 0.05f);
-            var screenMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            screenMat.color = new Color(0.1f, 0.6f, 0.9f);
-            screenMat.SetFloat("_Smoothness", 0.9f);
-            screen.GetComponent<MeshRenderer>().material = screenMat;
+            var existing = FindPersistentProgressionVisual(def.id, $"Machine_{def.id}");
+            if (existing != null)
+            {
+                existing.SetActive(true);
+                return;
+            }
+            WorkshopVisualFactory.CreateMachineVisual(def, transform);
         }
 
         private void PlaceReceptionVisual(ReceptionDef def)
         {
-            var existing = GameObject.Find($"Reception_{def.id}");
-            if (existing != null) return;
-
-            var go = new GameObject($"Reception_{def.id}");
-            go.transform.SetParent(transform, true);
-            go.transform.position = def.placementPosition;
-            go.transform.localScale = def.placementScale;
-
-            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            cube.transform.SetParent(go.transform);
-            cube.transform.localPosition = Vector3.zero;
-            cube.transform.localScale = Vector3.one;
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.color = new Color(0.5f, 0.4f, 0.3f);
-            mat.SetFloat("_Smoothness", 0.5f);
-            cube.GetComponent<MeshRenderer>().material = mat;
+            var existing = FindPersistentProgressionVisual(def.id, $"Reception_{def.id}");
+            if (existing != null)
+            {
+                existing.SetActive(true);
+                return;
+            }
+            WorkshopVisualFactory.CreateReceptionVisual(def, transform);
         }
 
         private void PlaceToolVisual(ToolDef def)
         {
-            var existing = GameObject.Find($"Tool_{def.id}");
-            if (existing != null) return;
-
-            var go = new GameObject($"Tool_{def.id}");
-            go.transform.SetParent(transform, true);
-            go.transform.position = def.shelfPosition;
-            go.transform.localScale = def.shelfScale;
-
-            GameObject toolObj;
-            string toolType = string.IsNullOrEmpty(def.visualPrefabType)
-                ? "toolbox"
-                : def.visualPrefabType.ToLowerInvariant();
-            if (toolType.Contains("screwdriver"))
-                toolObj = ModelGenerator.CreateScrewdriver();
-            else if (toolType.Contains("monitor"))
-                toolObj = ModelGenerator.CreateMonitor();
-            else
-                toolObj = ModelGenerator.CreateToolbox();
-
-            toolObj.transform.SetParent(go.transform, false);
-            toolObj.transform.localPosition = Vector3.zero;
-            toolObj.transform.localRotation = Quaternion.identity;
-            toolObj.transform.localScale = Vector3.one;
-
-            var toolRenderer = toolObj.GetComponentInChildren<MeshRenderer>();
-            if (toolRenderer != null)
+            var existing = FindPersistentProgressionVisual(def.id, $"Tool_{def.id}");
+            if (existing != null)
             {
-                toolRenderer.material.color = new Color(
-                    UnityEngine.Random.Range(0.3f, 0.9f),
-                    UnityEngine.Random.Range(0.3f, 0.9f),
-                    UnityEngine.Random.Range(0.3f, 0.9f)
-                );
+                existing.SetActive(true);
+                return;
             }
+            WorkshopVisualFactory.CreateToolVisual(def, transform);
+        }
+
+        private static GameObject FindPersistentProgressionVisual(string visualId, string fallbackName)
+        {
+            foreach (var visual in FindObjectsByType<PersistentProgressionVisual>(FindObjectsInactive.Include))
+            {
+                if (visual != null && visual.VisualId == visualId)
+                    return visual.gameObject;
+            }
+
+            foreach (var transform in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+            {
+                if (transform != null && transform.name == fallbackName)
+                    return transform.gameObject;
+            }
+
+            return null;
         }
     }
 }
