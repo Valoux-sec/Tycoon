@@ -77,11 +77,17 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void CreateCanvas()
         {
-            var existing = FindAnyObjectByType<Canvas>();
-            if (existing != null)
+            // Never reuse a WorldSpace canvas (e.g. the DonutProgressIndicator's canvas):
+            // parenting overlay UI into it renders the bar as a giant billboarded
+            // world-space quad (0.7 wide x height-in-units tall) at the donut's position.
+            var existing = FindObjectsByType<Canvas>();
+            foreach (var c in existing)
             {
-                canvas = existing;
-                return;
+                if (c != null && c.renderMode != RenderMode.WorldSpace)
+                {
+                    canvas = c;
+                    return;
+                }
             }
 
             var go = new GameObject("TopBarCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -162,28 +168,37 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             var pm = ProgressionManager.Instance;
             if (pm?.content == null) return;
 
-            WorkbenchDef current = null;
-            var unpurchased = new List<WorkbenchDef>();
-            foreach (var bench in pm.content.workbenches)
+            double money = MoneyManager.Instance != null ? MoneyManager.Instance.Money : 0;
+            bool capacityReached = pm.GetWorkbenchCount() >= pm.GetMaxWorkbenches();
+
+            var rows = new List<(InspectionTarget target, bool locked, bool canAfford)>();
+
+            // Buying a bench is always possible while a slot is free and the room has capacity.
+            // At full capacity it is physically impossible → « Bloqué ».
+            var slot = pm.GetNextFreeSlot();
+            if (slot != null)
             {
-                if (pm.IsPurchased(bench.id))
-                {
-                    if (current == null) current = bench;
-                }
-                else
-                {
-                    unpurchased.Add(bench);
-                }
+                var buyTarget = InspectionTarget.ForPurchase(pm, slot);
+                if (buyTarget != null)
+                    rows.Add((buyTarget, capacityReached, money >= buyTarget.cost));
             }
 
-            if (unpurchased.Count == 0) return;
+            // One row per owned bench that still has a tier above it.
+            foreach (var id in pm.GetPurchasedWorkbenchIds())
+            {
+                if (pm.IsWorkbenchMaxLevel(id)) continue;
+                var ownedSlot = pm.FindSlot(id);
+                if (ownedSlot == null) continue;
+                var upTarget = InspectionTarget.ForUpgrade(pm, id, ownedSlot);
+                if (upTarget != null)
+                    rows.Add((upTarget, false, money >= upTarget.cost));
+            }
 
-            menuRows.Add(CreateUpgradeRow(current, unpurchased[0], 0));
-            for (int i = 1; i < unpurchased.Count; i++)
-                menuRows.Add(CreateUnlockRow(unpurchased[i], i));
+            for (int i = 0; i < rows.Count; i++)
+                menuRows.Add(CreateActionRow(rows[i].target, rows[i].locked, rows[i].canAfford, i));
 
             var rt = menuPanel.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(640, Mathf.Max(60, unpurchased.Count * 48 + 12));
+            rt.sizeDelta = new Vector2(640, Mathf.Max(60, rows.Count * 48 + 12));
         }
 
         private GameObject CreateRowBase(string name, int index)
@@ -199,50 +214,38 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             return row;
         }
 
-        private GameObject CreateUpgradeRow(WorkbenchDef current, WorkbenchDef target, int index)
+        private GameObject CreateActionRow(InspectionTarget target, bool locked, bool canAfford, int index)
         {
-            var row = CreateRowBase($"Upgrade_{target.id}", index);
+            var row = CreateRowBase($"Action_{target.benchId}", index);
 
-            var nameLabel = MakeLabel(row, "Current", new Vector2(-190, 0), new Vector2(200, 30));
-            nameLabel.text = current != null ? current.name : "Établi Basique";
-            nameLabel.fontSize = 14;
-            nameLabel.alignment = TextAlignmentOptions.Left;
-
-            var priceLabel = MakeLabel(row, "Price", new Vector2(-35, 0), new Vector2(90, 30));
-            priceLabel.text = FormatMoney(target.cost);
-            priceLabel.fontSize = 14;
-            priceLabel.color = new Color(1f, 0.85f, 0.4f);
-            priceLabel.alignment = TextAlignmentOptions.Left;
-
-            var captured = target;
-            MakeButton(row, "Inspect", new Vector2(185, 0), new Vector2(210, 36),
-                new Color(0.15f, 0.6f, 0.8f), $"Améliorer vers : {target.name}",
-                () => InspectionController.Instance?.BeginInspection(captured));
-            var label = row.transform.Find("Inspect").GetComponentInChildren<TextMeshProUGUI>();
-            if (label != null) label.fontSize = 11;
-
-            return row;
-        }
-
-        private GameObject CreateUnlockRow(WorkbenchDef bench, int index)
-        {
-            var row = CreateRowBase($"Unlock_{bench.id}", index);
-
-            var nameLabel = MakeLabel(row, "Label", new Vector2(-170, 0), new Vector2(240, 30));
-            nameLabel.text = "Débloquer l'atelier standard";
+            var nameLabel = MakeLabel(row, "Label", new Vector2(-180, 0), new Vector2(260, 30));
+            nameLabel.text = target.kind == InspectionTarget.Kind.Purchase
+                ? "Nouvel établi basique"
+                : $"Améliorer {target.benchId} → {target.tier.name}";
             nameLabel.fontSize = 13;
             nameLabel.alignment = TextAlignmentOptions.Left;
 
-            var priceLabel = MakeLabel(row, "Price", new Vector2(10, 0), new Vector2(80, 30));
-            priceLabel.text = FormatMoney(bench.cost);
+            var priceLabel = MakeLabel(row, "Price", new Vector2(70, 0), new Vector2(90, 30));
+            priceLabel.text = FormatMoney(target.cost);
             priceLabel.fontSize = 13;
             priceLabel.color = new Color(1f, 0.85f, 0.4f);
             priceLabel.alignment = TextAlignmentOptions.Left;
 
-            var captured = bench;
-            MakeButton(row, "Inspect", new Vector2(240, 0), new Vector2(100, 34),
-                new Color(0.15f, 0.6f, 0.8f), "Inspecter",
+            if (locked)
+            {
+                nameLabel.color = new Color(0.62f, 0.62f, 0.66f);
+                priceLabel.color = new Color(0.62f, 0.62f, 0.66f);
+                MakeLockedLabel(row, "Locked", new Vector2(220, 0), new Vector2(180, 36));
+                return row;
+            }
+
+            var captured = target;
+            MakeButton(row, "Inspect", new Vector2(220, 0), new Vector2(180, 36),
+                canAfford ? new Color(0.15f, 0.6f, 0.8f) : new Color(0.22f, 0.28f, 0.34f),
+                target.kind == InspectionTarget.Kind.Purchase ? "Acheter" : "Améliorer",
                 () => InspectionController.Instance?.BeginInspection(captured));
+            var label = row.transform.Find("Inspect").GetComponentInChildren<TextMeshProUGUI>();
+            if (label != null) label.fontSize = 11;
 
             return row;
         }
@@ -283,6 +286,16 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
             if (font != null) tmp.font = font;
             return tmp;
+        }
+
+        private TextMeshProUGUI MakeLockedLabel(GameObject parent, string name, Vector2 pos, Vector2 size)
+        {
+            var label = MakeLabel(parent, name, pos, size);
+            label.text = "Bloqué";
+            label.fontSize = 12;
+            label.color = new Color(0.62f, 0.62f, 0.66f);
+            label.alignment = TextAlignmentOptions.Center;
+            return label;
         }
 
         private Button MakeButton(GameObject parent, string name, Vector2 pos, Vector2 size, Color color, string label, UnityEngine.Events.UnityAction onClick)

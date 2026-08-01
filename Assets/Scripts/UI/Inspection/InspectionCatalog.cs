@@ -6,10 +6,10 @@ using ElectronicsRepairTycoon.Data;
 namespace ElectronicsRepairTycoon.UI.Inspection
 {
     /// <summary>
-    /// Builds and keeps fresh the world-space ImprovementAnchors for every purchasable
-    /// improvement. MVP: workbenches only. An anchor is visible when the bench is not yet
-    /// purchased AND the shop still has bench capacity (GetMaxWorkbenches), so anchors for
-    /// later rooms do not float outside the current shop.
+    /// Builds and keeps fresh the world-space ImprovementAnchors for every bench action.
+    /// For each slot: an owned bench below max tier gets an upgrade anchor; a free slot gets
+    /// a purchase anchor only while the shop still has bench capacity (GetMaxWorkbenches), so
+    /// anchors for later rooms do not float outside the current shop.
     /// </summary>
     public class InspectionCatalog : MonoBehaviour
     {
@@ -45,20 +45,33 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (pm?.content == null) return;
 
             var keep = new HashSet<string>();
-            foreach (var bench in pm.content.workbenches)
+            foreach (var slot in pm.content.workbenchSlots)
             {
-                keep.Add(bench.id);
-                if (ShouldShow(pm, bench))
+                if (slot == null) continue;
+                keep.Add(slot.id);
+
+                InspectionTarget target = null;
+                if (pm.IsWorkbenchOwned(slot.id))
                 {
-                    if (!anchors.TryGetValue(bench.id, out var anchor))
+                    if (!pm.IsWorkbenchMaxLevel(slot.id))
+                        target = InspectionTarget.ForUpgrade(pm, slot.id, slot);
+                }
+                else if (pm.GetWorkbenchCount() < pm.GetMaxWorkbenches())
+                {
+                    target = InspectionTarget.ForPurchase(pm, slot);
+                }
+
+                if (target != null)
+                {
+                    if (!anchors.TryGetValue(slot.id, out var anchor))
                     {
-                        anchor = CreateAnchor(bench);
-                        anchors.Add(bench.id, anchor);
+                        anchor = CreateAnchor(target);
+                        anchors.Add(slot.id, anchor);
                     }
                 }
                 else
                 {
-                    RemoveAnchor(bench.id);
+                    RemoveAnchor(slot.id);
                 }
             }
 
@@ -68,29 +81,22 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             foreach (var id in stale) RemoveAnchor(id);
         }
 
-        public static bool ShouldShow(ProgressionManager pm, WorkbenchDef bench)
+        private ImprovementAnchor CreateAnchor(InspectionTarget target)
         {
-            if (pm.IsPurchased(bench.id)) return false;
-            if (pm.GetWorkbenchCount() >= pm.GetMaxWorkbenches()) return false;
-            return true;
-        }
-
-        private ImprovementAnchor CreateAnchor(WorkbenchDef def)
-        {
-            var go = new GameObject($"ImprovementAnchor_{def.id}");
+            var go = new GameObject($"ImprovementAnchor_{target.benchId}");
             go.transform.SetParent(transform);
             var anchor = go.AddComponent<ImprovementAnchor>();
-            anchor.Setup(def);
+            anchor.Setup(target);
 
             var collider = go.AddComponent<BoxCollider>();
             collider.center = new Vector3(0, 0.4f, 0);
             collider.size = new Vector3(2.6f, 0.9f, 1.3f);
 
-            CreateMarker(go.transform, def);
+            CreateMarker(go.transform, target);
             return anchor;
         }
 
-        private static void CreateMarker(Transform parent, WorkbenchDef def)
+        private static void CreateMarker(Transform parent, InspectionTarget target)
         {
             var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             disc.name = "AnchorMarker";
@@ -102,7 +108,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (capsule != null) Destroy(capsule);
 
             var renderer = disc.GetComponent<MeshRenderer>();
-            renderer.material = GhostPreview.CreateGhostMaterial(new Color(0.3f, 0.85f, 1f, 0.35f));
+            Color c = target.tier != null ? target.tier.tierColor : new Color(0.3f, 0.85f, 1f);
+            c.a = 0.35f;
+            renderer.material = GhostPreview.CreateGhostMaterial(c);
         }
 
         private void RemoveAnchor(string id)

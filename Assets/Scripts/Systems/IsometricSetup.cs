@@ -351,6 +351,11 @@ namespace ElectronicsRepairTycoon.Systems
                 building = parent.AddComponent<Buildings.Building>();
             }
             building.SetBuildingId("bench_1");
+            building.RefreshWorkbenchTier();
+
+            // bench_1 starts at the Basique tier; its work surface color reflects the tier.
+            var tier = ProgressionManager.Instance?.GetWorkbenchTier("bench_1");
+            if (tier != null) ModelGenerator.ApplyBenchTierColor(parent, tier.tierColor);
 
             // Make ProductionSystem aware of this runtime-created bench. Its cached list
             // is captured in Start() and would otherwise miss this bench, leaving

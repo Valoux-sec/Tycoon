@@ -19,6 +19,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private bool showing;
         private Coroutine buildRoutine;
         private float currentAlpha = 0f;
+        private Color ghostColor = new Color(0.25f, 0.9f, 1f);
 
         private void Update()
         {
@@ -29,7 +30,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
         }
 
-        public void Show(WorkbenchDef def)
+        public void Show(InspectionTarget target)
         {
             if (buildRoutine != null)
             {
@@ -39,18 +40,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
             if (ghost == null)
             {
-                ghost = ModelGenerator.CreateDetailedBench(gameObject, 1f + (def.level - 1) * 0.1f);
+                ghost = ModelGenerator.CreateDetailedBench(gameObject);
                 ghost.name = "GhostPreview";
                 ghostMaterials.Clear();
                 foreach (var r in ghost.GetComponentsInChildren<Renderer>())
                 {
-                    var mat = CreateGhostMaterial(new Color(0.25f, 0.9f, 1f, 0.55f));
+                    var mat = CreateGhostMaterial(Color.white);
                     ghostMaterials.Add(mat);
                     r.material = mat;
                 }
             }
 
-            ghost.transform.position = new Vector3(def.placementPosition.x, 0f, def.placementPosition.z);
+            SetGhostBaseColor(target.tier != null ? target.tier.tierColor : new Color(0.25f, 0.9f, 1f));
+            ghost.transform.position = new Vector3(target.position.x, 0f, target.position.z);
             ghost.SetActive(true);
             showing = true;
             SetGhostAlpha(0f);
@@ -117,13 +119,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             SetGhostAlpha(target);
         }
 
+        private void SetGhostBaseColor(Color color)
+        {
+            ghostColor = color;
+            SetGhostAlpha(currentAlpha);
+        }
+
         private void SetGhostAlpha(float alpha)
         {
             currentAlpha = alpha;
             for (int i = 0; i < ghostMaterials.Count; i++)
             {
                 if (ghostMaterials[i] == null) continue;
-                Color c = ghostMaterials[i].color;
+                Color c = ghostColor;
                 c.a = alpha;
                 ghostMaterials[i].color = c;
             }

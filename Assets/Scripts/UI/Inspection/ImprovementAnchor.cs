@@ -4,19 +4,19 @@ using ElectronicsRepairTycoon.Data;
 namespace ElectronicsRepairTycoon.UI.Inspection
 {
     /// <summary>
-    /// World-space tap target for an improvement (workbench for now). Positioned by
-    /// InspectionCatalog at the WorkbenchDef.placementPosition and hit-tested by
+    /// World-space tap target for a bench action (buy a new bench or upgrade an owned one).
+    /// Positioned by InspectionCatalog at the slot position and hit-tested by
     /// InspectionInput. The marker child is purely visual; the BoxCollider lives on this
     /// root GameObject.
     /// </summary>
     public class ImprovementAnchor : MonoBehaviour
     {
-        public WorkbenchDef Def { get; private set; }
+        public InspectionTarget Target { get; private set; }
 
-        public void Setup(WorkbenchDef def)
+        public void Setup(InspectionTarget target)
         {
-            Def = def;
-            transform.position = def.placementPosition;
+            Target = target;
+            transform.position = target.position;
         }
     }
 }

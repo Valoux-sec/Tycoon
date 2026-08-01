@@ -32,11 +32,14 @@ namespace ElectronicsRepairTycoon.UI
 
         private void CreateCanvas()
         {
-            var existing = FindAnyObjectByType<Canvas>();
-            if (existing != null)
+            var existing = FindObjectsByType<Canvas>();
+            foreach (var c in existing)
             {
-                canvas = existing;
-                return;
+                if (c != null && c.renderMode != RenderMode.WorldSpace)
+                {
+                    canvas = c;
+                    return;
+                }
             }
 
             var go = new GameObject("UpgradeCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));

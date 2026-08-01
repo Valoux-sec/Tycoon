@@ -93,7 +93,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
 
             if (best != null)
-                controller?.BeginInspection(best.Def);
+                controller?.BeginInspection(best.Target);
         }
 
         private bool IsOverUI(Vector2 screenPos)

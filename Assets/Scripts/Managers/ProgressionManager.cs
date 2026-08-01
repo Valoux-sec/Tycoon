@@ -17,7 +17,7 @@ namespace ElectronicsRepairTycoon.Managers
         // Purchased items
         private HashSet<string> purchasedIds = new HashSet<string>();
         private int currentShopLevelIndex = 0;
-        private List<string> purchasedWorkbenchIds = new List<string>();
+        private Dictionary<string, int> workbenchLevels = new Dictionary<string, int>();
         private List<string> hiredTechnicianIds = new List<string>();
         private List<string> promotedTechnicianIds = new List<string>();
         private List<string> completedTrainingIds = new List<string>();
@@ -30,6 +30,7 @@ namespace ElectronicsRepairTycoon.Managers
         public event Action OnProgressionChanged;
         public event Action<int> OnShopLevelChanged;
         public event Action<string> OnWorkbenchPurchased;
+        public event Action<string, int> OnWorkbenchUpgraded;
         public event Action<string> OnTrainingCompleted;
         public event Action<string> OnResearchCompleted;
         public event Action<string, int> OnContractProgressChanged;
@@ -60,13 +61,12 @@ namespace ElectronicsRepairTycoon.Managers
 
         public void EnsureStartingWorkbench()
         {
-            if (content == null) return;
-            var bench1 = content.workbenches.Find(w => w.id == "bench_1");
-            if (bench1 == null) return;
-            if (!purchasedWorkbenchIds.Contains(bench1.id))
-                purchasedWorkbenchIds.Add(bench1.id);
-            if (!purchasedIds.Contains(bench1.id))
-                purchasedIds.Add(bench1.id);
+            if (content == null || content.workbenchSlots == null || content.workbenchSlots.Count == 0) return;
+            var slot = content.workbenchSlots[0];
+            if (slot == null) return;
+            if (!workbenchLevels.ContainsKey(slot.id))
+                workbenchLevels[slot.id] = 0;
+            purchasedIds.Add(slot.id);
         }
 
         #region Shop Evolution
@@ -121,53 +121,131 @@ namespace ElectronicsRepairTycoon.Managers
 
         #region Workbenches
 
-        public bool CanPurchaseWorkbench(string benchId)
-        {
-            if (purchasedWorkbenchIds.Contains(benchId)) return false;
-            if (purchasedWorkbenchIds.Count >= GetMaxWorkbenches()) return false;
-            var def = FindWorkbench(benchId);
-            if (def == null) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
-
-            if (def.requiredUpgradeIds != null)
-            {
-                foreach (var req in def.requiredUpgradeIds)
-                {
-                    if (!purchasedIds.Contains(req)) return false;
-                }
-            }
-            return true;
-        }
-
-        public bool PurchaseWorkbench(string benchId)
-        {
-            if (!CanPurchaseWorkbench(benchId)) return false;
-            var def = FindWorkbench(benchId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
-
-            purchasedWorkbenchIds.Add(benchId);
-            purchasedIds.Add(benchId);
-            OnWorkbenchPurchased?.Invoke(benchId);
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Workbench purchased: {def.name}");
-            return true;
-        }
-
-        public List<WorkbenchDef> GetPurchasedWorkbenches()
-        {
-            if (content == null) return new List<WorkbenchDef>();
-            return content.workbenches.Where(w => purchasedWorkbenchIds.Contains(w.id)).ToList();
-        }
-
         public int GetWorkbenchCount()
         {
-            return purchasedWorkbenchIds.Count;
+            return workbenchLevels.Count;
         }
 
-        private WorkbenchDef FindWorkbench(string id)
+        public bool HasFreeWorkbenchSlot()
         {
-            return content?.workbenches.Find(w => w.id == id);
+            return GetWorkbenchCount() < GetMaxWorkbenches() && GetNextFreeSlot() != null;
+        }
+
+        public WorkbenchSlotDef GetNextFreeSlot()
+        {
+            if (content == null || content.workbenchSlots == null) return null;
+            foreach (var slot in content.workbenchSlots)
+            {
+                if (slot != null && !workbenchLevels.ContainsKey(slot.id))
+                    return slot;
+            }
+            return null;
+        }
+
+        public WorkbenchSlotDef FindSlot(string benchId)
+        {
+            if (content == null || content.workbenchSlots == null) return null;
+            return content.workbenchSlots.Find(s => s != null && s.id == benchId);
+        }
+
+        public bool IsWorkbenchOwned(string benchId)
+        {
+            return !string.IsNullOrEmpty(benchId) && workbenchLevels.ContainsKey(benchId);
+        }
+
+        public int GetWorkbenchLevel(string benchId)
+        {
+            return workbenchLevels.GetValueOrDefault(benchId, 0);
+        }
+
+        public List<string> GetPurchasedWorkbenchIds()
+        {
+            return new List<string>(workbenchLevels.Keys);
+        }
+
+        public double GetNewWorkbenchCost()
+        {
+            return content != null ? content.newWorkbenchCost : 800;
+        }
+
+        /// <summary>
+        /// Buying a workbench always adds a Basique bench on the next free slot.
+        /// </summary>
+        public bool CanPurchaseWorkbench()
+        {
+            if (!HasFreeWorkbenchSlot()) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetNewWorkbenchCost()) return false;
+            return true;
+        }
+
+        public bool PurchaseWorkbench()
+        {
+            if (!CanPurchaseWorkbench()) return false;
+            var slot = GetNextFreeSlot();
+            if (slot == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(GetNewWorkbenchCost())) return false;
+
+            workbenchLevels[slot.id] = 0;
+            purchasedIds.Add(slot.id);
+            OnWorkbenchPurchased?.Invoke(slot.id);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Workbench purchased: {slot.id} (Établi Basique)");
+            return true;
+        }
+
+        public WorkbenchDef GetWorkbenchTier(string benchId)
+        {
+            return GetTierByIndex(GetWorkbenchLevel(benchId));
+        }
+
+        public WorkbenchDef GetNextWorkbenchTier(string benchId)
+        {
+            if (!IsWorkbenchOwned(benchId)) return null;
+            return GetTierByIndex(GetWorkbenchLevel(benchId) + 1);
+        }
+
+        public bool IsWorkbenchMaxLevel(string benchId)
+        {
+            return GetNextWorkbenchTier(benchId) == null;
+        }
+
+        public double GetWorkbenchUpgradeCost(string benchId)
+        {
+            var next = GetNextWorkbenchTier(benchId);
+            return next != null ? next.cost : 0;
+        }
+
+        public bool CanUpgradeWorkbench(string benchId)
+        {
+            if (!IsWorkbenchOwned(benchId)) return false;
+            var next = GetNextWorkbenchTier(benchId);
+            if (next == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < next.cost) return false;
+            return true;
+        }
+
+        public bool UpgradeWorkbench(string benchId)
+        {
+            if (!CanUpgradeWorkbench(benchId)) return false;
+            var next = GetNextWorkbenchTier(benchId);
+            if (next == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(next.cost)) return false;
+
+            int newLevel = GetWorkbenchLevel(benchId) + 1;
+            workbenchLevels[benchId] = newLevel;
+            purchasedIds.Add(next.id);
+
+            OnWorkbenchUpgraded?.Invoke(benchId, newLevel);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Workbench upgraded: {benchId} -> {next.name} (niveau {newLevel})");
+            return true;
+        }
+
+        private WorkbenchDef GetTierByIndex(int index)
+        {
+            if (content == null || content.workbenchTiers == null) return null;
+            if (index < 0 || index >= content.workbenchTiers.Count) return null;
+            return content.workbenchTiers[index];
         }
 
         #endregion
@@ -1020,7 +1098,9 @@ namespace ElectronicsRepairTycoon.Managers
         {
             saveData.progressionPurchasedIds = new List<string>(purchasedIds);
             saveData.shopLevelIndex = currentShopLevelIndex;
-            saveData.purchasedWorkbenchIds = new List<string>(purchasedWorkbenchIds);
+            saveData.workbenchLevels = workbenchLevels
+                .Select(kv => new WorkbenchSaveState { benchId = kv.Key, level = kv.Value })
+                .ToList();
             saveData.hiredTechnicianIds = new List<string>(hiredTechnicianIds);
             saveData.promotedTechnicianIds = new List<string>(promotedTechnicianIds);
             saveData.completedTrainingIds = new List<string>(completedTrainingIds);
@@ -1036,7 +1116,23 @@ namespace ElectronicsRepairTycoon.Managers
         {
             purchasedIds = new HashSet<string>(saveData.progressionPurchasedIds ?? new List<string>());
             currentShopLevelIndex = saveData.shopLevelIndex;
-            purchasedWorkbenchIds = new List<string>(saveData.purchasedWorkbenchIds ?? new List<string>());
+            workbenchLevels = new Dictionary<string, int>();
+            foreach (var ws in saveData.workbenchLevels ?? new List<WorkbenchSaveState>())
+            {
+                if (ws != null && !string.IsNullOrEmpty(ws.benchId))
+                    workbenchLevels[ws.benchId] = ws.level;
+            }
+
+            // Migration: legacy saves stored purchasedWorkbenchIds (old per-bench defs).
+            // The new model resets every owned bench to Basique (level 0).
+            if (workbenchLevels.Count == 0 && saveData.purchasedWorkbenchIds != null)
+            {
+                foreach (var id in saveData.purchasedWorkbenchIds)
+                {
+                    if (!string.IsNullOrEmpty(id) && !workbenchLevels.ContainsKey(id))
+                        workbenchLevels[id] = 0;
+                }
+            }
             hiredTechnicianIds = new List<string>(saveData.hiredTechnicianIds ?? new List<string>());
             promotedTechnicianIds = new List<string>(saveData.promotedTechnicianIds ?? new List<string>());
             completedTrainingIds = new List<string>(saveData.completedTrainingIds ?? new List<string>());
