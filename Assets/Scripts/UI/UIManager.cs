@@ -192,12 +192,15 @@ namespace ElectronicsRepairTycoon.UI
             else
             {
                 // Simple runtime label fallback if not pre-wired
-                var statsHUD = moneyText.transform.parent;
-                var xpObj = statsHUD.Find("XPText");
-                if (xpObj != null)
+                if (moneyText != null)
                 {
-                    var tmp = xpObj.GetComponent<TextMeshProUGUI>();
-                    if (tmp != null) tmp.text = $"XP: {xp}";
+                    var statsHUD = moneyText.transform.parent;
+                    var xpObj = statsHUD != null ? statsHUD.Find("XPText") : null;
+                    if (xpObj != null)
+                    {
+                        var tmp = xpObj.GetComponent<TextMeshProUGUI>();
+                        if (tmp != null) tmp.text = $"XP: {xp}";
+                    }
                 }
             }
         }

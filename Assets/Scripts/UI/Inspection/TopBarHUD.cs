@@ -52,7 +52,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             CreateTopBar();
             CreateMenu();
             CreateConfirmPanel();
-            HideLegacyTopHud();
 
             if (MoneyManager.Instance != null)
             {
@@ -670,18 +669,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (reputationText != null) reputationText.text = $"Réputation : {mm.Reputation:F1}";
             if (levelText != null) levelText.text = $"Niveau : {mm.Level}";
             if (xpText != null) xpText.text = $"XP : {mm.XP}";
-        }
-
-        /// <summary>
-        /// Deactivates the legacy top stats bar (HUDPanel with Money/Reputation/Level).
-        /// The new TopBarHUD replaces it during the HUD transition; the rest of the
-        /// legacy UI (buttons, queue panel) is left untouched.
-        /// </summary>
-        private void HideLegacyTopHud()
-        {
-            var legacy = GameObject.Find("HUDPanel");
-            if (legacy != null)
-                legacy.SetActive(false);
         }
 
         private TextMeshProUGUI MakeLabel(GameObject parent, string name, Vector2 pos, Vector2 size)
