@@ -119,10 +119,36 @@ namespace ElectronicsRepairTycoon.Managers
                 if (emp == null) continue;
                 string benchId = GetBenchAssignedToEmployee(emp.id);
                 if (IsEmployeeProperlyAssigned(emp.id, benchId)) continue;
+
+                // Reconcile from the Building field: a bench can still reference this employee
+                // even when the dict entry is missing (e.g. the save persisted the bench's
+                // assignedEmployeeId while the employee's assignedBenchId was empty, or the
+                // entry was dropped during the load race). Restore the mapping instead of
+                // leaving the bench "occupied" by an employee that cannot be resolved.
+                if (TryRestoreAssignmentFromBuilding(emp.id)) continue;
+
                 if (!string.IsNullOrEmpty(benchId))
                     assignments.Remove(emp.id);
                 AutoAssignToFreeBench(emp);
             }
+        }
+
+        /// <summary>
+        /// If an unlocked bench still references the given employee, restore the dict mapping.
+        /// </summary>
+        private bool TryRestoreAssignmentFromBuilding(string employeeId)
+        {
+            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
+            foreach (var b in benches)
+            {
+                if (b != null && b.IsUnlocked && b.AssignedEmployeeId == employeeId)
+                {
+                    assignments[employeeId] = b.BuildingId;
+                    Debug.Log($"Restored assignment {employeeId} to bench {b.BuildingId} from Building field.");
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Returns true if a Building with the given ID exists AND has the employee assigned to it.</summary>
@@ -446,6 +472,22 @@ namespace ElectronicsRepairTycoon.Managers
                     assignments[data.id] = eState.assignedBenchId;
                     SetBenchEmployee(eState.assignedBenchId, data.id);
                 }
+            }
+
+            // Reconcile with the saved building list: an employee can be referenced by a bench's
+            // assignedEmployeeId even when its own assignedBenchId is empty (both sides are
+            // persisted independently). Restore the mapping so the employee is never left
+            // unassigned while its bench looks occupied.
+            var savedBuildings = saveData.buildings ?? new List<BuildingSaveState>();
+            foreach (var emp in hiredEmployees)
+            {
+                if (assignments.ContainsKey(emp.id)) continue;
+                var benchState = savedBuildings.Find(b =>
+                    b != null && !string.IsNullOrEmpty(b.buildingId) && b.assignedEmployeeId == emp.id);
+                if (benchState == null) continue;
+                assignments[emp.id] = benchState.buildingId;
+                SetBenchEmployee(benchState.buildingId, emp.id);
+                Debug.Log($"Restored assignment {emp.employeeName} ({emp.id}) to bench {benchState.buildingId} from saved building data.");
             }
 
             if (MoneyManager.Instance != null)
