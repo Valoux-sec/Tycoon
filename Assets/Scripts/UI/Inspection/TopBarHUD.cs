@@ -135,7 +135,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             rt.anchorMax = new Vector2(1, 1);
             rt.pivot = new Vector2(1, 1);
             rt.anchoredPosition = new Vector2(-40, -70);
-            rt.sizeDelta = new Vector2(460, 300);
+            rt.sizeDelta = new Vector2(640, 300);
 
             var bg = menuPanel.GetComponent<Image>();
             bg.color = new Color(0.05f, 0.07f, 0.09f, 0.95f);
@@ -162,39 +162,85 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             var pm = ProgressionManager.Instance;
             if (pm?.content == null) return;
 
-            int y = 0;
+            WorkbenchDef current = null;
+            var unpurchased = new List<WorkbenchDef>();
             foreach (var bench in pm.content.workbenches)
             {
-                if (!InspectionCatalog.ShouldShow(pm, bench)) continue;
-                menuRows.Add(CreateRow(bench, y));
-                y += 48;
+                if (pm.IsPurchased(bench.id))
+                {
+                    if (current == null) current = bench;
+                }
+                else
+                {
+                    unpurchased.Add(bench);
+                }
             }
 
+            if (unpurchased.Count == 0) return;
+
+            menuRows.Add(CreateUpgradeRow(current, unpurchased[0], 0));
+            for (int i = 1; i < unpurchased.Count; i++)
+                menuRows.Add(CreateUnlockRow(unpurchased[i], i));
+
             var rt = menuPanel.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(460, Mathf.Max(60, menuRows.Count * 48 + 12));
+            rt.sizeDelta = new Vector2(640, Mathf.Max(60, unpurchased.Count * 48 + 12));
         }
 
-        private GameObject CreateRow(WorkbenchDef def, int y)
+        private GameObject CreateRowBase(string name, int index)
         {
-            var row = new GameObject($"Row_{def.id}", typeof(RectTransform));
+            var row = new GameObject(name, typeof(RectTransform));
             row.transform.SetParent(menuPanel.transform, false);
             var rt = row.GetComponent<RectTransform>();
-            rt.anchoredPosition = new Vector2(0, -y);
-            rt.sizeDelta = new Vector2(440, 44);
+            rt.anchorMin = new Vector2(0.5f, 1);
+            rt.anchorMax = new Vector2(0.5f, 1);
+            rt.pivot = new Vector2(0.5f, 1);
+            rt.anchoredPosition = new Vector2(0, -12 - index * 48);
+            rt.sizeDelta = new Vector2(620, 44);
+            return row;
+        }
 
-            var nameLabel = MakeLabel(row, "Name", new Vector2(10, 0), new Vector2(230, 30));
-            nameLabel.text = def.name;
+        private GameObject CreateUpgradeRow(WorkbenchDef current, WorkbenchDef target, int index)
+        {
+            var row = CreateRowBase($"Upgrade_{target.id}", index);
+
+            var nameLabel = MakeLabel(row, "Current", new Vector2(-190, 0), new Vector2(200, 30));
+            nameLabel.text = current != null ? current.name : "Établi Basique";
+            nameLabel.fontSize = 14;
+            nameLabel.alignment = TextAlignmentOptions.Left;
+
+            var priceLabel = MakeLabel(row, "Price", new Vector2(-35, 0), new Vector2(90, 30));
+            priceLabel.text = FormatMoney(target.cost);
+            priceLabel.fontSize = 14;
+            priceLabel.color = new Color(1f, 0.85f, 0.4f);
+            priceLabel.alignment = TextAlignmentOptions.Left;
+
+            var captured = target;
+            MakeButton(row, "Inspect", new Vector2(185, 0), new Vector2(210, 36),
+                new Color(0.15f, 0.6f, 0.8f), $"Améliorer vers : {target.name}",
+                () => InspectionController.Instance?.BeginInspection(captured));
+            var label = row.transform.Find("Inspect").GetComponentInChildren<TextMeshProUGUI>();
+            if (label != null) label.fontSize = 11;
+
+            return row;
+        }
+
+        private GameObject CreateUnlockRow(WorkbenchDef bench, int index)
+        {
+            var row = CreateRowBase($"Unlock_{bench.id}", index);
+
+            var nameLabel = MakeLabel(row, "Label", new Vector2(-170, 0), new Vector2(240, 30));
+            nameLabel.text = "Débloquer l'atelier standard";
             nameLabel.fontSize = 13;
             nameLabel.alignment = TextAlignmentOptions.Left;
 
-            var priceLabel = MakeLabel(row, "Price", new Vector2(250, 0), new Vector2(90, 30));
-            priceLabel.text = FormatMoney(def.cost);
+            var priceLabel = MakeLabel(row, "Price", new Vector2(10, 0), new Vector2(80, 30));
+            priceLabel.text = FormatMoney(bench.cost);
             priceLabel.fontSize = 13;
             priceLabel.color = new Color(1f, 0.85f, 0.4f);
             priceLabel.alignment = TextAlignmentOptions.Left;
 
-            var captured = def;
-            MakeButton(row, "Inspect", new Vector2(340, 0), new Vector2(100, 34),
+            var captured = bench;
+            MakeButton(row, "Inspect", new Vector2(240, 0), new Vector2(100, 34),
                 new Color(0.15f, 0.6f, 0.8f), "Inspecter",
                 () => InspectionController.Instance?.BeginInspection(captured));
 
