@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditor.U2D.Sprites;
 using UnityEngine.SceneManagement;
 using System.Collections.Generic;
 using ElectronicsRepairTycoon.Managers;
@@ -19,6 +20,41 @@ public class SetupWorkshopEditor
         AddDemoController();
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         Debug.Log("Workshop setup complete!");
+    }
+
+    [MenuItem("Tools/Generate Max Workshop Scene")]
+    public static void GenerateMaxWorkshopScene()
+    {
+        var scene = SceneManager.GetActiveScene();
+        if (!scene.IsValid() || string.IsNullOrEmpty(scene.path))
+        {
+            Debug.LogError("An active saved scene is required to generate the max workshop scene.");
+            return;
+        }
+
+        // Start from the last Ctrl+S so unsaved preview objects cannot accumulate across generations.
+        if (!EditorSceneManager.RevertScene(scene))
+        {
+            Debug.LogError("Could not revert the active scene to its last saved state.");
+            return;
+        }
+
+        var gameManager = GameObject.Find("GameManager");
+        if (gameManager == null)
+        {
+            Debug.LogError("GameManager GameObject not found in scene.");
+            return;
+        }
+
+        var setup = gameManager.GetComponent<IsometricSetup>();
+        if (setup == null)
+            setup = gameManager.AddComponent<IsometricSetup>();
+
+        setup.CreateEditorPreview();
+        EditorUtility.SetDirty(gameManager);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log("Max workshop scene generated from the last saved scene and overwritten.");
     }
 
     private static void AssignSprites()
@@ -63,12 +99,40 @@ public class SetupWorkshopEditor
             var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(kvp.Value);
             if (sprite == null)
             {
+                var importer = AssetImporter.GetAtPath(kvp.Value) as TextureImporter;
+                if (importer != null && importer.spriteImportMode == SpriteImportMode.Multiple
+                    && !HasSpriteRects(kvp.Value))
+                {
+                    importer.spriteImportMode = SpriteImportMode.Single;
+                    importer.SaveAndReimport();
+                    sprite = AssetDatabase.LoadAssetAtPath<Sprite>(kvp.Value);
+                }
+            }
+
+            if (sprite == null)
+            {
                 Debug.LogWarning($"Sprite not found at '{kvp.Value}'.");
                 continue;
             }
 
             sr.sprite = sprite;
         }
+    }
+
+    private static bool HasSpriteRects(string assetPath)
+    {
+        var factories = new SpriteDataProviderFactories();
+        factories.Init();
+
+        var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+        if (texture == null) return false;
+
+        var dataProvider = factories.GetSpriteEditorDataProviderFromObject(texture);
+        if (dataProvider == null) return false;
+
+        dataProvider.InitSpriteEditorDataProvider();
+        var spriteRects = dataProvider.GetSpriteRects();
+        return spriteRects != null && spriteRects.Length > 0;
     }
 
     private static void WireScriptableObjects()

@@ -1019,7 +1019,23 @@ namespace ElectronicsRepairTycoon.Utils
             var top = root.transform.Find("BenchModel/BenchTop");
             if (top == null) return;
             var mr = top.GetComponent<MeshRenderer>();
-            if (mr != null) mr.material.color = color;
+            if (mr == null) return;
+
+            if (Application.isPlaying)
+            {
+                mr.material.color = color;
+                return;
+            }
+
+            var sharedMaterial = mr.sharedMaterial;
+            if (sharedMaterial == null) return;
+            if (!sharedMaterial.name.EndsWith(" [Editor Instance]"))
+            {
+                sharedMaterial = new Material(sharedMaterial);
+                sharedMaterial.name = mr.name + " [Editor Instance]";
+                mr.sharedMaterial = sharedMaterial;
+            }
+            sharedMaterial.color = color;
         }
 
         public static GameObject CreateDetailedBench(GameObject parent, float scale = 1f)

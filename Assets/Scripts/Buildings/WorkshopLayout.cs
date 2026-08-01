@@ -13,10 +13,13 @@ namespace ElectronicsRepairTycoon.Buildings
 
         [Header("Waypoints")]
         public Transform entrancePoint;
+        public Transform clientSpawnPoint;
         public Transform counterPoint;
         public Transform exitPoint;
+        public Transform clientExitPoint;
         public Transform repairBenchPoint;
-        
+        public Transform technicianSpawnPoint;
+
         [Header("Waiting Seats")]
         public Transform[] waitingSeats;
 
@@ -166,6 +169,62 @@ namespace ElectronicsRepairTycoon.Buildings
         {
             if (waitingSeats == null || waitingSeats.Length == 0) return counterPoint;
             return waitingSeats[index % waitingSeats.Length];
+        }
+
+        public Transform GetClientSpawnPoint()
+        {
+            return clientSpawnPoint != null ? clientSpawnPoint : entrancePoint;
+        }
+
+        public Transform GetClientExitPoint()
+        {
+            if (clientExitPoint != null) return clientExitPoint;
+            return exitPoint != null ? exitPoint : entrancePoint;
+        }
+
+        public Transform GetTechnicianSpawnPoint()
+        {
+            return technicianSpawnPoint;
+        }
+
+        public Transform GetWorkbenchWorkPoint(string benchId)
+        {
+            if (string.IsNullOrEmpty(benchId)) return null;
+
+            string pointName = $"BenchWorkPoint_{benchId}";
+            var point = transform.Find(pointName);
+            if (point != null) return point;
+
+            foreach (var candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+            {
+                if (candidate != null && candidate.name == pointName)
+                    return candidate;
+            }
+
+            string legacyName = $"BenchWaypoint_{benchId}";
+            foreach (var candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+            {
+                if (candidate != null && candidate.name == legacyName)
+                    return candidate;
+            }
+
+            return benchId == "bench_1" ? repairBenchPoint : null;
+        }
+
+        public Transform EnsureWorkbenchWorkPoint(string benchId, Vector3 fallbackPosition)
+        {
+            var existing = GetWorkbenchWorkPoint(benchId);
+            if (existing != null) return existing;
+
+            var point = new GameObject($"BenchWorkPoint_{benchId}");
+            point.transform.SetParent(transform, true);
+            point.transform.position = fallbackPosition;
+            var marker = point.AddComponent<ElectronicsRepairTycoon.Systems.WorkshopPointMarker>();
+            marker.SetPointId(point.name);
+            marker.MarkInitialized();
+            if (benchId == "bench_1")
+                repairBenchPoint = point.transform;
+            return point.transform;
         }
     }
 }

@@ -178,8 +178,11 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var go = GameObject.Find(name);
             if (go == null) return;
-            go.transform.position = position;
-            go.transform.localScale = scale;
+            if (go.GetComponent<PersistentWorkshopObject>() == null)
+            {
+                go.transform.position = position;
+                go.transform.localScale = scale;
+            }
 
             if (name == "LeftWall" || name == "RightWall" || name == "TopWall" || name == "BottomWall")
             {
@@ -199,22 +202,7 @@ namespace ElectronicsRepairTycoon.Systems
             environmentCreated = true;
 
             ConvertTo3DPositions();
-
-            var layout = FindAnyObjectByType<WorkshopLayout>();
-            if (layout != null)
-            {
-                MoveWaypoint(layout.entrancePoint, new Vector3(0, 0, -BaseRoomDepth * 0.5f - 0.5f));
-                MoveWaypoint(layout.counterPoint, new Vector3(-3, 0, 0.2f));
-                MoveWaypoint(layout.exitPoint, new Vector3((roomWidth - BaseRoomWidth) * 0.5f, 0, roomDepth - BaseRoomDepth * 0.5f + 0.5f));
-                MoveWaypoint(layout.repairBenchPoint, GetWorkbenchApproachPosition("bench_1"));
-
-                if (layout.waitingSeats != null && layout.waitingSeats.Length >= 3)
-                {
-                    MoveWaypoint(layout.waitingSeats[0], new Vector3(-4.5f, 0, -2));
-                    MoveWaypoint(layout.waitingSeats[1], new Vector3(-3, 0, -2));
-                    MoveWaypoint(layout.waitingSeats[2], new Vector3(-1.5f, 0, -2));
-                }
-            }
+            ConfigureDefaultWorkshopPoints();
 
             CreateFloor();
             CreateWalls();
@@ -282,6 +270,32 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
+        private void ConfigureDefaultWorkshopPoints()
+        {
+            var layout = FindAnyObjectByType<WorkshopLayout>();
+            if (layout == null) return;
+
+            SetDefaultWorkshopPoint(layout.entrancePoint, new Vector3(0f, 0f, -BaseRoomDepth * 0.5f - 0.5f));
+            SetDefaultWorkshopPoint(layout.counterPoint, new Vector3(-3f, 0f, 0.2f));
+            SetDefaultWorkshopPoint(layout.exitPoint, new Vector3((roomWidth - BaseRoomWidth) * 0.5f, 0f, roomDepth - BaseRoomDepth * 0.5f + 0.5f));
+            SetDefaultWorkshopPoint(layout.repairBenchPoint, GetWorkbenchPosition("bench_1") + new Vector3(0f, 0f, -WorkbenchAccessOffset));
+
+            if (layout.waitingSeats != null && layout.waitingSeats.Length >= 3)
+            {
+                SetDefaultWorkshopPoint(layout.waitingSeats[0], new Vector3(-4.5f, 0f, -2f));
+                SetDefaultWorkshopPoint(layout.waitingSeats[1], new Vector3(-3f, 0f, -2f));
+                SetDefaultWorkshopPoint(layout.waitingSeats[2], new Vector3(-1.5f, 0f, -2f));
+            }
+        }
+
+        private void SetDefaultWorkshopPoint(Transform point, Vector3 position)
+        {
+            if (point == null) return;
+            var marker = point.GetComponent<WorkshopPointMarker>();
+            if (marker != null && marker.IsInitialized) return;
+            point.position = position;
+        }
+
         private void MoveWaypoint(Transform t, Vector3 pos)
         {
             if (t != null) t.position = pos;
@@ -289,25 +303,45 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateFloor()
         {
-            RemoveExistingMesh("Floor");
-            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            floor.name = "Floor3D";
+            var floor = GameObject.Find("Floor3D");
+            if (floor == null)
+            {
+                floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                floor.name = "Floor3D";
+            }
+            else if (floor.GetComponent<MeshFilter>() == null || floor.GetComponent<MeshRenderer>() == null)
+            {
+                RemoveExistingMesh("Floor3D");
+                floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                floor.name = "Floor3D";
+            }
+
             floor.transform.position = GetRoomCenter() + Vector3.down * 0.05f;
             floor.transform.localScale = new Vector3(roomWidth, 0.1f, roomDepth);
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.color = new Color(0.2f, 0.2f, 0.22f);
-            mat.SetFloat("_Smoothness", 0.3f);
-            floor.GetComponent<MeshRenderer>().material = mat;
+            var floorRenderer = floor.GetComponent<MeshRenderer>();
+            if (floorRenderer.sharedMaterial == null)
+            {
+                var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                mat.color = new Color(0.2f, 0.2f, 0.22f);
+                mat.SetFloat("_Smoothness", 0.3f);
+                floorRenderer.material = mat;
+            }
 
-            var grid = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            var grid = GameObject.Find("FloorGrid");
+            if (grid == null)
+                grid = GameObject.CreatePrimitive(PrimitiveType.Quad);
             grid.name = "FloorGrid";
             grid.transform.position = GetRoomCenter() + Vector3.up * 0.01f;
             grid.transform.localScale = new Vector3(roomWidth, roomDepth, 1);
             grid.transform.rotation = Quaternion.Euler(90, 0, 0);
-            var gridMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            gridMat.color = new Color(0.15f, 0.15f, 0.17f);
-            gridMat.mainTextureScale = new Vector2(roomWidth, roomDepth);
-            grid.GetComponent<MeshRenderer>().material = gridMat;
+            var gridRenderer = grid.GetComponent<MeshRenderer>();
+            if (gridRenderer.sharedMaterial == null)
+            {
+                var gridMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                gridMat.color = new Color(0.15f, 0.15f, 0.17f);
+                gridMat.mainTextureScale = new Vector2(roomWidth, roomDepth);
+                gridRenderer.material = gridMat;
+            }
         }
 
         private void CreateWalls()
@@ -435,11 +469,7 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 if (bench == null) continue;
                 Vector3 approach = bench.transform.position + new Vector3(0f, 0f, -WorkbenchAccessOffset);
-                var waypoint = layout.transform.Find($"BenchWaypoint_{bench.BuildingId}");
-                if (waypoint != null)
-                    waypoint.position = approach;
-                if (bench.BuildingId == "bench_1")
-                    MoveWaypoint(layout.repairBenchPoint, approach);
+                layout.EnsureWorkbenchWorkPoint(bench.BuildingId, approach);
             }
         }
 
@@ -465,9 +495,16 @@ namespace ElectronicsRepairTycoon.Systems
             if (slotIndex < 0 || slot == null)
                 return Vector3.zero;
 
+            var persistentVisual = FindPersistentWorkbenchVisual(benchId);
+            if (!pm.IsWorkbenchOwned(benchId) && persistentVisual != null)
+                return persistentVisual.transform.position;
+
             var existingBench = FindWorkbench(benchId);
             if (existingBench != null)
                 return existingBench.transform.position;
+
+            if (persistentVisual != null)
+                return persistentVisual.transform.position;
 
             int layoutCount = Mathf.Clamp(pm.GetMaxWorkbenches(), 1, slots.Count);
             int columns = Mathf.Min(GetWorkbenchColumnCount(), layoutCount);
@@ -508,6 +545,11 @@ namespace ElectronicsRepairTycoon.Systems
 
         public Vector3 GetWorkbenchApproachPosition(string benchId)
         {
+            var layout = FindAnyObjectByType<WorkshopLayout>();
+            var workPoint = layout != null ? layout.GetWorkbenchWorkPoint(benchId) : null;
+            if (workPoint != null)
+                return workPoint.position;
+
             return GetWorkbenchPosition(benchId) + new Vector3(0f, 0f, -WorkbenchAccessOffset);
         }
 
@@ -553,6 +595,17 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 if (bench != null && bench.BuildingId == benchId)
                     return bench;
+            }
+            return null;
+        }
+
+        private PersistentWorkbenchVisual FindPersistentWorkbenchVisual(string benchId)
+        {
+            if (string.IsNullOrEmpty(benchId)) return null;
+            foreach (var visual in FindObjectsByType<PersistentWorkbenchVisual>(FindObjectsInactive.Include))
+            {
+                if (visual != null && visual.BenchId == benchId)
+                    return visual;
             }
             return null;
         }
@@ -611,8 +664,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var layout = WorkshopLayout.Instance;
             if (layout == null) return;
-            MoveWaypoint(layout.entrancePoint, new Vector3(0, 0, -BaseRoomDepth * 0.5f - 0.5f));
-            MoveWaypoint(layout.exitPoint, new Vector3((roomWidth - BaseRoomWidth) * 0.5f, 0, roomDepth - BaseRoomDepth * 0.5f + 0.5f));
+
         }
 
         private void CreateFurniture()
@@ -630,11 +682,15 @@ namespace ElectronicsRepairTycoon.Systems
             var parent = GameObject.Find("RepairBenchVisual");
             if (parent == null) return;
 
-            CreateDetailedBench(parent);
+            if (parent.transform.Find("BenchModel") == null)
+                CreateDetailedBench(parent);
 
-            var deviceIcon = new GameObject("ActiveDeviceIcon");
-            deviceIcon.transform.SetParent(parent.transform);
-            deviceIcon.transform.localPosition = new Vector3(0, 0.45f, 0);
+            if (parent.transform.Find("ActiveDeviceIcon") == null)
+            {
+                var deviceIcon = new GameObject("ActiveDeviceIcon");
+                deviceIcon.transform.SetParent(parent.transform);
+                deviceIcon.transform.localPosition = new Vector3(0, 0.45f, 0);
+            }
 
             // Attach the functional Building component so techs walk to this bench, not a duplicate.
             var building = parent.GetComponent<Buildings.Building>();
@@ -682,9 +738,13 @@ namespace ElectronicsRepairTycoon.Systems
             var parent = GameObject.Find("CounterDesk");
             if (parent == null) return;
 
-            var counter = new GameObject("CounterModel");
-            counter.transform.SetParent(parent.transform);
-            counter.transform.localPosition = Vector3.zero;
+            var counter = parent.transform.Find("CounterModel");
+            if (counter != null) return;
+
+            var counterObject = new GameObject("CounterModel");
+            counterObject.transform.SetParent(parent.transform);
+            counterObject.transform.localPosition = Vector3.zero;
+            counter = counterObject.transform;
 
             var woodMat = NewMat(new Color(0.55f, 0.4f, 0.27f), 0.5f);
             var darkWood = NewMat(new Color(0.38f, 0.28f, 0.18f), 0.3f);
@@ -741,11 +801,16 @@ namespace ElectronicsRepairTycoon.Systems
             var parent = GameObject.Find("DeviceShelf");
             if (parent == null) return;
 
-            parent.AddComponent<OccludableObject>();
+            if (parent.GetComponent<OccludableObject>() == null)
+                parent.AddComponent<OccludableObject>();
 
-            var shelf = new GameObject("ShelfModel");
-            shelf.transform.SetParent(parent.transform);
-            shelf.transform.localPosition = new Vector3(0, 0.3f, 0);
+            var shelf = parent.transform.Find("ShelfModel");
+            if (shelf != null) return;
+
+            var shelfObject = new GameObject("ShelfModel");
+            shelfObject.transform.SetParent(parent.transform);
+            shelfObject.transform.localPosition = new Vector3(0, 0.3f, 0);
+            shelf = shelfObject.transform;
 
             var woodPlank = NewMat(new Color(0.42f, 0.33f, 0.2f), 0.4f);
             var woodSide = NewMat(new Color(0.35f, 0.28f, 0.18f), 0.3f);
@@ -801,15 +866,21 @@ namespace ElectronicsRepairTycoon.Systems
             if (parent == null) return;
 
             // Base unit
+            if (parent.transform.Find("RegisterModel") != null) return;
+
+            var registerRoot = new GameObject("RegisterModel");
+            registerRoot.transform.SetParent(parent.transform);
+            registerRoot.transform.localPosition = Vector3.zero;
+
             var reg = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            reg.transform.SetParent(parent.transform);
+            reg.transform.SetParent(registerRoot.transform);
             reg.transform.localPosition = new Vector3(0, 0.2f, 0);
             reg.transform.localScale = new Vector3(0.7f, 0.4f, 0.6f);
             reg.GetComponent<MeshRenderer>().material = NewMat(new Color(0.18f, 0.18f, 0.2f), 0.5f);
 
             // Screen
             var screen = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            screen.transform.SetParent(parent.transform);
+            screen.transform.SetParent(registerRoot.transform);
             screen.transform.localPosition = new Vector3(0, 0.4f, -0.25f);
             screen.transform.localScale = new Vector3(0.4f, 0.22f, 0.04f);
             screen.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.5f, 0.9f), 0.8f);
@@ -826,7 +897,7 @@ namespace ElectronicsRepairTycoon.Systems
                 for (int c = 0; c < 3; c++)
                 {
                     var key = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    key.transform.SetParent(parent.transform);
+                    key.transform.SetParent(registerRoot.transform);
                     key.transform.localPosition = new Vector3((c-1)*0.12f, 0.35f - r*0.07f, 0.28f);
                     key.transform.localScale = new Vector3(0.08f, 0.04f, 0.04f);
                     key.GetComponent<MeshRenderer>().material = NewMat(btnColors[r*3+c], 0.3f);
@@ -835,7 +906,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             // Cash drawer slot
             var slot = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            slot.transform.SetParent(parent.transform);
+            slot.transform.SetParent(registerRoot.transform);
             slot.transform.localPosition = new Vector3(0, 0.25f, 0.3f);
             slot.transform.localScale = new Vector3(0.5f, 0.02f, 0.02f);
             slot.GetComponent<MeshRenderer>().material = NewMat(new Color(0.05f, 0.05f, 0.06f), 0.8f);
@@ -846,7 +917,7 @@ namespace ElectronicsRepairTycoon.Systems
             for (int i = 1; i <= 3; i++)
             {
                 var go = GameObject.Find($"Seat_{i}");
-                if (go == null) continue;
+                if (go == null || go.transform.Find("Chair3D") != null) continue;
                 var seat = ModelGenerator.CreateChair(0.5f);
                 seat.transform.SetParent(go.transform);
                 seat.transform.localPosition = Vector3.zero;
@@ -859,11 +930,254 @@ namespace ElectronicsRepairTycoon.Systems
             for (int i = 1; i <= 2; i++)
             {
                 var go = GameObject.Find($"Plant_{i}");
-                if (go == null) continue;
+                if (go == null || go.transform.Find("Plant") != null) continue;
                 var plant = ModelGenerator.CreatePlant(i == 1 ? 1.2f : 0.8f);
+                plant.name = "Plant";
                 plant.transform.SetParent(go.transform);
                 plant.transform.localPosition = Vector3.zero;
             }
+        }
+
+        public void CreateEditorPreview()
+        {
+            roomWidth = 24f;
+            roomDepth = 14f;
+            ConvertTo3DPositions();
+            CreateFloor();
+            CreateWalls();
+            CreateEditorBenchVisual();
+
+            var environment = GameObject.Find("WorkshopEnvironment");
+            if (environment == null) environment = gameObject;
+            CreateEditorWorkbenchSlots(environment.transform);
+            CreateEditorWorkshopPoints();
+            CreateCounter();
+            CreateShelves();
+            CreateRegister();
+            CreateSeats();
+            CreateEditorFunctionalVisuals(environment.transform);
+            MarkPersistentSceneObjects();
+        }
+
+        private void MarkPersistentSceneObjects()
+        {
+            string[] names =
+            {
+                "CounterDesk", "DeviceShelf", "CashRegister", "Seat_1", "Seat_2", "Seat_3",
+                "RepairBenchVisual"
+            };
+
+            foreach (var name in names)
+            {
+                var go = GameObject.Find(name);
+                if (go != null && go.GetComponent<PersistentWorkshopObject>() == null)
+                    go.AddComponent<PersistentWorkshopObject>();
+            }
+        }
+
+        private void CreateEditorBenchVisual()
+        {
+            var parent = GameObject.Find("RepairBenchVisual");
+            if (parent == null) return;
+
+            if (parent.transform.Find("BenchModel") == null)
+                CreateDetailedBench(parent);
+            if (parent.transform.Find("ActiveDeviceIcon") == null)
+            {
+                var icon = new GameObject("ActiveDeviceIcon");
+                icon.transform.SetParent(parent.transform);
+                icon.transform.localPosition = new Vector3(0, 0.45f, 0);
+            }
+        }
+
+        private void CreateEditorWorkbenchSlots(Transform parent)
+        {
+            string[] ids = { "bench_1", "bench_2", "bench_3", "bench_4", "bench_5", "bench_6" };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var existing = FindWorkbench(ids[i]);
+                GameObject root = existing != null ? existing.gameObject : null;
+                if (root == null && ids[i] == "bench_1")
+                    root = GameObject.Find("RepairBenchVisual");
+                if (root == null)
+                    root = GameObject.Find($"Workbench_{ids[i]}");
+                bool created = root == null;
+                if (created)
+                {
+                    root = new GameObject($"Workbench_{ids[i]}");
+                    root.transform.SetParent(parent, true);
+                    root.transform.position = GetEditorWorkbenchPosition(i);
+                }
+
+                root.transform.localScale = Vector3.one;
+
+                var marker = root.GetComponent<PersistentWorkbenchVisual>();
+                if (marker == null) marker = root.AddComponent<PersistentWorkbenchVisual>();
+                marker.SetBenchId(ids[i]);
+
+                if (root.transform.Find("BenchModel") == null)
+                    CreateDetailedBench(root);
+                if (root.transform.Find("ActiveDeviceIcon") == null)
+                {
+                    var icon = new GameObject("ActiveDeviceIcon");
+                    icon.transform.SetParent(root.transform);
+                    icon.transform.localPosition = new Vector3(0, 0.45f, 0);
+                }
+
+                var content = ProgressionContent.CreateDefault();
+                if (content.workbenchTiers.Count > 0)
+                    ModelGenerator.ApplyBenchTierColor(root, content.workbenchTiers[content.workbenchTiers.Count - 1].tierColor);
+            }
+        }
+
+        private Vector3 GetEditorWorkbenchPosition(int slotIndex)
+        {
+            const float columnSpacing = WorkbenchWidth + WorkbenchClearance;
+            const float rightCenter = 17f - WorkbenchClearance - WorkbenchWidth * 0.5f;
+            int column = slotIndex % 3;
+            int row = slotIndex / 3;
+            if (slotIndex == 0)
+            {
+                float baseRightCenter = BaseRoomWidth * 0.5f - WorkbenchClearance - WorkbenchWidth * 0.5f;
+                return new Vector3(baseRightCenter - WorkbenchHorizontalOffset, 0f, WorkbenchFrontZ);
+            }
+
+            float x = rightCenter - (2 - column) * columnSpacing - WorkbenchHorizontalOffset;
+            float z = WorkbenchFrontZ + row * (WorkbenchDepth + WorkbenchAccessOffset + WorkbenchClearance);
+            return new Vector3(x, 0f, z);
+        }
+
+        private void CreateEditorWorkshopPoints()
+        {
+            var layout = FindAnyObjectByType<WorkshopLayout>();
+            if (layout == null) return;
+
+            layout.clientSpawnPoint = EnsureEditorPoint(layout.transform, "ClientSpawnPoint", new Vector3(0f, 0f, -4.5f));
+            layout.clientExitPoint = EnsureEditorPoint(layout.transform, "ClientExitPoint", new Vector3(0f, 0f, 10.5f));
+            layout.technicianSpawnPoint = EnsureEditorPoint(layout.transform, "TechnicianSpawnPoint", new Vector3(-1f, 0f, 1f));
+
+            InitializeEditorPoint(layout.entrancePoint, "ClientEntrancePoint", new Vector3(0f, 0f, -4.5f));
+            InitializeEditorPoint(layout.counterPoint, "CounterPoint", new Vector3(-3f, 0f, 0.2f));
+            InitializeEditorPoint(layout.exitPoint, "ClientExitLegacyPoint", new Vector3(0f, 0f, 10.5f));
+            InitializeEditorPoint(layout.repairBenchPoint, "BenchWorkPoint_bench_1", GetEditorWorkbenchPosition(0) + new Vector3(0f, 0f, -WorkbenchAccessOffset));
+
+            if (layout.waitingSeats != null)
+            {
+                for (int i = 0; i < layout.waitingSeats.Length; i++)
+                {
+                    if (layout.waitingSeats[i] != null)
+                        InitializeEditorPoint(layout.waitingSeats[i], $"WaitingSeat_{i + 1}", layout.waitingSeats[i].position);
+                }
+            }
+
+            if (layout.queuePositions == null || layout.queuePositions.Length == 0)
+            {
+                layout.queuePositions = new Transform[5];
+                for (int i = 0; i < layout.queuePositions.Length; i++)
+                {
+                    layout.queuePositions[i] = EnsureEditorPoint(
+                        layout.transform,
+                        $"QueuePos_{i}",
+                        new Vector3(-3f, 0f, 0.2f - 1.2f - i * 0.8f));
+                }
+            }
+            else
+            {
+                for (int i = 0; i < layout.queuePositions.Length; i++)
+                {
+                    if (layout.queuePositions[i] != null)
+                        AddPointMarker(layout.queuePositions[i], $"QueuePos_{i}");
+                }
+            }
+
+            string[] benchIds = { "bench_1", "bench_2", "bench_3", "bench_4", "bench_5", "bench_6" };
+            for (int i = 0; i < benchIds.Length; i++)
+            {
+                if (benchIds[i] == "bench_1" && layout.repairBenchPoint != null)
+                    continue;
+
+                Vector3 workPosition = GetEditorWorkbenchPosition(i) + new Vector3(0f, 0f, -WorkbenchAccessOffset);
+                EnsureEditorPoint(layout.transform, $"BenchWorkPoint_{benchIds[i]}", workPosition);
+            }
+        }
+
+        private Transform EnsureEditorPoint(Transform parent, string pointName, Vector3 position)
+        {
+            var existing = parent.Find(pointName);
+            if (existing == null)
+            {
+                var point = new GameObject(pointName);
+                point.transform.SetParent(parent, true);
+                point.transform.position = position;
+                existing = point.transform;
+            }
+
+            AddPointMarker(existing, pointName);
+            return existing;
+        }
+
+        private void AddPointMarker(Transform point, string pointId)
+        {
+            if (point == null) return;
+            var marker = point.GetComponent<WorkshopPointMarker>();
+            if (marker == null) marker = point.gameObject.AddComponent<WorkshopPointMarker>();
+            marker.SetPointId(pointId);
+            marker.MarkInitialized();
+        }
+
+        private void InitializeEditorPoint(Transform point, string pointId, Vector3 defaultPosition)
+        {
+            if (point == null) return;
+            if (point.GetComponent<WorkshopPointMarker>() == null)
+                point.position = defaultPosition;
+            AddPointMarker(point, pointId);
+        }
+
+        private Transform CreateRuntimePoint(Transform parent, string pointName, Vector3 position)
+        {
+            var point = new GameObject(pointName);
+            point.transform.SetParent(parent, true);
+            point.transform.position = position;
+            AddPointMarker(point.transform, pointName);
+            return point.transform;
+        }
+
+        private void CreateEditorFunctionalVisuals(Transform parent)
+        {
+            var visuals = parent.Find("WorkshopFunctionalVisuals");
+            if (visuals == null)
+            {
+                var go = new GameObject("WorkshopFunctionalVisuals");
+                go.transform.SetParent(parent, true);
+                visuals = go.transform;
+            }
+
+            var content = ProgressionContent.CreateDefault();
+            foreach (var machine in content.machines)
+            {
+                if (FindPersistentVisual($"Machine_{machine.id}") == null)
+                    WorkshopVisualFactory.CreateMachineVisual(machine, visuals);
+            }
+            foreach (var reception in content.receptionUpgrades)
+            {
+                if (FindPersistentVisual($"Reception_{reception.id}") == null)
+                    WorkshopVisualFactory.CreateReceptionVisual(reception, visuals);
+            }
+            foreach (var tool in content.tools)
+            {
+                if (FindPersistentVisual($"Tool_{tool.id}") == null)
+                    WorkshopVisualFactory.CreateToolVisual(tool, visuals);
+            }
+        }
+
+        private GameObject FindPersistentVisual(string objectName)
+        {
+            foreach (var transform in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+            {
+                if (transform != null && transform.name == objectName)
+                    return transform.gameObject;
+            }
+            return null;
         }
     }
 }
