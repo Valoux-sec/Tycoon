@@ -55,7 +55,7 @@ namespace ElectronicsRepairTycoon.Systems
         public void SetTargetBench(Building bench)
         {
             targetBench = bench;
-            idlePosition = bench.transform.position + benchOffset;
+            idlePosition = GetBenchStandPosition(bench);
             idlePosition.y = 0f;
             targetDestination = idlePosition;
             lastAssignedBenchId = bench.BuildingId;
@@ -180,7 +180,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             targetBench = bench;
-            Vector3 newIdle = bench.transform.position + benchOffset;
+            Vector3 newIdle = GetBenchStandPosition(bench);
             newIdle.y = 0f;
             idlePosition = newIdle;
             if (!string.IsNullOrEmpty(bench.BuildingId))
@@ -282,7 +282,7 @@ namespace ElectronicsRepairTycoon.Systems
             idlePosition.y = 0f;
             if (isRepairing)
             {
-                targetDestination = targetBench.transform.position + benchOffset;
+                targetDestination = GetBenchStandPosition(targetBench);
                 targetDestination.y = 0f;
             }
             else
@@ -299,7 +299,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (isRepairing && distanceToTarget <= 0.2f)
             {
-                Vector3 pos = targetBench.transform.position + benchOffset;
+                Vector3 pos = GetBenchStandPosition(targetBench);
                 pos.y = 0f;
                 idlePosition = pos;
                 SetState(TechVisualState.Repairing);
@@ -393,6 +393,16 @@ namespace ElectronicsRepairTycoon.Systems
         }
 
         // ── Device icon helpers ──────────────────────────────────────
+
+        private Vector3 GetBenchStandPosition(Building bench)
+        {
+            if (bench == null) return transform.position;
+
+            Vector3 accessPosition = IsometricSetup.Instance != null
+                ? IsometricSetup.Instance.GetWorkbenchApproachPosition(bench.BuildingId)
+                : bench.transform.position + new Vector3(0f, 0f, -0.9f);
+            return accessPosition + benchOffset;
+        }
 
         private void UpdateBenchDevice()
         {

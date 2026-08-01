@@ -68,6 +68,10 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                         anchor = CreateAnchor(target);
                         anchors.Add(slot.id, anchor);
                     }
+                    else if (anchor != null)
+                    {
+                        anchor.Setup(target);
+                    }
                 }
                 else
                 {

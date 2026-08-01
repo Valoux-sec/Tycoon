@@ -667,7 +667,6 @@ GameObject:
   - component: {fileID: 597749017}
   - component: {fileID: 597749016}
   - component: {fileID: 597749015}
-  - component: {fileID: 597749014}
   m_Layer: 0
   m_Name: CanvasUI
   m_TagString: Untagged
@@ -675,27 +674,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &597749014
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 597749013}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f05d87fc8ae6c63429f7f3ded6b533c0, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.UI.UIManager
-  moneyText: {fileID: 0}
-  reputationText: {fileID: 0}
-  levelText: {fileID: 0}
-  xpText: {fileID: 0}
-  upgradeButton: {fileID: 0}
-  saveButton: {fileID: 0}
-  upgradeDetailsText: {fileID: 0}
-  targetRepairBench: {fileID: 1624085263}
-  productionProgressBar: {fileID: 0}
 --- !u!114 &597749015
 MonoBehaviour:
   m_ObjectHideFlags: 0

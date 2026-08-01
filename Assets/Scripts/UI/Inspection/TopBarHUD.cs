@@ -4,16 +4,18 @@ using UnityEngine.UI;
 using TMPro;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Save;
+using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.UI.Inspection
 {
     /// <summary>
     /// New clean top HUD, always visible. Shows money / reputation / level / XP and an
-    /// "Améliorations" button that opens a menu with five tabs — « BOUTIQUE » (shop level /
+    /// "Améliorations" button that opens a menu with six tabs — « BOUTIQUE » (shop level /
     /// upgrades), « ÉTABLIS » (purchase / upgrade rows executed through ProgressionManager),
     /// « EMPLOYÉS » (hiring / promotion / level-up rows), « FORMATION » (cumulative training)
-    /// and « OUTILS » (unique cumulative purchases).
-    /// Coexists with the legacy UIManager HUD until the transition is finished.
+    ///, « OUTILS » (unique cumulative purchases) and « SYSTÈME » (save, new game and test resources).
+    /// The only screen HUD; repair jobs are selected automatically by staffed workbenches.
     /// </summary>
     public class TopBarHUD : MonoBehaviour
     {
@@ -21,7 +23,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private static readonly Color ActiveTabColor = new Color(0.15f, 0.6f, 0.8f);
         private static readonly Color InactiveTabColor = new Color(0.22f, 0.28f, 0.34f);
 
-        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools }
+        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, System }
 
         private Canvas canvas;
         private GameObject topBar;
@@ -39,6 +41,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Button employeeTabButton;
         private Button trainingTabButton;
         private Button toolsTabButton;
+        private Button systemTabButton;
         private GameObject confirmPanel;
         private TextMeshProUGUI confirmTitleText;
         private TextMeshProUGUI confirmPriceText;
@@ -183,16 +186,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             tabRt.offsetMin = new Vector2(0, -TabBarHeight);
             tabRt.offsetMax = new Vector2(0, 0);
 
-            shopTabButton = MakeButton(tabBar, "TabShop", new Vector2(-240, 0), new Vector2(120, 30),
+            const float systemTabWidth = 100f;
+            shopTabButton = MakeButton(tabBar, "TabShop", new Vector2(-250, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "BOUTIQUE", () => SelectTab(MenuTab.Shop));
-            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-120, 0), new Vector2(120, 30),
+            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-150, 0), new Vector2(systemTabWidth, 30),
                 ActiveTabColor, "ÉTABLIS", () => SelectTab(MenuTab.Workbenches));
-            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(0, 0), new Vector2(120, 30),
+            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(-50, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "EMPLOYÉS", () => SelectTab(MenuTab.Employees));
-            trainingTabButton = MakeButton(tabBar, "TabTraining", new Vector2(120, 0), new Vector2(120, 30),
+            trainingTabButton = MakeButton(tabBar, "TabTraining", new Vector2(50, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "FORMATION", () => SelectTab(MenuTab.Training));
-            toolsTabButton = MakeButton(tabBar, "TabTools", new Vector2(240, 0), new Vector2(120, 30),
+            toolsTabButton = MakeButton(tabBar, "TabTools", new Vector2(150, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "OUTILS", () => SelectTab(MenuTab.Tools));
+            systemTabButton = MakeButton(tabBar, "TabSystem", new Vector2(250, 0), new Vector2(systemTabWidth, 30),
+                InactiveTabColor, "SYSTÈME", () => SelectTab(MenuTab.System));
 
             menuPanel.SetActive(false);
         }
@@ -202,6 +208,29 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             menuOpen = !menuOpen;
             if (menuPanel != null) menuPanel.SetActive(menuOpen);
             if (!menuOpen) CancelArmed();
+        }
+
+        private void SaveCurrentGame()
+        {
+            CancelArmed();
+
+            var saveManager = GameManager.Instance != null
+                ? GameManager.Instance.SaveManager
+                : FindAnyObjectByType<SaveManager>();
+            if (saveManager == null)
+            {
+                Debug.LogWarning("[Dbg][Save] Impossible de sauvegarder : SaveManager introuvable.");
+                return;
+            }
+
+            saveManager.SaveGame();
+            Debug.Log("[Dbg][Save] Partie sauvegardée depuis le HUD.");
+        }
+
+        private void ExecuteNewGame()
+        {
+            var restarter = new GameObject("NewGameRestarter");
+            restarter.AddComponent<NewGameRestarter>().Run();
         }
 
         private void CreateConfirmPanel()
@@ -285,6 +314,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void RefreshMenu()
         {
+            CancelArmed();
+
             foreach (var row in menuRows)
             {
                 if (row != null) Destroy(row);
@@ -315,6 +346,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 case MenuTab.Tools:
                     RefreshToolRows(pm, money);
                     break;
+                case MenuTab.System:
+                    RefreshSystemRows();
+                    break;
             }
 
             var rt = menuPanel.GetComponent<RectTransform>();
@@ -342,6 +376,69 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 trainingTabButton.targetGraphic.color = currentTab == MenuTab.Training ? ActiveTabColor : InactiveTabColor;
             if (toolsTabButton != null && toolsTabButton.targetGraphic != null)
                 toolsTabButton.targetGraphic.color = currentTab == MenuTab.Tools ? ActiveTabColor : InactiveTabColor;
+            if (systemTabButton != null && systemTabButton.targetGraphic != null)
+                systemTabButton.targetGraphic.color = currentTab == MenuTab.System ? ActiveTabColor : InactiveTabColor;
+        }
+
+        private void RefreshSystemRows()
+        {
+            var saveRow = CreateActionRow(
+                "System_Save",
+                "Sauvegarder la partie",
+                "Écriture immédiate",
+                false,
+                true,
+                "SAUVEGARDER",
+                SaveCurrentGame,
+                menuRows.Count);
+            menuRows.Add(saveRow);
+
+            var newGameRow = CreateActionRow(
+                "System_NewGame",
+                "Nouvelle partie",
+                "La sauvegarde actuelle sera supprimée",
+                false,
+                true,
+                "RECOMMENCER",
+                ExecuteNewGame,
+                menuRows.Count);
+            menuRows.Add(newGameRow);
+
+            var moneyRow = CreateActionRow(
+                "System_FullMoney",
+                "Plein d’argent",
+                "+1 000 000 €",
+                false,
+                true,
+                "AJOUTER",
+                AddFullMoney,
+                menuRows.Count);
+            menuRows.Add(moneyRow);
+
+            var reputationRow = CreateActionRow(
+                "System_FullReputation",
+                "Pleine réputation",
+                "+1 000 réputation",
+                false,
+                true,
+                "AJOUTER",
+                AddFullReputation,
+                menuRows.Count);
+            menuRows.Add(reputationRow);
+        }
+
+        private void AddFullMoney()
+        {
+            if (MoneyManager.Instance == null) return;
+            MoneyManager.Instance.AddMoney(1000000);
+            Debug.Log("[Dbg][Cheat] +1 000 000 € ajouté depuis le menu système.");
+        }
+
+        private void AddFullReputation()
+        {
+            if (MoneyManager.Instance == null) return;
+            MoneyManager.Instance.AddReputation(1000);
+            Debug.Log("[Dbg][Cheat] +1 000 réputation ajoutée depuis le menu système.");
         }
 
         private void RefreshToolRows(ProgressionManager pm, double money)

@@ -321,7 +321,7 @@ namespace ElectronicsRepairTycoon.Systems
                 currentEmpIds.Add(emp.id);
                 if (!instantiatedTechs.ContainsKey(emp.id))
                 {
-                    Vector3 offset = new Vector3(-0.5f + offsetIndex * 0.7f, 0, 0.9f);
+                    Vector3 offset = new Vector3(-0.35f + offsetIndex * 0.7f, 0, 0.1f);
                     SpawnTechnicianVisual(emp, offset);
                 }
                 offsetIndex++;
@@ -340,7 +340,7 @@ namespace ElectronicsRepairTycoon.Systems
                     placeholderEmp.speedMultiplier = 1f;
                     placeholderEmp.qualityBonus = 1f;
                     // Use a proper offset so the tech stands in front of the bench, not inside it
-                    Vector3 freeAgentOffset = new Vector3(-0.5f, 0, 0.9f);
+                    Vector3 freeAgentOffset = new Vector3(-0.35f, 0, 0.1f);
                     SpawnTechnicianVisual(placeholderEmp, freeAgentOffset);
                 }
 
@@ -435,7 +435,9 @@ namespace ElectronicsRepairTycoon.Systems
 
             // Spawn inside the workshop near the assigned bench, offset per tech.
             Vector3 spawnPos = (assignedBench != null)
-                ? assignedBench.transform.position + offset + new Vector3(-1.5f, 0, -1f)
+                ? (IsometricSetup.Instance != null
+                    ? IsometricSetup.Instance.GetWorkbenchApproachPosition(assignedBench.BuildingId)
+                    : assignedBench.transform.position + new Vector3(0f, 0f, -0.9f)) + offset + new Vector3(-1.2f, 0, 0f)
                 : new Vector3(-1f, 0, 1f) + Vector3.right * instantiatedTechs.Count * 0.8f;
             spawnPos.y = 0f;
             techGO.transform.position = spawnPos;
