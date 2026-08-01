@@ -71,8 +71,8 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (WorkshopLayout.Instance == null) return;
 
-            // If any bench is currently repairing, this client must queue
-            if (IsTechnicianBusy())
+            // A customer whose repair was restored must not be sent back into the queue.
+            if (!Building.IsCustomerInRepair(customerId) && IsTechnicianBusy())
             {
                 Transform queuePos = WorkshopLayout.Instance.OccupyNextFreeQueue();
                 if (queuePos != null)
