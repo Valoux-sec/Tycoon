@@ -466,6 +466,15 @@ namespace ElectronicsRepairTycoon.Managers
                     ? (DeviceCategory)eState.specializationIndex
                     : template.specialization;
 
+                // Legacy employees (old candidate-pool assets) have no roleId and match no
+                // role by id. Treat them as the base hireable role so they remain improvable
+                // through the promotion chain; this also self-heals the next save.
+                if (string.IsNullOrEmpty(data.roleId) && ProgressionManager.Instance != null)
+                {
+                    var baseRole = ProgressionManager.Instance.GetHireableTechnicianRole();
+                    if (baseRole != null) data.roleId = baseRole.id;
+                }
+
                 hiredEmployees.Add(data);
                 if (!string.IsNullOrEmpty(eState.assignedBenchId))
                 {
