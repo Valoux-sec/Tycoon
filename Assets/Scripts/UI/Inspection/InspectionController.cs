@@ -1,5 +1,4 @@
 using UnityEngine;
-using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Systems;
 
@@ -7,14 +6,15 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 {
     /// <summary>
     /// Central coordinator of the mobile inspection flow: locks the camera on an
-    /// improvement anchor, shows the ghost preview and the fixed HUD, then either buys the
-    /// improvement (construction animation + unlock) or closes back to free camera mode.
+    /// improvement anchor, shows the ghost preview and the fixed HUD, then either performs
+    /// the bench action (buy a new bench / upgrade an owned bench) or closes back to free
+    /// camera mode.
     /// </summary>
     public class InspectionController : MonoBehaviour
     {
         public static InspectionController Instance { get; private set; }
         public bool IsInspecting { get; private set; }
-        public WorkbenchDef CurrentDef { get; private set; }
+        public InspectionTarget CurrentTarget { get; private set; }
 
         private CameraController cameraController;
         private GhostPreview ghost;
@@ -48,27 +48,27 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             go.AddComponent<InspectionController>();
         }
 
-        public void BeginInspection(WorkbenchDef def)
+        public void BeginInspection(InspectionTarget target)
         {
-            if (IsInspecting || def == null) return;
+            if (IsInspecting || target == null) return;
             IsInspecting = true;
-            CurrentDef = def;
+            CurrentTarget = target;
 
             if (cameraController != null)
             {
                 cameraController.SetInteractionLocked(true);
-                cameraController.FocusOn(def.placementPosition, 8.5f);
+                cameraController.FocusOn(target.position, 8.5f);
             }
 
-            ghost.Show(def);
-            hud.Show(def);
+            ghost.Show(target);
+            hud.Show(target);
         }
 
         public void CloseInspection()
         {
             if (!IsInspecting) return;
             IsInspecting = false;
-            CurrentDef = null;
+            CurrentTarget = null;
 
             cameraController?.SetInteractionLocked(false);
             ghost.Hide();
@@ -78,12 +78,16 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         public void TryPurchase()
         {
             var pm = ProgressionManager.Instance;
-            if (pm == null || CurrentDef == null) return;
+            if (pm == null || CurrentTarget == null) return;
 
-            if (pm.PurchaseWorkbench(CurrentDef.id))
+            bool success = CurrentTarget.kind == InspectionTarget.Kind.Purchase
+                ? pm.PurchaseWorkbench()
+                : pm.UpgradeWorkbench(CurrentTarget.benchId);
+
+            if (success)
             {
                 IsInspecting = false;
-                CurrentDef = null;
+                CurrentTarget = null;
                 cameraController?.SetInteractionLocked(false);
                 hud.Hide();
                 ghost.PlayBuildAnimation();

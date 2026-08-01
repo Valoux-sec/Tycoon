@@ -40,6 +40,11 @@ namespace ElectronicsRepairTycoon.Data
 
     #region Workbenches
 
+    /// <summary>
+    /// A tier (level) of the workbench upgrade ladder: Basique → Standard → Pro →
+    /// Premium → Expert → Diagnostic. Bench slots (see WorkbenchSlotDef) each start at
+    /// tier 0 (Basique) and are upgraded individually; the list index IS the tier level.
+    /// </summary>
     [Serializable]
     public class WorkbenchDef
     {
@@ -47,10 +52,20 @@ namespace ElectronicsRepairTycoon.Data
         public string name;
         public string description;
         public double cost;
-        public int level;
         public float speedMultiplier = 1f;
         public float qualityMultiplier = 1f;
+        public Color tierColor = new Color(0.55f, 0.5f, 0.42f);
         public string[] requiredUpgradeIds;
+    }
+
+    /// <summary>
+    /// A physical bench slot in the shop. Buying a bench always occupies the next free
+    /// slot with a Basique workbench; each slot is then upgraded independently.
+    /// </summary>
+    [Serializable]
+    public class WorkbenchSlotDef
+    {
+        public string id;
         public Vector3 placementPosition;
     }
 
@@ -293,7 +308,9 @@ namespace ElectronicsRepairTycoon.Data
     public class ProgressionContent : ScriptableObject
     {
         public List<ShopLevelDef> shopLevels = new List<ShopLevelDef>();
-        public List<WorkbenchDef> workbenches = new List<WorkbenchDef>();
+        public List<WorkbenchDef> workbenchTiers = new List<WorkbenchDef>();
+        public List<WorkbenchSlotDef> workbenchSlots = new List<WorkbenchSlotDef>();
+        public double newWorkbenchCost = 800;
         public List<TechnicianRoleDef> technicianRoles = new List<TechnicianRoleDef>();
         public List<TrainingDef> trainingCourses = new List<TrainingDef>();
         public List<ToolDef> tools = new List<ToolDef>();
@@ -311,7 +328,8 @@ namespace ElectronicsRepairTycoon.Data
         {
             var content = ScriptableObject.CreateInstance<ProgressionContent>();
             content.shopLevels = CreateDefaultShopLevels();
-            content.workbenches = CreateDefaultWorkbenches();
+            content.workbenchTiers = CreateDefaultWorkbenchTiers();
+            content.workbenchSlots = CreateDefaultWorkbenchSlots();
             content.technicianRoles = CreateDefaultTechnicianRoles();
             content.trainingCourses = CreateDefaultTrainingCourses();
             content.tools = CreateDefaultTools();
@@ -341,16 +359,29 @@ namespace ElectronicsRepairTycoon.Data
             };
         }
 
-        private static List<WorkbenchDef> CreateDefaultWorkbenches()
+        private static List<WorkbenchDef> CreateDefaultWorkbenchTiers()
         {
             return new List<WorkbenchDef>
             {
-                new WorkbenchDef { id = "bench_1", name = "Premier Établi", description = "L'établi de départ. Un peu bancal mais on fait avec.", cost = 0, level = 1, speedMultiplier = 1f, qualityMultiplier = 1f, placementPosition = new Vector3(3.5f, 0, 0.8f) },
-                new WorkbenchDef { id = "bench_2", name = "Établi Standard", description = "Un établi solide avec un bon plan de travail.", cost = 800, level = 1, speedMultiplier = 1f, qualityMultiplier = 1f, placementPosition = new Vector3(1f, 0, 2.8f) },
-                new WorkbenchDef { id = "bench_3", name = "Établi Pro", description = "Plan de travail large, éclairage intégré, prises multiples.", cost = 2500, level = 2, speedMultiplier = 1.1f, qualityMultiplier = 1.05f, placementPosition = new Vector3(4.0f, 0, -2.5f) },
-                new WorkbenchDef { id = "bench_4", name = "Établi Premium", description = "Station de travail professionnelle avec tapis ESD et loupe binoculaire.", cost = 5000, level = 3, speedMultiplier = 1.2f, qualityMultiplier = 1.1f, placementPosition = new Vector3(1f, 0, -3.2f) },
-                new WorkbenchDef { id = "bench_5", name = "Établi Expert", description = "Établi haut de gamme avec extraction de fumée et bras articulé.", cost = 10000, level = 3, speedMultiplier = 1.25f, qualityMultiplier = 1.15f, placementPosition = new Vector3(-4.5f, 0, 3.2f) },
-                new WorkbenchDef { id = "bench_6", name = "Station de Diagnostic", description = "Établi dédié au diagnostic avec équipement de test avancé.", cost = 15000, level = 4, speedMultiplier = 1.3f, qualityMultiplier = 1.2f, placementPosition = new Vector3(-5.3f, 0, -3.2f) },
+                new WorkbenchDef { id = "tier_basic", name = "Établi Basique", description = "Un établi fonctionnel, un peu bancal mais on fait avec.", cost = 0, speedMultiplier = 1f, qualityMultiplier = 1f, tierColor = new Color(0.55f, 0.5f, 0.42f) },
+                new WorkbenchDef { id = "tier_standard", name = "Établi Standard", description = "Un établi solide avec un bon plan de travail.", cost = 800, speedMultiplier = 1f, qualityMultiplier = 1f, tierColor = new Color(0.35f, 0.65f, 0.45f) },
+                new WorkbenchDef { id = "tier_pro", name = "Établi Pro", description = "Plan de travail large, éclairage intégré, prises multiples.", cost = 2500, speedMultiplier = 1.1f, qualityMultiplier = 1.05f, tierColor = new Color(0.25f, 0.55f, 0.85f) },
+                new WorkbenchDef { id = "tier_premium", name = "Établi Premium", description = "Station de travail professionnelle avec tapis ESD et loupe binoculaire.", cost = 5000, speedMultiplier = 1.2f, qualityMultiplier = 1.1f, tierColor = new Color(0.55f, 0.35f, 0.85f) },
+                new WorkbenchDef { id = "tier_expert", name = "Établi Expert", description = "Établi haut de gamme avec extraction de fumée et bras articulé.", cost = 10000, speedMultiplier = 1.25f, qualityMultiplier = 1.15f, tierColor = new Color(0.9f, 0.6f, 0.2f) },
+                new WorkbenchDef { id = "tier_diagnostic", name = "Station de Diagnostic", description = "Établi dédié au diagnostic avec équipement de test avancé.", cost = 15000, speedMultiplier = 1.3f, qualityMultiplier = 1.2f, tierColor = new Color(0.2f, 0.75f, 0.7f) },
+            };
+        }
+
+        private static List<WorkbenchSlotDef> CreateDefaultWorkbenchSlots()
+        {
+            return new List<WorkbenchSlotDef>
+            {
+                new WorkbenchSlotDef { id = "bench_1", placementPosition = new Vector3(3.5f, 0, 0.8f) },
+                new WorkbenchSlotDef { id = "bench_2", placementPosition = new Vector3(1f, 0, 2.8f) },
+                new WorkbenchSlotDef { id = "bench_3", placementPosition = new Vector3(4f, 0, -2.5f) },
+                new WorkbenchSlotDef { id = "bench_4", placementPosition = new Vector3(1f, 0, -3.2f) },
+                new WorkbenchSlotDef { id = "bench_5", placementPosition = new Vector3(-4.5f, 0, 3.2f) },
+                new WorkbenchSlotDef { id = "bench_6", placementPosition = new Vector3(-5.3f, 0, -3.2f) },
             };
         }
 

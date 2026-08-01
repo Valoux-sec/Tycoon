@@ -3,7 +3,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using ElectronicsRepairTycoon.Managers;
-using ElectronicsRepairTycoon.Data;
 
 namespace ElectronicsRepairTycoon.UI.Inspection
 {
@@ -23,7 +22,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private TextMeshProUGUI feedbackText;
         private Button buyButton;
         private Button closeButton;
-        private WorkbenchDef currentDef;
+        private InspectionTarget currentTarget;
         private float feedbackUntil;
 
         private void Start()
@@ -60,11 +59,14 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void CreateCanvas()
         {
-            var existing = FindAnyObjectByType<Canvas>();
-            if (existing != null)
+            var existing = FindObjectsByType<Canvas>();
+            foreach (var c in existing)
             {
-                canvas = existing;
-                return;
+                if (c != null && c.renderMode != RenderMode.WorldSpace)
+                {
+                    canvas = c;
+                    return;
+                }
             }
 
             var go = new GameObject("InspectionCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -132,22 +134,25 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             InspectionController.Instance?.CloseInspection();
         }
 
-        public void Show(WorkbenchDef def)
+        public void Show(InspectionTarget target)
         {
-            currentDef = def;
+            currentTarget = target;
             if (feedbackText != null) feedbackText.text = "";
-            if (titleText != null) titleText.text = def.name;
-            if (descText != null) descText.text = def.description;
+            if (titleText != null) titleText.text = target.title;
+            if (descText != null) descText.text = target.description;
 
             var benefits = new List<string>();
-            if (def.speedMultiplier > 1.001f)
-                benefits.Add($"Vitesse +{(def.speedMultiplier - 1f) * 100f:F0}%");
-            if (def.qualityMultiplier > 1.001f)
-                benefits.Add($"Qualité +{(def.qualityMultiplier - 1f) * 100f:F0}%");
+            if (target.tier != null)
+            {
+                if (target.tier.speedMultiplier > 1.001f)
+                    benefits.Add($"Vitesse +{(target.tier.speedMultiplier - 1f) * 100f:F0}%");
+                if (target.tier.qualityMultiplier > 1.001f)
+                    benefits.Add($"Qualité +{(target.tier.qualityMultiplier - 1f) * 100f:F0}%");
+            }
             if (benefitsText != null)
                 benefitsText.text = benefits.Count > 0 ? $"Bénéfices : {string.Join("  ·  ", benefits)}" : "Bénéfices : —";
 
-            if (priceText != null) priceText.text = $"Prix : {FormatReal(def.cost)}";
+            if (priceText != null) priceText.text = $"Prix : {FormatReal(target.cost)}";
 
             RefreshBuyButton();
             if (panel != null) panel.SetActive(true);
@@ -155,7 +160,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         public void Hide()
         {
-            currentDef = null;
+            currentTarget = null;
             if (panel != null) panel.SetActive(false);
         }
 
@@ -167,17 +172,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void RefreshBuyButton()
         {
-            if (buyButton == null || currentDef == null) return;
-            bool canBuy = ProgressionManager.Instance != null
-                && ProgressionManager.Instance.CanPurchaseWorkbench(currentDef.id);
+            if (buyButton == null || currentTarget == null) return;
+            var pm = ProgressionManager.Instance;
+            bool canBuy = pm != null && (currentTarget.kind == InspectionTarget.Kind.Purchase
+                ? pm.CanPurchaseWorkbench()
+                : pm.CanUpgradeWorkbench(currentTarget.benchId));
             buyButton.interactable = canBuy;
 
             var label = buyButton.GetComponentInChildren<TextMeshProUGUI>();
             if (label != null)
             {
                 bool tooExpensive = MoneyManager.Instance != null
-                    && MoneyManager.Instance.Money < currentDef.cost;
-                label.text = canBuy ? "ACHETER" : (tooExpensive ? "FONDS INSUFFISANTS" : "INDISPONIBLE");
+                    && MoneyManager.Instance.Money < currentTarget.cost;
+                label.text = canBuy ? currentTarget.actionLabel : (tooExpensive ? "FONDS INSUFFISANTS" : "INDISPONIBLE");
             }
         }
 
