@@ -219,6 +219,11 @@ namespace ElectronicsRepairTycoon.Save
                 ProductionSystem.Instance.FindActiveBuildings();
             }
 
+            if (IsometricSetup.Instance != null)
+            {
+                IsometricSetup.Instance.RestoreSavedWorkbenchPositions();
+            }
+
             var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
             if (bridge != null)
             {
