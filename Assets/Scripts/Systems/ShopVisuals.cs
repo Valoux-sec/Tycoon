@@ -125,8 +125,8 @@ namespace ElectronicsRepairTycoon.Systems
                     if (b == null) b = existingVisual.AddComponent<Buildings.Building>();
                     b.SetBuildingId("bench_1");
                     b.RefreshWorkbenchTier();
-                    var tier = ProgressionManager.Instance?.GetWorkbenchTier("bench_1");
-                    if (tier != null) ModelGenerator.ApplyBenchTierColor(existingVisual, tier.tierColor);
+                    var startingTier = ProgressionManager.Instance?.GetWorkbenchTier("bench_1");
+                    if (startingTier != null) ModelGenerator.ApplyBenchTierColor(existingVisual, startingTier.tierColor);
                 }
                 return;
             }
