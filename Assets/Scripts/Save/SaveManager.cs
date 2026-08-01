@@ -45,7 +45,9 @@ namespace ElectronicsRepairTycoon.Save
         {
             SaveData data = new SaveData();
 
-            // Gather player data from MoneyManager
+            // Gather player data from MoneyManager. During Editor play-mode exit the
+            // singleton may already be torn down when OnApplicationQuit fires; fall back
+            // to its static snapshot so the stats block is never written as zeros.
             if (MoneyManager.Instance != null)
             {
                 data.money = MoneyManager.Instance.Money;
@@ -56,6 +58,17 @@ namespace ElectronicsRepairTycoon.Save
                 data.employeesCount = MoneyManager.Instance.EmployeesCount;
                 data.clientsServedCount = MoneyManager.Instance.ClientsServesCount;
                 data.repairsCompletedCount = MoneyManager.Instance.RepairsCompletedCount;
+            }
+            else
+            {
+                data.money = MoneyManager.SavedMoney;
+                data.reputation = MoneyManager.SavedReputation;
+                data.level = MoneyManager.SavedLevel;
+                data.xp = MoneyManager.SavedXP;
+                data.workshopsCount = MoneyManager.SavedWorkshopsCount;
+                data.employeesCount = MoneyManager.SavedEmployeesCount;
+                data.clientsServedCount = MoneyManager.SavedClientsServedCount;
+                data.repairsCompletedCount = MoneyManager.SavedRepairsCompletedCount;
             }
 
             // Gather building data from registered ISaveables
@@ -118,17 +131,28 @@ namespace ElectronicsRepairTycoon.Save
                 Building.ResetRepairRegistry();
                 ClientVisual.ResetCounterRegistry();
 
-                // Apply player data to MoneyManager
-                if (MoneyManager.Instance != null)
+                // Apply player data to MoneyManager. A stats block of all zeros with
+                // level <= 0 is the signature of a save written while MoneyManager was
+                // unavailable (Editor play-mode exit ordering); recover to the starting
+                // profile instead of leaving the player at 0 money / level 0 (which can
+                // cascade into salary-defaults firing employees).
+                bool statsCorrupt = data.money == 0 && data.reputation == 0 && data.level <= 0 && data.xp == 0;
+                if (statsCorrupt)
+                {
+                    Debug.LogWarning("Saved stats block was empty/zeroed; recovering to starting profile.");
+                    if (MoneyManager.Instance != null)
+                        MoneyManager.Instance.ResetStats();
+                }
+                else if (MoneyManager.Instance != null)
                 {
                     MoneyManager.Instance.LoadStats(
-                        data.money, 
-                        data.reputation, 
-                        data.level, 
-                        data.xp, 
-                        data.workshopsCount, 
-                        data.employeesCount, 
-                        data.clientsServedCount, 
+                        data.money,
+                        data.reputation,
+                        data.level,
+                        data.xp,
+                        data.workshopsCount,
+                        data.employeesCount,
+                        data.clientsServedCount,
                         data.repairsCompletedCount
                     );
                 }
