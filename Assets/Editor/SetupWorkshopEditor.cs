@@ -21,6 +21,27 @@ public class SetupWorkshopEditor
         Debug.Log("Workshop setup complete!");
     }
 
+    [MenuItem("Tools/Generate Max Workshop Scene")]
+    public static void GenerateMaxWorkshopScene()
+    {
+        var gameManager = GameObject.Find("GameManager");
+        if (gameManager == null)
+        {
+            Debug.LogError("GameManager GameObject not found in scene.");
+            return;
+        }
+
+        var setup = gameManager.GetComponent<IsometricSetup>();
+        if (setup == null)
+            setup = gameManager.AddComponent<IsometricSetup>();
+
+        setup.CreateEditorPreview();
+        EditorUtility.SetDirty(gameManager);
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
+        Debug.Log("Max workshop scene generated.");
+    }
+
     private static void AssignSprites()
     {
         var spriteMap = new Dictionary<string, string>
