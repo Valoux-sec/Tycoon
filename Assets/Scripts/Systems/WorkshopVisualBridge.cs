@@ -258,6 +258,11 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 instantiatedClients.Remove(id);
             }
+
+            // A newly spawned client may have entered the queue while another bench was busy.
+            // Re-evaluate immediately so an idle staffed bench can receive it without waiting
+            // for a repair completion event.
+            AdvanceQueuedClientsForAvailableBenches();
         }
 
         private void SpawnClientVisual(Customer customer)
