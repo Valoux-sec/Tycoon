@@ -90,6 +90,7 @@ namespace ElectronicsRepairTycoon.Save
     public class EmployeeSaveState
     {
         public string employeeId;
+        public string roleId;
         public string employeeName;
         public int level;
         public string assignedBenchId; // ID of the bench they are working on, if any

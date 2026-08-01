@@ -725,7 +725,6 @@ namespace ElectronicsRepairTycoon.Managers
 
         public bool CanHireTechnician(string technicianId)
         {
-            if (hiredTechnicianIds.Contains(technicianId)) return false;
             var def = content?.technicianRoles.Find(t => t.id == technicianId);
             if (def == null) return false;
             if (!string.IsNullOrEmpty(def.promoteFromId)) return false;
@@ -746,7 +745,8 @@ namespace ElectronicsRepairTycoon.Managers
             purchasedIds.Add(technicianId);
 
             var data = ScriptableObject.CreateInstance<EmployeeData>();
-            data.id = def.id;
+            data.id = CreateUniqueEmployeeId(def.id);
+            data.roleId = def.id;
             data.employeeName = def.roleName;
             data.level = 1;
             data.dailyWage = def.dailyWage;
@@ -764,43 +764,82 @@ namespace ElectronicsRepairTycoon.Managers
         public bool CanPromoteTechnician(string roleId)
         {
             var def = content?.technicianRoles.Find(t => t.id == roleId);
-            if (def == null) return false;
-            if (string.IsNullOrEmpty(def.promoteFromId)) return false;
-            if (promotedTechnicianIds.Contains(roleId)) return false;
-            if (!hiredTechnicianIds.Contains(def.promoteFromId)) return false;
+            if (def == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
+            var emp = GetTechnicianEmployee(def.promoteFromId);
+            return emp != null && CanPromoteTechnician(roleId, emp.id);
+        }
+
+        public bool CanPromoteTechnician(string roleId, string employeeId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var emp = GetTechnicianEmployeeById(employeeId);
+            if (def == null || emp == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
+            if (emp.roleId != def.promoteFromId && !(string.IsNullOrEmpty(emp.roleId) && emp.id == def.promoteFromId)) return false;
+            if (promotedTechnicianIds.Contains(employeeId) || promotedTechnicianIds.Contains(roleId)) return false;
             if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.promotionCost) return false;
             return true;
         }
 
         public bool PromoteTechnician(string roleId)
         {
-            if (!CanPromoteTechnician(roleId)) return false;
             var def = content?.technicianRoles.Find(t => t.id == roleId);
-            if (def == null || MoneyManager.Instance == null) return false;
+            var emp = def != null ? GetTechnicianEmployee(def.promoteFromId) : null;
+            return emp != null && PromoteTechnician(roleId, emp.id);
+        }
+
+        public bool PromoteTechnician(string roleId, string employeeId)
+        {
+            if (!CanPromoteTechnician(roleId, employeeId)) return false;
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var emp = GetTechnicianEmployeeById(employeeId);
+            if (def == null || emp == null || MoneyManager.Instance == null) return false;
             if (!MoneyManager.Instance.TrySpendMoney(def.promotionCost)) return false;
 
-            var emp = EmployeeManager.Instance?.GetEmployeeById(def.promoteFromId);
-            if (emp != null)
-            {
-                emp.employeeName = def.roleName;
-                emp.level = Mathf.Max(emp.level, def.minLevel);
-                emp.dailyWage = def.promotionDailyWage;
-                emp.speedMultiplier = def.baseSpeed;
-                emp.qualityBonus = def.baseQuality;
-                emp.specialization = def.specialization;
-            }
+            emp.roleId = def.id;
+            emp.employeeName = def.roleName;
+            emp.level = Mathf.Max(emp.level, def.minLevel);
+            emp.dailyWage = def.promotionDailyWage;
+            emp.speedMultiplier = def.baseSpeed;
+            emp.qualityBonus = def.baseQuality;
+            emp.specialization = def.specialization;
 
-            promotedTechnicianIds.Add(roleId);
+            promotedTechnicianIds.Add(employeeId);
             purchasedIds.Add(roleId);
 
             OnProgressionChanged?.Invoke();
-            Debug.Log($"Technician promoted: {def.roleName}");
+            Debug.Log($"Technician promoted: {def.roleName} ({emp.id})");
             return true;
         }
 
         public bool IsTechnicianPromoted(string roleId)
         {
             return promotedTechnicianIds.Contains(roleId);
+        }
+
+        public int GetHiredTechnicianCount(string roleId)
+        {
+            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(roleId)) return 0;
+            int count = 0;
+            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
+            {
+                if (employee == null) continue;
+                if (employee.roleId == roleId || (string.IsNullOrEmpty(employee.roleId) && employee.id == roleId))
+                    count++;
+            }
+            return count;
+        }
+
+        private string CreateUniqueEmployeeId(string roleId)
+        {
+            int suffix = 1;
+            string candidate;
+            do
+            {
+                candidate = $"{roleId}_{suffix}";
+                suffix++;
+            }
+            while (EmployeeManager.Instance != null && EmployeeManager.Instance.GetEmployeeById(candidate) != null);
+            return candidate;
         }
 
         /// <summary>
@@ -810,9 +849,23 @@ namespace ElectronicsRepairTycoon.Managers
         public EmployeeData GetTechnicianEmployee(string roleId)
         {
             var def = content?.technicianRoles.Find(t => t.id == roleId);
-            if (def == null) return null;
-            string employeeId = string.IsNullOrEmpty(def.promoteFromId) ? def.id : def.promoteFromId;
-            return EmployeeManager.Instance?.GetEmployeeById(employeeId);
+            if (def == null || EmployeeManager.Instance == null) return null;
+
+            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
+            {
+                if (employee != null && employee.roleId == roleId)
+                    return employee;
+            }
+
+            string sourceRoleId = string.IsNullOrEmpty(def.promoteFromId) ? roleId : def.promoteFromId;
+            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
+            {
+                if (employee == null) continue;
+                if (employee.roleId == sourceRoleId || (string.IsNullOrEmpty(employee.roleId) && employee.id == sourceRoleId))
+                    return employee;
+            }
+
+            return null;
         }
 
         public int GetTechnicianMaxLevel(string roleId)
@@ -821,10 +874,21 @@ namespace ElectronicsRepairTycoon.Managers
             return def != null ? Mathf.Max(1, def.maxLevel) : 1;
         }
 
+        public EmployeeData GetTechnicianEmployeeById(string employeeId)
+        {
+            return EmployeeManager.Instance?.GetHiredEmployees().Find(employee => employee != null && employee.id == employeeId);
+        }
+
         public int GetTechnicianLevelUpCost(string roleId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
             var emp = GetTechnicianEmployee(roleId);
+            return GetTechnicianLevelUpCost(roleId, emp?.id);
+        }
+
+        public int GetTechnicianLevelUpCost(string roleId, string employeeId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var emp = GetTechnicianEmployeeById(employeeId);
             if (def == null || emp == null) return 0;
             int level = Mathf.Max(1, emp.level);
             return Mathf.RoundToInt((float)(def.levelUpCostBase + def.levelUpCostStep * (level - 1)));
@@ -832,23 +896,35 @@ namespace ElectronicsRepairTycoon.Managers
 
         public bool CanUpgradeTechnician(string roleId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
             var emp = GetTechnicianEmployee(roleId);
+            return CanUpgradeTechnician(roleId, emp?.id);
+        }
+
+        public bool CanUpgradeTechnician(string roleId, string employeeId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var emp = GetTechnicianEmployeeById(employeeId);
             if (def == null || emp == null) return false;
             if (emp.level >= GetTechnicianMaxLevel(roleId)) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetTechnicianLevelUpCost(roleId)) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetTechnicianLevelUpCost(roleId, employeeId)) return false;
             return true;
         }
 
         public bool UpgradeTechnician(string roleId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
             var emp = GetTechnicianEmployee(roleId);
+            return UpgradeTechnician(roleId, emp?.id);
+        }
+
+        public bool UpgradeTechnician(string roleId, string employeeId)
+        {
+            var def = content?.technicianRoles.Find(t => t.id == roleId);
+            var emp = GetTechnicianEmployeeById(employeeId);
             if (def == null || emp == null) return false;
             if (emp.level >= GetTechnicianMaxLevel(roleId)) return false;
             if (MoneyManager.Instance == null) return false;
 
-            int cost = GetTechnicianLevelUpCost(roleId);
+            int cost = GetTechnicianLevelUpCost(roleId, employeeId);
             if (!MoneyManager.Instance.TrySpendMoney(cost)) return false;
 
             emp.level++;
@@ -857,7 +933,7 @@ namespace ElectronicsRepairTycoon.Managers
             emp.dailyWage += def.levelUpWageIncrease;
 
             OnProgressionChanged?.Invoke();
-            Debug.Log($"Technician upgraded: {emp.employeeName} -> Niveau {emp.level} (coût {cost}€, salaire {emp.dailyWage}€/jour)");
+            Debug.Log($"Technician upgraded: {emp.employeeName} ({emp.id}) -> Niveau {emp.level} (coût {cost}€, salaire {emp.dailyWage}€/jour)");
             return true;
         }
 
