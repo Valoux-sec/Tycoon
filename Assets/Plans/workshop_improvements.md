@@ -68,7 +68,7 @@ This transitions the passive income bench into a realistic order pipeline. Custo
 - **Description**: Benches can now be assigned a specific `RepairOrder`. When the timer ticks down, it completes the order, pays out the custom reward, and gains reputation.
 
 ### Step 4: UI Updates
-- **File**: `Assets/Scripts/UI/UIManager.cs` & `Assets/Scripts/UI/OrderSlotUI.cs`
+- **File**: `Assets/Scripts/UI/OrderSlotUI.cs`
 - **Assigned role**: developer
 - **Dependencies**: Step 3
 - **Parallelizable**: No
@@ -79,5 +79,5 @@ This transitions the passive income bench into a realistic order pipeline. Custo
 # Verification & Testing
 
 - **Order Generation Check**: Verify that a new order (e.g., "Repair Phone") spawns in the queue every 15-20 seconds.
-- **Bench Assignment Check**: Confirm that clicking "Start Repair" begins the progress bar and consumes the necessary base repair material cost.
+- **Bench Assignment Check**: Confirm that an assigned staffed workbench automatically selects a client repair when the client reaches the counter.
 - **Payout and Save Check**: Verify that when repair finishes, custom rewards are added. Check that saving and loading correctly restores the active order.

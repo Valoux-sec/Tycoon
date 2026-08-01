@@ -14,6 +14,8 @@ namespace ElectronicsRepairTycoon.Save
     {
         public const string SaveFileName = "savegame.json";
 
+        public static SaveData LastLoadedData { get; private set; }
+
         private string saveFilePath;
 
         private void Awake()
@@ -94,6 +96,7 @@ namespace ElectronicsRepairTycoon.Save
             ClientVisual.ResetCounterRegistry();
 
             var emptyData = new SaveData();
+            LastLoadedData = emptyData;
             foreach (var saveable in CollectSaveables())
             {
                 try
@@ -128,6 +131,7 @@ namespace ElectronicsRepairTycoon.Save
             {
                 string json = File.ReadAllText(saveFilePath);
                 SaveData data = JsonUtility.FromJson<SaveData>(json);
+                LastLoadedData = data;
                 Building.ResetRepairRegistry();
                 ClientVisual.ResetCounterRegistry();
 

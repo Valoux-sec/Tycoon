@@ -2,6 +2,7 @@ using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Utils;
+using ElectronicsRepairTycoon.Save;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -36,13 +37,10 @@ namespace ElectronicsRepairTycoon.Systems
             if (content == null || levelIndex >= content.shopLevels.Count) return;
             var level = content.shopLevels[levelIndex];
 
-            UpdateWallsAndFloor(level);
+            if (IsometricSetup.Instance != null)
+                IsometricSetup.Instance.ApplyRoomSize(level.buildingSize);
 
-            var cam = Camera.main;
-            if (cam != null)
-            {
-                cam.orthographicSize = level.cameraSize;
-            }
+            UpdateWallsAndFloor(level);
 
             foreach (var change in level.visualChanges)
             {
@@ -144,7 +142,11 @@ namespace ElectronicsRepairTycoon.Systems
 
             var benchGo = new GameObject($"Workbench_{benchId}");
             benchGo.transform.SetParent(transform, true);
-            benchGo.transform.position = new Vector3(slot.placementPosition.x, 0f, slot.placementPosition.z);
+            Vector3 benchPosition = IsometricSetup.Instance != null
+                ? IsometricSetup.Instance.GetWorkbenchPosition(benchId)
+                : slot.placementPosition;
+            benchPosition.y = 0f;
+            benchGo.transform.position = benchPosition;
             benchGo.transform.localScale = Vector3.one;
 
             // Same detailed model as the main bench; tier is shown by color, not size.
@@ -157,6 +159,7 @@ namespace ElectronicsRepairTycoon.Systems
             var building = benchGo.AddComponent<Buildings.Building>();
             building.SetBuildingId(benchId);
             building.RefreshWorkbenchTier();
+            RestoreSavedBuildingState(building);
 
             var tier = pm.GetWorkbenchTier(benchId);
             if (tier != null) ModelGenerator.ApplyBenchTierColor(benchGo, tier.tierColor);
@@ -164,7 +167,10 @@ namespace ElectronicsRepairTycoon.Systems
             var layout = FindAnyObjectByType<Buildings.WorkshopLayout>();
             if (layout != null)
             {
-                RegisterBenchWaypoint(benchId, slot.placementPosition + new Vector3(-1.8f, 0, -0.6f));
+                Vector3 waypointPosition = IsometricSetup.Instance != null
+                    ? IsometricSetup.Instance.GetWorkbenchApproachPosition(benchId)
+                    : benchPosition + new Vector3(0f, 0f, -0.9f);
+                RegisterBenchWaypoint(benchId, waypointPosition);
             }
 
             if (EmployeeManager.Instance != null)
@@ -181,7 +187,17 @@ namespace ElectronicsRepairTycoon.Systems
             if (effects != null)
                 effects.RegisterBench(building);
 
-            Debug.Log($"Workbench visual created: {benchId} at {slot.placementPosition}");
+            Debug.Log($"Workbench visual created: {benchId} at {benchPosition}");
+        }
+
+        private void RestoreSavedBuildingState(Buildings.Building building)
+        {
+            var data = SaveManager.LastLoadedData;
+            if (building == null || data == null || data.buildings == null) return;
+
+            var state = data.buildings.Find(saved => saved != null && saved.buildingId == building.BuildingId);
+            if (state == null) return;
+            building.LoadState(data);
         }
 
         private void OnWorkbenchUpgraded(string benchId, int level)
@@ -199,7 +215,11 @@ namespace ElectronicsRepairTycoon.Systems
             var layout = FindAnyObjectByType<Buildings.WorkshopLayout>();
             if (layout == null) return;
             var existing = layout.transform.Find($"BenchWaypoint_{benchId}");
-            if (existing != null) return;
+            if (existing != null)
+            {
+                existing.position = position;
+                return;
+            }
             var wp = new GameObject($"BenchWaypoint_{benchId}");
             wp.transform.SetParent(layout.transform);
             wp.transform.position = position;

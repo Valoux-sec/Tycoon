@@ -1,6 +1,7 @@
 using UnityEngine;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Managers;
+using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.UI.Inspection
 {
@@ -32,7 +33,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 kind = Kind.Purchase,
                 benchId = slot.id,
                 tier = tier,
-                position = slot.placementPosition,
+                position = IsometricSetup.Instance != null
+                    ? IsometricSetup.Instance.GetWorkbenchPosition(slot.id)
+                    : slot.placementPosition,
                 cost = pm.content.newWorkbenchCost,
                 title = $"Nouveau : {tier.name}",
                 description = tier.description,
@@ -50,7 +53,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 kind = Kind.Upgrade,
                 benchId = benchId,
                 tier = next,
-                position = slot.placementPosition,
+                position = IsometricSetup.Instance != null
+                    ? IsometricSetup.Instance.GetWorkbenchPosition(slot.id)
+                    : slot.placementPosition,
                 cost = next.cost,
                 title = $"Améliorer {benchId} → {next.name}",
                 description = next.description,

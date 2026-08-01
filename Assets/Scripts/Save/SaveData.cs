@@ -67,6 +67,10 @@ namespace ElectronicsRepairTycoon.Save
         public bool isUnlocked;
         public string assignedEmployeeId; // ID of the employee assigned to this bench
         public string activeJobId; // ID of the active repair job on this bench
+        public bool hasSavedPosition;
+        public float positionX;
+        public float positionY;
+        public float positionZ;
     }
 
     [Serializable]

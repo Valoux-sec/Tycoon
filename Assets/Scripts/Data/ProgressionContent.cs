@@ -349,7 +349,7 @@ namespace ElectronicsRepairTycoon.Data
         {
             return new List<ShopLevelDef>
             {
-                new ShopLevelDef { id = "shop_garage", name = "Garage", description = "Un petit garage au fond d'une ruelle. L'odeur de renfermé et les ampoules qui clignotent donnent le ton.", cost = 0, reputationRequired = 0, maxWorkbenches = 1, maxTechnicians = 1, maxStockSize = 10, buildingSize = new Vector3(12, 2.5f, 7), cameraSize = 8f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.35f, 0.3f, 0.25f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.18f, 0.18f, 0.2f) } } },
+                new ShopLevelDef { id = "shop_garage", name = "Garage", description = "Un petit garage au fond d'une ruelle. L'odeur de renfermé et les ampoules qui clignotent donnent le ton.", cost = 0, reputationRequired = 0, maxWorkbenches = 1, maxTechnicians = 1, maxStockSize = 10, buildingSize = new Vector3(14, 3f, 8), cameraSize = 8f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.35f, 0.3f, 0.25f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.18f, 0.18f, 0.2f) } } },
                 new ShopLevelDef { id = "shop_small_workshop", name = "Petit Atelier", description = "Un vrai local avec de la lumière. On commence à respirer.", cost = 500, reputationRequired = 5, maxWorkbenches = 2, maxTechnicians = 2, maxStockSize = 25, buildingSize = new Vector3(14, 3, 8), cameraSize = 7.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.3f, 0.35f, 0.35f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.22f, 0.22f, 0.25f) } } },
                 new ShopLevelDef { id = "shop_modern_workshop", name = "Atelier Moderne", description = "Étagères rangées, bons outils, bonne ambiance.", cost = 2000, reputationRequired = 15, maxWorkbenches = 3, maxTechnicians = 3, maxStockSize = 50, buildingSize = new Vector3(16, 3.5f, 9), cameraSize = 7f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.25f, 0.4f, 0.45f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.25f, 0.25f, 0.28f) } } },
                 new ShopLevelDef { id = "shop_big_workshop", name = "Grand Atelier", description = "On commence à avoir de la place. Plusieurs techniciens peuvent travailler en même temps.", cost = 6000, reputationRequired = 30, maxWorkbenches = 4, maxTechnicians = 5, maxStockSize = 100, buildingSize = new Vector3(18, 3.5f, 10), cameraSize = 6.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.2f, 0.45f, 0.5f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.28f, 0.28f, 0.3f) } } },
@@ -377,11 +377,11 @@ namespace ElectronicsRepairTycoon.Data
             return new List<WorkbenchSlotDef>
             {
                 new WorkbenchSlotDef { id = "bench_1", placementPosition = new Vector3(3.5f, 0, 0.8f) },
-                new WorkbenchSlotDef { id = "bench_2", placementPosition = new Vector3(1f, 0, 2.8f) },
-                new WorkbenchSlotDef { id = "bench_3", placementPosition = new Vector3(4f, 0, -2.5f) },
-                new WorkbenchSlotDef { id = "bench_4", placementPosition = new Vector3(1f, 0, -3.2f) },
-                new WorkbenchSlotDef { id = "bench_5", placementPosition = new Vector3(-4.5f, 0, 3.2f) },
-                new WorkbenchSlotDef { id = "bench_6", placementPosition = new Vector3(-5.3f, 0, -3.2f) },
+                new WorkbenchSlotDef { id = "bench_2", placementPosition = new Vector3(5.5f, 0, 2.8f) },
+                new WorkbenchSlotDef { id = "bench_3", placementPosition = new Vector3(6.5f, 0, -2.5f) },
+                new WorkbenchSlotDef { id = "bench_4", placementPosition = new Vector3(5.5f, 0, 3.2f) },
+                new WorkbenchSlotDef { id = "bench_5", placementPosition = new Vector3(8f, 0, 2.8f) },
+                new WorkbenchSlotDef { id = "bench_6", placementPosition = new Vector3(8f, 0, -3.2f) },
             };
         }
 
