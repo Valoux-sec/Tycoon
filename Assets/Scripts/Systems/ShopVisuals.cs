@@ -142,9 +142,21 @@ namespace ElectronicsRepairTycoon.Systems
 
             var benchGo = new GameObject($"Workbench_{benchId}");
             benchGo.transform.SetParent(transform, true);
-            Vector3 benchPosition = IsometricSetup.Instance != null
-                ? IsometricSetup.Instance.GetWorkbenchPosition(benchId)
-                : slot.placementPosition;
+            Vector3 benchPosition;
+            if (IsometricSetup.Instance != null)
+            {
+                if (!IsometricSetup.Instance.TryGetWorkbenchPosition(benchId, out benchPosition))
+                {
+                    Destroy(benchGo);
+                    Debug.LogWarning($"Workbench creation skipped: no free position for {benchId}.");
+                    return;
+                }
+            }
+            else
+            {
+                benchPosition = slot.placementPosition;
+            }
+
             benchPosition.y = 0f;
             benchGo.transform.position = benchPosition;
             benchGo.transform.localScale = Vector3.one;

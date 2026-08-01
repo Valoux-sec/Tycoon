@@ -228,22 +228,22 @@ namespace ElectronicsRepairTycoon.Systems
             var firstBenchObject = FindWorkbench("bench_1");
             if (firstBenchObject != null)
             {
-                PlaceBenchDecor("WorkbenchToolbox", CreateToolbox(), firstBenchObject.transform, new Vector3(0.8f, 0f, 1.25f));
-                PlaceBenchDecor("WorkbenchBoxHigh", CreateBox(), firstBenchObject.transform, new Vector3(1.4f, 0f, 1.8f));
-                PlaceBenchDecor("WorkbenchBoxLow", CreateBox(), firstBenchObject.transform, new Vector3(1.1f, 0.3f, 1.8f));
-                PlaceBenchDecor("WorkbenchScrewdriverA", CreateScrewdriver(), firstBenchObject.transform, new Vector3(-0.8f, 0.44f, 0.5f));
-                PlaceBenchDecor("WorkbenchScrewdriverB", CreateScrewdriver(), firstBenchObject.transform, new Vector3(0.4f, 0.44f, 0.7f));
-                PlaceBenchDecor("WorkbenchPartsBin", CreatePartsBin(), firstBenchObject.transform, new Vector3(1.1f, 0.39f, 0.4f));
-                PlaceBenchDecor("WorkbenchExtensionCord", CreateExtensionCord(), firstBenchObject.transform, new Vector3(1.8f, 0.01f, 1.5f));
+                PlaceBenchDecor(CreateToolbox(), firstBenchObject.transform, new Vector3(0.8f, 0f, 1.25f));
+                PlaceBenchDecor(CreateBox(), firstBenchObject.transform, new Vector3(1.4f, 0f, 1.8f));
+                PlaceBenchDecor(CreateBox(), firstBenchObject.transform, new Vector3(1.1f, 0.3f, 1.8f));
+                PlaceBenchDecor(CreateScrewdriver(), firstBenchObject.transform, new Vector3(-0.8f, 0.44f, 0.5f));
+                PlaceBenchDecor(CreateScrewdriver(), firstBenchObject.transform, new Vector3(0.4f, 0.44f, 0.7f));
+                PlaceBenchDecor(CreatePartsBin(), firstBenchObject.transform, new Vector3(1.1f, 0.39f, 0.4f));
+                PlaceBenchDecor(CreateExtensionCord(), firstBenchObject.transform, new Vector3(1.8f, 0.01f, 1.5f));
             }
-            PlaceDecor("WorkbenchTrash", CreateTrash(), new Vector3(6.2f, 0.01f, -2.5f));
+            PlaceDecor(CreateTrash(), new Vector3(6.2f, 0.01f, -2.5f));
 
-            PlaceDecor("CounterMonitor", CreateMonitor(), new Vector3(-3.2f, 0.39f, 1.42f));
-            PlaceDecor("CounterMug", CreateMug(), new Vector3(-2.5f, 0.43f, 1.3f));
+            PlaceDecor(CreateMonitor(), new Vector3(-3.2f, 0.39f, 1.42f));
+            PlaceDecor(CreateMug(), new Vector3(-2.5f, 0.43f, 1.3f));
 
-            PlaceDecor("WorkshopLampBack", CreateLamp(), new Vector3(0, 0, 3.5f));
-            PlaceDecor("WorkshopLampFront", CreateLamp(), new Vector3(0, 0, -3.5f));
-            PlaceDecor("WorkshopRug", CreateRug(), new Vector3(-3f, 0.015f, -2f));
+            PlaceDecor(CreateLamp(), new Vector3(0, 0, 3.5f));
+            PlaceDecor(CreateLamp(), new Vector3(0, 0, -3.5f));
+            PlaceDecor(CreateRug(), new Vector3(-3f, 0.015f, -2f));
 
             // --- Wall decorations ---
             var clock = CreateWallClock();
@@ -256,17 +256,17 @@ namespace ElectronicsRepairTycoon.Systems
             poster.transform.position = new Vector3(-7.02f, 1.35f, -0.5f);
             poster.transform.rotation = Quaternion.Euler(0, 90, 0);
 
-            PlaceDecor("FloorBox", CreateBox(), new Vector3(-5f, 0f, -3f));
-            PlaceDecor("FloorPartsBin", CreatePartsBin(), new Vector3(2.7f, 0.05f, -2.5f));
+            PlaceDecor(CreateBox(), new Vector3(-5f, 0f, -3f));
+            PlaceDecor(CreatePartsBin(), new Vector3(2.7f, 0.05f, -2.5f));
         }
 
-        private void PlaceDecor(string id, GameObject obj, Vector3 position)
+        private void PlaceDecor(GameObject obj, Vector3 position)
         {
             obj.transform.SetParent(transform, true);
             obj.transform.position = position;
         }
 
-        private void PlaceBenchDecor(string id, GameObject obj, Transform bench, Vector3 localPosition)
+        private void PlaceBenchDecor(GameObject obj, Transform bench, Vector3 localPosition)
         {
             if (obj == null || bench == null) return;
             obj.transform.SetParent(bench, false);
@@ -404,6 +404,45 @@ namespace ElectronicsRepairTycoon.Systems
             return basePosition;
         }
 
+        public bool TryGetWorkbenchPosition(string benchId, out Vector3 position)
+        {
+            position = GetWorkbenchPosition(benchId);
+            return position != Vector3.zero && !IsWorkbenchPositionOccupied(position, benchId);
+        }
+
+        public void RestoreSavedWorkbenchPositions()
+        {
+            var data = SaveManager.LastLoadedData;
+            if (data == null || data.buildings == null) return;
+
+            foreach (var bench in FindObjectsByType<Buildings.Building>(FindObjectsInactive.Include))
+            {
+                if (bench == null) continue;
+                var state = data.buildings.Find(saved => saved != null && saved.buildingId == bench.BuildingId);
+                if (state == null || !state.hasSavedPosition) continue;
+                bench.transform.position = new Vector3(state.positionX, state.positionY, state.positionZ);
+            }
+
+            RefreshWorkbenchApproachWaypoints();
+        }
+
+        private void RefreshWorkbenchApproachWaypoints()
+        {
+            var layout = WorkshopLayout.Instance;
+            if (layout == null) return;
+
+            foreach (var bench in FindObjectsByType<Buildings.Building>(FindObjectsInactive.Include))
+            {
+                if (bench == null) continue;
+                Vector3 approach = bench.transform.position + new Vector3(0f, 0f, -WorkbenchAccessOffset);
+                var waypoint = layout.transform.Find($"BenchWaypoint_{bench.BuildingId}");
+                if (waypoint != null)
+                    waypoint.position = approach;
+                if (bench.BuildingId == "bench_1")
+                    MoveWaypoint(layout.repairBenchPoint, approach);
+            }
+        }
+
         public Vector3 GetWorkbenchPosition(string benchId)
         {
             var pm = ProgressionManager.Instance;
@@ -464,7 +503,7 @@ namespace ElectronicsRepairTycoon.Systems
                     return candidatePosition;
             }
 
-            return desiredPosition;
+            return Vector3.zero;
         }
 
         public Vector3 GetWorkbenchApproachPosition(string benchId)
@@ -481,24 +520,28 @@ namespace ElectronicsRepairTycoon.Systems
 
         private bool IsWorkbenchPositionOccupied(Vector3 position, string ignoredBenchId)
         {
-            if (IsFurnitureOccupied(position, new Vector3(5.5f, 0f, 3.7f), 1.3f, 0.2f))
+            var shelf = GameObject.Find("DeviceShelf");
+            if (shelf != null && IsFurnitureOccupied(position, shelf.transform, 1.3f, 0.2f))
                 return true;
-            if (IsFurnitureOccupied(position, new Vector3(6.2f, 0f, -2.5f), 0.35f, 0.35f))
+
+            var trash = GameObject.Find("Trash");
+            if (trash != null && IsFurnitureOccupied(position, trash.transform, 0.35f, 0.35f))
                 return true;
 
             foreach (var bench in FindObjectsByType<Buildings.Building>(FindObjectsInactive.Include))
             {
                 if (bench == null || bench.BuildingId == ignoredBenchId) continue;
-                if (IsFurnitureOccupied(position, bench.transform.position, WorkbenchWidth * 0.5f, WorkbenchDepth * 0.5f))
+                if (IsFurnitureOccupied(position, bench.transform, WorkbenchWidth * 0.5f, WorkbenchDepth * 0.5f))
                     return true;
             }
             return false;
         }
 
-        private bool IsFurnitureOccupied(Vector3 position, Vector3 furniturePosition, float halfWidth, float halfDepth)
+        private bool IsFurnitureOccupied(Vector3 position, Transform furniture, float halfWidth, float halfDepth)
         {
-            float horizontalDistance = Mathf.Abs(furniturePosition.x - position.x);
-            float depthDistance = Mathf.Abs(furniturePosition.z - position.z);
+            if (furniture == null) return false;
+            float horizontalDistance = Mathf.Abs(furniture.position.x - position.x);
+            float depthDistance = Mathf.Abs(furniture.position.z - position.z);
             return horizontalDistance < WorkbenchWidth * 0.5f + halfWidth + WorkbenchClearance
                 && depthDistance < WorkbenchDepth * 0.5f + halfDepth + WorkbenchClearance;
         }
@@ -601,6 +644,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
             building.SetBuildingId("bench_1");
             RestoreSavedBuildingState(building);
+            RefreshWorkbenchApproachWaypoints();
             building.RefreshWorkbenchTier();
 
             // bench_1 starts at the Basique tier; its work surface color reflects the tier.

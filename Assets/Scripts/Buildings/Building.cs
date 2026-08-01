@@ -418,6 +418,13 @@ namespace ElectronicsRepairTycoon.Buildings
                 {
                     transform.position = new Vector3(state.positionX, state.positionY, state.positionZ);
                 }
+                else
+                {
+                    state.hasSavedPosition = true;
+                    state.positionX = transform.position.x;
+                    state.positionY = transform.position.y;
+                    state.positionZ = transform.position.z;
+                }
                 if (!string.IsNullOrEmpty(state.activeJobId))
                 {
                     var jState = activeJobs.Find(j => j.jobId == state.activeJobId);

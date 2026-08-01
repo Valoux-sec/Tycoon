@@ -175,6 +175,12 @@ namespace ElectronicsRepairTycoon.Managers
         {
             if (!HasFreeWorkbenchSlot()) return false;
             if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetNewWorkbenchCost()) return false;
+
+            var nextSlot = GetNextFreeSlot();
+            var setup = ElectronicsRepairTycoon.Systems.IsometricSetup.Instance;
+            if (nextSlot != null && setup != null && !setup.TryGetWorkbenchPosition(nextSlot.id, out _))
+                return false;
+
             return true;
         }
 
