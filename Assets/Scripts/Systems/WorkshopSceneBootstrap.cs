@@ -5,6 +5,7 @@ using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.UI;
+using ElectronicsRepairTycoon.UI.Inspection;
 using System.Collections.Generic;
 using System.Reflection;
 
@@ -41,6 +42,7 @@ namespace ElectronicsRepairTycoon.Systems
             Enable3D();
             SetupExteriorVisuals();
             SetupUI();
+            SetupInspection();
             SetupOcclusion();
         }
 
@@ -78,6 +80,11 @@ namespace ElectronicsRepairTycoon.Systems
                 panelGo.transform.SetParent(transform);
                 panelGo.AddComponent<MainProgressionPanel>();
             }
+        }
+
+        private void SetupInspection()
+        {
+            InspectionController.EnsureCreated();
         }
 
         private void SetupProgression()

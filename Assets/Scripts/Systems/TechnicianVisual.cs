@@ -180,6 +180,9 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             targetBench = bench;
+            Vector3 newIdle = bench.transform.position + benchOffset;
+            newIdle.y = 0f;
+            idlePosition = newIdle;
             if (!string.IsNullOrEmpty(bench.BuildingId))
                 lastAssignedBenchId = bench.BuildingId;
             Debug.Log($"[Dbg][Tech] {employeeId} subscribed to bench {bench.BuildingId} (hasJob={bench.ActiveJob != null})");
@@ -382,7 +385,7 @@ namespace ElectronicsRepairTycoon.Systems
                     animator.State = animatorState;
             }
 
-            if (newState == TechVisualState.Idle && donut != null && !donut.IsCompleting)
+            if (newState == TechVisualState.Idle && donut != null && donut.IsShown && !donut.IsCompleting)
             {
                 Debug.Log($"[TechnicianVisual] Hiding donut for {employeeId} on Idle state.");
                 donut.HideInstantly();

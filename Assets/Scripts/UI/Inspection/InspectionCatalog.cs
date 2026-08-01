@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Data;
-using ElectronicsRepairTycoon.Utils;
 
 namespace ElectronicsRepairTycoon.UI.Inspection
 {
@@ -69,7 +68,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             foreach (var id in stale) RemoveAnchor(id);
         }
 
-        private static bool ShouldShow(ProgressionManager pm, WorkbenchDef bench)
+        public static bool ShouldShow(ProgressionManager pm, WorkbenchDef bench)
         {
             if (pm.IsPurchased(bench.id)) return false;
             if (pm.GetWorkbenchCount() >= pm.GetMaxWorkbenches()) return false;
