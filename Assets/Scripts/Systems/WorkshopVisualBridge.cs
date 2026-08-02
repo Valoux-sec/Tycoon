@@ -291,9 +291,6 @@ namespace ElectronicsRepairTycoon.Systems
                 clientVis.SetAnimator(anim);
             }
 
-            if (customer.isFemale)
-                ModelGenerator.AddLongHair(clientGO);
-
             ClientVisual visual = clientGO.GetComponent<ClientVisual>();
             var clientSpawnPoint = WorkshopLayout.Instance.GetClientSpawnPoint();
             visual.Initialize(customer.id, clientSpawnPoint != null
