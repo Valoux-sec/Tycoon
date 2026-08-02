@@ -135,6 +135,11 @@ namespace ElectronicsRepairTycoon.Systems
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.25f, 0.27f, 0.3f);
+
+            var timeOfDay = GetComponent<TimeOfDayController>();
+            if (timeOfDay == null)
+                timeOfDay = gameObject.AddComponent<TimeOfDayController>();
+            timeOfDay.RefreshLights();
         }
 
         private Light FindMainLight()
@@ -452,6 +457,7 @@ namespace ElectronicsRepairTycoon.Systems
             foreach (var bench in FindObjectsByType<Buildings.Building>(FindObjectsInactive.Include))
             {
                 if (bench == null) continue;
+                if (bench.GetComponent<PersistentWorkbenchVisual>() != null) continue;
                 var state = data.buildings.Find(saved => saved != null && saved.buildingId == bench.BuildingId);
                 if (state == null || !state.hasSavedPosition) continue;
                 bench.transform.position = new Vector3(state.positionX, state.positionY, state.positionZ);
@@ -495,16 +501,9 @@ namespace ElectronicsRepairTycoon.Systems
             if (slotIndex < 0 || slot == null)
                 return Vector3.zero;
 
-            var persistentVisual = FindPersistentWorkbenchVisual(benchId);
-            if (!pm.IsWorkbenchOwned(benchId) && persistentVisual != null)
-                return persistentVisual.transform.position;
-
-            var existingBench = FindWorkbench(benchId);
-            if (existingBench != null)
-                return existingBench.transform.position;
-
-            if (persistentVisual != null)
-                return persistentVisual.transform.position;
+            var tracked = ResolveWorkbenchTransform(benchId);
+            if (tracked != null)
+                return tracked.position;
 
             int layoutCount = Mathf.Clamp(pm.GetMaxWorkbenches(), 1, slots.Count);
             int columns = Mathf.Min(GetWorkbenchColumnCount(), layoutCount);
@@ -608,6 +607,41 @@ namespace ElectronicsRepairTycoon.Systems
                     return visual;
             }
             return null;
+        }
+
+        public Transform ResolveWorkbenchTransform(string benchId)
+        {
+            if (string.IsNullOrEmpty(benchId)) return null;
+            var persistentVisual = FindPersistentWorkbenchVisual(benchId);
+            if (persistentVisual != null)
+                return persistentVisual.transform;
+            var bench = FindWorkbench(benchId);
+            if (bench != null)
+                return bench.transform;
+            return null;
+        }
+
+        public Vector3 ResolveWorkbenchPosition(string benchId)
+        {
+            var tracked = ResolveWorkbenchTransform(benchId);
+            if (tracked != null)
+                return tracked.position;
+            return GetWorkbenchPosition(benchId);
+        }
+
+        /// <summary>
+        /// Position of the VISIBLE bench (the child BenchModel), which is the ground truth the
+        /// player sees. Falls back to the container root when no model exists, then to the grid.
+        /// </summary>
+        public Vector3 ResolveWorkbenchVisualPosition(string benchId)
+        {
+            var tracked = ResolveWorkbenchTransform(benchId);
+            if (tracked == null)
+                return GetWorkbenchPosition(benchId);
+            var model = tracked.Find("BenchModel");
+            if (model != null)
+                return model.position;
+            return tracked.position;
         }
 
         private int GetWorkbenchColumnCount()

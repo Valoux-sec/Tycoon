@@ -203,6 +203,20 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             menuPanel.SetActive(false);
         }
 
+        private void SetTimeOfDay(TimeOfDayMode mode)
+        {
+            var controller = TimeOfDayController.Instance;
+            if (controller == null)
+            {
+                var setup = IsometricSetup.Instance;
+                if (setup != null)
+                    controller = setup.GetComponent<TimeOfDayController>();
+            }
+
+            if (controller != null)
+                controller.SetMode(mode);
+        }
+
         private void ToggleMenu()
         {
             menuOpen = !menuOpen;
@@ -382,6 +396,39 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void RefreshSystemRows()
         {
+            var dayRow = CreateActionRow(
+                "System_Day",
+                "Ambiance de jour",
+                "Éclairage clair",
+                false,
+                true,
+                "JOUR",
+                () => SetTimeOfDay(TimeOfDayMode.Day),
+                menuRows.Count);
+            menuRows.Add(dayRow);
+
+            var duskRow = CreateActionRow(
+                "System_Dusk",
+                "Ambiance crépuscule",
+                "Éclairage orange et violet",
+                false,
+                true,
+                "CRÉPUSCULE",
+                () => SetTimeOfDay(TimeOfDayMode.Dusk),
+                menuRows.Count);
+            menuRows.Add(duskRow);
+
+            var nightRow = CreateActionRow(
+                "System_Night",
+                "Ambiance de nuit",
+                "Éclairage bleu sombre",
+                false,
+                true,
+                "NUIT",
+                () => SetTimeOfDay(TimeOfDayMode.Night),
+                menuRows.Count);
+            menuRows.Add(nightRow);
+
             var saveRow = CreateActionRow(
                 "System_Save",
                 "Sauvegarder la partie",

@@ -414,16 +414,19 @@ namespace ElectronicsRepairTycoon.Buildings
             {
                 isUnlocked = state.isUnlocked;
                 assignedEmployeeId = state.assignedEmployeeId;
-                if (state.hasSavedPosition)
+                if (GetComponent<PersistentWorkbenchVisual>() == null)
                 {
-                    transform.position = new Vector3(state.positionX, state.positionY, state.positionZ);
-                }
-                else
-                {
-                    state.hasSavedPosition = true;
-                    state.positionX = transform.position.x;
-                    state.positionY = transform.position.y;
-                    state.positionZ = transform.position.z;
+                    if (state.hasSavedPosition)
+                    {
+                        transform.position = new Vector3(state.positionX, state.positionY, state.positionZ);
+                    }
+                    else
+                    {
+                        state.hasSavedPosition = true;
+                        state.positionX = transform.position.x;
+                        state.positionY = transform.position.y;
+                        state.positionZ = transform.position.z;
+                    }
                 }
                 if (!string.IsNullOrEmpty(state.activeJobId))
                 {

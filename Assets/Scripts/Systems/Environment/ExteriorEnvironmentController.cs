@@ -6,66 +6,179 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
     public sealed class ExteriorEnvironmentController : MonoBehaviour
     {
         private const string RootName = "ExteriorVisualEnvironment";
+        private const float ExteriorOffsetZ = -1f;
         private const float RoadMinX = -10.5f;
         private const float RoadMaxX = 10.5f;
+        private const float RoadCenterZ = -7.70f;
+        private const float RoadDepth = 5.50f;
+        private const float InnerRoadEdgeZ = -4.95f;
+        private const float OuterRoadEdgeZ = -10.45f;
+        private const float InnerSidewalkCenterZ = -4.25f;
+        private const float OuterSidewalkCenterZ = -11.16f;
+        private const float ForwardLaneNearZ = -5.75f;
+        private const float ForwardLaneFarZ = -6.95f;
+        private const float ReverseLaneNearZ = -8.45f;
+        private const float ReverseLaneFarZ = -9.65f;
 
         private Transform visualRoot;
 
         public void EnsureBuilt()
         {
-            if (visualRoot != null) return;
+            if (visualRoot != null)
+            {
+                visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
+                EnsureStreetLights();
+                RegisterExistingStreetLights();
+                return;
+            }
 
             visualRoot = transform.Find(RootName);
-            if (visualRoot != null) return;
+            if (visualRoot != null)
+            {
+                visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
+                EnsureStreetLights();
+                RegisterExistingStreetLights();
+                return;
+            }
 
             var root = new GameObject(RootName);
             root.transform.SetParent(transform, false);
             visualRoot = root.transform;
+            visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
 
             BuildGroundAndRoad();
             BuildAnnexBuildings();
             BuildStreetFurniture();
             BuildTraffic();
             BuildPedestrians();
+            RegisterExistingStreetLights();
+        }
+
+        private void EnsureStreetLights()
+        {
+            if (visualRoot == null) return;
+
+            for (int i = -1; i <= 1; i += 2)
+            {
+                var lampHead = visualRoot.Find("LampHead_" + i);
+                if (lampHead != null)
+                    CreateStreetLight(lampHead.gameObject, i);
+            }
+        }
+
+        private void RegisterExistingStreetLights()
+        {
+            var timeOfDay = TimeOfDayController.Instance;
+            if (timeOfDay == null || visualRoot == null) return;
+
+            foreach (var light in visualRoot.GetComponentsInChildren<Light>(true))
+            {
+                if (light.type == LightType.Spot && light.name.StartsWith("LampLight_"))
+                    timeOfDay.RegisterStreetLight(light);
+            }
+        }
+
+        private void CreateStreetLight(GameObject lampHead, int index)
+        {
+            if (lampHead == null || lampHead.transform.Find("LampLight_" + index) != null) return;
+
+            var lightObject = new GameObject("LampLight_" + index);
+            lightObject.transform.SetParent(lampHead.transform, false);
+            lightObject.transform.localPosition = new Vector3(0f, -0.08f, 0f);
+            lightObject.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var light = lightObject.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.range = 5.5f;
+            light.spotAngle = 65f;
+            light.innerSpotAngle = 35f;
+            light.intensity = 1.4f;
+            light.color = new Color(1f, 0.78f, 0.42f);
+            light.shadows = LightShadows.None;
+
+            var timeOfDay = TimeOfDayController.Instance;
+            if (timeOfDay != null)
+                timeOfDay.RegisterStreetLight(light);
         }
 
         private void BuildGroundAndRoad()
         {
-            CreateCube("ExteriorGround", new Vector3(0f, -0.12f, -6.5f), new Vector3(22f, 0.12f, 7.2f), new Color(0.34f, 0.40f, 0.35f));
-            CreateCube("Road", new Vector3(0f, 0.005f, -6.45f), new Vector3(22f, 0.04f, 2.75f), new Color(0.10f, 0.12f, 0.14f));
-            CreateCube("InnerSidewalk", new Vector3(0f, 0.04f, -4.85f), new Vector3(22f, 0.08f, 0.55f), new Color(0.57f, 0.58f, 0.56f));
-            CreateCube("OuterSidewalk", new Vector3(0f, 0.04f, -8.05f), new Vector3(22f, 0.08f, 0.55f), new Color(0.52f, 0.54f, 0.52f));
+            CreateCube("ExteriorGround", new Vector3(0f, -0.12f, -8.55f), new Vector3(22f, 0.12f, 10.00f), new Color(0.30f, 0.38f, 0.34f));
+            CreateCube("Road", new Vector3(0f, 0.005f, RoadCenterZ), new Vector3(22f, 0.04f, RoadDepth), new Color(0.075f, 0.09f, 0.11f));
+            CreateCube("InnerSidewalk", new Vector3(0f, 0.04f, InnerSidewalkCenterZ), new Vector3(22f, 0.08f, 1.40f), new Color(0.62f, 0.63f, 0.60f));
+            CreateCube("OuterSidewalk", new Vector3(0f, 0.04f, OuterSidewalkCenterZ), new Vector3(22f, 0.08f, 1.40f), new Color(0.56f, 0.58f, 0.56f));
 
-            var laneMaterial = ModelGenerator.NewMat(new Color(0.86f, 0.76f, 0.32f), 0f);
-            for (int i = -4; i <= 4; i++)
-                CreateCube("LaneMark_" + i, new Vector3(i * 2.1f, 0.032f, -6.45f), new Vector3(1.0f, 0.012f, 0.045f), laneMaterial);
+            var centerMarkMaterial = ModelGenerator.NewMat(new Color(0.88f, 0.74f, 0.28f), 0f);
+            CreateRoadMarking("CenterLine_A", -5.2f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
+            CreateRoadMarking("CenterLine_B", 0f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
+            CreateRoadMarking("CenterLine_C", 5.2f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
 
-            var crossingMaterial = ModelGenerator.NewMat(new Color(0.88f, 0.89f, 0.84f), 0f);
+            var laneMarkMaterial = ModelGenerator.NewMat(new Color(0.82f, 0.84f, 0.80f), 0f);
+            CreateRoadMarking("LaneDivider_Forward_A", -5.2f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_B", 0f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_C", 5.2f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_B", 0f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
+
+            var edgeMaterial = ModelGenerator.NewMat(new Color(0.72f, 0.74f, 0.70f), 0f);
+            CreateRoadMarking("RoadEdge_Inner", 0f, InnerRoadEdgeZ, edgeMaterial, 22f, 0.045f);
+            CreateRoadMarking("RoadEdge_Outer", 0f, OuterRoadEdgeZ, edgeMaterial, 22f, 0.045f);
+
+            var crossingMaterial = ModelGenerator.NewMat(new Color(0.94f, 0.94f, 0.88f), 0f);
             for (int i = -3; i <= 3; i++)
-                CreateCube("Crossing_" + i, new Vector3(i * 0.42f, 0.032f, -6.45f), new Vector3(0.22f, 0.012f, 2.2f), crossingMaterial);
+                CreateCube("Crossing_" + i, new Vector3(0f, 0.038f, RoadCenterZ + i * 0.34f), new Vector3(3.20f, 0.014f, 0.18f), crossingMaterial);
+
+            CreateCube("CrossingRamp_Inner", new Vector3(0f, 0.07f, InnerRoadEdgeZ - 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.48f, 0.54f, 0.52f));
+            CreateCube("CrossingRamp_Outer", new Vector3(0f, 0.07f, OuterRoadEdgeZ + 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.44f, 0.50f, 0.48f));
+        }
+
+        private void CreateRoadMarking(string name, float x, float z, Material material, float length, float width)
+        {
+            CreateCube(name, new Vector3(x, 0.032f, z), new Vector3(length, 0.012f, width), material);
         }
 
         private void BuildAnnexBuildings()
         {
-            CreateAnnexBuilding("Annex_Cafe", new Vector3(-5.4f, 0f, -8.85f), new Color(0.66f, 0.30f, 0.20f), new Color(0.93f, 0.72f, 0.38f));
-            CreateAnnexBuilding("Annex_Bookshop", new Vector3(5.3f, 0f, -8.85f), new Color(0.22f, 0.39f, 0.56f), new Color(0.86f, 0.80f, 0.58f));
+            CreateAnnexBuilding("Annex_Cafe", new Vector3(-5.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
+            CreateAnnexBuilding("Annex_Bookshop", new Vector3(5.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
         }
 
-        private void CreateAnnexBuilding(string name, Vector3 position, Color facadeColor, Color accentColor)
+        private void CreateAnnexBuilding(string name, Vector3 position, Color facadeColor, Color accentColor, Color trimColor)
         {
             var building = new GameObject(name);
             building.transform.SetParent(visualRoot, false);
-            building.transform.position = position;
+            building.transform.localPosition = position;
 
-            CreateCube("Facade", building.transform, new Vector3(0f, 1.3f, 0f), new Vector3(4.1f, 2.6f, 1.0f), facadeColor);
-            CreateCube("Roof", building.transform, new Vector3(0f, 2.75f, 0f), new Vector3(4.45f, 0.25f, 1.25f), accentColor);
-            CreateCube("Sign", building.transform, new Vector3(0f, 2.15f, -0.54f), new Vector3(1.65f, 0.42f, 0.06f), accentColor);
-            CreateCube("Door", building.transform, new Vector3(0f, 0.72f, -0.54f), new Vector3(0.62f, 1.35f, 0.06f), new Color(0.13f, 0.16f, 0.18f));
+            CreateCube("Foundation", building.transform, new Vector3(0f, 0.16f, 0f), new Vector3(4.5f, 0.32f, 1.65f), trimColor);
+            CreateCube("Facade", building.transform, new Vector3(0f, 1.45f, 0f), new Vector3(4.2f, 2.55f, 1.45f), facadeColor);
+            CreateCube("FacadeBand", building.transform, new Vector3(0f, 2.30f, 0.73f), new Vector3(4.25f, 0.14f, 0.06f), accentColor);
+            CreateCube("Roof", building.transform, new Vector3(0f, 2.85f, 0f), new Vector3(4.55f, 0.26f, 1.72f), trimColor);
+            CreateCube("RoofCap", building.transform, new Vector3(0f, 3.03f, 0f), new Vector3(4.25f, 0.10f, 1.50f), accentColor);
+            CreateCube("Sign", building.transform, new Vector3(0f, 2.48f, 0.77f), new Vector3(2.00f, 0.42f, 0.08f), accentColor);
+            CreateCube("SignTrim", building.transform, new Vector3(0f, 2.48f, 0.82f), new Vector3(2.16f, 0.07f, 0.03f), trimColor);
+            CreateCube("Door", building.transform, new Vector3(0f, 0.90f, 0.74f), new Vector3(0.72f, 1.48f, 0.08f), trimColor);
+            CreateCube("DoorGlass", building.transform, new Vector3(0f, 1.15f, 0.79f), new Vector3(0.48f, 0.72f, 0.025f), new Color(0.20f, 0.55f, 0.64f));
+            CreateCube("DoorHandle", building.transform, new Vector3(0.23f, 0.86f, 0.84f), new Vector3(0.05f, 0.10f, 0.025f), accentColor);
 
             for (int side = -1; side <= 1; side += 2)
             {
-                CreateCube("Window_" + side, building.transform, new Vector3(side * 1.25f, 1.32f, -0.54f), new Vector3(0.82f, 0.65f, 0.06f), new Color(0.24f, 0.58f, 0.72f));
-                CreateCube("WindowFrame_" + side, building.transform, new Vector3(side * 1.25f, 1.32f, -0.58f), new Vector3(0.9f, 0.08f, 0.03f), accentColor);
+                float x = side * 1.28f;
+                CreateCube("Window_" + side, building.transform, new Vector3(x, 1.55f, 0.74f), new Vector3(0.90f, 0.76f, 0.07f), new Color(0.17f, 0.52f, 0.68f));
+                CreateCube("WindowTop_" + side, building.transform, new Vector3(x, 1.98f, 0.80f), new Vector3(1.02f, 0.07f, 0.03f), accentColor);
+                CreateCube("WindowBottom_" + side, building.transform, new Vector3(x, 1.12f, 0.80f), new Vector3(1.02f, 0.07f, 0.03f), accentColor);
+                CreateCube("WindowVertical_" + side, building.transform, new Vector3(x, 1.55f, 0.80f), new Vector3(0.06f, 0.82f, 0.03f), accentColor);
+                CreateCube("WindowMullion_" + side, building.transform, new Vector3(x, 1.55f, 0.80f), new Vector3(0.82f, 0.05f, 0.03f), accentColor);
+            }
+
+            CreateCube("Awning", building.transform, new Vector3(0f, 1.02f, 0.98f), new Vector3(4.35f, 0.12f, 0.48f), accentColor);
+            CreateCube("AwningTrim", building.transform, new Vector3(0f, 0.94f, 1.20f), new Vector3(4.25f, 0.10f, 0.05f), trimColor);
+            for (int side = -1; side <= 1; side += 2)
+                CreateCube("AwningPost_" + side, building.transform, new Vector3(side * 1.90f, 0.58f, 1.12f), new Vector3(0.08f, 0.80f, 0.08f), trimColor);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateCube("Planter_" + side, building.transform, new Vector3(side * 1.74f, 0.40f, 0.98f), new Vector3(0.58f, 0.28f, 0.32f), trimColor);
+                CreateCube("Plant_" + side, building.transform, new Vector3(side * 1.74f, 0.75f, 0.98f), new Vector3(0.28f, 0.52f, 0.24f), new Color(0.20f, 0.56f, 0.27f));
             }
         }
 
@@ -74,68 +187,89 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             for (int i = -1; i <= 1; i += 2)
             {
                 float x = i * 3.1f;
-                CreateCube("LampPost_" + i, new Vector3(x, 0.9f, -4.98f), new Vector3(0.10f, 1.75f, 0.10f), new Color(0.16f, 0.18f, 0.20f));
-                CreateCube("LampHead_" + i, new Vector3(x, 1.85f, -4.98f), new Vector3(0.42f, 0.12f, 0.22f), new Color(0.86f, 0.76f, 0.44f));
-                CreateCube("LampBase_" + i, new Vector3(x, 0.10f, -4.98f), new Vector3(0.34f, 0.12f, 0.34f), new Color(0.12f, 0.14f, 0.16f));
+                CreateCube("LampPost_" + i, new Vector3(x, 0.9f, InnerSidewalkCenterZ), new Vector3(0.10f, 1.75f, 0.10f), new Color(0.12f, 0.15f, 0.18f));
+                CreateCube("LampArm_" + i, new Vector3(x, 1.76f, InnerSidewalkCenterZ - 0.18f), new Vector3(0.08f, 0.08f, 0.38f), new Color(0.12f, 0.15f, 0.18f));
+                var lampHead = CreateCube("LampHead_" + i, new Vector3(x, 1.68f, InnerSidewalkCenterZ - 0.36f), new Vector3(0.24f, 0.14f, 0.24f), new Color(0.93f, 0.78f, 0.39f));
+                CreateStreetLight(lampHead, i);
+
+                CreateCube("LampBase_" + i, new Vector3(x, 0.10f, InnerSidewalkCenterZ), new Vector3(0.34f, 0.12f, 0.34f), new Color(0.10f, 0.12f, 0.14f));
             }
 
-            CreateCube("BenchSeat", new Vector3(-2.25f, 0.28f, -4.93f), new Vector3(1.35f, 0.12f, 0.38f), new Color(0.42f, 0.24f, 0.13f));
-            CreateCube("BenchBack", new Vector3(-2.25f, 0.62f, -5.08f), new Vector3(1.35f, 0.48f, 0.10f), new Color(0.36f, 0.21f, 0.12f));
-            for (int i = -1; i <= 1; i += 2)
-                CreateCube("BenchLeg_" + i, new Vector3(-2.25f + i * 0.48f, 0.13f, -4.93f), new Vector3(0.10f, 0.28f, 0.10f), new Color(0.15f, 0.17f, 0.18f));
         }
 
         private void BuildTraffic()
         {
-            CreateVehicle("Car_Blue", new Vector3(-7.4f, 0.20f, -5.85f), new Color(0.12f, 0.36f, 0.72f), 1, 1.35f);
-            CreateVehicle("Car_Yellow", new Vector3(1.8f, 0.20f, -5.85f), new Color(0.85f, 0.57f, 0.12f), 1, 1.05f);
-            CreateVehicle("Car_Red", new Vector3(6.8f, 0.20f, -7.05f), new Color(0.72f, 0.16f, 0.15f), -1, 1.20f);
-            CreateVehicle("Car_Green", new Vector3(-2.3f, 0.20f, -7.05f), new Color(0.16f, 0.50f, 0.29f), -1, 0.95f);
+            CreateVehicle("Car_Blue", new Vector3(-7.4f, 0.20f, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ);
+            CreateVehicle("Car_Yellow", new Vector3(1.8f, 0.20f, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.15f, ForwardLaneFarZ);
+            CreateVehicle("Car_Red", new Vector3(6.8f, 0.20f, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 1.00f, ReverseLaneNearZ);
+            CreateVehicle("Car_Green", new Vector3(-2.3f, 0.20f, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 1.00f, ReverseLaneFarZ);
         }
 
-        private void CreateVehicle(string name, Vector3 position, Color bodyColor, int direction, float speed)
+        private void CreateVehicle(string name, Vector3 position, Color bodyColor, int direction, float speed, float laneZ)
         {
             var vehicle = new GameObject(name);
             vehicle.transform.SetParent(visualRoot, false);
-            vehicle.transform.position = position;
+            vehicle.transform.localPosition = position;
             vehicle.transform.localScale = new Vector3(direction, 1f, 1f);
 
             CreateCube("Body", vehicle.transform, new Vector3(0f, 0.20f, 0f), new Vector3(1.55f, 0.28f, 0.72f), bodyColor);
+            CreateCube("LowerTrim", vehicle.transform, new Vector3(0f, 0.08f, 0f), new Vector3(1.48f, 0.08f, 0.76f), new Color(0.10f, 0.11f, 0.13f));
             CreateCube("Cabin", vehicle.transform, new Vector3(-0.08f, 0.46f, 0f), new Vector3(0.78f, 0.28f, 0.58f), Color.Lerp(bodyColor, Color.white, 0.24f));
-            CreateCube("Window", vehicle.transform, new Vector3(-0.08f, 0.47f, -0.30f), new Vector3(0.56f, 0.16f, 0.025f), new Color(0.10f, 0.22f, 0.28f));
+            CreateCube("WindowFront", vehicle.transform, new Vector3(0.15f, 0.47f, -0.30f), new Vector3(0.28f, 0.16f, 0.025f), new Color(0.08f, 0.20f, 0.27f));
+            CreateCube("WindowRear", vehicle.transform, new Vector3(-0.24f, 0.47f, -0.30f), new Vector3(0.28f, 0.16f, 0.025f), new Color(0.08f, 0.20f, 0.27f));
             CreateCube("FrontBumper", vehicle.transform, new Vector3(0.79f, 0.18f, 0f), new Vector3(0.08f, 0.10f, 0.76f), new Color(0.12f, 0.13f, 0.15f));
             CreateCube("RearBumper", vehicle.transform, new Vector3(-0.79f, 0.18f, 0f), new Vector3(0.08f, 0.10f, 0.76f), new Color(0.12f, 0.13f, 0.15f));
-            CreateCube("LightFront", vehicle.transform, new Vector3(0.84f, 0.25f, -0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
-            CreateCube("LightRear", vehicle.transform, new Vector3(-0.84f, 0.25f, -0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
+            CreateCube("LightFront_Left", vehicle.transform, new Vector3(0.84f, 0.25f, -0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
+            CreateCube("LightFront_Right", vehicle.transform, new Vector3(0.84f, 0.25f, 0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
+            CreateCube("LightRear_Left", vehicle.transform, new Vector3(-0.84f, 0.25f, -0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
+            CreateCube("LightRear_Right", vehicle.transform, new Vector3(-0.84f, 0.25f, 0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
+            CreateCube("WheelFront", vehicle.transform, new Vector3(0.48f, 0.08f, 0.37f), new Vector3(0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
+            CreateCube("WheelRear", vehicle.transform, new Vector3(-0.48f, 0.08f, 0.37f), new Vector3(0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
 
             var mover = vehicle.AddComponent<ExteriorTrafficVehicle>();
-            mover.Configure(speed, direction, RoadMinX, RoadMaxX);
+            mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ);
         }
 
         private void BuildPedestrians()
         {
-            CreatePedestrian("Pedestrian_A", new Vector3(-8.8f, 0f, -4.55f), new Color(0.20f, 0.42f, 0.68f), 1, 0.72f, 0f);
-            CreatePedestrian("Pedestrian_B", new Vector3(3.4f, 0f, -4.55f), new Color(0.68f, 0.25f, 0.23f), -1, 0.62f, 1.8f);
-            CreatePedestrian("Pedestrian_C", new Vector3(7.8f, 0f, -7.72f), new Color(0.27f, 0.53f, 0.31f), -1, 0.78f, 3.1f);
+            CreatePedestrian("Pedestrian_A", new Vector3(-8.8f, 0.04f, InnerSidewalkCenterZ), 1, 0.72f, 0f);
+            CreatePedestrian("Pedestrian_B", new Vector3(3.4f, 0.04f, InnerSidewalkCenterZ + 0.35f), -1, 0.62f, 1.8f);
+            CreatePedestrian("Pedestrian_C", new Vector3(7.8f, 0.04f, OuterSidewalkCenterZ), -1, 0.78f, 3.1f);
         }
 
-        private void CreatePedestrian(string name, Vector3 position, Color shirtColor, int direction, float speed, float phase)
+        private void CreatePedestrian(string name, Vector3 position, int direction, float speed, float phase)
         {
             var pedestrian = new GameObject(name);
             pedestrian.transform.SetParent(visualRoot, false);
-            pedestrian.transform.position = position;
-            pedestrian.transform.localScale = new Vector3(direction, 1f, 1f);
+            pedestrian.transform.localPosition = position;
+            pedestrian.transform.localScale = new Vector3(direction * 1.2f, 1.2f, 1.2f);
 
-            CreateCube("LegL", pedestrian.transform, new Vector3(-0.10f, 0.18f, 0f), new Vector3(0.12f, 0.36f, 0.12f), new Color(0.16f, 0.18f, 0.24f));
-            CreateCube("LegR", pedestrian.transform, new Vector3(0.10f, 0.18f, 0f), new Vector3(0.12f, 0.36f, 0.12f), new Color(0.16f, 0.18f, 0.24f));
-            CreateCube("Body", pedestrian.transform, new Vector3(0f, 0.64f, 0f), new Vector3(0.38f, 0.52f, 0.22f), shirtColor);
-            CreateCube("ArmL", pedestrian.transform, new Vector3(-0.27f, 0.59f, 0f), new Vector3(0.10f, 0.40f, 0.12f), shirtColor);
-            CreateCube("ArmR", pedestrian.transform, new Vector3(0.27f, 0.59f, 0f), new Vector3(0.10f, 0.40f, 0.12f), shirtColor);
-            CreateCube("Head", pedestrian.transform, new Vector3(0f, 1.12f, 0f), new Vector3(0.32f, 0.32f, 0.28f), new Color(0.87f, 0.68f, 0.49f));
-            CreateCube("Hair", pedestrian.transform, new Vector3(0f, 1.31f, -0.02f), new Vector3(0.34f, 0.10f, 0.30f), new Color(0.20f, 0.14f, 0.10f));
+            var model = ModelGenerator.CreateChibiCharacter(false);
+            model.name = "ChibiChar";
+            model.transform.SetParent(pedestrian.transform, false);
+            model.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            RemoveColliders(model);
+            RemoveOcclusionTarget(model);
+
+            var animator = pedestrian.AddComponent<ElectronicsRepairTycoon.Systems.CharacterAnimator3D>();
+            animator.State = ElectronicsRepairTycoon.Systems.CharAnimState.Walk;
+            animator.Speed = 1.1f;
 
             var mover = pedestrian.AddComponent<ExteriorPedestrian>();
             mover.Configure(speed, direction, RoadMinX, RoadMaxX, phase);
+        }
+
+        private void RemoveColliders(GameObject root)
+        {
+            foreach (var collider in root.GetComponentsInChildren<Collider>(true))
+                Destroy(collider);
+        }
+
+        private void RemoveOcclusionTarget(GameObject root)
+        {
+            var target = root.GetComponent<ElectronicsRepairTycoon.Systems.OcclusionTarget>();
+            if (target != null)
+                Destroy(target);
         }
 
         private GameObject CreateCube(string name, Vector3 position, Vector3 scale, Color color)
@@ -162,7 +296,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
             cube.name = name;
             cube.transform.SetParent(visualRoot, false);
-            cube.transform.position = position;
+            cube.transform.localPosition = position;
             cube.transform.localScale = scale;
             cube.GetComponent<MeshRenderer>().material = material;
             var collider = cube.GetComponent<Collider>();

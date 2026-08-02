@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Systems;
 using ElectronicsRepairTycoon.Utils;
 
 namespace ElectronicsRepairTycoon.UI.Inspection
@@ -20,12 +21,13 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Coroutine buildRoutine;
         private float currentAlpha = 0f;
         private Color ghostColor = new Color(0.25f, 0.9f, 1f);
+        private InspectionTarget target;
 
         private void Update()
         {
             if (ghost != null && showing && buildRoutine == null)
             {
-                Vector3 p = ghost.transform.position;
+                Vector3 p = ResolvePosition();
                 ghost.transform.position = new Vector3(p.x, 0f, p.z);
             }
         }
@@ -37,6 +39,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 StopCoroutine(buildRoutine);
                 buildRoutine = null;
             }
+
+            this.target = target;
 
             if (ghost == null)
             {
@@ -52,7 +56,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
 
             SetGhostBaseColor(target.tier != null ? target.tier.tierColor : new Color(0.25f, 0.9f, 1f));
-            ghost.transform.position = new Vector3(target.position.x, 0f, target.position.z);
+            Vector3 p = ResolvePosition();
+            ghost.transform.position = new Vector3(p.x, 0f, p.z);
             ghost.SetActive(true);
             showing = true;
             SetGhostAlpha(0f);
@@ -68,6 +73,21 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
             showing = false;
             if (ghost != null) ghost.SetActive(false);
+        }
+
+        private Vector3 ResolvePosition()
+        {
+            if (target == null)
+                return ghost != null ? ghost.transform.position : transform.position;
+
+            if (IsometricSetup.Instance != null)
+            {
+                var position = IsometricSetup.Instance.ResolveWorkbenchVisualPosition(target.benchId);
+                if (position != Vector3.zero)
+                    return position;
+            }
+
+            return target.position;
         }
 
         public void PlayBuildAnimation()
