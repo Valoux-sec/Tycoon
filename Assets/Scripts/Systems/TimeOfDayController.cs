@@ -17,6 +17,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         private readonly List<Light> streetLights = new List<Light>();
         private readonly List<Renderer> streetBulbs = new List<Renderer>();
+        private readonly List<Light> vehicleHeadlights = new List<Light>();
+        private readonly List<Renderer> vehicleHeadlightBulbs = new List<Renderer>();
         private Light mainLight;
         private Light fillLight;
 
@@ -53,8 +55,20 @@ namespace ElectronicsRepairTycoon.Systems
 
             foreach (var light in exterior.GetComponentsInChildren<Light>(true))
             {
-                if (light.type == LightType.Spot && light.name.StartsWith("LampLight_"))
+                if (light.type != LightType.Spot) continue;
+                if (light.name.StartsWith("LampLight_"))
+                {
                     RegisterStreetLight(light);
+                    continue;
+                }
+
+                if (light.name.StartsWith("VehicleHeadlight_"))
+                {
+                    var bulb = light.transform.parent != null
+                        ? light.transform.parent.GetComponent<Renderer>()
+                        : null;
+                    RegisterVehicleHeadlight(light, bulb);
+                }
             }
         }
 
@@ -79,6 +93,19 @@ namespace ElectronicsRepairTycoon.Systems
 
             streetLight.enabled = CurrentMode != TimeOfDayMode.Day;
             ApplyBulbVisual(CurrentMode);
+        }
+
+        public void RegisterVehicleHeadlight(Light headlight, Renderer bulb)
+        {
+            if (headlight == null) return;
+
+            if (!vehicleHeadlights.Contains(headlight))
+                vehicleHeadlights.Add(headlight);
+            if (bulb != null && !vehicleHeadlightBulbs.Contains(bulb))
+                vehicleHeadlightBulbs.Add(bulb);
+
+            headlight.enabled = CurrentMode != TimeOfDayMode.Day;
+            ApplyVehicleHeadlightVisual(CurrentMode);
         }
 
         private void ApplyMode(TimeOfDayMode mode)
@@ -117,7 +144,16 @@ namespace ElectronicsRepairTycoon.Systems
                     streetLights[i].enabled = CurrentMode != TimeOfDayMode.Day;
             }
 
+            for (int i = vehicleHeadlights.Count - 1; i >= 0; i--)
+            {
+                if (vehicleHeadlights[i] == null)
+                    vehicleHeadlights.RemoveAt(i);
+                else
+                    vehicleHeadlights[i].enabled = CurrentMode != TimeOfDayMode.Day;
+            }
+
             ApplyBulbVisual(CurrentMode);
+            ApplyVehicleHeadlightVisual(CurrentMode);
 
             if (mainLight != null)
             {
@@ -135,6 +171,29 @@ namespace ElectronicsRepairTycoon.Systems
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = ambientColor;
+        }
+
+        private void ApplyVehicleHeadlightVisual(TimeOfDayMode mode)
+        {
+            bool lit = mode != TimeOfDayMode.Day;
+            for (int i = vehicleHeadlightBulbs.Count - 1; i >= 0; i--)
+            {
+                var renderer = vehicleHeadlightBulbs[i];
+                if (renderer == null)
+                {
+                    vehicleHeadlightBulbs.RemoveAt(i);
+                    continue;
+                }
+
+                var material = renderer.material;
+                material.color = lit ? new Color(1f, 0.92f, 0.62f) : new Color(1f, 0.86f, 0.45f);
+                if (!material.HasProperty("_EmissionColor")) continue;
+                material.SetColor("_EmissionColor", lit ? new Color(4.2f, 3.2f, 1.15f, 1f) : Color.black);
+                if (lit)
+                    material.EnableKeyword("_EMISSION");
+                else
+                    material.DisableKeyword("_EMISSION");
+            }
         }
 
         private void ApplyBulbVisual(TimeOfDayMode mode)

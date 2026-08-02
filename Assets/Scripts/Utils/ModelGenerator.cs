@@ -195,12 +195,12 @@ namespace ElectronicsRepairTycoon.Utils
                     new Vector3(0, 0.76f, 0.02f),
                     new Vector3(1.20f, 0.16f, 1.26f), TechBlue);
                 var front = CreatePrimitiveCube("CapFront", head.transform,
-                    new Vector3(0, 0.60f, 0.50f),
-                    new Vector3(1.20f, 0.32f, 0.18f), TechBlue);
+                    new Vector3(0, 0.62f, 0.52f),
+                    new Vector3(1.28f, 0.30f, 0.20f), TechBlue);
                 front.transform.localRotation = Quaternion.Euler(-28f, 0, 0);
                 var back = CreatePrimitiveCube("CapBack", head.transform,
-                    new Vector3(0, 0.60f, -0.48f),
-                    new Vector3(1.20f, 0.32f, 0.18f), TechBlue);
+                    new Vector3(0, 0.58f, -0.50f),
+                    new Vector3(1.28f, 0.28f, 0.20f), TechBlue);
                 back.transform.localRotation = Quaternion.Euler(28f, 0, 0);
                 var left = CreatePrimitiveCube("CapLeft", head.transform,
                     new Vector3(-0.56f, 0.60f, 0.02f),
@@ -211,8 +211,8 @@ namespace ElectronicsRepairTycoon.Utils
                     new Vector3(0.18f, 0.32f, 1.26f), TechBlue);
                 right.transform.localRotation = Quaternion.Euler(0, 0, 28f);
                 CreatePrimitiveCube("Visor", head.transform,
-                    new Vector3(0, 0.52f, 0.68f),
-                    new Vector3(1.00f, 0.10f, 0.24f), TechDark);
+                    new Vector3(0, 0.54f, 0.68f),
+                    new Vector3(1.20f, 0.10f, 0.26f), TechDark);
                 CreatePrimitiveCube("CapButton", head.transform,
                     new Vector3(0, 0.86f, 0.02f),
                     new Vector3(0.16f, 0.06f, 0.16f), TechDark);
