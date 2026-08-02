@@ -25,6 +25,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private InspectionTarget currentTarget;
         private float feedbackUntil;
 
+        private RectTransform panelRt;
+        private RectTransform titleRt;
+        private RectTransform descRt;
+        private RectTransform priceRt;
+        private RectTransform benefitsRt;
+        private RectTransform feedbackRt;
+        private RectTransform buyRt;
+        private RectTransform closeRt;
+        private Vector2Int lastScreenSize;
+        private Rect lastSafeArea;
+        private float lastScaleFactor;
+        private bool layoutInitialized;
+
         private void Start()
         {
             CreateCanvas();
@@ -48,6 +61,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void Update()
         {
+            ApplyResponsiveLayout();
             if (panel == null || !panel.activeSelf) return;
             RefreshBuyButton();
             if (feedbackUntil > 0f && Time.time > feedbackUntil)
@@ -55,6 +69,45 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 feedbackUntil = 0f;
                 if (feedbackText != null) feedbackText.text = "";
             }
+        }
+
+        private void ApplyResponsiveLayout()
+        {
+            if (canvas == null) return;
+
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler != null)
+            {
+                scaler.referenceResolution = (Screen.width < Screen.height) ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
+                scaler.matchWidthOrHeight = 0f;
+            }
+
+            float scale = canvas.scaleFactor;
+            if (scale <= 0f || panelRt == null) return;
+            var size = new Vector2Int(Screen.width, Screen.height);
+            Rect safe = Screen.safeArea;
+            if (layoutInitialized && size == lastScreenSize && safe.Equals(lastSafeArea) && scale == lastScaleFactor) return;
+            lastScreenSize = size;
+            lastSafeArea = safe;
+            lastScaleFactor = scale;
+
+            float bottomInset = Mathf.Max(0f, Screen.safeArea.yMin) / scale;
+            float leftInset = Mathf.Max(0f, Screen.safeArea.xMin) / scale;
+            float rightInset = Mathf.Max(0f, (Screen.width - Screen.safeArea.xMax)) / scale;
+            float canvasW = canvas.GetComponent<RectTransform>().rect.width;
+            float mw = Mathf.Min(880f, Mathf.Max(200f, canvasW - 80f - leftInset - rightInset));
+
+            panelRt.anchoredPosition = new Vector2((leftInset - rightInset) * 0.5f, 24 + bottomInset);
+            panelRt.sizeDelta = new Vector2(mw, 320);
+
+            if (titleRt != null) titleRt.sizeDelta = new Vector2(Mathf.Max(200f, mw - 260f), 36);
+            if (descRt != null) descRt.sizeDelta = new Vector2(Mathf.Max(200f, mw - 40f), 38);
+            if (priceRt != null) priceRt.sizeDelta = new Vector2(Mathf.Max(160f, mw * 0.45f), 30);
+            if (benefitsRt != null) benefitsRt.sizeDelta = new Vector2(Mathf.Max(160f, mw * 0.45f), 30);
+            if (feedbackRt != null) feedbackRt.sizeDelta = new Vector2(Mathf.Max(200f, mw - 40f), 24);
+            if (buyRt != null) buyRt.sizeDelta = new Vector2(Mathf.Max(200f, mw - 40f), 62);
+
+            layoutInitialized = true;
         }
 
         private void CreateCanvas()
@@ -74,7 +127,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = go.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.referenceResolution = (Screen.width < Screen.height) ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0f;
             go.transform.SetParent(transform);
         }
 
@@ -82,44 +136,57 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             panel = new GameObject("InspectionPanel", typeof(RectTransform), typeof(Image));
             panel.transform.SetParent(canvas.transform, false);
-            var rt = panel.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0, 0);
-            rt.anchorMax = new Vector2(1, 0);
-            rt.pivot = new Vector2(0.5f, 0);
-            rt.offsetMin = new Vector2(80, 40);
-            rt.offsetMax = new Vector2(-80, 360);
+            panelRt = panel.GetComponent<RectTransform>();
+            panelRt.anchorMin = new Vector2(0.5f, 0);
+            panelRt.anchorMax = new Vector2(0.5f, 0);
+            panelRt.pivot = new Vector2(0.5f, 0);
+            panelRt.anchoredPosition = new Vector2(0, 24);
+            panelRt.sizeDelta = new Vector2(880, 320);
 
             var bg = panel.GetComponent<Image>();
             bg.color = new Color(0.05f, 0.07f, 0.09f, 0.97f);
 
-            titleText = MakeLabel(panel, "Title", new Vector2(20, 134), new Vector2(640, 36));
+            titleText = MakeLabel(panel, "Title", new Vector2(20, 134), new Vector2(620, 36));
             titleText.fontSize = 22;
             titleText.alignment = TextAlignmentOptions.Left;
+            titleRt = titleText.rectTransform;
+            AnchorLeft(titleRt);
 
-            descText = MakeLabel(panel, "Desc", new Vector2(20, 92), new Vector2(1100, 38));
+            descText = MakeLabel(panel, "Desc", new Vector2(20, 92), new Vector2(840, 38));
             descText.fontSize = 14;
             descText.color = new Color(0.75f, 0.75f, 0.75f);
             descText.alignment = TextAlignmentOptions.Left;
+            descRt = descText.rectTransform;
+            AnchorLeft(descRt);
 
-            priceText = MakeLabel(panel, "Price", new Vector2(20, 56), new Vector2(440, 30));
+            priceText = MakeLabel(panel, "Price", new Vector2(20, 56), new Vector2(396, 30));
             priceText.fontSize = 18;
             priceText.alignment = TextAlignmentOptions.Left;
+            priceRt = priceText.rectTransform;
+            AnchorLeft(priceRt);
 
-            benefitsText = MakeLabel(panel, "Benefits", new Vector2(460, 56), new Vector2(400, 30));
+            benefitsText = MakeLabel(panel, "Benefits", new Vector2(-20, 56), new Vector2(396, 30));
             benefitsText.fontSize = 15;
             benefitsText.color = new Color(0.45f, 0.95f, 0.6f);
             benefitsText.alignment = TextAlignmentOptions.Right;
+            benefitsRt = benefitsText.rectTransform;
+            AnchorRight(benefitsRt);
 
-            feedbackText = MakeLabel(panel, "Feedback", new Vector2(20, 16), new Vector2(1000, 24));
+            feedbackText = MakeLabel(panel, "Feedback", new Vector2(20, 16), new Vector2(840, 24));
             feedbackText.fontSize = 13;
             feedbackText.color = new Color(1f, 0.45f, 0.4f);
             feedbackText.alignment = TextAlignmentOptions.Left;
+            feedbackRt = feedbackText.rectTransform;
+            AnchorLeft(feedbackRt);
 
-            closeButton = MakeButton(panel, "CloseButton", new Vector2(700, 134), new Vector2(160, 36),
+            closeButton = MakeButton(panel, "CloseButton", new Vector2(-20, 134), new Vector2(160, 36),
                 new Color(0.45f, 0.45f, 0.5f), "FERMER", OnCloseClicked);
+            closeRt = closeButton.GetComponent<RectTransform>();
+            AnchorRight(closeRt);
 
-            buyButton = MakeButton(panel, "BuyButton", new Vector2(0, -90), new Vector2(700, 62),
+            buyButton = MakeButton(panel, "BuyButton", new Vector2(0, -90), new Vector2(840, 62),
                 new Color(0.15f, 0.65f, 0.3f), "ACHETER", OnBuyClicked);
+            buyRt = buyButton.GetComponent<RectTransform>();
             var buyLabel = buyButton.GetComponentInChildren<TextMeshProUGUI>();
             if (buyLabel != null) buyLabel.fontSize = 20;
         }
@@ -186,6 +253,20 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                     && MoneyManager.Instance.Money < currentTarget.cost;
                 label.text = canBuy ? currentTarget.actionLabel : (tooExpensive ? "FONDS INSUFFISANTS" : "INDISPONIBLE");
             }
+        }
+
+        private static void AnchorLeft(RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(0, 0.5f);
+            rt.anchorMax = new Vector2(0, 0.5f);
+            rt.pivot = new Vector2(0, 0.5f);
+        }
+
+        private static void AnchorRight(RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(1, 0.5f);
+            rt.anchorMax = new Vector2(1, 0.5f);
+            rt.pivot = new Vector2(1, 0.5f);
         }
 
         private TextMeshProUGUI MakeLabel(GameObject parent, string name, Vector2 pos, Vector2 size)
