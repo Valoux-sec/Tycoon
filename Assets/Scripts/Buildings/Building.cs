@@ -312,6 +312,11 @@ namespace ElectronicsRepairTycoon.Buildings
                 (EmployeeManager.Instance != null && EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId) != null);
             if (!hasValidTechnician) return;
 
+            // Fast path: no client has physically reached the counter yet, so no job can
+            // be claimed by this bench. Avoids scanning the whole queue on every tick.
+            if (ClientVisual.CustomersAtCounter.Count == 0)
+                return;
+
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)
             {
