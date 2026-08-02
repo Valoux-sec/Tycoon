@@ -16,7 +16,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private Transform tracked;
         private Vector3 visualOffset;
-        private bool resolvedLogged;
 
         public void Setup(InspectionTarget target)
         {
@@ -26,7 +25,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 : null;
             visualOffset = ResolveVisualOffset();
             transform.position = target.position;
-            Debug.Log($"[Dbg][Anchor] Setup {target.benchId} tracked={(tracked != null ? tracked.name : "null")} offset={visualOffset} targetPos={target.position}");
         }
 
         private void Update()
@@ -44,11 +42,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 Vector3 p = tracked.position + visualOffset;
                 p.y = Target.position.y;
                 transform.position = p;
-                if (!resolvedLogged)
-                {
-                    resolvedLogged = true;
-                    Debug.Log($"[Dbg][Anchor] {Target.benchId} suit {tracked.name} position={p}");
-                }
             }
         }
 
