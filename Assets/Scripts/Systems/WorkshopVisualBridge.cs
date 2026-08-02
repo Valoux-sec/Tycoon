@@ -318,16 +318,14 @@ namespace ElectronicsRepairTycoon.Systems
             HashSet<string> currentEmpIds = new HashSet<string>();
 
             // Sync all hired employees.
-            float offsetIndex = 0f;
             foreach (var emp in hired)
             {
                 currentEmpIds.Add(emp.id);
                 if (!instantiatedTechs.ContainsKey(emp.id))
                 {
-                    Vector3 offset = new Vector3(-0.35f + offsetIndex * 0.7f, 0, 0.1f);
+                    Vector3 offset = new Vector3(-0.35f, 0, 0.1f);
                     SpawnTechnicianVisual(emp, offset);
                 }
-                offsetIndex++;
             }
 
             // If no employees are hired yet, spawn a placeholder free-agent tech.

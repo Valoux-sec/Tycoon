@@ -269,8 +269,8 @@ namespace ElectronicsRepairTycoon.Systems
                 rForearm.localRotation = rForearmRotOrig * Quaternion.Euler(Mathf.Max(0, Mathf.Sin(t)) * 25f, 0, 0);
 
             // Hips swing forward/back (big strides)
-            if (lLeg) lLeg.localRotation = lLegRotOrig * Quaternion.Euler(0, 0, Mathf.Sin(t) * 35f);
-            if (rLeg) rLeg.localRotation = rLegRotOrig * Quaternion.Euler(0, 0, Mathf.Sin(t + Mathf.PI) * 35f);
+            if (lLeg) lLeg.localRotation = lLegRotOrig * Quaternion.Euler(Mathf.Sin(t) * 35f, 0, 0);
+            if (rLeg) rLeg.localRotation = rLegRotOrig * Quaternion.Euler(Mathf.Sin(t + Mathf.PI) * 35f, 0, 0);
 
             // Knees bend on the recovery phase
             if (lCalf)

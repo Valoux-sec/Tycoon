@@ -57,7 +57,12 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (cameraController != null)
             {
                 cameraController.SetInteractionLocked(true);
-                cameraController.FocusOn(target.position, 8.5f);
+                Vector3 focusPosition = IsometricSetup.Instance != null
+                    ? IsometricSetup.Instance.ResolveWorkbenchVisualPosition(target.benchId)
+                    : target.position;
+                if (focusPosition == Vector3.zero)
+                    focusPosition = target.position;
+                cameraController.FocusOn(focusPosition, 8.5f);
             }
 
             ghost.Show(target);
