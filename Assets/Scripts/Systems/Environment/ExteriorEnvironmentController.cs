@@ -30,6 +30,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         }
 
         private Transform visualRoot;
+        private float trafficLightTimer;
+        private int trafficLightPhase = -1;
+
+        private void Update()
+        {
+            if (visualRoot == null) return;
+
+            trafficLightTimer += Time.deltaTime;
+            int phase = Mathf.FloorToInt(trafficLightTimer / 4f) % 3;
+            if (phase == trafficLightPhase) return;
+
+            trafficLightPhase = phase;
+            ApplyTrafficLightPhase(phase);
+        }
 
         public void EnsureBuilt()
         {
@@ -41,6 +55,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 EnsureExistingVehicleHeadlights();
                 RegisterExistingStreetLights();
                 RegisterExistingVehicleHeadlights();
+                RegisterExistingWindowLights();
                 return;
             }
 
@@ -53,6 +68,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 EnsureExistingVehicleHeadlights();
                 RegisterExistingStreetLights();
                 RegisterExistingVehicleHeadlights();
+                RegisterExistingWindowLights();
                 return;
             }
 
@@ -70,6 +86,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureExistingVehicleHeadlights();
             RegisterExistingStreetLights();
             RegisterExistingVehicleHeadlights();
+            RegisterExistingWindowLights();
         }
 
         private void EnsureStreetLights()
@@ -113,8 +130,11 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 foreach (var bulbName in new[] { "LightFront_Left", "LightFront_Right" })
                 {
                     var bulb = vehicle.Find(bulbName);
-                    if (bulb == null || bulb.GetComponentInChildren<Light>(true) != null) continue;
-                    CreateHeadlightLight(bulb.gameObject);
+                    if (bulb == null) continue;
+
+                    ConfigureHeadlightBulb(bulb.gameObject);
+                    if (bulb.GetComponentInChildren<Light>(true) == null)
+                        CreateHeadlightLight(bulb.gameObject);
                 }
             }
         }
@@ -132,6 +152,18 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                     ? light.transform.parent.GetComponent<Renderer>()
                     : null;
                 timeOfDay.RegisterVehicleHeadlight(light, bulb);
+            }
+        }
+
+        private void RegisterExistingWindowLights()
+        {
+            var timeOfDay = TimeOfDayController.Instance;
+            if (timeOfDay == null || visualRoot == null) return;
+
+            foreach (var renderer in visualRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer.name.StartsWith("EmissiveWindow_") || renderer.name == "Window_-1" || renderer.name == "Window_1")
+                    timeOfDay.RegisterWindowLight(renderer);
             }
         }
 
@@ -252,7 +284,16 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             SetCrossingRamp("CrossingRamp_Inner", InnerRoadEdgeZ - 0.10f);
             SetCrossingRamp("CrossingRamp_Outer", OuterRoadEdgeZ + 0.10f);
+            EnsureParkingMarkings();
             BuildAdditionalStreetDecor();
+        }
+
+        private void EnsureParkingMarkings()
+        {
+            var parkingMaterial = ModelGenerator.NewMat(new Color(0.92f, 0.92f, 0.84f), 0f);
+            float[] parkingPositions = { -17f, -14f, -11f, 11f, 14f, 17f };
+            foreach (float x in parkingPositions)
+                EnsureRoadMarking("ParkingSlot_" + x.ToString("0").Replace("-", "N"), x, OuterRoadEdgeZ + 0.58f, parkingMaterial, 0.06f, 0.90f);
         }
 
         private void EnsureRoadMarking(string name, float x, float z, Material material, float length, float width)
@@ -313,10 +354,126 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureTree("DecorTree_FarRight", new Vector3(14.0f, 0f, -12.10f), new Color(0.16f, 0.38f, 0.20f));
             EnsureTree("DecorTree_OuterLeft", new Vector3(-18.0f, 0f, -12.15f), new Color(0.20f, 0.44f, 0.23f));
             EnsureTree("DecorTree_OuterRight", new Vector3(18.0f, 0f, -12.15f), new Color(0.17f, 0.40f, 0.21f));
-            if (visualRoot.Find("BusStop") == null)
+            EnsureParkingMarkings();
+            EnsureTrafficLights();
+            EnsureBusStop();
+            EnsureStreetAccessories();
+        }
+
+        private void EnsureTrafficLights()
+        {
+            if (visualRoot.Find("TrafficLight_Inner") == null)
+                CreateTrafficLight("TrafficLight_Inner", new Vector3(-2.35f, 0f, InnerSidewalkCenterZ - 0.18f));
+            if (visualRoot.Find("TrafficLight_Outer") == null)
+                CreateTrafficLight("TrafficLight_Outer", new Vector3(2.35f, 0f, OuterSidewalkCenterZ + 0.12f));
+
+            if (trafficLightPhase < 0)
+                trafficLightPhase = 0;
+            ApplyTrafficLightPhase(trafficLightPhase);
+        }
+
+        private void ApplyTrafficLightPhase(int phase)
+        {
+            var inner = visualRoot.Find("TrafficLight_Inner");
+            var outer = visualRoot.Find("TrafficLight_Outer");
+            ApplyTrafficLightSignal(inner, phase);
+            ApplyTrafficLightSignal(outer, phase);
+        }
+
+        private void ApplyTrafficLightSignal(Transform signal, int phase)
+        {
+            if (signal == null) return;
+
+            SetTrafficLightLens(signal.Find("Red"), phase == 0, new Color(0.92f, 0.10f, 0.08f));
+            SetTrafficLightLens(signal.Find("Amber"), phase == 1, new Color(0.95f, 0.62f, 0.10f));
+            SetTrafficLightLens(signal.Find("Green"), phase == 2, new Color(0.12f, 0.78f, 0.28f));
+        }
+
+        private void SetTrafficLightLens(Transform lens, bool active, Color color)
+        {
+            if (lens == null) return;
+
+            var renderer = lens.GetComponent<Renderer>();
+            if (renderer == null) return;
+
+            var material = renderer.material;
+            material.color = active ? color : color * 0.16f;
+            if (!material.HasProperty("_EmissionColor")) return;
+            material.SetColor("_EmissionColor", active ? color * 1.8f : Color.black);
+            if (active)
+                material.EnableKeyword("_EMISSION");
+            else
+                material.DisableKeyword("_EMISSION");
+        }
+
+        private void CreateTrafficLight(string name, Vector3 position)
+        {
+            var signal = new GameObject(name);
+            signal.transform.SetParent(visualRoot, false);
+            signal.transform.localPosition = position;
+            var poleColor = new Color(0.08f, 0.09f, 0.11f);
+            CreateCube("Pole", signal.transform, new Vector3(0f, 1.15f, 0f), new Vector3(0.10f, 2.30f, 0.10f), poleColor);
+            CreateCube("Housing", signal.transform, new Vector3(0f, 2.20f, 0f), new Vector3(0.28f, 0.82f, 0.20f), poleColor);
+            CreateCube("Red", signal.transform, new Vector3(0f, 2.47f, -0.12f), new Vector3(0.14f, 0.14f, 0.035f), new Color(0.92f, 0.10f, 0.08f));
+            CreateCube("Amber", signal.transform, new Vector3(0f, 2.20f, -0.12f), new Vector3(0.14f, 0.14f, 0.035f), new Color(0.95f, 0.62f, 0.10f));
+            CreateCube("Green", signal.transform, new Vector3(0f, 1.93f, -0.12f), new Vector3(0.14f, 0.14f, 0.035f), new Color(0.12f, 0.78f, 0.28f));
+        }
+
+        private void EnsureBusStop()
+        {
+            var stop = visualRoot.Find("BusStop");
+            if (stop == null)
+            {
                 CreateBusStop();
+                return;
+            }
+
+            if (stop.Find("BenchSeat") == null)
+                CreateBusStopDetails(stop);
+        }
+
+        private void EnsureStreetAccessories()
+        {
+            if (visualRoot.Find("StreetBin_Left") == null)
+                CreateStreetBin("StreetBin_Left", new Vector3(-15.4f, 0f, OuterSidewalkCenterZ));
+            if (visualRoot.Find("StreetBin_Right") == null)
+                CreateStreetBin("StreetBin_Right", new Vector3(15.4f, 0f, OuterSidewalkCenterZ));
+            if (visualRoot.Find("BikeRack") == null)
+                CreateBikeRack();
             if (visualRoot.Find("StreetSign") == null)
                 CreateStreetSign();
+        }
+
+        private void CreateStreetBin(string name, Vector3 position)
+        {
+            var bin = new GameObject(name);
+            bin.transform.SetParent(visualRoot, false);
+            bin.transform.localPosition = position;
+            CreateCube("Body", bin.transform, new Vector3(0f, 0.34f, 0f), new Vector3(0.34f, 0.68f, 0.34f), new Color(0.12f, 0.15f, 0.16f));
+            CreateCube("Lid", bin.transform, new Vector3(0f, 0.72f, 0f), new Vector3(0.40f, 0.08f, 0.40f), new Color(0.20f, 0.24f, 0.25f));
+        }
+
+        private void CreateBikeRack()
+        {
+            var rack = new GameObject("BikeRack");
+            rack.transform.SetParent(visualRoot, false);
+            rack.transform.localPosition = new Vector3(7.8f, 0f, InnerSidewalkCenterZ + 0.18f);
+            var metal = new Color(0.12f, 0.16f, 0.19f);
+            CreateCube("Rail", rack.transform, new Vector3(0f, 0.34f, 0f), new Vector3(1.60f, 0.08f, 0.08f), metal);
+            for (int i = -1; i <= 1; i++)
+                CreateBike("Bike_" + i, rack.transform, new Vector3(i * 0.55f, 0f, 0f), i < 0 ? new Color(0.12f, 0.38f, 0.72f) : new Color(0.82f, 0.22f, 0.16f));
+        }
+
+        private void CreateBike(string name, Transform parent, Vector3 position, Color color)
+        {
+            var bike = new GameObject(name);
+            bike.transform.SetParent(parent, false);
+            bike.transform.localPosition = position;
+            CreateCube("Frame", bike.transform, new Vector3(0f, 0.38f, 0f), new Vector3(0.08f, 0.62f, 0.08f), color);
+            CreateCube("Handlebar", bike.transform, new Vector3(0.20f, 0.72f, 0f), new Vector3(0.32f, 0.06f, 0.06f), color);
+            CreateCube("Seat", bike.transform, new Vector3(-0.16f, 0.66f, 0f), new Vector3(0.18f, 0.06f, 0.12f), new Color(0.08f, 0.09f, 0.10f));
+            CreateCube("WheelFront", bike.transform, new Vector3(0.28f, 0.18f, 0f), new Vector3(0.05f, 0.36f, 0.08f), new Color(0.06f, 0.07f, 0.08f));
+            CreateCube("WheelRear", bike.transform, new Vector3(-0.28f, 0.18f, 0f), new Vector3(0.05f, 0.36f, 0.08f), new Color(0.06f, 0.07f, 0.08f));
         }
 
         private void EnsureTree(string name, Vector3 position, Color crownColor)
@@ -352,6 +509,15 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             for (int side = -1; side <= 1; side += 2)
                 CreateCube("Post_" + side, stop.transform, new Vector3(side * 1.25f, 1.05f, 0f), new Vector3(0.10f, 2.05f, 0.10f), frameColor);
             CreateCube("StopPanel", stop.transform, new Vector3(0f, 1.82f, 0.28f), new Vector3(0.46f, 0.42f, 0.05f), new Color(0.92f, 0.72f, 0.22f));
+            CreateBusStopDetails(stop.transform);
+        }
+
+        private void CreateBusStopDetails(Transform stop)
+        {
+            CreateCube("BenchSeat", stop, new Vector3(0f, 0.45f, 0.12f), new Vector3(1.80f, 0.08f, 0.38f), new Color(0.42f, 0.24f, 0.12f));
+            CreateCube("BenchBack", stop, new Vector3(0f, 0.78f, 0.26f), new Vector3(1.80f, 0.58f, 0.08f), new Color(0.30f, 0.18f, 0.10f));
+            CreateCube("Timetable", stop, new Vector3(-0.92f, 1.22f, 0.27f), new Vector3(0.34f, 0.72f, 0.05f), new Color(0.92f, 0.86f, 0.66f));
+            CreateCube("StopBin", stop, new Vector3(1.10f, 0.38f, 0.08f), new Vector3(0.28f, 0.76f, 0.28f), new Color(0.14f, 0.17f, 0.18f));
         }
 
         private void CreateStreetSign()
@@ -401,7 +567,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side * 1.28f;
-                CreateCube("Window_" + side, building.transform, new Vector3(x, 1.55f, 0.74f), new Vector3(0.90f, 0.76f, 0.07f), new Color(0.17f, 0.52f, 0.68f));
+                CreateCube("EmissiveWindow_" + side, building.transform, new Vector3(x, 1.55f, 0.74f), new Vector3(0.90f, 0.76f, 0.07f), new Color(0.17f, 0.52f, 0.68f));
                 CreateCube("WindowTop_" + side, building.transform, new Vector3(x, 1.98f, 0.80f), new Vector3(1.02f, 0.07f, 0.03f), accentColor);
                 CreateCube("WindowBottom_" + side, building.transform, new Vector3(x, 1.12f, 0.80f), new Vector3(1.02f, 0.07f, 0.03f), accentColor);
                 CreateCube("WindowVertical_" + side, building.transform, new Vector3(x, 1.55f, 0.80f), new Vector3(0.06f, 0.82f, 0.03f), accentColor);
@@ -533,8 +699,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             CreateCube("FrontBumper", vehicle.transform, new Vector3(frontX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
             CreateCube("RearBumper", vehicle.transform, new Vector3(rearX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
-            CreateVehicleHeadlight("LightFront_Left", vehicle.transform, new Vector3(frontX + 0.05f, bodyY + 0.05f, -bodySize.z * 0.34f));
-            CreateVehicleHeadlight("LightFront_Right", vehicle.transform, new Vector3(frontX + 0.05f, bodyY + 0.05f, bodySize.z * 0.34f));
+            CreateVehicleHeadlight("LightFront_Left", vehicle.transform, new Vector3(frontX + 0.07f, bodyY + 0.05f, -bodySize.z * 0.40f));
+            CreateVehicleHeadlight("LightFront_Right", vehicle.transform, new Vector3(frontX + 0.07f, bodyY + 0.05f, bodySize.z * 0.40f));
             CreateCube("LightRear_Left", vehicle.transform, new Vector3(rearX - 0.05f, bodyY + 0.05f, -bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
             CreateCube("LightRear_Right", vehicle.transform, new Vector3(rearX - 0.05f, bodyY + 0.05f, bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
             CreateCube("WheelFront", vehicle.transform, new Vector3(wheelX, wheelHeight, bodySize.z * 0.52f), new Vector3(type == VehicleType.Bus ? 0.38f : 0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
@@ -546,12 +712,30 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void CreateVehicleHeadlight(string name, Transform vehicle, Vector3 localPosition)
         {
-            var bulb = CreateCube(name, vehicle, localPosition, new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
+            var bulb = CreateCube(name, vehicle, localPosition, new Vector3(0.04f, 0.12f, 0.20f), new Color(1f, 0.86f, 0.45f));
+            ConfigureHeadlightBulb(bulb);
             CreateHeadlightLight(bulb);
 
             var timeOfDay = TimeOfDayController.Instance;
             if (timeOfDay != null)
                 timeOfDay.RegisterVehicleHeadlight(bulb.GetComponentInChildren<Light>(true), bulb.GetComponent<Renderer>());
+        }
+
+        private void ConfigureHeadlightBulb(GameObject bulb)
+        {
+            if (bulb == null) return;
+
+            var body = bulb.transform.parent != null ? bulb.transform.parent.Find("Body") : null;
+            if (body == null) return;
+
+            float bodyLength = Mathf.Abs(body.localScale.x);
+            float bodyWidth = Mathf.Abs(body.localScale.z);
+            float side = bulb.transform.localPosition.z < 0f ? -1f : 1f;
+            bulb.transform.localPosition = new Vector3(
+                bodyLength * 0.5f + 0.09f,
+                bulb.transform.localPosition.y,
+                side * Mathf.Max(bodyWidth * 0.40f, 0.30f));
+            bulb.transform.localScale = new Vector3(0.04f, 0.12f, Mathf.Max(bodyWidth * 0.23f, 0.18f));
         }
 
         private void CreateHeadlightLight(GameObject bulb)
@@ -566,10 +750,10 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             lightObject.transform.localRotation = Quaternion.Euler(15f, 90f, 0f);
             var light = lightObject.AddComponent<Light>();
             light.type = LightType.Spot;
-            light.range = 4.5f;
-            light.spotAngle = 38f;
-            light.innerSpotAngle = 20f;
-            light.intensity = 1.8f;
+            light.range = 5.5f;
+            light.spotAngle = 42f;
+            light.innerSpotAngle = 24f;
+            light.intensity = 2.4f;
             light.color = new Color(1f, 0.86f, 0.56f);
             light.shadows = LightShadows.None;
         }
