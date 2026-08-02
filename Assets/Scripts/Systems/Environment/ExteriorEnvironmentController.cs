@@ -362,10 +362,17 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void EnsureTrafficLights()
         {
-            if (visualRoot.Find("TrafficLight_Inner") == null)
-                CreateTrafficLight("TrafficLight_Inner", new Vector3(-2.35f, 0f, InnerSidewalkCenterZ - 0.18f));
-            if (visualRoot.Find("TrafficLight_Outer") == null)
-                CreateTrafficLight("TrafficLight_Outer", new Vector3(2.35f, 0f, OuterSidewalkCenterZ + 0.12f));
+            var inner = visualRoot.Find("TrafficLight_Inner");
+            if (inner == null)
+                CreateTrafficLight("TrafficLight_Inner", new Vector3(-2.35f, 0f, InnerSidewalkCenterZ - 0.18f), 90f);
+            else
+                inner.localRotation = Quaternion.Euler(0f, 90f, 0f);
+
+            var outer = visualRoot.Find("TrafficLight_Outer");
+            if (outer == null)
+                CreateTrafficLight("TrafficLight_Outer", new Vector3(2.35f, 0f, OuterSidewalkCenterZ + 0.12f), -90f);
+            else
+                outer.localRotation = Quaternion.Euler(0f, -90f, 0f);
 
             if (trafficLightPhase < 0)
                 trafficLightPhase = 0;
@@ -406,11 +413,12 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 material.DisableKeyword("_EMISSION");
         }
 
-        private void CreateTrafficLight(string name, Vector3 position)
+        private void CreateTrafficLight(string name, Vector3 position, float rotationY)
         {
             var signal = new GameObject(name);
             signal.transform.SetParent(visualRoot, false);
             signal.transform.localPosition = position;
+            signal.transform.localRotation = Quaternion.Euler(0f, rotationY, 0f);
             var poleColor = new Color(0.08f, 0.09f, 0.11f);
             CreateCube("Pole", signal.transform, new Vector3(0f, 1.15f, 0f), new Vector3(0.10f, 2.30f, 0.10f), poleColor);
             CreateCube("Housing", signal.transform, new Vector3(0f, 2.20f, 0f), new Vector3(0.28f, 0.82f, 0.20f), poleColor);
@@ -438,8 +446,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 CreateStreetBin("StreetBin_Left", new Vector3(-15.4f, 0f, OuterSidewalkCenterZ));
             if (visualRoot.Find("StreetBin_Right") == null)
                 CreateStreetBin("StreetBin_Right", new Vector3(15.4f, 0f, OuterSidewalkCenterZ));
-            if (visualRoot.Find("BikeRack") == null)
-                CreateBikeRack();
+            EnsureBikeRack();
             if (visualRoot.Find("StreetSign") == null)
                 CreateStreetSign();
         }
@@ -453,6 +460,29 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateCube("Lid", bin.transform, new Vector3(0f, 0.72f, 0f), new Vector3(0.40f, 0.08f, 0.40f), new Color(0.20f, 0.24f, 0.25f));
         }
 
+        private void EnsureBikeRack()
+        {
+            var rack = visualRoot.Find("BikeRack");
+            if (rack == null)
+            {
+                CreateBikeRack();
+                return;
+            }
+
+            rack.localPosition = new Vector3(7.8f, 0f, InnerSidewalkCenterZ + 0.18f);
+            if (rack.Find("Bike_-1/WheelFront") != null) return;
+
+            for (int i = rack.childCount - 1; i >= 0; i--)
+            {
+                var child = rack.GetChild(i);
+                if (child.name.StartsWith("Bike_"))
+                    Destroy(child.gameObject);
+            }
+
+            for (int i = -1; i <= 1; i++)
+                CreateBike("Bike_" + i, rack, new Vector3(i * 0.58f, 0f, 0f), i < 0 ? new Color(0.12f, 0.38f, 0.72f) : new Color(0.82f, 0.22f, 0.16f));
+        }
+
         private void CreateBikeRack()
         {
             var rack = new GameObject("BikeRack");
@@ -461,7 +491,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var metal = new Color(0.12f, 0.16f, 0.19f);
             CreateCube("Rail", rack.transform, new Vector3(0f, 0.34f, 0f), new Vector3(1.60f, 0.08f, 0.08f), metal);
             for (int i = -1; i <= 1; i++)
-                CreateBike("Bike_" + i, rack.transform, new Vector3(i * 0.55f, 0f, 0f), i < 0 ? new Color(0.12f, 0.38f, 0.72f) : new Color(0.82f, 0.22f, 0.16f));
+                CreateBike("Bike_" + i, rack.transform, new Vector3(i * 0.58f, 0f, 0f), i < 0 ? new Color(0.12f, 0.38f, 0.72f) : new Color(0.82f, 0.22f, 0.16f));
         }
 
         private void CreateBike(string name, Transform parent, Vector3 position, Color color)
@@ -469,11 +499,22 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var bike = new GameObject(name);
             bike.transform.SetParent(parent, false);
             bike.transform.localPosition = position;
-            CreateCube("Frame", bike.transform, new Vector3(0f, 0.38f, 0f), new Vector3(0.08f, 0.62f, 0.08f), color);
-            CreateCube("Handlebar", bike.transform, new Vector3(0.20f, 0.72f, 0f), new Vector3(0.32f, 0.06f, 0.06f), color);
-            CreateCube("Seat", bike.transform, new Vector3(-0.16f, 0.66f, 0f), new Vector3(0.18f, 0.06f, 0.12f), new Color(0.08f, 0.09f, 0.10f));
-            CreateCube("WheelFront", bike.transform, new Vector3(0.28f, 0.18f, 0f), new Vector3(0.05f, 0.36f, 0.08f), new Color(0.06f, 0.07f, 0.08f));
-            CreateCube("WheelRear", bike.transform, new Vector3(-0.28f, 0.18f, 0f), new Vector3(0.05f, 0.36f, 0.08f), new Color(0.06f, 0.07f, 0.08f));
+            bike.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            var wheelColor = new Color(0.035f, 0.045f, 0.055f);
+            var hubColor = new Color(0.42f, 0.46f, 0.48f);
+            var frame = CreateCube("Frame", bike.transform, new Vector3(0f, 0.38f, 0f), new Vector3(0.58f, 0.07f, 0.07f), color);
+            frame.transform.localRotation = Quaternion.Euler(0f, 0f, -8f);
+            var fork = CreateCube("Fork", bike.transform, new Vector3(0.25f, 0.40f, 0f), new Vector3(0.07f, 0.48f, 0.07f), color);
+            fork.transform.localRotation = Quaternion.Euler(0f, 0f, -28f);
+            var rearSupport = CreateCube("RearSupport", bike.transform, new Vector3(-0.18f, 0.38f, 0f), new Vector3(0.07f, 0.40f, 0.07f), color);
+            rearSupport.transform.localRotation = Quaternion.Euler(0f, 0f, 32f);
+            CreateCube("Handlebar", bike.transform, new Vector3(0.34f, 0.68f, 0f), new Vector3(0.07f, 0.07f, 0.34f), color);
+            CreateCube("SeatPost", bike.transform, new Vector3(-0.16f, 0.57f, 0f), new Vector3(0.06f, 0.30f, 0.06f), color);
+            CreateCube("Seat", bike.transform, new Vector3(-0.18f, 0.73f, 0f), new Vector3(0.20f, 0.06f, 0.10f), new Color(0.08f, 0.09f, 0.10f));
+            CreateCube("WheelFront", bike.transform, new Vector3(0.30f, 0.20f, 0f), new Vector3(0.36f, 0.36f, 0.07f), wheelColor);
+            CreateCube("WheelRear", bike.transform, new Vector3(-0.30f, 0.20f, 0f), new Vector3(0.36f, 0.36f, 0.07f), wheelColor);
+            CreateCube("HubFront", bike.transform, new Vector3(0.30f, 0.20f, -0.045f), new Vector3(0.10f, 0.10f, 0.025f), hubColor);
+            CreateCube("HubRear", bike.transform, new Vector3(-0.30f, 0.20f, -0.045f), new Vector3(0.10f, 0.10f, 0.025f), hubColor);
         }
 
         private void EnsureTree(string name, Vector3 position, Color crownColor)
