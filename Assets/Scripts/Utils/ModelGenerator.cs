@@ -139,36 +139,29 @@ namespace ElectronicsRepairTycoon.Utils
                 new Vector3(0, s * 0.97f, 0),
                 new Vector3(s * 0.35f, s * 0.32f, s * 0.30f), SkinColor);
 
+            // Head children (face, hair, cap) are authored in head-relative units
+            // where the head is a unit cube spanning ±0.5 on each axis; the head's
+            // localScale applies these to the real head size automatically.
             // ═══════════════════════════════════════════════════════════
-            // EARS: small half-cylinders on sides
-            // ═══════════════════════════════════════════════════════════
-            for (int side = -1; side <= 1; side += 2)
-            {
-                CreatePrimitiveCylinder(side == -1 ? "EarL" : "EarR", head.transform,
-                    new Vector3(side * s * 0.18f, s * 0.00f, -s * 0.04f),
-                    new Vector3(s * 0.04f, s * 0.07f, s * 0.04f), SkinShadow, 0.05f);
-            }
-
-            // ═══════════════════════════════════════════════════════════
-            // FACE: simple flat features
+            // FACE: simple flat features on the head's front face
             // ═══════════════════════════════════════════════════════════
             // Eyes — two black rectangles (no iris, no pupil)
             for (int side = -1; side <= 1; side += 2)
             {
                 CreatePrimitiveCube(side == -1 ? "EyeL" : "EyeR", head.transform,
-                    new Vector3(side * s * 0.10f, s * 0.04f, s * 0.15f),
-                    new Vector3(s * 0.055f, s * 0.06f, s * 0.01f), EyeColor, 0.15f);
+                    new Vector3(side * 0.19f, 0.10f, 0.50f),
+                    new Vector3(0.20f, 0.22f, 0.06f), EyeColor, 0.15f);
             }
 
             // Nose — almost invisible tiny cube
             CreatePrimitiveCube("Nose", head.transform,
-                new Vector3(0, -s * 0.02f, s * 0.15f),
-                new Vector3(s * 0.03f, s * 0.02f, s * 0.01f), SkinShadow, 0.05f);
+                new Vector3(0, -0.02f, 0.52f),
+                new Vector3(0.08f, 0.06f, 0.06f), SkinShadow, 0.05f);
 
             // Mouth — simple thin line
             CreatePrimitiveCube("Mouth", head.transform,
-                new Vector3(0, -s * 0.08f, s * 0.15f),
-                new Vector3(s * 0.12f, s * 0.008f, s * 0.003f), MouthColor, 0.05f);
+                new Vector3(0, -0.16f, 0.50f),
+                new Vector3(0.30f, 0.03f, 0.04f), MouthColor, 0.05f);
 
             switch (hairStyle)
             {
@@ -198,11 +191,11 @@ namespace ElectronicsRepairTycoon.Utils
             if (isTechnician && hairStyle != CharacterHairStyle.Bald)
             {
                 CreatePrimitiveCylinder("Cap", head.transform,
-                    new Vector3(0, s * 0.18f, s * 0.03f),
-                    new Vector3(s * 0.24f, s * 0.04f, s * 0.24f), TechBlue);
+                    new Vector3(0, 0.76f, 0.05f),
+                    new Vector3(1.30f, 0.24f, 1.52f), TechBlue);
                 CreatePrimitiveCube("Visor", head.transform,
-                    new Vector3(0, s * 0.15f, s * 0.15f),
-                    new Vector3(s * 0.26f, s * 0.015f, s * 0.06f), TechDark);
+                    new Vector3(0, 0.64f, 0.78f),
+                    new Vector3(1.10f, 0.12f, 0.16f), TechDark);
             }
 
             // ═══════════════════════════════════════════════════════════
@@ -296,54 +289,69 @@ namespace ElectronicsRepairTycoon.Utils
         private static void AddShortHair(Transform head)
         {
             CreatePrimitiveCube("HairTop", head,
-                new Vector3(0f, 0.58f, 0.56f),
-                new Vector3(1.20f, 0.28f, 1.08f), HairColor, 0.05f);
+                new Vector3(0f, 0.62f, 0.00f),
+                new Vector3(1.06f, 0.30f, 1.08f), HairColor, 0.05f);
             CreatePrimitiveCube("HairBack", head,
-                new Vector3(0f, 0.00f, -0.56f),
-                new Vector3(1.10f, 0.60f, 0.18f), HairColor, 0.05f);
+                new Vector3(0f, 0.12f, -0.56f),
+                new Vector3(1.06f, 0.86f, 0.18f), HairColor, 0.05f);
 
             for (int side = -1; side <= 1; side += 2)
             {
                 CreatePrimitiveCube(side == -1 ? "HairSideL" : "HairSideR", head,
-                    new Vector3(side * 0.56f, -0.04f, 0.56f),
-                    new Vector3(0.18f, 0.42f, 0.34f), HairHighlight, 0.05f);
+                    new Vector3(side * 0.55f, 0.26f, -0.04f),
+                    new Vector3(0.12f, 0.84f, 0.94f), HairHighlight, 0.05f);
             }
         }
 
         private static void AddSidePartHair(Transform head)
         {
             CreatePrimitiveCube("SidePartTop", head,
-                new Vector3(-0.12f, 0.58f, 0.56f),
-                new Vector3(0.98f, 0.30f, 1.08f), HairColor, 0.05f);
+                new Vector3(0f, 0.62f, 0.00f),
+                new Vector3(1.06f, 0.30f, 1.08f), HairColor, 0.05f);
+            CreatePrimitiveCube("SidePartFringe", head,
+                new Vector3(-0.20f, 0.52f, 0.50f),
+                new Vector3(0.50f, 0.26f, 0.20f), HairColor, 0.05f);
             CreatePrimitiveCube("SidePartSweep", head,
-                new Vector3(0.34f, 0.50f, 0.58f),
-                new Vector3(0.38f, 0.28f, 0.78f), HairHighlight, 0.05f);
+                new Vector3(0.30f, 0.48f, 0.44f),
+                new Vector3(0.50f, 0.28f, 0.28f), HairHighlight, 0.05f);
             CreatePrimitiveCube("SidePartBack", head,
-                new Vector3(0f, 0.00f, -0.56f),
-                new Vector3(1.10f, 0.60f, 0.18f), HairColor, 0.05f);
+                new Vector3(0f, 0.12f, -0.56f),
+                new Vector3(1.06f, 0.86f, 0.18f), HairColor, 0.05f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreatePrimitiveCube(side == -1 ? "SidePartSideL" : "SidePartSideR", head,
+                    new Vector3(side * 0.55f, 0.26f, -0.04f),
+                    new Vector3(0.12f, 0.84f, 0.94f), HairColor, 0.05f);
+            }
         }
 
         private static void AddCurlyHair(Transform head)
         {
-            CreatePrimitiveSphere("CurlTop", head,
-                new Vector3(0f, 0.60f, 0.56f),
-                new Vector3(1.18f, 0.56f, 1.08f), HairColor);
+            CreatePrimitiveCube("CurlTop", head,
+                new Vector3(0f, 0.68f, 0.00f),
+                new Vector3(1.12f, 0.40f, 1.12f), HairColor, 0.05f);
+            CreatePrimitiveCube("CurlFront", head,
+                new Vector3(0f, 0.40f, 0.48f),
+                new Vector3(1.08f, 0.32f, 0.20f), HairHighlight, 0.05f);
             for (int side = -1; side <= 1; side += 2)
             {
-                CreatePrimitiveSphere(side == -1 ? "CurlL" : "CurlR", head,
-                    new Vector3(side * 0.52f, 0.28f, 0.56f),
-                    new Vector3(0.42f, 0.58f, 0.48f), HairHighlight);
+                CreatePrimitiveCube(side == -1 ? "CurlL" : "CurlR", head,
+                    new Vector3(side * 0.58f, 0.22f, -0.04f),
+                    new Vector3(0.20f, 0.76f, 0.94f), HairColor, 0.05f);
             }
             CreatePrimitiveCube("CurlBack", head,
-                new Vector3(0f, 0.02f, -0.56f),
-                new Vector3(1.10f, 0.58f, 0.20f), HairColor, 0.05f);
+                new Vector3(0f, 0.26f, -0.58f),
+                new Vector3(1.10f, 0.84f, 0.20f), HairColor, 0.05f);
         }
 
         private static void AddBun(Transform head)
         {
-            CreatePrimitiveSphere("Bun", head,
-                new Vector3(0f, 0.62f, -0.56f),
-                new Vector3(0.54f, 0.48f, 0.48f), HairColor);
+            CreatePrimitiveCube("BunBase", head,
+                new Vector3(0f, 0.25f, -0.55f),
+                new Vector3(1.06f, 0.80f, 0.20f), HairColor, 0.05f);
+            CreatePrimitiveCube("BunTop", head,
+                new Vector3(0f, 0.82f, -0.15f),
+                new Vector3(0.55f, 0.50f, 0.55f), HairHighlight, 0.05f);
         }
 
         public static void AddLongHair(GameObject characterRoot)
@@ -360,106 +368,23 @@ namespace ElectronicsRepairTycoon.Utils
                 }
             }
 
-            if (head == null) return;
+            if (head == null || head.Find("LongHairTop") != null) return;
 
-            if (head.Find("WigCapBase") != null) return;
-
-            Renderer headRenderer = head.GetComponent<Renderer>();
-            Bounds headBounds = headRenderer != null
-                ? headRenderer.localBounds
-                : new Bounds(Vector3.zero, Vector3.one);
-            Vector3 min = headBounds.min;
-            Vector3 max = headBounds.max;
-            float headWidth = Mathf.Max(0.1f, headBounds.size.x);
-            float headHeight = Mathf.Max(0.1f, headBounds.size.y);
-            float headDepth = Mathf.Max(0.1f, headBounds.size.z);
-
-            float shoulderY = min.y - headHeight * 0.9f;
-            Transform shoulder = FindShoulderAnchor(head);
-            if (shoulder != null)
-                shoulderY = head.InverseTransformPoint(shoulder.position).y;
-            shoulderY += headHeight * 0.12f;
-
-            float capHeight = headHeight * 1.05f;
-            Vector3 capCenter = new Vector3(
-                headBounds.center.x,
-                max.y + capHeight * 0.22f,
-                headBounds.max.z + capHeight * 0.04f);
-            Vector3 capScale = new Vector3(headWidth * 1.26f, capHeight, headDepth * 1.22f);
-
-            CreatePrimitiveCube("WigCapBase", head,
-                capCenter,
-                new Vector3(capScale.x, capScale.y * 0.80f, capScale.z * 0.80f), HairColor, 0.05f);
-            CreatePrimitiveCube("WigCapTop", head,
-                capCenter,
-                new Vector3(capScale.x * 0.80f, capScale.y, capScale.z * 0.80f), HairColor, 0.05f);
-            CreatePrimitiveCube("WigCapDepth", head,
-                capCenter,
-                new Vector3(capScale.x * 0.80f, capScale.y * 0.80f, capScale.z), HairColor, 0.05f);
-
-            float backDepth = headDepth * 0.38f;
-            float backTop = max.y - headHeight * 0.05f;
-            float backBottom = shoulderY;
+            CreatePrimitiveCube("LongHairTop", head,
+                new Vector3(0f, 0.62f, 0.00f),
+                new Vector3(1.06f, 0.30f, 1.08f), HairColor, 0.05f);
+            CreatePrimitiveCube("LongHairBangs", head,
+                new Vector3(0f, 0.48f, 0.48f),
+                new Vector3(1.06f, 0.28f, 0.16f), HairColor, 0.05f);
             CreatePrimitiveCube("LongHairBack", head,
-                new Vector3(headBounds.center.x, (backTop + backBottom) * 0.5f, min.z - backDepth * 0.48f),
-                new Vector3(headWidth * 1.06f, backTop - backBottom, backDepth), HairColor, 0.05f);
-
-            float strandDepth = headDepth * 0.86f;
-            float strandZ = max.z + strandDepth * 0.12f;
-            float strandWidth = headWidth * 0.32f;
-            float sideOffset = max.x + strandWidth * 0.32f;
-            float strandTop = max.y - headHeight * 0.18f;
-            float strandBottom = shoulderY;
-            float strandHeight = Mathf.Max(headHeight * 0.75f, strandTop - strandBottom);
-            float segmentHeight = strandHeight / 3f;
-            float segmentTop = strandTop;
-
+                new Vector3(0f, -0.20f, -0.40f),
+                new Vector3(1.06f, 1.40f, 0.38f), HairColor, 0.05f);
             for (int side = -1; side <= 1; side += 2)
             {
-                float upperHeight = segmentHeight * 1.08f;
-                float upperBottom = segmentTop - upperHeight;
-                var upper = CreatePrimitiveCube(side == -1 ? "LongHairLTop" : "LongHairRTop", head,
-                    new Vector3(side * sideOffset, (segmentTop + upperBottom) * 0.5f, strandZ),
-                    new Vector3(strandWidth, upperHeight, strandDepth), HairColor, 0.05f);
-                upper.transform.localRotation = Quaternion.Euler(0, 0, -side * 4f);
-
-                float middleTop = upperBottom + segmentHeight * 0.10f;
-                float middleBottom = middleTop - segmentHeight * 1.02f;
-                var middle = CreatePrimitiveCube(side == -1 ? "LongHairLMid" : "LongHairRMid", head,
-                    new Vector3(side * (sideOffset + strandWidth * 0.04f), (middleTop + middleBottom) * 0.5f, strandZ),
-                    new Vector3(strandWidth * 0.88f, middleTop - middleBottom, strandDepth * 0.90f), HairColor, 0.05f);
-                middle.transform.localRotation = Quaternion.Euler(0, 0, -side * 7f);
-
-                float tipTop = middleBottom + segmentHeight * 0.10f;
-                float tipBottom = strandBottom;
-                var tip = CreatePrimitiveCube(side == -1 ? "LongHairLTip" : "LongHairRTip", head,
-                    new Vector3(side * (sideOffset + strandWidth * 0.08f), (tipTop + tipBottom) * 0.5f, strandZ),
-                    new Vector3(strandWidth * 0.72f, Mathf.Max(headHeight * 0.18f, tipTop - tipBottom), strandDepth * 0.78f), HairColor, 0.05f);
-                tip.transform.localRotation = Quaternion.Euler(0, 0, -side * 11f);
+                CreatePrimitiveCube(side == -1 ? "LongHairL" : "LongHairR", head,
+                    new Vector3(side * 0.56f, -0.15f, 0.02f),
+                    new Vector3(0.18f, 1.36f, 0.94f), HairColor, 0.05f);
             }
-        }
-
-        private static Transform FindShoulderAnchor(Transform head)
-        {
-            if (head == null || head.parent == null) return null;
-
-            string[] shoulderNames =
-            {
-                "ArmL", "ArmLeft", "LeftArm", "ShoulderL", "ShoulderLeft", "LeftShoulder",
-                "Arm_R", "ArmRight", "RightArm", "ShoulderR", "ShoulderRight", "RightShoulder"
-            };
-
-            Transform[] transforms = head.parent.GetComponentsInChildren<Transform>(true);
-            foreach (string shoulderName in shoulderNames)
-            {
-                foreach (Transform candidate in transforms)
-                {
-                    if (candidate != head && candidate.name == shoulderName)
-                        return candidate;
-                }
-            }
-
-            return null;
         }
 
         private static GameObject CreateJointPivot(string name, Vector3 localPos, Transform parent)
@@ -493,19 +418,6 @@ namespace ElectronicsRepairTycoon.Utils
             obj.transform.localPosition = localPos;
             obj.transform.localScale = scale;
             obj.GetComponent<MeshRenderer>().material = material;
-            return obj;
-        }
-
-        /// <summary>Creates a Cylinder primitive with the character's flat matte material.</summary>
-        private static GameObject CreatePrimitiveSphere(string name, Transform parent,
-            Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
-        {
-            var obj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            obj.name = name;
-            obj.transform.SetParent(parent);
-            obj.transform.localPosition = localPos;
-            obj.transform.localScale = scale;
-            obj.GetComponent<MeshRenderer>().material = NewMat(color, smoothness);
             return obj;
         }
 

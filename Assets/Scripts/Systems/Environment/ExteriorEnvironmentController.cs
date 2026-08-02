@@ -7,9 +7,9 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
     {
         private const string RootName = "ExteriorVisualEnvironment";
         private const float ExteriorOffsetZ = -0.85f;
-        private const float ExteriorWidth = 30f;
-        private const float RoadMinX = -14.5f;
-        private const float RoadMaxX = 14.5f;
+        private const float ExteriorWidth = 40f;
+        private const float RoadMinX = -19.5f;
+        private const float RoadMaxX = 19.5f;
         private const float RoadCenterZ = -7.70f;
         private const float RoadDepth = 5.50f;
         private const float InnerRoadEdgeZ = -4.95f;
@@ -106,7 +106,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void BuildGroundAndRoad()
         {
-            CreateCube("ExteriorGround", new Vector3(0f, -0.12f, -8.55f), new Vector3(ExteriorWidth, 0.12f, 10.00f), new Color(0.30f, 0.38f, 0.34f));
+            CreateCube("ExteriorGround", new Vector3(0f, -0.12f, -8.55f), new Vector3(ExteriorWidth, 0.12f, 12.00f), new Color(0.30f, 0.38f, 0.34f));
             CreateCube("Road", new Vector3(0f, 0.005f, RoadCenterZ), new Vector3(ExteriorWidth, 0.04f, RoadDepth), new Color(0.075f, 0.09f, 0.11f));
             CreateCube("InnerSidewalk", new Vector3(0f, 0.04f, InnerSidewalkCenterZ), new Vector3(ExteriorWidth, 0.08f, 1.40f), new Color(0.62f, 0.63f, 0.60f));
             CreateCube("OuterSidewalk", new Vector3(0f, 0.04f, OuterSidewalkCenterZ), new Vector3(ExteriorWidth, 0.08f, 1.40f), new Color(0.56f, 0.58f, 0.56f));
@@ -117,6 +117,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateRoadMarking("CenterLine_C", 5.2f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
             CreateRoadMarking("CenterLine_D", -10.4f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
             CreateRoadMarking("CenterLine_E", 10.4f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
+            CreateRoadMarking("CenterLine_F", -16.0f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
+            CreateRoadMarking("CenterLine_G", 16.0f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
 
             var laneMarkMaterial = ModelGenerator.NewMat(new Color(0.82f, 0.84f, 0.80f), 0f);
             CreateRoadMarking("LaneDivider_Forward_A", -5.2f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
@@ -124,11 +126,15 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateRoadMarking("LaneDivider_Forward_C", 5.2f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
             CreateRoadMarking("LaneDivider_Forward_D", -10.4f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
             CreateRoadMarking("LaneDivider_Forward_E", 10.4f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_F", -16.0f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_G", 16.0f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
             CreateRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
             CreateRoadMarking("LaneDivider_Reverse_B", 0f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
             CreateRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
             CreateRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
             CreateRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
 
             var edgeMaterial = ModelGenerator.NewMat(new Color(0.72f, 0.74f, 0.70f), 0f);
             CreateRoadMarking("RoadEdge_Inner", 0f, InnerRoadEdgeZ, edgeMaterial, 22f, 0.045f);
@@ -152,6 +158,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (visualRoot == null) return;
 
             SetWidth("ExteriorGround", ExteriorWidth);
+            SetDepth("ExteriorGround", 12.00f);
             SetWidth("Road", ExteriorWidth);
             SetWidth("InnerSidewalk", ExteriorWidth);
             SetWidth("OuterSidewalk", ExteriorWidth);
@@ -161,12 +168,18 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var centerMaterial = ModelGenerator.NewMat(new Color(0.88f, 0.74f, 0.28f), 0f);
             EnsureRoadMarking("CenterLine_D", -10.4f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
             EnsureRoadMarking("CenterLine_E", 10.4f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
+            EnsureRoadMarking("CenterLine_F", -16.0f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
+            EnsureRoadMarking("CenterLine_G", 16.0f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
 
             var laneMaterial = ModelGenerator.NewMat(new Color(0.82f, 0.84f, 0.80f), 0f);
             EnsureRoadMarking("LaneDivider_Forward_D", -10.4f, -6.35f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Forward_E", 10.4f, -6.35f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_F", -16.0f, -6.35f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_G", 16.0f, -6.35f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.05f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.05f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.05f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.05f, laneMaterial, 3.6f, 0.035f);
             BuildAdditionalStreetDecor();
         }
 
@@ -188,28 +201,37 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void BuildAdditionalStreetDecor()
         {
-            if (visualRoot.Find("DecorTree_Left") == null)
-                CreateTree("DecorTree_Left", new Vector3(-11.8f, 0f, -12.35f), new Color(0.18f, 0.42f, 0.22f));
-            if (visualRoot.Find("DecorTree_Right") == null)
-                CreateTree("DecorTree_Right", new Vector3(11.8f, 0f, -12.35f), new Color(0.22f, 0.48f, 0.24f));
-            if (visualRoot.Find("DecorTree_FarLeft") == null)
-                CreateTree("DecorTree_FarLeft", new Vector3(-14.0f, 0f, -12.10f), new Color(0.24f, 0.50f, 0.27f));
-            if (visualRoot.Find("DecorTree_FarRight") == null)
-                CreateTree("DecorTree_FarRight", new Vector3(14.0f, 0f, -12.10f), new Color(0.16f, 0.38f, 0.20f));
+            EnsureTree("DecorTree_Left", new Vector3(-11.8f, 0f, -12.35f), new Color(0.18f, 0.42f, 0.22f));
+            EnsureTree("DecorTree_Right", new Vector3(11.8f, 0f, -12.35f), new Color(0.22f, 0.48f, 0.24f));
+            EnsureTree("DecorTree_FarLeft", new Vector3(-14.0f, 0f, -12.10f), new Color(0.24f, 0.50f, 0.27f));
+            EnsureTree("DecorTree_FarRight", new Vector3(14.0f, 0f, -12.10f), new Color(0.16f, 0.38f, 0.20f));
+            EnsureTree("DecorTree_OuterLeft", new Vector3(-18.0f, 0f, -12.15f), new Color(0.20f, 0.44f, 0.23f));
+            EnsureTree("DecorTree_OuterRight", new Vector3(18.0f, 0f, -12.15f), new Color(0.17f, 0.40f, 0.21f));
             if (visualRoot.Find("BusStop") == null)
                 CreateBusStop();
             if (visualRoot.Find("StreetSign") == null)
                 CreateStreetSign();
         }
 
-        private void CreateTree(string name, Vector3 position, Color crownColor)
+        private void EnsureTree(string name, Vector3 position, Color crownColor)
         {
-            var tree = new GameObject(name);
-            tree.transform.SetParent(visualRoot, false);
-            tree.transform.localPosition = position;
-            CreateCylinder("Trunk", tree.transform, new Vector3(0f, 0.55f, 0f), new Vector3(0.16f, 0.55f, 0.16f), new Color(0.28f, 0.16f, 0.08f));
-            CreateSphere("CrownLower", tree.transform, new Vector3(0f, 1.45f, 0f), new Vector3(0.72f, 0.68f, 0.72f), crownColor);
-            CreateSphere("CrownUpper", tree.transform, new Vector3(0.12f, 1.95f, 0f), new Vector3(0.52f, 0.56f, 0.52f), Color.Lerp(crownColor, Color.white, 0.08f));
+            var tree = visualRoot.Find(name);
+            if (tree == null)
+            {
+                tree = new GameObject(name).transform;
+                tree.SetParent(visualRoot, false);
+            }
+
+            tree.localPosition = position;
+            if (tree.Find("CrownTop") != null) return;
+
+            for (int i = tree.childCount - 1; i >= 0; i--)
+                Destroy(tree.GetChild(i).gameObject);
+
+            CreateCube("Trunk", tree, new Vector3(0f, 0.55f, 0f), new Vector3(0.18f, 0.55f, 0.18f), new Color(0.28f, 0.16f, 0.08f));
+            CreateCube("CrownLower", tree, new Vector3(0f, 1.22f, 0f), new Vector3(1.35f, 0.82f, 1.10f), crownColor);
+            CreateCube("CrownUpper", tree, new Vector3(0.08f, 1.72f, -0.02f), new Vector3(1.02f, 0.68f, 0.88f), Color.Lerp(crownColor, Color.white, 0.08f));
+            CreateCube("CrownTop", tree, new Vector3(0f, 2.12f, -0.03f), new Vector3(0.62f, 0.48f, 0.58f), Color.Lerp(crownColor, Color.white, 0.14f));
         }
 
         private void CreateBusStop()
@@ -237,32 +259,14 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateCube("PanelAccent", sign.transform, new Vector3(0f, 1.58f, -0.05f), new Vector3(0.52f, 0.08f, 0.03f), new Color(0.94f, 0.78f, 0.26f));
         }
 
-        private GameObject CreateCylinder(string name, Transform parent, Vector3 localPosition, Vector3 scale, Color color)
+        private void SetDepth(string name, float depth)
         {
-            var cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            cylinder.name = name;
-            cylinder.transform.SetParent(parent, false);
-            cylinder.transform.localPosition = localPosition;
-            cylinder.transform.localScale = scale;
-            cylinder.GetComponent<MeshRenderer>().material = ModelGenerator.NewMat(color, 0f);
-            var collider = cylinder.GetComponent<Collider>();
-            if (collider != null)
-                Destroy(collider);
-            return cylinder;
-        }
+            var target = visualRoot.Find(name);
+            if (target == null) return;
 
-        private GameObject CreateSphere(string name, Transform parent, Vector3 localPosition, Vector3 scale, Color color)
-        {
-            var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            sphere.name = name;
-            sphere.transform.SetParent(parent, false);
-            sphere.transform.localPosition = localPosition;
-            sphere.transform.localScale = scale;
-            sphere.GetComponent<MeshRenderer>().material = ModelGenerator.NewMat(color, 0f);
-            var collider = sphere.GetComponent<Collider>();
-            if (collider != null)
-                Destroy(collider);
-            return sphere;
+            var scale = target.localScale;
+            scale.z = depth;
+            target.localScale = scale;
         }
 
         private void BuildAnnexBuildings()
