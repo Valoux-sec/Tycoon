@@ -3,6 +3,16 @@ using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.Utils
 {
+    public enum CharacterHairStyle
+    {
+        Short,
+        SidePart,
+        Curly,
+        Long,
+        Bun,
+        Bald
+    }
+
     public static class ModelGenerator
     {
         // ── Colors (clean, flat, toy-like) ──────────────────────────
@@ -43,6 +53,14 @@ namespace ElectronicsRepairTycoon.Utils
 
         public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale)
         {
+            return CreateChibiCharacter(isTechnician, isFemale, GetRandomHairStyle(isFemale));
+        }
+
+        public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale, CharacterHairStyle hairStyle)
+        {
+            if (isTechnician && hairStyle != CharacterHairStyle.Bald)
+                hairStyle = CharacterHairStyle.Short;
+
             var root = new GameObject("ChibiChar");
             float s = 0.5f;
             Color shirtColor = isTechnician ? TechBlue : ClientShirt;
@@ -152,31 +170,32 @@ namespace ElectronicsRepairTycoon.Utils
                 new Vector3(0, -s * 0.08f, s * 0.15f),
                 new Vector3(s * 0.12f, s * 0.008f, s * 0.003f), MouthColor, 0.05f);
 
-            // ═══════════════════════════════════════════════════════════
-            // HAIR: blocky volume, flat top, tilted sides
-            // ═══════════════════════════════════════════════════════════
-            CreatePrimitiveCube("HairTop", head.transform,
-                new Vector3(0, s * 0.18f, s * 0.04f),
-                new Vector3(s * 0.33f, s * 0.07f, s * 0.24f), HairColor, 0.05f);
-
-            CreatePrimitiveCube("HairBack", head.transform,
-                new Vector3(0, s * 0.02f, -s * 0.14f),
-                new Vector3(s * 0.30f, s * 0.18f, s * 0.04f), HairColor, 0.05f);
-
-            for (int side = -1; side <= 1; side += 2)
+            switch (hairStyle)
             {
-                CreatePrimitiveCube(side == -1 ? "HairSideL" : "HairSideR", head.transform,
-                    new Vector3(side * s * 0.14f, s * 0.06f, s * 0.04f),
-                    new Vector3(s * 0.04f, s * 0.12f, s * 0.10f), HairHighlight, 0.05f);
+                case CharacterHairStyle.Bald:
+                    break;
+                case CharacterHairStyle.Long:
+                    AddLongHair(root);
+                    break;
+                case CharacterHairStyle.Curly:
+                    AddCurlyHair(head.transform);
+                    break;
+                case CharacterHairStyle.Bun:
+                    AddShortHair(head.transform);
+                    AddBun(head.transform);
+                    break;
+                case CharacterHairStyle.SidePart:
+                    AddSidePartHair(head.transform);
+                    break;
+                default:
+                    AddShortHair(head.transform);
+                    break;
             }
-
-            if (isFemale && !isTechnician)
-                AddLongHair(root);
 
             // ═══════════════════════════════════════════════════════════
             // TECHNICIAN CAP: blocky cylinder + flat visor
             // ═══════════════════════════════════════════════════════════
-            if (isTechnician)
+            if (isTechnician && hairStyle != CharacterHairStyle.Bald)
             {
                 CreatePrimitiveCylinder("Cap", head.transform,
                     new Vector3(0, s * 0.18f, s * 0.03f),
@@ -256,6 +275,77 @@ namespace ElectronicsRepairTycoon.Utils
             return root;
         }
 
+        private static CharacterHairStyle GetRandomHairStyle(bool isFemale)
+        {
+            float roll = Random.value;
+            if (!isFemale)
+            {
+                if (roll < 0.12f) return CharacterHairStyle.Bald;
+                if (roll < 0.52f) return CharacterHairStyle.Short;
+                if (roll < 0.82f) return CharacterHairStyle.SidePart;
+                return CharacterHairStyle.Curly;
+            }
+
+            if (roll < 0.18f) return CharacterHairStyle.Short;
+            if (roll < 0.38f) return CharacterHairStyle.SidePart;
+            if (roll < 0.60f) return CharacterHairStyle.Curly;
+            if (roll < 0.84f) return CharacterHairStyle.Long;
+            return CharacterHairStyle.Bun;
+        }
+
+        private static void AddShortHair(Transform head)
+        {
+            CreatePrimitiveCube("HairTop", head,
+                new Vector3(0f, 0.58f, 0.56f),
+                new Vector3(1.20f, 0.28f, 1.08f), HairColor, 0.05f);
+            CreatePrimitiveCube("HairBack", head,
+                new Vector3(0f, 0.00f, -0.56f),
+                new Vector3(1.10f, 0.60f, 0.18f), HairColor, 0.05f);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreatePrimitiveCube(side == -1 ? "HairSideL" : "HairSideR", head,
+                    new Vector3(side * 0.56f, -0.04f, 0.56f),
+                    new Vector3(0.18f, 0.42f, 0.34f), HairHighlight, 0.05f);
+            }
+        }
+
+        private static void AddSidePartHair(Transform head)
+        {
+            CreatePrimitiveCube("SidePartTop", head,
+                new Vector3(-0.12f, 0.58f, 0.56f),
+                new Vector3(0.98f, 0.30f, 1.08f), HairColor, 0.05f);
+            CreatePrimitiveCube("SidePartSweep", head,
+                new Vector3(0.34f, 0.50f, 0.58f),
+                new Vector3(0.38f, 0.28f, 0.78f), HairHighlight, 0.05f);
+            CreatePrimitiveCube("SidePartBack", head,
+                new Vector3(0f, 0.00f, -0.56f),
+                new Vector3(1.10f, 0.60f, 0.18f), HairColor, 0.05f);
+        }
+
+        private static void AddCurlyHair(Transform head)
+        {
+            CreatePrimitiveSphere("CurlTop", head,
+                new Vector3(0f, 0.60f, 0.56f),
+                new Vector3(1.18f, 0.56f, 1.08f), HairColor);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreatePrimitiveSphere(side == -1 ? "CurlL" : "CurlR", head,
+                    new Vector3(side * 0.52f, 0.28f, 0.56f),
+                    new Vector3(0.42f, 0.58f, 0.48f), HairHighlight);
+            }
+            CreatePrimitiveCube("CurlBack", head,
+                new Vector3(0f, 0.02f, -0.56f),
+                new Vector3(1.10f, 0.58f, 0.20f), HairColor, 0.05f);
+        }
+
+        private static void AddBun(Transform head)
+        {
+            CreatePrimitiveSphere("Bun", head,
+                new Vector3(0f, 0.62f, -0.56f),
+                new Vector3(0.54f, 0.48f, 0.48f), HairColor);
+        }
+
         public static void AddLongHair(GameObject characterRoot)
         {
             if (characterRoot == null) return;
@@ -290,12 +380,12 @@ namespace ElectronicsRepairTycoon.Utils
                 shoulderY = head.InverseTransformPoint(shoulder.position).y;
             shoulderY += headHeight * 0.12f;
 
-            float capHeight = headHeight * 0.72f;
+            float capHeight = headHeight * 1.05f;
             Vector3 capCenter = new Vector3(
                 headBounds.center.x,
                 max.y + capHeight * 0.22f,
-                headBounds.center.z - headDepth * 0.08f);
-            Vector3 capScale = new Vector3(headWidth * 1.14f, capHeight, headDepth * 1.08f);
+                headBounds.max.z + capHeight * 0.04f);
+            Vector3 capScale = new Vector3(headWidth * 1.26f, capHeight, headDepth * 1.22f);
 
             CreatePrimitiveCube("WigCapBase", head,
                 capCenter,
@@ -314,9 +404,9 @@ namespace ElectronicsRepairTycoon.Utils
                 new Vector3(headBounds.center.x, (backTop + backBottom) * 0.5f, min.z - backDepth * 0.48f),
                 new Vector3(headWidth * 1.06f, backTop - backBottom, backDepth), HairColor, 0.05f);
 
-            float strandDepth = headDepth * 0.62f;
-            float strandZ = min.z + strandDepth * 0.48f;
-            float strandWidth = headWidth * 0.25f;
+            float strandDepth = headDepth * 0.86f;
+            float strandZ = max.z + strandDepth * 0.12f;
+            float strandWidth = headWidth * 0.32f;
             float sideOffset = max.x + strandWidth * 0.32f;
             float strandTop = max.y - headHeight * 0.18f;
             float strandBottom = shoulderY;
@@ -407,6 +497,18 @@ namespace ElectronicsRepairTycoon.Utils
         }
 
         /// <summary>Creates a Cylinder primitive with the character's flat matte material.</summary>
+        private static GameObject CreatePrimitiveSphere(string name, Transform parent,
+            Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
+        {
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            obj.name = name;
+            obj.transform.SetParent(parent);
+            obj.transform.localPosition = localPos;
+            obj.transform.localScale = scale;
+            obj.GetComponent<MeshRenderer>().material = NewMat(color, smoothness);
+            return obj;
+        }
+
         private static GameObject CreatePrimitiveCylinder(string name, Transform parent,
             Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
         {

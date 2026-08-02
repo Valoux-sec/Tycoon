@@ -16,6 +16,7 @@ namespace ElectronicsRepairTycoon.Systems
         public TimeOfDayMode CurrentMode { get; private set; } = TimeOfDayMode.Day;
 
         private readonly List<Light> streetLights = new List<Light>();
+        private readonly List<Renderer> streetBulbs = new List<Renderer>();
         private Light mainLight;
         private Light fillLight;
 
@@ -65,9 +66,19 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void RegisterStreetLight(Light streetLight)
         {
-            if (streetLight == null || streetLights.Contains(streetLight)) return;
-            streetLights.Add(streetLight);
+            if (streetLight == null) return;
+
+            var bulb = streetLight.transform.parent != null
+                ? streetLight.transform.parent.GetComponent<Renderer>()
+                : null;
+            if (bulb != null && !streetBulbs.Contains(bulb))
+                streetBulbs.Add(bulb);
+
+            if (!streetLights.Contains(streetLight))
+                streetLights.Add(streetLight);
+
             streetLight.enabled = CurrentMode != TimeOfDayMode.Day;
+            ApplyBulbVisual(CurrentMode);
         }
 
         private void ApplyMode(TimeOfDayMode mode)
@@ -106,6 +117,8 @@ namespace ElectronicsRepairTycoon.Systems
                     streetLights[i].enabled = CurrentMode != TimeOfDayMode.Day;
             }
 
+            ApplyBulbVisual(CurrentMode);
+
             if (mainLight != null)
             {
                 mainLight.color = mainColor;
@@ -122,6 +135,31 @@ namespace ElectronicsRepairTycoon.Systems
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = ambientColor;
+        }
+
+        private void ApplyBulbVisual(TimeOfDayMode mode)
+        {
+            for (int i = streetBulbs.Count - 1; i >= 0; i--)
+            {
+                var renderer = streetBulbs[i];
+                if (renderer == null)
+                {
+                    streetBulbs.RemoveAt(i);
+                    continue;
+                }
+
+                var material = renderer.material;
+                bool lit = mode != TimeOfDayMode.Day;
+                Color baseColor = lit ? new Color(1f, 0.76f, 0.30f) : new Color(0.93f, 0.78f, 0.39f);
+                material.color = baseColor;
+
+                if (!material.HasProperty("_EmissionColor")) continue;
+                material.SetColor("_EmissionColor", lit ? new Color(2.8f, 1.45f, 0.32f, 1f) : Color.black);
+                if (lit)
+                    material.EnableKeyword("_EMISSION");
+                else
+                    material.DisableKeyword("_EMISSION");
+            }
         }
 
         private Light FindMainLight()
