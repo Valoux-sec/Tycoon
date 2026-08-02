@@ -503,7 +503,11 @@ namespace ElectronicsRepairTycoon.Systems
 
             var tracked = ResolveWorkbenchTransform(benchId);
             if (tracked != null)
-                return tracked.position;
+            {
+                var resolvedPosition = tracked.position;
+                if (pm.IsWorkbenchOwned(benchId) || !IsWorkbenchPositionOccupied(resolvedPosition, benchId))
+                    return resolvedPosition;
+            }
 
             int layoutCount = Mathf.Clamp(pm.GetMaxWorkbenches(), 1, slots.Count);
             int columns = Mathf.Min(GetWorkbenchColumnCount(), layoutCount);
