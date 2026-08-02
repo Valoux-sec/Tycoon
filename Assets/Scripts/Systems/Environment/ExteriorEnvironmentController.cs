@@ -21,6 +21,14 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private const float ReverseLaneNearZ = -8.45f;
         private const float ReverseLaneFarZ = -9.65f;
 
+        private enum VehicleType
+        {
+            Family,
+            Sport,
+            Van,
+            Bus
+        }
+
         private Transform visualRoot;
 
         public void EnsureBuilt()
@@ -141,8 +149,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateRoadMarking("RoadEdge_Outer", 0f, OuterRoadEdgeZ, edgeMaterial, 22f, 0.045f);
 
             var crossingMaterial = ModelGenerator.NewMat(new Color(0.94f, 0.94f, 0.88f), 0f);
-            for (int i = -3; i <= 3; i++)
-                CreateCube("Crossing_" + i, new Vector3(0f, 0.038f, RoadCenterZ + i * 0.34f), new Vector3(3.20f, 0.014f, 0.18f), crossingMaterial);
+            for (int i = -4; i <= 4; i++)
+                CreateCrosswalkStripe("Crossing_" + i, i * 0.55f, crossingMaterial);
 
             CreateCube("CrossingRamp_Inner", new Vector3(0f, 0.07f, InnerRoadEdgeZ - 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.48f, 0.54f, 0.52f));
             CreateCube("CrossingRamp_Outer", new Vector3(0f, 0.07f, OuterRoadEdgeZ + 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.44f, 0.50f, 0.48f));
@@ -166,27 +174,80 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             SetWidth("RoadEdge_Outer", ExteriorWidth);
 
             var centerMaterial = ModelGenerator.NewMat(new Color(0.88f, 0.74f, 0.28f), 0f);
+            EnsureRoadMarking("CenterLine_A", -5.2f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
+            EnsureRoadMarking("CenterLine_B", 0f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
+            EnsureRoadMarking("CenterLine_C", 5.2f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
             EnsureRoadMarking("CenterLine_D", -10.4f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
             EnsureRoadMarking("CenterLine_E", 10.4f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
             EnsureRoadMarking("CenterLine_F", -16.0f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
             EnsureRoadMarking("CenterLine_G", 16.0f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
 
             var laneMaterial = ModelGenerator.NewMat(new Color(0.82f, 0.84f, 0.80f), 0f);
+            EnsureRoadMarking("LaneDivider_Forward_A", -5.2f, -6.35f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_B", 0f, -6.35f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_C", 5.2f, -6.35f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Forward_D", -10.4f, -6.35f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Forward_E", 10.4f, -6.35f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Forward_F", -16.0f, -6.35f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Forward_G", 16.0f, -6.35f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.05f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_B", 0f, -9.05f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.05f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.05f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.05f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.05f, laneMaterial, 3.6f, 0.035f);
             EnsureRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.05f, laneMaterial, 3.6f, 0.035f);
+            var edgeMaterial = ModelGenerator.NewMat(new Color(0.72f, 0.74f, 0.70f), 0f);
+            EnsureRoadMarking("RoadEdge_Inner", 0f, InnerRoadEdgeZ, edgeMaterial, ExteriorWidth, 0.045f);
+            EnsureRoadMarking("RoadEdge_Outer", 0f, OuterRoadEdgeZ, edgeMaterial, ExteriorWidth, 0.045f);
+
+            var crossingMaterial = ModelGenerator.NewMat(new Color(0.94f, 0.94f, 0.88f), 0f);
+            for (int i = -4; i <= 4; i++)
+                EnsureCrosswalkStripe("Crossing_" + i, i * 0.55f, crossingMaterial);
+
+            SetCrossingRamp("CrossingRamp_Inner", InnerRoadEdgeZ - 0.10f);
+            SetCrossingRamp("CrossingRamp_Outer", OuterRoadEdgeZ + 0.10f);
             BuildAdditionalStreetDecor();
         }
 
         private void EnsureRoadMarking(string name, float x, float z, Material material, float length, float width)
         {
-            if (visualRoot.Find(name) == null)
+            var marking = visualRoot.Find(name);
+            if (marking == null)
+            {
                 CreateRoadMarking(name, x, z, material, length, width);
+                return;
+            }
+
+            marking.localPosition = new Vector3(x, 0.032f, z);
+            marking.localScale = new Vector3(length, 0.012f, width);
+        }
+
+        private void CreateCrosswalkStripe(string name, float zOffset, Material material)
+        {
+            CreateCube(name, new Vector3(0f, 0.038f, RoadCenterZ + zOffset), new Vector3(3.20f, 0.014f, 0.22f), material);
+        }
+
+        private void EnsureCrosswalkStripe(string name, float zOffset, Material material)
+        {
+            var stripe = visualRoot.Find(name);
+            if (stripe == null)
+            {
+                CreateCrosswalkStripe(name, zOffset, material);
+                return;
+            }
+
+            stripe.localPosition = new Vector3(0f, 0.038f, RoadCenterZ + zOffset);
+            stripe.localScale = new Vector3(3.20f, 0.014f, 0.22f);
+        }
+
+        private void SetCrossingRamp(string name, float z)
+        {
+            var ramp = visualRoot.Find(name);
+            if (ramp == null) return;
+
+            ramp.localPosition = new Vector3(0f, 0.07f, z);
+            ramp.localScale = new Vector3(3.20f, 0.08f, 0.22f);
         }
 
         private void SetWidth(string name, float width)
@@ -331,35 +392,110 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void BuildTraffic()
         {
-            CreateVehicle("Car_Blue", new Vector3(-7.4f, 0.20f, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ);
-            CreateVehicle("Car_Yellow", new Vector3(1.8f, 0.20f, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.15f, ForwardLaneFarZ);
-            CreateVehicle("Car_Red", new Vector3(6.8f, 0.20f, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 1.00f, ReverseLaneNearZ);
-            CreateVehicle("Car_Green", new Vector3(-2.3f, 0.20f, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 1.00f, ReverseLaneFarZ);
+            CreateVehicle("Car_Family", new Vector3(-7.4f, 0.20f, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ, VehicleType.Family);
+            CreateVehicle("Car_Sport", new Vector3(1.8f, 0.20f, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.20f, ForwardLaneFarZ, VehicleType.Sport);
+            CreateVehicle("Van_Service", new Vector3(6.8f, 0.20f, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 0.95f, ReverseLaneNearZ, VehicleType.Van);
+            CreateVehicle("Bus_City", new Vector3(-2.3f, 0.20f, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 0.78f, ReverseLaneFarZ, VehicleType.Bus);
         }
 
-        private void CreateVehicle(string name, Vector3 position, Color bodyColor, int direction, float speed, float laneZ)
+        private void CreateVehicle(string name, Vector3 position, Color bodyColor, int direction, float speed, float laneZ, VehicleType type)
         {
+            Vector3 bodySize;
+            Vector3 cabinPosition;
+            Vector3 cabinSize;
+            float bodyY;
+            float frontX;
+            float rearX;
+            float wheelX;
+            float vehicleLength;
+            float wheelHeight;
+            Color windowColor = new Color(0.08f, 0.20f, 0.27f);
+
+            switch (type)
+            {
+                case VehicleType.Sport:
+                    bodySize = new Vector3(1.70f, 0.20f, 0.74f);
+                    cabinPosition = new Vector3(-0.18f, 0.39f, 0f);
+                    cabinSize = new Vector3(0.68f, 0.20f, 0.52f);
+                    bodyY = 0.16f;
+                    frontX = 0.90f;
+                    rearX = -0.90f;
+                    wheelX = 0.55f;
+                    vehicleLength = 2.00f;
+                    wheelHeight = 0.08f;
+                    break;
+                case VehicleType.Van:
+                    bodySize = new Vector3(1.95f, 0.50f, 0.82f);
+                    cabinPosition = new Vector3(0.42f, 0.62f, 0f);
+                    cabinSize = new Vector3(0.62f, 0.34f, 0.74f);
+                    bodyY = 0.38f;
+                    frontX = 1.03f;
+                    rearX = -1.03f;
+                    wheelX = 0.66f;
+                    vehicleLength = 2.30f;
+                    wheelHeight = 0.12f;
+                    break;
+                case VehicleType.Bus:
+                    bodySize = new Vector3(3.20f, 0.72f, 0.90f);
+                    cabinPosition = new Vector3(0f, 0.78f, 0f);
+                    cabinSize = new Vector3(2.82f, 0.30f, 0.84f);
+                    bodyY = 0.52f;
+                    frontX = 1.70f;
+                    rearX = -1.70f;
+                    wheelX = 1.12f;
+                    vehicleLength = 3.50f;
+                    wheelHeight = 0.14f;
+                    windowColor = new Color(0.06f, 0.24f, 0.30f);
+                    break;
+                default:
+                    bodySize = new Vector3(1.55f, 0.28f, 0.72f);
+                    cabinPosition = new Vector3(-0.08f, 0.46f, 0f);
+                    cabinSize = new Vector3(0.78f, 0.28f, 0.58f);
+                    bodyY = 0.20f;
+                    frontX = 0.84f;
+                    rearX = -0.84f;
+                    wheelX = 0.48f;
+                    vehicleLength = 1.80f;
+                    wheelHeight = 0.08f;
+                    break;
+            }
+
             var vehicle = new GameObject(name);
             vehicle.transform.SetParent(visualRoot, false);
             vehicle.transform.localPosition = position;
             vehicle.transform.localScale = new Vector3(direction, 1f, 1f);
 
-            CreateCube("Body", vehicle.transform, new Vector3(0f, 0.20f, 0f), new Vector3(1.55f, 0.28f, 0.72f), bodyColor);
-            CreateCube("LowerTrim", vehicle.transform, new Vector3(0f, 0.08f, 0f), new Vector3(1.48f, 0.08f, 0.76f), new Color(0.10f, 0.11f, 0.13f));
-            CreateCube("Cabin", vehicle.transform, new Vector3(-0.08f, 0.46f, 0f), new Vector3(0.78f, 0.28f, 0.58f), Color.Lerp(bodyColor, Color.white, 0.24f));
-            CreateCube("WindowFront", vehicle.transform, new Vector3(0.15f, 0.47f, -0.30f), new Vector3(0.28f, 0.16f, 0.025f), new Color(0.08f, 0.20f, 0.27f));
-            CreateCube("WindowRear", vehicle.transform, new Vector3(-0.24f, 0.47f, -0.30f), new Vector3(0.28f, 0.16f, 0.025f), new Color(0.08f, 0.20f, 0.27f));
-            CreateCube("FrontBumper", vehicle.transform, new Vector3(0.79f, 0.18f, 0f), new Vector3(0.08f, 0.10f, 0.76f), new Color(0.12f, 0.13f, 0.15f));
-            CreateCube("RearBumper", vehicle.transform, new Vector3(-0.79f, 0.18f, 0f), new Vector3(0.08f, 0.10f, 0.76f), new Color(0.12f, 0.13f, 0.15f));
-            CreateCube("LightFront_Left", vehicle.transform, new Vector3(0.84f, 0.25f, -0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
-            CreateCube("LightFront_Right", vehicle.transform, new Vector3(0.84f, 0.25f, 0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
-            CreateCube("LightRear_Left", vehicle.transform, new Vector3(-0.84f, 0.25f, -0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
-            CreateCube("LightRear_Right", vehicle.transform, new Vector3(-0.84f, 0.25f, 0.24f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
-            CreateCube("WheelFront", vehicle.transform, new Vector3(0.48f, 0.08f, 0.37f), new Vector3(0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
-            CreateCube("WheelRear", vehicle.transform, new Vector3(-0.48f, 0.08f, 0.37f), new Vector3(0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
+            CreateCube("Body", vehicle.transform, new Vector3(0f, bodyY, 0f), bodySize, bodyColor);
+            CreateCube("LowerTrim", vehicle.transform, new Vector3(0f, 0.08f, 0f), new Vector3(bodySize.x * 0.96f, 0.08f, bodySize.z + 0.04f), new Color(0.10f, 0.11f, 0.13f));
+            CreateCube("Cabin", vehicle.transform, cabinPosition, cabinSize, Color.Lerp(bodyColor, Color.white, 0.24f));
+
+            if (type == VehicleType.Bus)
+            {
+                for (int i = -1; i <= 1; i++)
+                    CreateCube("BusWindow_" + i, vehicle.transform, new Vector3(i * 0.92f, 0.80f, -0.46f), new Vector3(0.72f, 0.18f, 0.025f), windowColor);
+            }
+            else
+            {
+                CreateCube("WindowFront", vehicle.transform, new Vector3(cabinPosition.x + cabinSize.x * 0.25f, cabinPosition.y + 0.01f, -cabinSize.z * 0.52f), new Vector3(cabinSize.x * 0.34f, cabinSize.y * 0.58f, 0.025f), windowColor);
+                CreateCube("WindowRear", vehicle.transform, new Vector3(cabinPosition.x - cabinSize.x * 0.25f, cabinPosition.y + 0.01f, -cabinSize.z * 0.52f), new Vector3(cabinSize.x * 0.34f, cabinSize.y * 0.58f, 0.025f), windowColor);
+            }
+
+            if (type == VehicleType.Sport)
+                CreateCube("SportSpoiler", vehicle.transform, new Vector3(rearX + 0.10f, 0.35f, 0f), new Vector3(0.10f, 0.14f, 0.64f), Color.Lerp(bodyColor, Color.black, 0.22f));
+            else if (type == VehicleType.Van)
+                CreateCube("CargoPanel", vehicle.transform, new Vector3(-0.38f, 0.53f, -bodySize.z * 0.51f), new Vector3(0.82f, 0.24f, 0.025f), Color.Lerp(bodyColor, Color.black, 0.18f));
+
+            CreateCube("FrontBumper", vehicle.transform, new Vector3(frontX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
+            CreateCube("RearBumper", vehicle.transform, new Vector3(rearX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
+            CreateCube("LightFront_Left", vehicle.transform, new Vector3(frontX + 0.05f, bodyY + 0.05f, -bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
+            CreateCube("LightFront_Right", vehicle.transform, new Vector3(frontX + 0.05f, bodyY + 0.05f, bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
+            CreateCube("LightRear_Left", vehicle.transform, new Vector3(rearX - 0.05f, bodyY + 0.05f, -bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
+            CreateCube("LightRear_Right", vehicle.transform, new Vector3(rearX - 0.05f, bodyY + 0.05f, bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
+            CreateCube("WheelFront", vehicle.transform, new Vector3(wheelX, wheelHeight, bodySize.z * 0.52f), new Vector3(type == VehicleType.Bus ? 0.38f : 0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
+            CreateCube("WheelRear", vehicle.transform, new Vector3(-wheelX, wheelHeight, bodySize.z * 0.52f), new Vector3(type == VehicleType.Bus ? 0.38f : 0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
 
             var mover = vehicle.AddComponent<ExteriorTrafficVehicle>();
-            mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ);
+            mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ, vehicleLength);
         }
 
         private void BuildPedestrians()

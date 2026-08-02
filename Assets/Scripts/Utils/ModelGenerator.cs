@@ -186,16 +186,36 @@ namespace ElectronicsRepairTycoon.Utils
             }
 
             // ═══════════════════════════════════════════════════════════
-            // TECHNICIAN CAP: blocky cylinder + flat visor
+            // TECHNICIAN CAP: top plate + 4 side panels tilted outward so
+            // the rim flares over the head, plus visor & button
             // ═══════════════════════════════════════════════════════════
             if (isTechnician && hairStyle != CharacterHairStyle.Bald)
             {
-                CreatePrimitiveCylinder("Cap", head.transform,
-                    new Vector3(0, 0.76f, 0.05f),
-                    new Vector3(1.30f, 0.24f, 1.52f), TechBlue);
+                CreatePrimitiveCube("CapTop", head.transform,
+                    new Vector3(0, 0.76f, 0.02f),
+                    new Vector3(1.20f, 0.16f, 1.26f), TechBlue);
+                var front = CreatePrimitiveCube("CapFront", head.transform,
+                    new Vector3(0, 0.60f, 0.50f),
+                    new Vector3(1.20f, 0.32f, 0.18f), TechBlue);
+                front.transform.localRotation = Quaternion.Euler(-28f, 0, 0);
+                var back = CreatePrimitiveCube("CapBack", head.transform,
+                    new Vector3(0, 0.60f, -0.48f),
+                    new Vector3(1.20f, 0.32f, 0.18f), TechBlue);
+                back.transform.localRotation = Quaternion.Euler(28f, 0, 0);
+                var left = CreatePrimitiveCube("CapLeft", head.transform,
+                    new Vector3(-0.56f, 0.60f, 0.02f),
+                    new Vector3(0.18f, 0.32f, 1.26f), TechBlue);
+                left.transform.localRotation = Quaternion.Euler(0, 0, -28f);
+                var right = CreatePrimitiveCube("CapRight", head.transform,
+                    new Vector3(0.56f, 0.60f, 0.02f),
+                    new Vector3(0.18f, 0.32f, 1.26f), TechBlue);
+                right.transform.localRotation = Quaternion.Euler(0, 0, 28f);
                 CreatePrimitiveCube("Visor", head.transform,
-                    new Vector3(0, 0.64f, 0.78f),
-                    new Vector3(1.10f, 0.12f, 0.16f), TechDark);
+                    new Vector3(0, 0.52f, 0.68f),
+                    new Vector3(1.00f, 0.10f, 0.24f), TechDark);
+                CreatePrimitiveCube("CapButton", head.transform,
+                    new Vector3(0, 0.86f, 0.02f),
+                    new Vector3(0.16f, 0.06f, 0.16f), TechDark);
             }
 
             // ═══════════════════════════════════════════════════════════
