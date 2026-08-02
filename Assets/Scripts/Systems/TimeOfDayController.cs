@@ -19,6 +19,7 @@ namespace ElectronicsRepairTycoon.Systems
         private readonly List<Renderer> streetBulbs = new List<Renderer>();
         private readonly List<Light> vehicleHeadlights = new List<Light>();
         private readonly List<Renderer> vehicleHeadlightBulbs = new List<Renderer>();
+        private readonly List<Renderer> windowLights = new List<Renderer>();
         private Light mainLight;
         private Light fillLight;
 
@@ -108,6 +109,14 @@ namespace ElectronicsRepairTycoon.Systems
             ApplyVehicleHeadlightVisual(CurrentMode);
         }
 
+        public void RegisterWindowLight(Renderer window)
+        {
+            if (window == null) return;
+            if (!windowLights.Contains(window))
+                windowLights.Add(window);
+            ApplyWindowVisual(CurrentMode);
+        }
+
         private void ApplyMode(TimeOfDayMode mode)
         {
             switch (mode)
@@ -154,6 +163,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             ApplyBulbVisual(CurrentMode);
             ApplyVehicleHeadlightVisual(CurrentMode);
+            ApplyWindowVisual(CurrentMode);
 
             if (mainLight != null)
             {
@@ -189,6 +199,29 @@ namespace ElectronicsRepairTycoon.Systems
                 material.color = lit ? new Color(1f, 0.92f, 0.62f) : new Color(1f, 0.86f, 0.45f);
                 if (!material.HasProperty("_EmissionColor")) continue;
                 material.SetColor("_EmissionColor", lit ? new Color(4.2f, 3.2f, 1.15f, 1f) : Color.black);
+                if (lit)
+                    material.EnableKeyword("_EMISSION");
+                else
+                    material.DisableKeyword("_EMISSION");
+            }
+        }
+
+        private void ApplyWindowVisual(TimeOfDayMode mode)
+        {
+            bool lit = mode != TimeOfDayMode.Day;
+            for (int i = windowLights.Count - 1; i >= 0; i--)
+            {
+                var renderer = windowLights[i];
+                if (renderer == null)
+                {
+                    windowLights.RemoveAt(i);
+                    continue;
+                }
+
+                var material = renderer.material;
+                material.color = lit ? new Color(1f, 0.74f, 0.34f) : new Color(0.17f, 0.52f, 0.68f);
+                if (!material.HasProperty("_EmissionColor")) continue;
+                material.SetColor("_EmissionColor", lit ? new Color(1.8f, 0.85f, 0.22f, 1f) : Color.black);
                 if (lit)
                     material.EnableKeyword("_EMISSION");
                 else
