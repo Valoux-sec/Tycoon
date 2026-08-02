@@ -14,16 +14,10 @@ public sealed class AndroidGradleKotlinConflictFix : IPostGenerateGradleAndroidP
     {
         if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) return;
 
-        string buildScriptPath = Path.Combine(path, "build.gradle");
-        if (!File.Exists(buildScriptPath)) return;
-
-        string buildScript = File.ReadAllText(buildScriptPath);
-        if (buildScript.Contains(PatchMarker)) return;
-
         string patch = Environment.NewLine +
-            "// Freebuff Kotlin duplicate-class fix" + Environment.NewLine +
+            PatchMarker + Environment.NewLine +
             "allprojects {" + Environment.NewLine +
-            "    configurations.all {" + Environment.NewLine +
+            "    configurations.configureEach {" + Environment.NewLine +
             "        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'" + Environment.NewLine +
             "        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'" + Environment.NewLine +
             "        resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-stdlib:" + KotlinStdlibVersion + "'" + Environment.NewLine +
@@ -32,7 +26,17 @@ public sealed class AndroidGradleKotlinConflictFix : IPostGenerateGradleAndroidP
 
         try
         {
-            File.AppendAllText(buildScriptPath, patch);
+            string[] buildScripts = Directory.GetFiles(path, "build.gradle", SearchOption.AllDirectories);
+            int patchedCount = 0;
+            foreach (var buildScriptPath in buildScripts)
+            {
+                string buildScript = File.ReadAllText(buildScriptPath);
+                if (buildScript.Contains(PatchMarker)) continue;
+                File.AppendAllText(buildScriptPath, patch);
+                patchedCount++;
+            }
+
+            Debug.Log($"[AndroidGradle] Kotlin duplicate-class patch applied to {patchedCount} Gradle file(s).");
         }
         catch (Exception exception)
         {
