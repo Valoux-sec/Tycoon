@@ -9,7 +9,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
     /// <summary>
     /// Fixed bottom HUD shown while inspecting an improvement: name, description,
     /// benefits, price, a Buy button and a Close button. Built procedurally on the shared
-    /// canvas, in the same style as MainProgressionPanel.
+    /// canvas, in the same style as the other procedural HUDs.
     /// </summary>
     public class InspectionHUD : MonoBehaviour
     {

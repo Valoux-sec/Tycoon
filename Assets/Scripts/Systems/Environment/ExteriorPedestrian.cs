@@ -23,22 +23,24 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void Update()
         {
-            transform.position += Vector3.right * (speed * direction * Time.deltaTime);
+            var position = transform.localPosition;
+            position.x += speed * direction * Time.deltaTime;
+            transform.localPosition = position;
 
             float step = Mathf.Sin(Time.time * 8f + phase) * 0.025f;
             transform.localScale = baseScale + new Vector3(0f, step, 0f);
 
-            if (direction > 0 && transform.position.x > maxX)
+            if (direction > 0 && transform.localPosition.x > maxX)
                 WrapTo(minX);
-            else if (direction < 0 && transform.position.x < minX)
+            else if (direction < 0 && transform.localPosition.x < minX)
                 WrapTo(maxX);
         }
 
         private void WrapTo(float x)
         {
-            var position = transform.position;
+            var position = transform.localPosition;
             position.x = x;
-            transform.position = position;
+            transform.localPosition = position;
         }
     }
 }

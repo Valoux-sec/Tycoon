@@ -33,9 +33,14 @@ public class SetupWorkshopEditor
         }
 
         // Start from the last Ctrl+S so unsaved preview objects cannot accumulate across generations.
-        if (!EditorSceneManager.RevertScene(scene))
+        Scene reloadedScene;
+        try
         {
-            Debug.LogError("Could not revert the active scene to its last saved state.");
+            reloadedScene = EditorSceneManager.OpenScene(scene.path, OpenSceneMode.Single);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError($"Could not revert the active scene to its last saved state: {e.Message}");
             return;
         }
 
@@ -52,8 +57,8 @@ public class SetupWorkshopEditor
 
         setup.CreateEditorPreview();
         EditorUtility.SetDirty(gameManager);
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
+        EditorSceneManager.MarkSceneDirty(reloadedScene);
+        EditorSceneManager.SaveScene(reloadedScene);
         Debug.Log("Max workshop scene generated from the last saved scene and overwritten.");
     }
 

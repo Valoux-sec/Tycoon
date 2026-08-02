@@ -80,7 +80,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (!interactionLocked)
             {
-                if (touchEnabled)
+                if (touchEnabled && Touch.activeTouches.Count > 0)
                     HandleTouch();
                 else if (mouse != null)
                 {
@@ -151,6 +151,7 @@ namespace ElectronicsRepairTycoon.Systems
                     {
                         Vector3 worldBefore = GetWorldPos(midpoint);
                         cam.orthographicSize = newSize;
+                        targetOrthoSize = newSize;
                         Vector3 worldAfter = GetWorldPos(midpoint);
 
                         Vector3 delta = worldBefore - worldAfter;
@@ -185,6 +186,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             Vector3 worldBefore = GetMouseWorldPos();
             cam.orthographicSize = newSize;
+            targetOrthoSize = newSize;
             Vector3 worldAfter = GetMouseWorldPos();
 
             Vector3 delta = worldBefore - worldAfter;
