@@ -6,7 +6,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
     public sealed class ExteriorTrafficVehicle : MonoBehaviour
     {
         private static readonly List<ExteriorTrafficVehicle> ActiveVehicles = new List<ExteriorTrafficVehicle>();
-        private const float VehicleLength = 1.8f;
+        private const float DefaultVehicleLength = 1.8f;
         private const float SafetyGap = 0.9f;
 
         private float speed;
@@ -14,13 +14,15 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private float maxX;
         private float laneZ;
         private int direction;
+        private float vehicleLength = DefaultVehicleLength;
 
-        public void Configure(float configuredSpeed, int configuredDirection, float configuredMinX, float configuredMaxX, float configuredLaneZ)
+        public void Configure(float configuredSpeed, int configuredDirection, float configuredMinX, float configuredMaxX, float configuredLaneZ, float configuredVehicleLength = DefaultVehicleLength)
         {
             speed = Mathf.Max(0f, configuredSpeed);
             direction = configuredDirection < 0 ? -1 : 1;
             minX = configuredMinX;
-            maxX = Mathf.Max(configuredMinX + VehicleLength + SafetyGap, configuredMaxX);
+            vehicleLength = Mathf.Max(DefaultVehicleLength, configuredVehicleLength);
+            maxX = Mathf.Max(configuredMinX + vehicleLength + SafetyGap, configuredMaxX);
             laneZ = configuredLaneZ;
         }
 
@@ -70,7 +72,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                     ? ForwardDistance(transform.localPosition.x, other.transform.localPosition.x, loopLength)
                     : ForwardDistance(other.transform.localPosition.x, transform.localPosition.x, loopLength);
 
-                if (distanceAhead > 0.001f && distanceAhead < VehicleLength + SafetyGap)
+                float requiredGap = (vehicleLength + other.vehicleLength) * 0.5f + SafetyGap;
+                if (distanceAhead > 0.001f && distanceAhead < requiredGap)
                     return false;
             }
 
@@ -83,7 +86,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             {
                 if (other == null || other == this) continue;
                 if (other.direction != direction || Mathf.Abs(other.laneZ - laneZ) > 0.01f) continue;
-                if (Mathf.Abs(other.transform.localPosition.x - entryX) < VehicleLength + SafetyGap)
+                float requiredGap = (vehicleLength + other.vehicleLength) * 0.5f + SafetyGap;
+                if (Mathf.Abs(other.transform.localPosition.x - entryX) < requiredGap)
                     return false;
             }
             return true;
