@@ -38,7 +38,9 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
                 EnsureExpandedExterior();
                 EnsureStreetLights();
+                EnsureExistingVehicleHeadlights();
                 RegisterExistingStreetLights();
+                RegisterExistingVehicleHeadlights();
                 return;
             }
 
@@ -48,7 +50,9 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
                 EnsureExpandedExterior();
                 EnsureStreetLights();
+                EnsureExistingVehicleHeadlights();
                 RegisterExistingStreetLights();
+                RegisterExistingVehicleHeadlights();
                 return;
             }
 
@@ -63,7 +67,9 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             BuildTraffic();
             BuildPedestrians();
             EnsureExpandedExterior();
+            EnsureExistingVehicleHeadlights();
             RegisterExistingStreetLights();
+            RegisterExistingVehicleHeadlights();
         }
 
         private void EnsureStreetLights()
@@ -87,6 +93,45 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             {
                 if (light.type == LightType.Spot && light.name.StartsWith("LampLight_"))
                     timeOfDay.RegisterStreetLight(light);
+            }
+        }
+
+        private void EnsureExistingVehicleHeadlights()
+        {
+            if (visualRoot == null) return;
+
+            foreach (var vehicle in visualRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (!vehicle.name.StartsWith("Car_") && !vehicle.name.StartsWith("Van_") && !vehicle.name.StartsWith("Bus_")) continue;
+
+                if (vehicle.localScale.x < 0f)
+                {
+                    vehicle.localScale = Vector3.one;
+                    vehicle.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                }
+
+                foreach (var bulbName in new[] { "LightFront_Left", "LightFront_Right" })
+                {
+                    var bulb = vehicle.Find(bulbName);
+                    if (bulb == null || bulb.GetComponentInChildren<Light>(true) != null) continue;
+                    CreateHeadlightLight(bulb.gameObject);
+                }
+            }
+        }
+
+        private void RegisterExistingVehicleHeadlights()
+        {
+            var timeOfDay = TimeOfDayController.Instance;
+            if (timeOfDay == null || visualRoot == null) return;
+
+            foreach (var light in visualRoot.GetComponentsInChildren<Light>(true))
+            {
+                if (!light.name.StartsWith("VehicleHeadlight_")) continue;
+
+                var bulb = light.transform.parent != null
+                    ? light.transform.parent.GetComponent<Renderer>()
+                    : null;
+                timeOfDay.RegisterVehicleHeadlight(light, bulb);
             }
         }
 
@@ -463,7 +508,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var vehicle = new GameObject(name);
             vehicle.transform.SetParent(visualRoot, false);
             vehicle.transform.localPosition = position;
-            vehicle.transform.localScale = new Vector3(direction, 1f, 1f);
+            vehicle.transform.localScale = Vector3.one;
+            vehicle.transform.localRotation = Quaternion.Euler(0f, direction < 0 ? 180f : 0f, 0f);
 
             CreateCube("Body", vehicle.transform, new Vector3(0f, bodyY, 0f), bodySize, bodyColor);
             CreateCube("LowerTrim", vehicle.transform, new Vector3(0f, 0.08f, 0f), new Vector3(bodySize.x * 0.96f, 0.08f, bodySize.z + 0.04f), new Color(0.10f, 0.11f, 0.13f));
@@ -487,8 +533,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             CreateCube("FrontBumper", vehicle.transform, new Vector3(frontX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
             CreateCube("RearBumper", vehicle.transform, new Vector3(rearX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
-            CreateCube("LightFront_Left", vehicle.transform, new Vector3(frontX + 0.05f, bodyY + 0.05f, -bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
-            CreateCube("LightFront_Right", vehicle.transform, new Vector3(frontX + 0.05f, bodyY + 0.05f, bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
+            CreateVehicleHeadlight("LightFront_Left", vehicle.transform, new Vector3(frontX + 0.05f, bodyY + 0.05f, -bodySize.z * 0.34f));
+            CreateVehicleHeadlight("LightFront_Right", vehicle.transform, new Vector3(frontX + 0.05f, bodyY + 0.05f, bodySize.z * 0.34f));
             CreateCube("LightRear_Left", vehicle.transform, new Vector3(rearX - 0.05f, bodyY + 0.05f, -bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
             CreateCube("LightRear_Right", vehicle.transform, new Vector3(rearX - 0.05f, bodyY + 0.05f, bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
             CreateCube("WheelFront", vehicle.transform, new Vector3(wheelX, wheelHeight, bodySize.z * 0.52f), new Vector3(type == VehicleType.Bus ? 0.38f : 0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
@@ -496,6 +542,36 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             var mover = vehicle.AddComponent<ExteriorTrafficVehicle>();
             mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ, vehicleLength);
+        }
+
+        private void CreateVehicleHeadlight(string name, Transform vehicle, Vector3 localPosition)
+        {
+            var bulb = CreateCube(name, vehicle, localPosition, new Vector3(0.025f, 0.08f, 0.12f), new Color(1f, 0.86f, 0.45f));
+            CreateHeadlightLight(bulb);
+
+            var timeOfDay = TimeOfDayController.Instance;
+            if (timeOfDay != null)
+                timeOfDay.RegisterVehicleHeadlight(bulb.GetComponentInChildren<Light>(true), bulb.GetComponent<Renderer>());
+        }
+
+        private void CreateHeadlightLight(GameObject bulb)
+        {
+            var material = bulb.GetComponent<MeshRenderer>().material;
+            material.SetColor("_EmissionColor", Color.black);
+            material.DisableKeyword("_EMISSION");
+
+            var lightObject = new GameObject("VehicleHeadlight_" + bulb.name.Replace("LightFront_", string.Empty));
+            lightObject.transform.SetParent(bulb.transform, false);
+            lightObject.transform.localPosition = Vector3.zero;
+            lightObject.transform.localRotation = Quaternion.Euler(15f, 90f, 0f);
+            var light = lightObject.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.range = 4.5f;
+            light.spotAngle = 38f;
+            light.innerSpotAngle = 20f;
+            light.intensity = 1.8f;
+            light.color = new Color(1f, 0.86f, 0.56f);
+            light.shadows = LightShadows.None;
         }
 
         private void BuildPedestrians()

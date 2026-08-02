@@ -49,6 +49,16 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private string armedKey;
         private UnityEngine.Events.UnityAction armedAction;
 
+        private RectTransform moneyRt;
+        private RectTransform reputationRt;
+        private RectTransform levelRt;
+        private RectTransform xpRt;
+        private RectTransform improvementsRt;
+        private Vector2Int lastScreenSize;
+        private Rect lastSafeArea;
+        private float lastScaleFactor;
+        private bool layoutInitialized;
+
         private void Start()
         {
             CreateCanvas();
@@ -126,8 +136,99 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = go.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.referenceResolution = (Screen.width < Screen.height) ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0f;
             go.transform.SetParent(transform);
+        }
+
+        private void Update()
+        {
+            var size = new Vector2Int(Screen.width, Screen.height);
+            Rect safe = Screen.safeArea;
+            float sf = canvas != null ? canvas.scaleFactor : 0f;
+            if (layoutInitialized && size == lastScreenSize && safe.Equals(lastSafeArea) && sf == lastScaleFactor) return;
+            lastScreenSize = size;
+            lastSafeArea = safe;
+            lastScaleFactor = sf;
+            ApplyResponsiveLayout();
+        }
+
+        private void ApplyResponsiveLayout()
+        {
+            if (canvas == null) return;
+
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler != null)
+            {
+                scaler.referenceResolution = (Screen.width < Screen.height) ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
+                scaler.matchWidthOrHeight = 0f;
+            }
+
+            float scale = canvas.scaleFactor;
+            if (scale <= 0f) return;
+            float topInset = Mathf.Max(0f, (Screen.height - Screen.safeArea.yMax)) / scale;
+            float bottomInset = Mathf.Max(0f, Screen.safeArea.yMin) / scale;
+            float leftInset = Mathf.Max(0f, Screen.safeArea.xMin) / scale;
+            float rightInset = Mathf.Max(0f, (Screen.width - Screen.safeArea.xMax)) / scale;
+
+            if (topBar != null)
+            {
+                var rt = topBar.GetComponent<RectTransform>();
+                rt.offsetMin = new Vector2(0, -60);
+                rt.offsetMax = new Vector2(0, topInset);
+            }
+
+            if (topBar != null && (moneyRt != null || reputationRt != null || levelRt != null || xpRt != null))
+            {
+                float barW = topBar.GetComponent<RectTransform>().rect.width;
+                float cursor = 24 + leftInset;
+                if (moneyRt != null) { moneyRt.anchoredPosition = new Vector2(cursor, 0); cursor += moneyRt.rect.width + 24f; }
+                if (reputationRt != null) { reputationRt.anchoredPosition = new Vector2(cursor, 0); cursor += reputationRt.rect.width + 24f; }
+                if (levelRt != null) { levelRt.anchoredPosition = new Vector2(cursor, 0); cursor += levelRt.rect.width + 24f; }
+                if (xpRt != null) xpRt.anchoredPosition = new Vector2(cursor, 0);
+            }
+            if (improvementsRt != null) improvementsRt.anchoredPosition = new Vector2(-(24 + rightInset), 0);
+
+            if (menuPanel != null)
+            {
+                var rt = menuPanel.GetComponent<RectTransform>();
+                rt.anchoredPosition = new Vector2(-(40 + rightInset), -(70 + topInset));
+                float mw = GetMenuWidth();
+                rt.sizeDelta = new Vector2(mw, Mathf.Max(60, TabBarHeight + menuRows.Count * 48 + 12));
+                float tabW = (mw - 16f) / 6f;
+                float startX = -mw * 0.5f + 8f;
+                LayoutTabButton(shopTabButton, startX + tabW * 0.5f, tabW);
+                LayoutTabButton(workbenchTabButton, startX + tabW * 1.5f, tabW);
+                LayoutTabButton(employeeTabButton, startX + tabW * 2.5f, tabW);
+                LayoutTabButton(trainingTabButton, startX + tabW * 3.5f, tabW);
+                LayoutTabButton(toolsTabButton, startX + tabW * 4.5f, tabW);
+                LayoutTabButton(systemTabButton, startX + tabW * 5.5f, tabW);
+            }
+
+            if (confirmPanel != null)
+            {
+                var rt = confirmPanel.GetComponent<RectTransform>();
+                rt.anchoredPosition = new Vector2(0, 24 + bottomInset);
+                rt.sizeDelta = new Vector2(GetMenuWidth(), 76);
+            }
+
+            layoutInitialized = true;
+        }
+
+        private void LayoutTabButton(Button button, float centerX, float width)
+        {
+            if (button == null) return;
+            var rt = button.GetComponent<RectTransform>();
+            rt.anchoredPosition = new Vector2(centerX, rt.anchoredPosition.y);
+            rt.sizeDelta = new Vector2(width, rt.sizeDelta.y);
+        }
+
+        private float GetMenuWidth()
+        {
+            if (canvas == null) return 640f;
+            float w = canvas.GetComponent<RectTransform>().rect.width;
+            if (w <= 0f) return 640f;
+            return Mathf.Min(640f, Mathf.Max(200f, w - 80f));
         }
 
         private void CreateTopBar()
@@ -144,23 +245,33 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             var bg = topBar.GetComponent<Image>();
             bg.color = new Color(0.04f, 0.06f, 0.08f, 0.92f);
 
-            moneyText = MakeLabel(topBar, "Money", new Vector2(-700, 0), new Vector2(300, 26));
+            moneyText = MakeLabel(topBar, "Money", new Vector2(24, 0), new Vector2(260, 26));
             moneyText.fontSize = 16;
+            AnchorLeft(moneyText.rectTransform);
+            moneyRt = moneyText.rectTransform;
 
-            reputationText = MakeLabel(topBar, "Reputation", new Vector2(-430, 0), new Vector2(220, 26));
+            reputationText = MakeLabel(topBar, "Reputation", new Vector2(308, 0), new Vector2(200, 26));
             reputationText.fontSize = 13;
             reputationText.color = new Color(0.85f, 0.9f, 1f);
+            AnchorLeft(reputationText.rectTransform);
+            reputationRt = reputationText.rectTransform;
 
-            levelText = MakeLabel(topBar, "Level", new Vector2(-170, 0), new Vector2(140, 26));
+            levelText = MakeLabel(topBar, "Level", new Vector2(532, 0), new Vector2(140, 26));
             levelText.fontSize = 13;
             levelText.color = new Color(1f, 0.85f, 0.4f);
+            AnchorLeft(levelText.rectTransform);
+            levelRt = levelText.rectTransform;
 
-            xpText = MakeLabel(topBar, "XP", new Vector2(10, 0), new Vector2(140, 26));
+            xpText = MakeLabel(topBar, "XP", new Vector2(696, 0), new Vector2(130, 26));
             xpText.fontSize = 13;
             xpText.color = new Color(0.6f, 1f, 0.6f);
+            AnchorLeft(xpText.rectTransform);
+            xpRt = xpText.rectTransform;
 
-            improvementsButton = MakeButton(topBar, "ImprovementsButton", new Vector2(760, 0), new Vector2(230, 40),
+            improvementsButton = MakeButton(topBar, "ImprovementsButton", new Vector2(-24, 0), new Vector2(190, 40),
                 new Color(0.15f, 0.6f, 0.8f), "AMÉLIORATIONS", ToggleMenu);
+            AnchorRight(improvementsButton.GetComponent<RectTransform>());
+            improvementsRt = improvementsButton.GetComponent<RectTransform>();
         }
 
         private void CreateMenu()
@@ -366,7 +477,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
 
             var rt = menuPanel.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(640, Mathf.Max(60, TabBarHeight + menuRows.Count * 48 + 12));
+            rt.sizeDelta = new Vector2(GetMenuWidth(), Mathf.Max(60, TabBarHeight + menuRows.Count * 48 + 12));
         }
 
         private void SelectTab(MenuTab tab)
@@ -813,6 +924,20 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (reputationText != null) reputationText.text = $"Réputation : {mm.Reputation:F1}";
             if (levelText != null) levelText.text = $"Niveau : {mm.Level}";
             if (xpText != null) xpText.text = $"XP : {mm.XP}";
+        }
+
+        private static void AnchorLeft(RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(0, 0.5f);
+            rt.anchorMax = new Vector2(0, 0.5f);
+            rt.pivot = new Vector2(0, 0.5f);
+        }
+
+        private static void AnchorRight(RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(1, 0.5f);
+            rt.anchorMax = new Vector2(1, 0.5f);
+            rt.pivot = new Vector2(1, 0.5f);
         }
 
         private TextMeshProUGUI MakeLabel(GameObject parent, string name, Vector2 pos, Vector2 size)
