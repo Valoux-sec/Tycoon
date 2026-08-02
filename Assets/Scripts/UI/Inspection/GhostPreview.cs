@@ -22,6 +22,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private float currentAlpha = 0f;
         private Color ghostColor = new Color(0.25f, 0.9f, 1f);
         private InspectionTarget target;
+        private Transform trackedVisual;
 
         private void Update()
         {
@@ -41,6 +42,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
 
             this.target = target;
+            trackedVisual = ResolveTrackedVisual();
 
             if (ghost == null)
             {
@@ -72,6 +74,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 buildRoutine = null;
             }
             showing = false;
+            trackedVisual = null;
             if (ghost != null) ghost.SetActive(false);
         }
 
@@ -79,6 +82,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             if (target == null)
                 return ghost != null ? ghost.transform.position : transform.position;
+
+            if (trackedVisual != null)
+                return trackedVisual.position;
 
             if (IsometricSetup.Instance != null)
             {
@@ -88,6 +94,15 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
 
             return target.position;
+        }
+
+        private Transform ResolveTrackedVisual()
+        {
+            if (target == null || IsometricSetup.Instance == null) return null;
+            var root = IsometricSetup.Instance.ResolveWorkbenchTransform(target.benchId);
+            if (root == null) return null;
+            var model = root.Find("BenchModel");
+            return model != null ? model : root;
         }
 
         public void PlayBuildAnimation()
