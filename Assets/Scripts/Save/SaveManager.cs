@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
+using System;
 using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
+using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.Systems;
 
@@ -45,7 +47,11 @@ namespace ElectronicsRepairTycoon.Save
         /// </summary>
         public void SaveGame()
         {
-            SaveData data = new SaveData();
+            SaveData data = new SaveData
+            {
+                saveVersion = SaveData.CurrentVersion,
+                lastSaveUtcTicks = DateTime.UtcNow.Ticks
+            };
 
             // Gather player data from MoneyManager. During Editor play-mode exit the
             // singleton may already be torn down when OnApplicationQuit fires; fall back
@@ -80,8 +86,42 @@ namespace ElectronicsRepairTycoon.Save
             }
 
             string json = JsonUtility.ToJson(data, true);
-            File.WriteAllText(saveFilePath, json);
-            Debug.Log($"Game saved to: {saveFilePath}");
+            string tempPath = saveFilePath + ".tmp";
+            string backupPath = saveFilePath + ".bak";
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(saveFilePath));
+                File.WriteAllText(tempPath, json);
+                if (File.Exists(saveFilePath))
+                {
+                    try
+                    {
+                        File.Replace(tempPath, saveFilePath, backupPath, true);
+                    }
+                    catch (IOException)
+                    {
+                        File.Copy(saveFilePath, backupPath, true);
+                        File.Delete(saveFilePath);
+                        File.Move(tempPath, saveFilePath);
+                    }
+                    catch (PlatformNotSupportedException)
+                    {
+                        File.Copy(saveFilePath, backupPath, true);
+                        File.Delete(saveFilePath);
+                        File.Move(tempPath, saveFilePath);
+                    }
+                }
+                else
+                {
+                    File.Move(tempPath, saveFilePath);
+                }
+                Debug.Log($"Game saved to: {saveFilePath}");
+            }
+            catch (Exception ex)
+            {
+                if (File.Exists(tempPath)) File.Delete(tempPath);
+                Debug.LogError($"[Dbg][Save] Écriture impossible : {ex.Message}");
+            }
         }
 
         /// <summary>
@@ -121,16 +161,21 @@ namespace ElectronicsRepairTycoon.Save
         /// <returns>True if load was successful, false otherwise.</returns>
         public bool LoadGame()
         {
-            if (!File.Exists(saveFilePath))
-            {
-                Debug.Log("No save file found.");
-                return false;
-            }
-
             try
             {
-                string json = File.ReadAllText(saveFilePath);
-                SaveData data = JsonUtility.FromJson<SaveData>(json);
+                SaveData data = ReadSaveData(saveFilePath);
+                if (data == null)
+                {
+                    string backupPath = saveFilePath + ".bak";
+                    data = ReadSaveData(backupPath);
+                    if (data != null)
+                        Debug.LogWarning("[Dbg][Save] Sauvegarde principale illisible, restauration depuis .bak.");
+                }
+                if (data == null)
+                {
+                    Debug.LogError("[Dbg][Save] Sauvegarde vide ou illisible.");
+                    return false;
+                }
                 LastLoadedData = data;
                 Building.ResetRepairRegistry();
                 ClientVisual.ResetCounterRegistry();
@@ -176,7 +221,9 @@ namespace ElectronicsRepairTycoon.Save
                     }
                 }
 
+                ApplyOfflineProgress(data);
                 RunPostLoadSync();
+                SaveGame();
 
                 Debug.Log("Game loaded successfully.");
                 return true;
@@ -186,6 +233,110 @@ namespace ElectronicsRepairTycoon.Save
                 Debug.LogError($"Failed to load game: {e.Message}");
                 return false;
             }
+        }
+
+        private SaveData ReadSaveData(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            try
+            {
+                string json = File.ReadAllText(path);
+                var data = JsonUtility.FromJson<SaveData>(json);
+                if (data == null) return null;
+                if (data.saveVersion <= 0) data.saveVersion = 1;
+                if (data.saveVersion > SaveData.CurrentVersion) return null;
+                return data;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Dbg][Save] Lecture impossible ({Path.GetFileName(path)}) : {ex.Message}");
+                return null;
+            }
+        }
+
+        private void ApplyOfflineProgress(SaveData data)
+        {
+            if (data == null || data.lastSaveUtcTicks <= 0 || MoneyManager.Instance == null)
+                return;
+
+            DateTime savedAt;
+            try
+            {
+                savedAt = new DateTime(data.lastSaveUtcTicks, DateTimeKind.Utc);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return;
+            }
+
+            double elapsedSeconds = Math.Max(0d, (DateTime.UtcNow - savedAt).TotalSeconds);
+            double cappedSeconds = Math.Min(elapsedSeconds, 4d * 60d * 60d);
+            if (cappedSeconds < 30d)
+                return;
+
+            var benchesInScene = FindObjectsByType<Building>(FindObjectsInactive.Exclude);
+            bool hasHiredEmployees = EmployeeManager.Instance != null
+                && EmployeeManager.Instance.GetHiredEmployees().Count > 0;
+            bool freeAgentAlreadyExpected = !hasHiredEmployees;
+            int staffedBenches = 0;
+            bool countedFreeAgent = false;
+            foreach (var bench in benchesInScene)
+            {
+                if (bench == null || !bench.IsUnlocked) continue;
+                string employeeId = EmployeeManager.Instance?.GetEmployeeAssignedToBench(bench.BuildingId);
+                if (string.IsNullOrEmpty(employeeId)) employeeId = bench.AssignedEmployeeId;
+
+                if (employeeId == "free_agent" && !hasHiredEmployees)
+                {
+                    if (!countedFreeAgent)
+                    {
+                        staffedBenches++;
+                        countedFreeAgent = true;
+                    }
+                    continue;
+                }
+
+                bool staffed = EmployeeManager.Instance != null
+                    && EmployeeManager.Instance.GetEmployeeById(employeeId) != null;
+                if (!staffed && freeAgentAlreadyExpected && !countedFreeAgent)
+                {
+                    staffed = true;
+                    countedFreeAgent = true;
+                }
+                if (staffed) staffedBenches++;
+            }
+
+            if (staffedBenches == 0)
+                return;
+
+            double repairsPerMinute = Math.Max(0.25d, staffedBenches * 0.75d);
+            double estimatedRepairs = Math.Min(120d, cappedSeconds / 60d * repairsPerMinute);
+            if (StockManager.Instance != null)
+                estimatedRepairs = Math.Min(estimatedRepairs, StockManager.Instance.GetStockForCategory(DeviceCategory.Smartphone));
+            int simulatedRepairs = Mathf.Max(0, Mathf.FloorToInt((float)estimatedRepairs));
+            if (simulatedRepairs <= 0)
+                return;
+            if (StockManager.Instance != null)
+                simulatedRepairs = StockManager.Instance.ConsumePartsForCategory(DeviceCategory.Smartphone, simulatedRepairs);
+            if (simulatedRepairs <= 0)
+                return;
+            estimatedRepairs = simulatedRepairs;
+            for (int i = 0; i < simulatedRepairs; i++)
+            {
+                MoneyManager.Instance.IncrementRepairsCompleted();
+                MoneyManager.Instance.IncrementClientsServed();
+                ProgressionManager.Instance?.ReportOfflineRepairForContracts();
+            }
+            double offlineMoney = estimatedRepairs * 35d;
+            float offlineReputation = (float)(estimatedRepairs * 0.08d);
+            int offlineXp = Mathf.RoundToInt((float)(estimatedRepairs * 4d));
+
+            MoneyManager.Instance.AddMoney(offlineMoney);
+            MoneyManager.Instance.AddReputation(offlineReputation);
+            MoneyManager.Instance.AddXP(offlineXp);
+            data.lastSaveUtcTicks = DateTime.UtcNow.Ticks;
+            LastLoadedData = data;
+            Debug.Log($"[Dbg][Idle] Offline progress: {estimatedRepairs:F0} repairs, +{offlineMoney:F0}€, +{offlineReputation:F1} réputation, +{offlineXp} XP.");
         }
 
         /// <summary>

@@ -1393,7 +1393,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b20835437cd415d439df24b4dcc3c867, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Managers.MoneyManager
-  startingMoney: 500
+  startingMoney: 750
   startingReputation: 10
   startingLevel: 1
 --- !u!114 &988271836
