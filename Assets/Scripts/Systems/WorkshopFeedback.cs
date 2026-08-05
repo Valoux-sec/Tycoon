@@ -10,7 +10,7 @@ namespace ElectronicsRepairTycoon.Systems
         private AudioClip successClip;
         private AudioClip deliveryClip;
         private AudioClip warningClip;
-        private WorkshopOperationsManager subscribedOperations;
+        private WorkshopOperationsSystem subscribedOperations;
         private string message;
         private float messageUntil;
         private GUIStyle style;
@@ -61,7 +61,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void BindOperations()
         {
-            var operations = WorkshopOperationsManager.Instance;
+            var operations = WorkshopOperationsSystem.Instance;
             if (operations == null || subscribedOperations == operations) return;
             UnbindOperations();
             subscribedOperations = operations;
@@ -70,6 +70,9 @@ namespace ElectronicsRepairTycoon.Systems
             subscribedOperations.OnMarketEventStarted += OnMarketEventStarted;
             subscribedOperations.OnCertificationUnlocked += OnCertificationUnlocked;
             subscribedOperations.OnObjectiveCompleted += OnObjectiveCompleted;
+            subscribedOperations.OnMilestoneUnlocked += OnMilestoneUnlocked;
+            subscribedOperations.OnBadgeUnlocked += OnBadgeUnlocked;
+            subscribedOperations.OnOfflineSummaryReady += OnOfflineSummaryReady;
         }
 
         private void UnbindOperations()
@@ -80,6 +83,9 @@ namespace ElectronicsRepairTycoon.Systems
             subscribedOperations.OnMarketEventStarted -= OnMarketEventStarted;
             subscribedOperations.OnCertificationUnlocked -= OnCertificationUnlocked;
             subscribedOperations.OnObjectiveCompleted -= OnObjectiveCompleted;
+            subscribedOperations.OnMilestoneUnlocked -= OnMilestoneUnlocked;
+            subscribedOperations.OnBadgeUnlocked -= OnBadgeUnlocked;
+            subscribedOperations.OnOfflineSummaryReady -= OnOfflineSummaryReady;
             subscribedOperations = null;
         }
 
@@ -133,6 +139,21 @@ namespace ElectronicsRepairTycoon.Systems
         private void OnObjectiveCompleted(string objectiveId)
         {
             Show($"Objectif terminé · +150 €", successClip);
+        }
+
+        private void OnMilestoneUnlocked(string milestoneId)
+        {
+            Show($"Jalon débloqué · {milestoneId}", successClip);
+        }
+
+        private void OnBadgeUnlocked(string badgeId)
+        {
+            Show($"Badge obtenu · {badgeId}", successClip);
+        }
+
+        private void OnOfflineSummaryReady(string summary)
+        {
+            Show($"Retour à l'atelier · {summary}", deliveryClip);
         }
 
         public void ShowWarning(string text)

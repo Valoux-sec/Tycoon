@@ -118,8 +118,8 @@ namespace ElectronicsRepairTycoon.Managers
             spawnTimer -= deltaTime;
             if (spawnTimer <= 0)
             {
-                float demandMultiplier = WorkshopOperationsManager.Instance != null
-                    ? Mathf.Max(1f, WorkshopOperationsManager.Instance.DemandMultiplier)
+                float demandMultiplier = WorkshopOperationsSystem.Instance != null
+                    ? Mathf.Max(1f, WorkshopOperationsSystem.Instance.DemandMultiplier)
                     : 1f;
                 spawnTimer = effectiveSpawnInterval / demandMultiplier;
                 TrySpawnCustomer();
@@ -146,7 +146,7 @@ namespace ElectronicsRepairTycoon.Managers
                     {
                         MoneyManager.Instance.AddReputation(-2.0f); // penalty for leaving
                     }
-                    WorkshopOperationsManager.Instance?.ReportCustomerLost();
+                    WorkshopOperationsSystem.Instance?.ReportCustomerLost();
                     activeCustomers.RemoveAt(i);
                     changed = true;
                 }
@@ -232,9 +232,9 @@ namespace ElectronicsRepairTycoon.Managers
                 {
                     preferred.Add(d);
                 }
-                if (WorkshopOperationsManager.Instance != null
-                    && !string.IsNullOrEmpty(WorkshopOperationsManager.Instance.ActiveMarketEventId)
-                    && d.category == WorkshopOperationsManager.Instance.ActiveEventCategory)
+                if (WorkshopOperationsSystem.Instance != null
+                    && !string.IsNullOrEmpty(WorkshopOperationsSystem.Instance.ActiveMarketEventId)
+                    && d.category == WorkshopOperationsSystem.Instance.ActiveEventCategory)
                 {
                     preferred.Add(d);
                 }
