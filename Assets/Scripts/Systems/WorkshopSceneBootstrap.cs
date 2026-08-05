@@ -101,11 +101,11 @@ namespace ElectronicsRepairTycoon.Systems
                 stockGo.AddComponent<StockManager>();
             }
 
-            if (FindAnyObjectByType<WorkshopOperationsManager>() == null)
+            if (FindAnyObjectByType<WorkshopOperationsSystem>() == null)
             {
-                var operationsGo = new GameObject("WorkshopOperationsManager");
+                var operationsGo = new GameObject("WorkshopOperationsSystem");
                 operationsGo.transform.SetParent(transform);
-                operationsGo.AddComponent<WorkshopOperationsManager>();
+                operationsGo.AddComponent<WorkshopOperationsSystem>();
             }
         }
 
