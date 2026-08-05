@@ -88,6 +88,20 @@ namespace ElectronicsRepairTycoon.Save
         public List<string> collectionIds = new List<string>();
         public List<string> departmentIds = new List<string>();
         public List<int> repairedCategoryIndices = new List<int>();
+        public List<string> milestoneIds = new List<string>();
+        public List<string> badgeIds = new List<string>();
+        public List<string> encyclopediaDeviceIds = new List<string>();
+        public int prestigeLevel;
+        public int prestigePoints;
+        public int wordOfMouthCount;
+        public float wordOfMouthRemainingSeconds;
+        public string lastReviewText;
+        public string lastReviewRating;
+        public int offlineRepairs;
+        public int offlineClients;
+        public double offlineMoney;
+        public float offlineReputation;
+        public int offlineContracts;
     }
 
     [Serializable]

@@ -336,6 +336,12 @@ namespace ElectronicsRepairTycoon.Save
             MoneyManager.Instance.AddXP(offlineXp);
             data.lastSaveUtcTicks = DateTime.UtcNow.Ticks;
             LastLoadedData = data;
+            WorkshopOperationsSystem.Instance?.RecordOfflineProgress(
+                simulatedRepairs,
+                simulatedRepairs,
+                offlineMoney,
+                offlineReputation,
+                0);
             Debug.Log($"[Dbg][Idle] Offline progress: {estimatedRepairs:F0} repairs, +{offlineMoney:F0}€, +{offlineReputation:F1} réputation, +{offlineXp} XP.");
         }
 

@@ -310,10 +310,11 @@ namespace ElectronicsRepairTycoon.Buildings
             }
             if (device != null)
             {
-                WorkshopOperationsManager.Instance?.ReportRepairCompleted(
+                WorkshopOperationsSystem.Instance?.ReportRepairCompleted(
                     device.category,
                     qualityModifier,
-                    customer != null ? customer.satisfaction : 1f);
+                    customer != null ? customer.satisfaction : 1f,
+                    activeJob.deviceDataId);
             }
 
             LastCompletedPayout = netPayout;

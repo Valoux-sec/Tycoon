@@ -46,6 +46,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Button contractTabButton;
         private Button stockTabButton;
         private Button operationsTabButton;
+        private WorkshopOperationsSystem subscribedOperations;
         private GameObject confirmPanel;
         private TextMeshProUGUI confirmTitleText;
         private TextMeshProUGUI confirmPriceText;
@@ -83,8 +84,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnProgressionChanged += RefreshMenu;
                 ProgressionManager.Instance.OnShopLevelChanged += OnShopLevelChanged;
             }
-            if (WorkshopOperationsManager.Instance != null)
-                WorkshopOperationsManager.Instance.OnOperationsChanged += OnOperationsChanged;
+            BindOperations();
 
             RefreshStats();
             RefreshMenu();
@@ -105,8 +105,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnProgressionChanged -= RefreshMenu;
                 ProgressionManager.Instance.OnShopLevelChanged -= OnShopLevelChanged;
             }
-            if (WorkshopOperationsManager.Instance != null)
-                WorkshopOperationsManager.Instance.OnOperationsChanged -= OnOperationsChanged;
+            UnbindOperations();
         }
 
         private void OnMoneyChanged(double money)
@@ -127,6 +126,22 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             if (menuOpen && currentTab == MenuTab.Operations)
                 RefreshMenu();
+        }
+
+        private void BindOperations()
+        {
+            var operations = WorkshopOperationsSystem.Instance;
+            if (operations == null || subscribedOperations == operations) return;
+            UnbindOperations();
+            subscribedOperations = operations;
+            subscribedOperations.OnOperationsChanged += OnOperationsChanged;
+        }
+
+        private void UnbindOperations()
+        {
+            if (subscribedOperations == null) return;
+            subscribedOperations.OnOperationsChanged -= OnOperationsChanged;
+            subscribedOperations = null;
         }
 
         private void CreateCanvas()
@@ -156,6 +171,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void Update()
         {
+            BindOperations();
             var size = new Vector2Int(Screen.width, Screen.height);
             Rect safe = Screen.safeArea;
             float sf = canvas != null ? canvas.scaleFactor : 0f;
@@ -478,7 +494,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (menuPanel == null) return;
 
             var pm = ProgressionManager.Instance;
-            if (pm?.content == null) return;
+            if (currentTab != MenuTab.Operations && pm?.content == null) return;
 
             double money = MoneyManager.Instance != null ? MoneyManager.Instance.Money : 0;
 
@@ -555,7 +571,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void RefreshOperationsRows(double money)
         {
-            var operations = WorkshopOperationsManager.Instance;
+            var operations = WorkshopOperationsSystem.Instance;
             if (operations == null) return;
 
             var status = CreateActionRow("Operations_Status", operations.GetStatusSummary(),
@@ -589,6 +605,27 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 $"{operations.ObjectiveProgress}/{operations.ObjectiveTarget} · cycle {operations.ObjectiveCycle + 1}",
                 true, false, "—", null, menuRows.Count, "Récompense 150 €");
             menuRows.Add(objective);
+
+            var bottleneck = CreateActionRow("Operations_Bottleneck", "État de l’atelier",
+                operations.GetBottleneckSummary(), true, false,
+                "—", null, menuRows.Count, "Diagnostic");
+            menuRows.Add(bottleneck);
+
+            var review = CreateActionRow("Operations_Review", "Dernier avis client",
+                string.IsNullOrEmpty(operations.LastReviewRating) ? "Aucun avis" : operations.LastReviewRating,
+                true, false, "—", null, menuRows.Count, "Bouche-à-oreille actif");
+            menuRows.Add(review);
+
+            var offline = CreateActionRow("Operations_Offline", "Dernière session hors ligne",
+                $"{operations.OfflineRepairs} réparations · +{operations.OfflineMoney:F0} € · {operations.OfflineClients} clients",
+                true, false, "—", null, menuRows.Count, "Résumé sauvegardé");
+            menuRows.Add(offline);
+
+            var prestige = CreateActionRow("Operations_Prestige", $"Prestige niveau {operations.PrestigeLevel}",
+                operations.CanPrestige() ? "100 réparations + réputation 100" : "Objectif de prestige non atteint",
+                false, operations.CanPrestige(), "Prestiger",
+                () => operations.Prestige(), menuRows.Count, "Verrouillé");
+            menuRows.Add(prestige);
         }
 
         private void RefreshSystemRows()
