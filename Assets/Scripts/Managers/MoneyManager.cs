@@ -35,7 +35,7 @@ namespace ElectronicsRepairTycoon.Managers
         public static int SavedRepairsCompletedCount => savedRepairsCompletedCount;
 
         [Header("Initial Player Stats")]
-        [SerializeField] private double startingMoney = 500.0;
+        [SerializeField] private double startingMoney = 750.0;
         [SerializeField] private float startingReputation = 10.0f;
         [SerializeField] private int startingLevel = 1;
 

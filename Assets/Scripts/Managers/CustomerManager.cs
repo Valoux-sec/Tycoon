@@ -19,7 +19,7 @@ namespace ElectronicsRepairTycoon.Managers
         [SerializeField] private List<DeviceData> possibleDevices = new List<DeviceData>();
 
         [Header("Base Spawn (scaled by reputation)")]
-        [SerializeField] private float baseSpawnInterval = 15f;
+        [SerializeField] private float baseSpawnInterval = 12f;
         [SerializeField] private float minSpawnInterval = 3f;
         [SerializeField] private int baseMaxQueue = 5;
         [SerializeField] private int maxQueuePer10Rep = 1; // +1 slot every 10 reputation
@@ -118,7 +118,10 @@ namespace ElectronicsRepairTycoon.Managers
             spawnTimer -= deltaTime;
             if (spawnTimer <= 0)
             {
-                spawnTimer = effectiveSpawnInterval;
+                float demandMultiplier = WorkshopOperationsManager.Instance != null
+                    ? Mathf.Max(1f, WorkshopOperationsManager.Instance.DemandMultiplier)
+                    : 1f;
+                spawnTimer = effectiveSpawnInterval / demandMultiplier;
                 TrySpawnCustomer();
             }
 
@@ -143,6 +146,7 @@ namespace ElectronicsRepairTycoon.Managers
                     {
                         MoneyManager.Instance.AddReputation(-2.0f); // penalty for leaving
                     }
+                    WorkshopOperationsManager.Instance?.ReportCustomerLost();
                     activeCustomers.RemoveAt(i);
                     changed = true;
                 }
@@ -178,12 +182,21 @@ namespace ElectronicsRepairTycoon.Managers
             string[] namePool = isFemale ? femaleCustomerNames : maleCustomerNames;
             string randomName = namePool[UnityEngine.Random.Range(0, namePool.Length)];
             int level = UnityEngine.Random.Range(1, 5);
-            float patience = UnityEngine.Random.Range(45.0f, 90.0f);
+            var segment = ProgressionManager.Instance?.GetRandomClientSegment();
+            float patience = UnityEngine.Random.Range(45.0f, 90.0f)
+                * (segment != null ? Mathf.Max(0.5f, segment.patienceMultiplier) : 1f);
 
             Customer newCustomer = new Customer(id, randomName, level, patience, isFemale);
+            if (segment != null)
+            {
+                newCustomer.segmentId = segment.id;
+                newCustomer.budgetMultiplier = Mathf.Max(0.1f, (float)segment.budgetMultiplier);
+                newCustomer.patienceMultiplier = Mathf.Max(0.1f, segment.patienceMultiplier);
+                newCustomer.reputationRewardMultiplier = Mathf.Max(0.1f, segment.reputationRewardMultiplier);
+            }
 
             // Add an unlocked random device
-            DeviceData targetDevice = GetRandomUnlockedDevice();
+            DeviceData targetDevice = GetRandomUnlockedDevice(segment);
             if (targetDevice != null)
             {
                 newCustomer.deviceDataIds.Add(targetDevice.name);
@@ -201,24 +214,36 @@ namespace ElectronicsRepairTycoon.Managers
         /// Returns a random device from the pool of unlocked device categories.
         /// Returns null when no devices are unlocked yet.
         /// </summary>
-        private DeviceData GetRandomUnlockedDevice()
+        private DeviceData GetRandomUnlockedDevice(ClientSegmentDef segment)
         {
             if (possibleDevices == null) return null;
 
             List<DeviceData> unlocked = new List<DeviceData>();
+            List<DeviceData> preferred = new List<DeviceData>();
             foreach (var d in possibleDevices)
             {
                 if (d == null) continue;
-                if (UpgradeManager.Instance == null || UpgradeManager.Instance.IsCategoryUnlocked(d.category))
+                if (UpgradeManager.Instance != null && !UpgradeManager.Instance.IsCategoryUnlocked(d.category))
+                    continue;
+
+                unlocked.Add(d);
+                if (segment != null && segment.preferredDeviceCategories != null
+                    && Array.IndexOf(segment.preferredDeviceCategories, d.category) >= 0)
                 {
-                    unlocked.Add(d);
+                    preferred.Add(d);
+                }
+                if (WorkshopOperationsManager.Instance != null
+                    && !string.IsNullOrEmpty(WorkshopOperationsManager.Instance.ActiveMarketEventId)
+                    && d.category == WorkshopOperationsManager.Instance.ActiveEventCategory)
+                {
+                    preferred.Add(d);
                 }
             }
 
+            if (preferred.Count > 0 && UnityEngine.Random.value < 0.75f)
+                return preferred[UnityEngine.Random.Range(0, preferred.Count)];
             if (unlocked.Count > 0)
-            {
                 return unlocked[UnityEngine.Random.Range(0, unlocked.Count)];
-            }
             return null;
         }
 
@@ -259,6 +284,10 @@ namespace ElectronicsRepairTycoon.Managers
                     maxPatience = c.maxPatience,
                     currentPatience = c.currentPatience,
                     satisfaction = c.satisfaction,
+                    segmentId = c.segmentId,
+                    budgetMultiplier = c.budgetMultiplier,
+                    patienceMultiplier = c.patienceMultiplier,
+                    reputationRewardMultiplier = c.reputationRewardMultiplier,
                     deviceDataIds = new List<string>(c.deviceDataIds)
                 });
             }
@@ -271,9 +300,14 @@ namespace ElectronicsRepairTycoon.Managers
             foreach (var cState in savedCustomers)
             {
                 if (cState == null) continue;
-                Customer c = new Customer(cState.id, cState.customerName, cState.level, cState.maxPatience, cState.isFemale);
-                c.currentPatience = cState.currentPatience;
+                float maxPatience = cState.maxPatience > 0f ? cState.maxPatience : 60f;
+                Customer c = new Customer(cState.id, cState.customerName, cState.level, maxPatience, cState.isFemale);
+                c.currentPatience = Mathf.Clamp(cState.currentPatience > 0f ? cState.currentPatience : maxPatience, 0f, maxPatience);
                 c.satisfaction = cState.satisfaction;
+                c.segmentId = string.IsNullOrEmpty(cState.segmentId) ? "segment_individuals" : cState.segmentId;
+                c.budgetMultiplier = cState.budgetMultiplier > 0f ? cState.budgetMultiplier : 1f;
+                c.patienceMultiplier = cState.patienceMultiplier > 0f ? cState.patienceMultiplier : 1f;
+                c.reputationRewardMultiplier = cState.reputationRewardMultiplier > 0f ? cState.reputationRewardMultiplier : 1f;
                 c.deviceDataIds = new List<string>(cState.deviceDataIds ?? new List<string>());
                 activeCustomers.Add(c);
             }

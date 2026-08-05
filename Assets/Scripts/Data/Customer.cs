@@ -13,7 +13,11 @@ namespace ElectronicsRepairTycoon.Data
         public int level;
         public float maxPatience = 60f;
         public float currentPatience = 60f;
-        public float satisfaction = 1.0f; // from 0.0 to 1.0
+        public float satisfaction = 1.0f;
+        public string segmentId;
+        public float budgetMultiplier = 1f;
+        public float patienceMultiplier = 1f;
+        public float reputationRewardMultiplier = 1f;
 
         // Device IDs they brought for repair
         public List<string> deviceDataIds = new List<string>();
@@ -33,6 +37,10 @@ namespace ElectronicsRepairTycoon.Data
             this.maxPatience = patience;
             this.currentPatience = patience;
             this.satisfaction = 1.0f;
+            this.segmentId = "segment_individuals";
+            this.budgetMultiplier = 1f;
+            this.patienceMultiplier = 1f;
+            this.reputationRewardMultiplier = 1f;
             this.deviceDataIds = new List<string>();
         }
     }

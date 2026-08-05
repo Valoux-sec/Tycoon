@@ -6,6 +6,9 @@ namespace ElectronicsRepairTycoon.Save
     [Serializable]
     public class SaveData
     {
+        public const int CurrentVersion = 3;
+        public int saveVersion = CurrentVersion;
+
         // Player core stats
         public double money;
         public float reputation;
@@ -15,6 +18,7 @@ namespace ElectronicsRepairTycoon.Save
         public int employeesCount;
         public int clientsServedCount;
         public int repairsCompletedCount;
+        public long lastSaveUtcTicks;
 
         // Upgrades
         public List<string> purchasedUpgradeIds = new List<string>();
@@ -50,6 +54,39 @@ namespace ElectronicsRepairTycoon.Save
         public List<string> completedContractIds = new List<string>();
         public List<string> contractProgressKeys = new List<string>();
         public List<int> contractProgressValues = new List<int>();
+        public List<float> activeContractRemainingSeconds = new List<float>();
+
+        // Parts inventory and deliveries
+        public List<string> partStockKeys = new List<string>();
+        public List<int> partStockValues = new List<int>();
+        public List<string> pendingPartOrderIds = new List<string>();
+        public List<int> pendingPartOrderQuantities = new List<int>();
+        public List<float> pendingPartOrderRemainingSeconds = new List<float>();
+        public bool stockInitialized;
+
+        // Workshop operations: quality, reviews, warranty, marketing and long-term goals
+        public float workshopSatisfaction = 0.72f;
+        public float qualityScore = 0.7f;
+        public float averageReviewRating;
+        public int reviewsReceived;
+        public int successfulRepairs;
+        public int warrantyClaims;
+        public int returnedDevices;
+        public int workshopBranches = 1;
+        public int objectiveProgress;
+        public int objectiveTarget = 5;
+        public int objectiveCycle;
+        public int pendingWarrantyClaims;
+        public float warrantyTimer;
+        public float activeMarketingRemainingSeconds;
+        public float marketingDemandMultiplier = 1f;
+        public string activeMarketEventId;
+        public int activeEventCategoryIndex;
+        public float activeMarketEventRemainingSeconds;
+        public List<string> certificationIds = new List<string>();
+        public List<string> collectionIds = new List<string>();
+        public List<string> departmentIds = new List<string>();
+        public List<int> repairedCategoryIndices = new List<int>();
     }
 
     [Serializable]
@@ -83,6 +120,10 @@ namespace ElectronicsRepairTycoon.Save
         public float maxPatience;
         public float currentPatience;
         public float satisfaction;
+        public string segmentId;
+        public float budgetMultiplier = 1f;
+        public float patienceMultiplier = 1f;
+        public float reputationRewardMultiplier = 1f;
         public List<string> deviceDataIds = new List<string>();
     }
 
@@ -95,6 +136,12 @@ namespace ElectronicsRepairTycoon.Save
         public float baseRepairTime;
         public float remainingRepairTime;
         public double repairPrice;
+        public double quotedPrice;
+        public double materialCost;
+        public string requiredPartId;
+        public string diagnosticSummary;
+        public float diagnosticConfidence;
+        public bool quoteAccepted;
         public int state; // Maps to RepairState enum
     }
 

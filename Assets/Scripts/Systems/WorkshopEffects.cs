@@ -103,7 +103,7 @@ namespace ElectronicsRepairTycoon.Systems
         private void OnRepairComplete(Building bench)
         {
             Vector3 pos = bench.transform.position + new Vector3(0, 1f, 0);
-            ShowFloatingText(pos, $"+{bench.ActiveJob?.repairPrice ?? 120:F0}\u20AC", Color.green);
+            ShowFloatingText(pos, $"+{bench.LastCompletedPayout:F0}\u20AC", Color.green);
             ShowStars(pos);
         }
     }

@@ -1,0 +1,190 @@
+using UnityEngine;
+using ElectronicsRepairTycoon.Buildings;
+using ElectronicsRepairTycoon.Managers;
+
+namespace ElectronicsRepairTycoon.Systems
+{
+    public class WorkshopFeedback : MonoBehaviour
+    {
+        private AudioSource audioSource;
+        private AudioClip successClip;
+        private AudioClip deliveryClip;
+        private AudioClip warningClip;
+        private WorkshopOperationsManager subscribedOperations;
+        private string message;
+        private float messageUntil;
+        private GUIStyle style;
+
+        private void Awake()
+        {
+            audioSource = gameObject.AddComponent<AudioSource>();
+            audioSource.playOnAwake = false;
+            successClip = CreateTone("FeedbackSuccess", 880f, 0.16f);
+            deliveryClip = CreateTone("FeedbackDelivery", 620f, 0.14f);
+            warningClip = CreateTone("FeedbackWarning", 240f, 0.2f);
+        }
+
+        private void Start()
+        {
+            Building.OnAnyRepairCompleted += OnRepairCompleted;
+            Building.OnAnyRepairStarted += OnRepairStarted;
+            if (ProgressionManager.Instance != null)
+            {
+                ProgressionManager.Instance.OnContractCompleted += OnContractCompleted;
+                ProgressionManager.Instance.OnContractExpired += OnContractExpired;
+            }
+            if (StockManager.Instance != null)
+            {
+                StockManager.Instance.OnOrderDelivered += OnOrderDelivered;
+            }
+            BindOperations();
+        }
+
+        private void OnDestroy()
+        {
+            Building.OnAnyRepairCompleted -= OnRepairCompleted;
+            Building.OnAnyRepairStarted -= OnRepairStarted;
+            if (ProgressionManager.Instance != null)
+            {
+                ProgressionManager.Instance.OnContractCompleted -= OnContractCompleted;
+                ProgressionManager.Instance.OnContractExpired -= OnContractExpired;
+            }
+            if (StockManager.Instance != null)
+                StockManager.Instance.OnOrderDelivered -= OnOrderDelivered;
+            UnbindOperations();
+        }
+
+        private void Update()
+        {
+            BindOperations();
+        }
+
+        private void BindOperations()
+        {
+            var operations = WorkshopOperationsManager.Instance;
+            if (operations == null || subscribedOperations == operations) return;
+            UnbindOperations();
+            subscribedOperations = operations;
+            subscribedOperations.OnReviewReceived += OnReviewReceived;
+            subscribedOperations.OnWarrantyClaim += OnWarrantyClaim;
+            subscribedOperations.OnMarketEventStarted += OnMarketEventStarted;
+            subscribedOperations.OnCertificationUnlocked += OnCertificationUnlocked;
+            subscribedOperations.OnObjectiveCompleted += OnObjectiveCompleted;
+        }
+
+        private void UnbindOperations()
+        {
+            if (subscribedOperations == null) return;
+            subscribedOperations.OnReviewReceived -= OnReviewReceived;
+            subscribedOperations.OnWarrantyClaim -= OnWarrantyClaim;
+            subscribedOperations.OnMarketEventStarted -= OnMarketEventStarted;
+            subscribedOperations.OnCertificationUnlocked -= OnCertificationUnlocked;
+            subscribedOperations.OnObjectiveCompleted -= OnObjectiveCompleted;
+            subscribedOperations = null;
+        }
+
+        private void OnRepairStarted(Building bench)
+        {
+            var job = bench != null ? bench.ActiveJob : null;
+            if (job == null) return;
+            Show($"Devis accepté · {job.quotedPrice:F0} € · {job.diagnosticSummary}", deliveryClip);
+        }
+
+        private void OnRepairCompleted(Building bench)
+        {
+            Show($"Réparation terminée · +{bench.LastCompletedPayout:F0} €", successClip);
+        }
+
+        private void OnContractCompleted(string contractId)
+        {
+            Show($"Contrat terminé · {contractId}", successClip);
+        }
+
+        private void OnContractExpired(string contractId)
+        {
+            Show($"Contrat expiré · {contractId}", warningClip);
+        }
+
+        private void OnOrderDelivered(string partId)
+        {
+            Show($"Livraison reçue · {partId}", deliveryClip);
+        }
+
+        private void OnReviewReceived(string rating)
+        {
+            Show($"Nouvel avis client · {rating}", successClip);
+        }
+
+        private void OnWarrantyClaim(string text)
+        {
+            Show(text, warningClip);
+        }
+
+        private void OnMarketEventStarted(string eventId)
+        {
+            Show($"Demande exceptionnelle · {eventId}", deliveryClip);
+        }
+
+        private void OnCertificationUnlocked(string certificationId)
+        {
+            Show($"Certification obtenue · {certificationId}", successClip);
+        }
+
+        private void OnObjectiveCompleted(string objectiveId)
+        {
+            Show($"Objectif terminé · +150 €", successClip);
+        }
+
+        public void ShowWarning(string text)
+        {
+            Show(text, warningClip);
+        }
+
+        private void Show(string text, AudioClip clip)
+        {
+            message = text;
+            messageUntil = Time.unscaledTime + 3f;
+            if (audioSource != null && clip != null)
+                audioSource.PlayOneShot(clip);
+        }
+
+        private void OnGUI()
+        {
+            if (string.IsNullOrEmpty(message) || Time.unscaledTime >= messageUntil)
+                return;
+
+            if (style == null)
+            {
+                style = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = Mathf.Max(14, Mathf.RoundToInt(Screen.height * 0.022f)),
+                    fontStyle = FontStyle.Bold
+                };
+            }
+
+            float width = Mathf.Min(Screen.width * 0.72f, 720f);
+            float height = 48f;
+            var box = new Rect((Screen.width - width) * 0.5f, 76f, width, height);
+            GUI.color = new Color(0.04f, 0.07f, 0.1f, 0.94f);
+            GUI.Box(box, GUIContent.none);
+            GUI.color = Color.white;
+            GUI.Label(box, message, style);
+        }
+
+        private static AudioClip CreateTone(string clipName, float frequency, float duration)
+        {
+            int sampleRate = 22050;
+            int sampleCount = Mathf.Max(1, Mathf.RoundToInt(sampleRate * duration));
+            var clip = AudioClip.Create(clipName, sampleCount, 1, sampleRate, false);
+            var samples = new float[sampleCount];
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float envelope = 1f - i / (float)sampleCount;
+                samples[i] = Mathf.Sin(2f * Mathf.PI * frequency * i / sampleRate) * envelope * 0.18f;
+            }
+            clip.SetData(samples, 0);
+            return clip;
+        }
+    }
+}
