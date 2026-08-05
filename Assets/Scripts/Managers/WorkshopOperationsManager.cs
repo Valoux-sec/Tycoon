@@ -352,6 +352,7 @@ namespace ElectronicsRepairTycoon.Managers
             saveData.objectiveProgress = objectiveProgress;
             saveData.objectiveTarget = objectiveTarget;
             saveData.objectiveCycle = objectiveCycle;
+            saveData.objectiveRemainingSeconds = objectiveRemainingSeconds;
             saveData.pendingWarrantyClaims = pendingWarrantyClaims;
             saveData.warrantyTimer = warrantyTimer;
             saveData.activeMarketingRemainingSeconds = marketingRemainingSeconds;
@@ -378,6 +379,9 @@ namespace ElectronicsRepairTycoon.Managers
             objectiveProgress = Mathf.Max(0, saveData.objectiveProgress);
             objectiveTarget = Mathf.Max(1, saveData.objectiveTarget <= 0 ? 5 : saveData.objectiveTarget);
             objectiveCycle = Mathf.Max(0, saveData.objectiveCycle);
+            objectiveRemainingSeconds = saveData.objectiveRemainingSeconds > 0f
+                ? saveData.objectiveRemainingSeconds
+                : 300f;
             pendingWarrantyClaims = Mathf.Max(0, saveData.pendingWarrantyClaims);
             warrantyTimer = Mathf.Max(0f, saveData.warrantyTimer);
             marketingRemainingSeconds = Mathf.Max(0f, saveData.activeMarketingRemainingSeconds);
