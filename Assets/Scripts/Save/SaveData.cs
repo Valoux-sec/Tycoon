@@ -76,6 +76,7 @@ namespace ElectronicsRepairTycoon.Save
         public int objectiveProgress;
         public int objectiveTarget = 5;
         public int objectiveCycle;
+        public float objectiveRemainingSeconds = 300f;
         public int pendingWarrantyClaims;
         public float warrantyTimer;
         public float activeMarketingRemainingSeconds;
