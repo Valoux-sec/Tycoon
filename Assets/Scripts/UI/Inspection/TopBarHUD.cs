@@ -83,6 +83,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnProgressionChanged += RefreshMenu;
                 ProgressionManager.Instance.OnShopLevelChanged += OnShopLevelChanged;
             }
+            if (WorkshopOperationsManager.Instance != null)
+                WorkshopOperationsManager.Instance.OnOperationsChanged += OnOperationsChanged;
 
             RefreshStats();
             RefreshMenu();
@@ -103,6 +105,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnProgressionChanged -= RefreshMenu;
                 ProgressionManager.Instance.OnShopLevelChanged -= OnShopLevelChanged;
             }
+            if (WorkshopOperationsManager.Instance != null)
+                WorkshopOperationsManager.Instance.OnOperationsChanged -= OnOperationsChanged;
         }
 
         private void OnMoneyChanged(double money)
@@ -119,6 +123,11 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private void OnLevelChanged(int level) => RefreshStats();
         private void OnXPChanged(int xp) => RefreshStats();
         private void OnShopLevelChanged(int levelIndex) => RefreshMenu();
+        private void OnOperationsChanged()
+        {
+            if (menuOpen && currentTab == MenuTab.Operations)
+                RefreshMenu();
+        }
 
         private void CreateCanvas()
         {
