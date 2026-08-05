@@ -15,6 +15,7 @@ namespace ElectronicsRepairTycoon.Save
         public int employeesCount;
         public int clientsServedCount;
         public int repairsCompletedCount;
+        public long lastSaveUtcTicks;
 
         // Upgrades
         public List<string> purchasedUpgradeIds = new List<string>();
@@ -83,6 +84,10 @@ namespace ElectronicsRepairTycoon.Save
         public float maxPatience;
         public float currentPatience;
         public float satisfaction;
+        public string segmentId;
+        public float budgetMultiplier = 1f;
+        public float patienceMultiplier = 1f;
+        public float reputationRewardMultiplier = 1f;
         public List<string> deviceDataIds = new List<string>();
     }
 

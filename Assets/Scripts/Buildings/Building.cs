@@ -36,6 +36,7 @@ namespace ElectronicsRepairTycoon.Buildings
         public BuildingData Data => buildingData;
         public bool IsUnlocked => isUnlocked;
         public RepairJob ActiveJob => activeJob;
+        public double LastCompletedPayout { get; private set; }
         public string AssignedEmployeeId => assignedEmployeeId;
         public string BuildingId => buildingData != null ? buildingData.id : buildingId;
 
@@ -208,18 +209,32 @@ namespace ElectronicsRepairTycoon.Buildings
             }
 
             double payout = activeJob.repairPrice;
+            var customer = CustomerManager.Instance != null
+                ? CustomerManager.Instance.GetCustomerById(activeJob.customerId)
+                : null;
+            double baseMaterialCost = 0.0;
+            if (device != null)
+            {
+                baseMaterialCost = Math.Min(device.difficulty * 5.0, payout * 0.5);
+            }
+
+            double billedPayout = payout;
+            if (customer != null)
+            {
+                billedPayout *= Mathf.Max(0.1f, customer.budgetMultiplier);
+            }
 
             // Deduct material cost from the payout rather than requiring upfront funds.
             // Cap the cost so the player always earns a net profit and never gets soft-locked.
-            double materialCost = 0.0;
-            if (device != null)
-            {
-                materialCost = Math.Min(device.difficulty * 5.0, payout * 0.5);
-            }
-            double netPayout = payout - materialCost;
+            double materialCost = Math.Min(baseMaterialCost, billedPayout * 0.5);
+            double netPayout = billedPayout - materialCost;
 
             int xpReward = device != null ? device.xpReward : 15;
             float reputationReward = device != null ? device.reputationReward : 1.5f;
+            if (customer != null)
+            {
+                reputationReward *= Mathf.Max(0.1f, customer.reputationRewardMultiplier);
+            }
 
             // Apply aggregate quality multiplier from upgrades and employees
             float qualityModifier = 1.0f;
@@ -253,14 +268,10 @@ namespace ElectronicsRepairTycoon.Buildings
                 MoneyManager.Instance.IncrementRepairsCompleted();
 
                 // Complete the customer relationship
-                if (CustomerManager.Instance != null)
+                if (CustomerManager.Instance != null && customer != null)
                 {
-                    var cust = CustomerManager.Instance.GetCustomerById(activeJob.customerId);
-                    if (cust != null)
-                    {
-                        MoneyManager.Instance.IncrementClientsServed();
-                        CustomerManager.Instance.RemoveCustomer(cust.id);
-                    }
+                    MoneyManager.Instance.IncrementClientsServed();
+                    CustomerManager.Instance.RemoveCustomer(customer.id);
                 }
             }
 
@@ -269,6 +280,8 @@ namespace ElectronicsRepairTycoon.Buildings
             {
                 ProgressionManager.Instance.ReportRepairForContracts(device.category);
             }
+
+            LastCompletedPayout = netPayout;
 
             // Notify visual effects before clearing the job
             OnRepairCompleted?.Invoke(this);

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System;
 using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Buildings;
@@ -45,7 +46,10 @@ namespace ElectronicsRepairTycoon.Save
         /// </summary>
         public void SaveGame()
         {
-            SaveData data = new SaveData();
+            SaveData data = new SaveData
+            {
+                lastSaveUtcTicks = DateTime.UtcNow.Ticks
+            };
 
             // Gather player data from MoneyManager. During Editor play-mode exit the
             // singleton may already be torn down when OnApplicationQuit fires; fall back
@@ -176,7 +180,9 @@ namespace ElectronicsRepairTycoon.Save
                     }
                 }
 
+                ApplyOfflineProgress(data);
                 RunPostLoadSync();
+                SaveGame();
 
                 Debug.Log("Game loaded successfully.");
                 return true;
@@ -186,6 +192,75 @@ namespace ElectronicsRepairTycoon.Save
                 Debug.LogError($"Failed to load game: {e.Message}");
                 return false;
             }
+        }
+
+        private void ApplyOfflineProgress(SaveData data)
+        {
+            if (data == null || data.lastSaveUtcTicks <= 0 || MoneyManager.Instance == null)
+                return;
+
+            DateTime savedAt;
+            try
+            {
+                savedAt = new DateTime(data.lastSaveUtcTicks, DateTimeKind.Utc);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return;
+            }
+
+            double elapsedSeconds = Math.Max(0d, (DateTime.UtcNow - savedAt).TotalSeconds);
+            double cappedSeconds = Math.Min(elapsedSeconds, 4d * 60d * 60d);
+            if (cappedSeconds < 30d)
+                return;
+
+            var benchesInScene = FindObjectsByType<Building>(FindObjectsInactive.Exclude);
+            bool hasHiredEmployees = EmployeeManager.Instance != null
+                && EmployeeManager.Instance.GetHiredEmployees().Count > 0;
+            bool freeAgentAlreadyExpected = !hasHiredEmployees;
+            int staffedBenches = 0;
+            bool countedFreeAgent = false;
+            foreach (var bench in benchesInScene)
+            {
+                if (bench == null || !bench.IsUnlocked) continue;
+                string employeeId = EmployeeManager.Instance?.GetEmployeeAssignedToBench(bench.BuildingId);
+                if (string.IsNullOrEmpty(employeeId)) employeeId = bench.AssignedEmployeeId;
+
+                if (employeeId == "free_agent" && !hasHiredEmployees)
+                {
+                    if (!countedFreeAgent)
+                    {
+                        staffedBenches++;
+                        countedFreeAgent = true;
+                    }
+                    continue;
+                }
+
+                bool staffed = EmployeeManager.Instance != null
+                    && EmployeeManager.Instance.GetEmployeeById(employeeId) != null;
+                if (!staffed && freeAgentAlreadyExpected && !countedFreeAgent)
+                {
+                    staffed = true;
+                    countedFreeAgent = true;
+                }
+                if (staffed) staffedBenches++;
+            }
+
+            if (staffedBenches == 0)
+                return;
+
+            double repairsPerMinute = Math.Max(0.25d, staffedBenches * 0.75d);
+            double estimatedRepairs = Math.Min(120d, cappedSeconds / 60d * repairsPerMinute);
+            double offlineMoney = estimatedRepairs * 35d;
+            float offlineReputation = (float)(estimatedRepairs * 0.08d);
+            int offlineXp = Mathf.RoundToInt((float)(estimatedRepairs * 4d));
+
+            MoneyManager.Instance.AddMoney(offlineMoney);
+            MoneyManager.Instance.AddReputation(offlineReputation);
+            MoneyManager.Instance.AddXP(offlineXp);
+            data.lastSaveUtcTicks = DateTime.UtcNow.Ticks;
+            LastLoadedData = data;
+            Debug.Log($"[Dbg][Idle] Offline progress: {estimatedRepairs:F0} repairs, +{offlineMoney:F0}€, +{offlineReputation:F1} réputation, +{offlineXp} XP.");
         }
 
         /// <summary>
