@@ -222,6 +222,7 @@ namespace ElectronicsRepairTycoon.Data
         public string description;
         public int requiredRepairs;
         public DeviceCategory requiredCategory;
+        public bool anyCategory;
         public double financialReward;
         public float reputationReward;
         public float timeLimitSeconds;
@@ -504,7 +505,7 @@ namespace ElectronicsRepairTycoon.Data
                 new ContractDef { id = "contract_macs", title = "Apple Corps", description = "Réparer 10 MacBook pour une startup branchée.", requiredRepairs = 10, requiredCategory = DeviceCategory.Laptop, financialReward = 5000, reputationReward = 30f, timeLimitSeconds = 900f, requiredUpgradeIds = new[] { "training_apple", "tool_bga" } },
                 new ContractDef { id = "contract_tvs", title = "Écrans Géants", description = "Un hôtel vous confie 5 TV à réparer.", requiredRepairs = 5, requiredCategory = DeviceCategory.TV, financialReward = 4500, reputationReward = 25f, timeLimitSeconds = 900f, requiredUpgradeIds = new[] { "training_tv" } },
                 new ContractDef { id = "contract_drones", title = "Flotte de Drones", description = "Une entreprise de livraison vous confie 15 drones.", requiredRepairs = 15, requiredCategory = DeviceCategory.Drone, financialReward = 8000, reputationReward = 40f, timeLimitSeconds = 1200f, requiredUpgradeIds = new[] { "training_drone", "machine_calibration" } },
-                new ContractDef { id = "contract_prestige", title = "Contrat Prestige", description = "Réparer 50 appareils de toutes catégories. Le défi ultime.", requiredRepairs = 50, financialReward = 25000, reputationReward = 100f, timeLimitSeconds = 1800f, requiredUpgradeIds = new[] { "research_ai_diagnostics" } },
+                new ContractDef { id = "contract_prestige", title = "Contrat Prestige", description = "Réparer 50 appareils de toutes catégories. Le défi ultime.", requiredRepairs = 50, anyCategory = true, financialReward = 25000, reputationReward = 100f, timeLimitSeconds = 1800f, requiredUpgradeIds = new[] { "research_ai_diagnostics" } },
             };
         }
 

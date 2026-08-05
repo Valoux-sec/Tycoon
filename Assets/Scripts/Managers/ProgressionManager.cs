@@ -4,10 +4,11 @@ using System.Linq;
 using UnityEngine;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Save;
+using ElectronicsRepairTycoon.Systems;
 
 namespace ElectronicsRepairTycoon.Managers
 {
-    public class ProgressionManager : MonoBehaviour, ISaveable
+    public class ProgressionManager : MonoBehaviour, ISaveable, ITickable
     {
         public static ProgressionManager Instance { get; private set; }
 
@@ -26,6 +27,7 @@ namespace ElectronicsRepairTycoon.Managers
         private List<string> activeContractIds = new List<string>();
         private List<string> completedContractIds = new List<string>();
         private Dictionary<string, int> contractProgress = new Dictionary<string, int>();
+        private Dictionary<string, float> contractRemainingSeconds = new Dictionary<string, float>();
 
         public event Action OnProgressionChanged;
         public event Action<int> OnShopLevelChanged;
@@ -35,6 +37,7 @@ namespace ElectronicsRepairTycoon.Managers
         public event Action<string> OnResearchCompleted;
         public event Action<string, int> OnContractProgressChanged;
         public event Action<string> OnContractCompleted;
+        public event Action<string> OnContractExpired;
         public event Action<string> OnSupplierActivated;
 
         public int CurrentShopLevelIndex => currentShopLevelIndex;
@@ -57,6 +60,14 @@ namespace ElectronicsRepairTycoon.Managers
                 content = ProgressionContent.CreateDefault();
             }
             EnsureStartingWorkbench();
+            if (TimeManager.Instance != null)
+                TimeManager.Instance.RegisterTickable(this);
+        }
+
+        private void OnDestroy()
+        {
+            if (TimeManager.Instance != null)
+                TimeManager.Instance.UnregisterTickable(this);
         }
 
         public void EnsureStartingWorkbench()
@@ -459,12 +470,7 @@ namespace ElectronicsRepairTycoon.Managers
             if (def == null) return false;
             if (def.availableFromStart) return true;
             if (purchasedIds.Contains(partId)) return true;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Reputation >= def.reputationRequired)
-            {
-                purchasedIds.Add(partId);
-                return true;
-            }
-            return false;
+            return MoneyManager.Instance != null && MoneyManager.Instance.Reputation >= def.reputationRequired;
         }
 
         public double GetPartCost(string partId)
@@ -525,12 +531,29 @@ namespace ElectronicsRepairTycoon.Managers
         public bool StartContract(string contractId)
         {
             if (!CanStartContract(contractId)) return false;
+            var def = FindContract(contractId);
+            if (def == null) return false;
             activeContractIds.Add(contractId);
             contractProgress[contractId] = 0;
+            contractRemainingSeconds[contractId] = Mathf.Max(1f, def.timeLimitSeconds);
             OnContractProgressChanged?.Invoke(contractId, 0);
             OnProgressionChanged?.Invoke();
             Debug.Log($"Contract started: {contractId}");
             return true;
+        }
+
+        public void ReportOfflineRepairForContracts()
+        {
+            foreach (var contractId in activeContractIds.ToList())
+            {
+                var def = FindContract(contractId);
+                if (def == null || !def.anyCategory) continue;
+                contractProgress[contractId] = contractProgress.GetValueOrDefault(contractId, 0) + 1;
+                int current = contractProgress[contractId];
+                OnContractProgressChanged?.Invoke(contractId, current);
+                if (current >= def.requiredRepairs)
+                    CompleteContract(contractId);
+            }
         }
 
         public void ReportRepairForContracts(DeviceCategory category)
@@ -539,7 +562,7 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 var def = FindContract(contractId);
                 if (def == null) continue;
-                if (def.requiredCategory != category) continue;
+                if (!def.anyCategory && def.requiredCategory != category) continue;
 
                 contractProgress[contractId] = contractProgress.GetValueOrDefault(contractId, 0) + 1;
                 int current = contractProgress[contractId];
@@ -569,6 +592,30 @@ namespace ElectronicsRepairTycoon.Managers
             OnContractCompleted?.Invoke(contractId);
             OnProgressionChanged?.Invoke();
             Debug.Log($"Contract completed: {def.title} +{def.financialReward}€");
+        }
+
+        public float GetContractRemainingSeconds(string contractId)
+        {
+            return contractRemainingSeconds.GetValueOrDefault(contractId, 0f);
+        }
+
+        public void Tick(float deltaTime)
+        {
+            if (activeContractIds.Count == 0) return;
+            foreach (var contractId in activeContractIds.ToList())
+            {
+                if (!contractRemainingSeconds.ContainsKey(contractId)) continue;
+                contractRemainingSeconds[contractId] -= deltaTime;
+                if (contractRemainingSeconds[contractId] <= 0f)
+                {
+                    activeContractIds.Remove(contractId);
+                    contractProgress.Remove(contractId);
+                    contractRemainingSeconds.Remove(contractId);
+                    Debug.Log($"[Dbg][Contract] Contrat expiré : {contractId}");
+                    OnContractExpired?.Invoke(contractId);
+                    OnProgressionChanged?.Invoke();
+                }
+            }
         }
 
         public ContractDef GetActiveContractProgress(string contractId)
@@ -642,10 +689,24 @@ namespace ElectronicsRepairTycoon.Managers
                 var def = FindSupplier(sid);
                 if (def == null) continue;
                 if (def.suppliedCategories == null || !def.suppliedCategories.Contains(category)) continue;
-                if (best == null || def.deliveryTimeMultiplier < best.deliveryTimeMultiplier)
+                if (best == null || def.discountMultiplier < best.discountMultiplier)
                     best = def;
             }
             return best;
+        }
+
+        public SupplierDef GetFastestSupplierForCategory(DeviceCategory category)
+        {
+            SupplierDef fastest = null;
+            foreach (var sid in activatedSupplierIds)
+            {
+                var def = FindSupplier(sid);
+                if (def == null) continue;
+                if (def.suppliedCategories == null || !def.suppliedCategories.Contains(category)) continue;
+                if (fastest == null || def.deliveryTimeMultiplier < fastest.deliveryTimeMultiplier)
+                    fastest = def;
+            }
+            return fastest;
         }
 
         #endregion
@@ -1173,6 +1234,9 @@ namespace ElectronicsRepairTycoon.Managers
             saveData.completedContractIds = new List<string>(completedContractIds);
             saveData.contractProgressKeys = new List<string>(contractProgress.Keys);
             saveData.contractProgressValues = new List<int>(contractProgress.Values);
+            saveData.activeContractRemainingSeconds = new List<float>();
+            foreach (var id in activeContractIds)
+                saveData.activeContractRemainingSeconds.Add(contractRemainingSeconds.GetValueOrDefault(id, 0f));
         }
 
         public void LoadState(SaveData saveData)
@@ -1204,12 +1268,23 @@ namespace ElectronicsRepairTycoon.Managers
             activeContractIds = new List<string>(saveData.activeContractIds ?? new List<string>());
             completedContractIds = new List<string>(saveData.completedContractIds ?? new List<string>());
             contractProgress = new Dictionary<string, int>();
+            contractRemainingSeconds = new Dictionary<string, float>();
 
             var progressKeys = saveData.contractProgressKeys ?? new List<string>();
             var progressValues = saveData.contractProgressValues ?? new List<int>();
             for (int i = 0; i < progressKeys.Count && i < progressValues.Count; i++)
             {
-                contractProgress[progressKeys[i]] = progressValues[i];
+                if (!string.IsNullOrEmpty(progressKeys[i]))
+                    contractProgress[progressKeys[i]] = Mathf.Max(0, progressValues[i]);
+            }
+
+            var remaining = saveData.activeContractRemainingSeconds ?? new List<float>();
+            for (int i = 0; i < activeContractIds.Count; i++)
+            {
+                var def = FindContract(activeContractIds[i]);
+                contractRemainingSeconds[activeContractIds[i]] = i < remaining.Count && remaining[i] > 0f
+                    ? remaining[i]
+                    : Mathf.Max(1f, def != null ? def.timeLimitSeconds : 600f);
             }
 
             EnsureStartingWorkbench();

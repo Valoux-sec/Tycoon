@@ -32,11 +32,14 @@ namespace ElectronicsRepairTycoon.Buildings
         public event Action<Building> OnWorkstationStateChanged;
         public event Action<float, float> OnRepairProgressChanged; // current time, max time
         public event Action<Building> OnRepairCompleted;
+        public static event Action<Building> OnAnyRepairCompleted;
+        public static event Action<Building> OnAnyRepairStarted;
 
         public BuildingData Data => buildingData;
         public bool IsUnlocked => isUnlocked;
         public RepairJob ActiveJob => activeJob;
         public double LastCompletedPayout { get; private set; }
+        public RepairJob PendingQuote => activeJob;
         public string AssignedEmployeeId => assignedEmployeeId;
         public string BuildingId => buildingData != null ? buildingData.id : buildingId;
 
@@ -155,6 +158,24 @@ namespace ElectronicsRepairTycoon.Buildings
         {
             if (activeJob != null || job == null || job.state != RepairState.Waiting) return false;
 
+            if (StockManager.Instance != null && CustomerManager.Instance != null)
+            {
+                var device = CustomerManager.Instance.FindDeviceDataByName(job.deviceDataId);
+                string reservedPartId = job.requiredPartId;
+                double stockCost = job.materialCost;
+                if (device != null && string.IsNullOrEmpty(reservedPartId)
+                    && !StockManager.Instance.TryReserveForCategory(device.category, out reservedPartId, out stockCost))
+                {
+                    Debug.LogWarning($"[Dbg][Stock] Affectation refusée : aucune pièce disponible pour {device.category}.");
+                    return false;
+                }
+                if (device != null && !string.IsNullOrEmpty(reservedPartId))
+                {
+                    job.requiredPartId = reservedPartId;
+                    job.materialCost = stockCost;
+                }
+            }
+
             activeJob = job;
             activeJob.state = RepairState.InProgress;
             if (!string.IsNullOrEmpty(activeJob.customerId))
@@ -163,6 +184,7 @@ namespace ElectronicsRepairTycoon.Buildings
             }
             OnWorkstationStateChanged?.Invoke(this);
             OnRepairProgressChanged?.Invoke(0, activeJob.baseRepairTime);
+            OnAnyRepairStarted?.Invoke(this);
             Debug.Log($"[Dbg][Repair] {BuildingId} AssignJob {job.deviceDataId} (jobId {job.jobId}) for customer {job.customerId}, duration {job.baseRepairTime}s");
             return true;
         }
@@ -181,6 +203,10 @@ namespace ElectronicsRepairTycoon.Buildings
             if (!string.IsNullOrEmpty(activeJob.customerId))
             {
                 customersInRepair.Remove(activeJob.customerId);
+            }
+            if (StockManager.Instance != null && !string.IsNullOrEmpty(activeJob.requiredPartId))
+            {
+                StockManager.Instance.ReturnReservedPart(activeJob.requiredPartId);
             }
 
             activeJob.state = RepairState.Waiting;
@@ -208,7 +234,7 @@ namespace ElectronicsRepairTycoon.Buildings
                 device = CustomerManager.Instance.FindDeviceDataByName(activeJob.deviceDataId);
             }
 
-            double payout = activeJob.repairPrice;
+            double payout = activeJob.quotedPrice > 0d ? activeJob.quotedPrice : activeJob.repairPrice;
             var customer = CustomerManager.Instance != null
                 ? CustomerManager.Instance.GetCustomerById(activeJob.customerId)
                 : null;
@@ -218,15 +244,17 @@ namespace ElectronicsRepairTycoon.Buildings
                 baseMaterialCost = Math.Min(device.difficulty * 5.0, payout * 0.5);
             }
 
+            // The accepted quote is already the customer-adjusted billed amount. Legacy jobs
+            // have quotedPrice equal to repairPrice and remain compatible.
             double billedPayout = payout;
-            if (customer != null)
-            {
-                billedPayout *= Mathf.Max(0.1f, customer.budgetMultiplier);
-            }
 
             // Deduct material cost from the payout rather than requiring upfront funds.
             // Cap the cost so the player always earns a net profit and never gets soft-locked.
-            double materialCost = Math.Min(baseMaterialCost, billedPayout * 0.5);
+            double materialCost = activeJob.materialCost > 0d
+                ? activeJob.materialCost
+                : baseMaterialCost;
+            materialCost = Math.Min(materialCost, billedPayout * 0.5);
+            activeJob.materialCost = materialCost;
             double netPayout = billedPayout - materialCost;
 
             int xpReward = device != null ? device.xpReward : 15;
@@ -284,6 +312,7 @@ namespace ElectronicsRepairTycoon.Buildings
             LastCompletedPayout = netPayout;
 
             // Notify visual effects before clearing the job
+            OnAnyRepairCompleted?.Invoke(this);
             OnRepairCompleted?.Invoke(this);
 
             // Clear bench
@@ -349,6 +378,10 @@ namespace ElectronicsRepairTycoon.Buildings
                     if (data != null)
                     {
                         RepairJob newJob = new RepairJob(Guid.NewGuid().ToString(), cust.id, data.name, data.baseRepairTime, data.repairPrice);
+                        newJob.quotedPrice = data.repairPrice * (customerBudgetMultiplier(cust));
+                        newJob.diagnosticSummary = BuildDiagnosticSummary(data);
+                        newJob.diagnosticConfidence = Mathf.Clamp01(1f - data.difficulty * 0.06f + (ProgressionManager.Instance != null ? ProgressionManager.Instance.GetTotalQualityBonus() * 0.1f : 0f));
+                        newJob.quoteAccepted = true;
                         if (AssignJob(newJob))
                         {
                             Debug.Log($"Employee automatically assigned job {data.deviceName} from {cust.customerName}.");
@@ -362,6 +395,17 @@ namespace ElectronicsRepairTycoon.Buildings
         /// <summary>
         /// Returns true if the given customer currently has a device being repaired on any bench.
         /// </summary>
+        private static float customerBudgetMultiplier(Customer customer)
+        {
+            return customer != null ? Mathf.Max(0.1f, customer.budgetMultiplier) : 1f;
+        }
+
+        private static string BuildDiagnosticSummary(DeviceData device)
+        {
+            if (device == null) return "Diagnostic inconnu";
+            return $"{device.deviceName} · difficulté {device.difficulty}/10 · {device.baseRepairTime:F0}s estimées";
+        }
+
         public static bool IsCustomerInRepair(string customerId)
         {
             return !string.IsNullOrEmpty(customerId) && customersInRepair.Contains(customerId);
@@ -414,6 +458,12 @@ namespace ElectronicsRepairTycoon.Buildings
                     baseRepairTime = activeJob.baseRepairTime,
                     remainingRepairTime = activeJob.remainingRepairTime,
                     repairPrice = activeJob.repairPrice,
+                    quotedPrice = activeJob.quotedPrice,
+                    materialCost = activeJob.materialCost,
+                    requiredPartId = activeJob.requiredPartId,
+                    diagnosticSummary = activeJob.diagnosticSummary,
+                    diagnosticConfidence = activeJob.diagnosticConfidence,
+                    quoteAccepted = activeJob.quoteAccepted,
                     state = (int)activeJob.state
                 });
             }
@@ -454,9 +504,29 @@ namespace ElectronicsRepairTycoon.Buildings
                         activeJob = new RepairJob(jState.jobId, jState.customerId, jState.deviceDataId, jState.baseRepairTime, jState.repairPrice)
                         {
                             remainingRepairTime = jState.remainingRepairTime,
+                            quotedPrice = jState.quotedPrice > 0d ? jState.quotedPrice : jState.repairPrice,
+                            materialCost = Math.Max(0d, jState.materialCost),
+                            requiredPartId = jState.requiredPartId,
+                            diagnosticSummary = string.IsNullOrEmpty(jState.diagnosticSummary) ? "Diagnostic initial en attente" : jState.diagnosticSummary,
+                            diagnosticConfidence = jState.diagnosticConfidence > 0f ? jState.diagnosticConfidence : 0.5f,
+                            quoteAccepted = jState.quoteAccepted || jState.quotedPrice <= 0d,
                             state = (RepairState)jState.state
                         };
-                        if (!string.IsNullOrEmpty(activeJob.customerId))
+                        if (StockManager.Instance != null && CustomerManager.Instance != null
+                            && string.IsNullOrEmpty(activeJob.requiredPartId))
+                        {
+                            var savedDevice = CustomerManager.Instance.FindDeviceDataByName(activeJob.deviceDataId);
+                            if (savedDevice != null && StockManager.Instance.TryReserveForCategory(savedDevice.category, out string restoredPartId, out double restoredCost))
+                            {
+                                activeJob.requiredPartId = restoredPartId;
+                                activeJob.materialCost = restoredCost;
+                            }
+                            else
+                            {
+                                activeJob = null;
+                            }
+                        }
+                        if (activeJob != null && !string.IsNullOrEmpty(activeJob.customerId))
                         {
                             customersInRepair.Add(activeJob.customerId);
                         }

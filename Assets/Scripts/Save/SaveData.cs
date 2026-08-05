@@ -6,6 +6,9 @@ namespace ElectronicsRepairTycoon.Save
     [Serializable]
     public class SaveData
     {
+        public const int CurrentVersion = 2;
+        public int saveVersion = CurrentVersion;
+
         // Player core stats
         public double money;
         public float reputation;
@@ -51,6 +54,15 @@ namespace ElectronicsRepairTycoon.Save
         public List<string> completedContractIds = new List<string>();
         public List<string> contractProgressKeys = new List<string>();
         public List<int> contractProgressValues = new List<int>();
+        public List<float> activeContractRemainingSeconds = new List<float>();
+
+        // Parts inventory and deliveries
+        public List<string> partStockKeys = new List<string>();
+        public List<int> partStockValues = new List<int>();
+        public List<string> pendingPartOrderIds = new List<string>();
+        public List<int> pendingPartOrderQuantities = new List<int>();
+        public List<float> pendingPartOrderRemainingSeconds = new List<float>();
+        public bool stockInitialized;
     }
 
     [Serializable]
@@ -100,6 +112,12 @@ namespace ElectronicsRepairTycoon.Save
         public float baseRepairTime;
         public float remainingRepairTime;
         public double repairPrice;
+        public double quotedPrice;
+        public double materialCost;
+        public string requiredPartId;
+        public string diagnosticSummary;
+        public float diagnosticConfidence;
+        public bool quoteAccepted;
         public int state; // Maps to RepairState enum
     }
 

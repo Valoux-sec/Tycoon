@@ -19,6 +19,12 @@ namespace ElectronicsRepairTycoon.Data
         public float baseRepairTime;
         public float remainingRepairTime;
         public double repairPrice;
+        public double quotedPrice;
+        public double materialCost;
+        public string requiredPartId;
+        public string diagnosticSummary;
+        public float diagnosticConfidence;
+        public bool quoteAccepted;
         public RepairState state;
 
         public RepairJob(string jobId, string customerId, string deviceDataId, float baseRepairTime, double price)
@@ -29,6 +35,10 @@ namespace ElectronicsRepairTycoon.Data
             this.baseRepairTime = baseRepairTime;
             this.remainingRepairTime = baseRepairTime;
             this.repairPrice = price;
+            this.quotedPrice = price;
+            this.diagnosticSummary = "Diagnostic initial en attente";
+            this.diagnosticConfidence = 0.5f;
+            this.quoteAccepted = true;
             this.state = RepairState.Waiting;
         }
     }

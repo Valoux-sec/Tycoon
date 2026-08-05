@@ -42,6 +42,7 @@ namespace ElectronicsRepairTycoon.Systems
             Enable3D();
             SetupExteriorVisuals();
             SetupInspection();
+            SetupFeedback();
             SetupOcclusion();
         }
 
@@ -91,6 +92,13 @@ namespace ElectronicsRepairTycoon.Systems
                 var svGo = new GameObject("ShopVisuals");
                 svGo.transform.SetParent(transform);
                 svGo.AddComponent<ShopVisuals>();
+            }
+
+            if (FindAnyObjectByType<StockManager>() == null)
+            {
+                var stockGo = new GameObject("StockManager");
+                stockGo.transform.SetParent(transform);
+                stockGo.AddComponent<StockManager>();
             }
         }
 
@@ -306,6 +314,16 @@ namespace ElectronicsRepairTycoon.Systems
             u.unlocksCategory = unlocks;
             u.categoryToUnlock = cat;
             return u;
+        }
+
+        private void SetupFeedback()
+        {
+            if (FindAnyObjectByType<WorkshopFeedback>() == null)
+            {
+                var feedbackGo = new GameObject("WorkshopFeedback");
+                feedbackGo.transform.SetParent(transform);
+                feedbackGo.AddComponent<WorkshopFeedback>();
+            }
         }
 
         private void SetupOcclusion()
