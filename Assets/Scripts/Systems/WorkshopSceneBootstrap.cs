@@ -100,6 +100,13 @@ namespace ElectronicsRepairTycoon.Systems
                 stockGo.transform.SetParent(transform);
                 stockGo.AddComponent<StockManager>();
             }
+
+            if (FindAnyObjectByType<WorkshopOperationsManager>() == null)
+            {
+                var operationsGo = new GameObject("WorkshopOperationsManager");
+                operationsGo.transform.SetParent(transform);
+                operationsGo.AddComponent<WorkshopOperationsManager>();
+            }
         }
 
         private void FixInputModule()

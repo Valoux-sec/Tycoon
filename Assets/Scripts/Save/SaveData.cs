@@ -6,7 +6,7 @@ namespace ElectronicsRepairTycoon.Save
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
         public int saveVersion = CurrentVersion;
 
         // Player core stats
@@ -63,6 +63,30 @@ namespace ElectronicsRepairTycoon.Save
         public List<int> pendingPartOrderQuantities = new List<int>();
         public List<float> pendingPartOrderRemainingSeconds = new List<float>();
         public bool stockInitialized;
+
+        // Workshop operations: quality, reviews, warranty, marketing and long-term goals
+        public float workshopSatisfaction = 0.72f;
+        public float qualityScore = 0.7f;
+        public float averageReviewRating;
+        public int reviewsReceived;
+        public int successfulRepairs;
+        public int warrantyClaims;
+        public int returnedDevices;
+        public int workshopBranches = 1;
+        public int objectiveProgress;
+        public int objectiveTarget = 5;
+        public int objectiveCycle;
+        public int pendingWarrantyClaims;
+        public float warrantyTimer;
+        public float activeMarketingRemainingSeconds;
+        public float marketingDemandMultiplier = 1f;
+        public string activeMarketEventId;
+        public int activeEventCategoryIndex;
+        public float activeMarketEventRemainingSeconds;
+        public List<string> certificationIds = new List<string>();
+        public List<string> collectionIds = new List<string>();
+        public List<string> departmentIds = new List<string>();
+        public List<int> repairedCategoryIndices = new List<int>();
     }
 
     [Serializable]

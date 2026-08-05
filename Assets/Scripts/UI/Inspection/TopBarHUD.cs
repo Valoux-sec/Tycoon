@@ -23,7 +23,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private static readonly Color ActiveTabColor = new Color(0.15f, 0.6f, 0.8f);
         private static readonly Color InactiveTabColor = new Color(0.22f, 0.28f, 0.34f);
 
-        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, Machines, Contracts, Stock, System }
+        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, Machines, Contracts, Stock, Operations, System }
 
         private Canvas canvas;
         private GameObject topBar;
@@ -45,6 +45,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Button machineTabButton;
         private Button contractTabButton;
         private Button stockTabButton;
+        private Button operationsTabButton;
         private GameObject confirmPanel;
         private TextMeshProUGUI confirmTitleText;
         private TextMeshProUGUI confirmPriceText;
@@ -208,7 +209,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 LayoutTabButton(machineTabButton, startX + tabW * 0.5f, -57f, tabW);
                 LayoutTabButton(contractTabButton, startX + tabW * 1.5f, -57f, tabW);
                 LayoutTabButton(stockTabButton, startX + tabW * 2.5f, -57f, tabW);
-                LayoutTabButton(systemTabButton, startX + tabW * 3.5f, -57f, tabW);
+                LayoutTabButton(operationsTabButton, startX + tabW * 3.5f, -57f, tabW);
+                LayoutTabButton(systemTabButton, startX + tabW * 4.5f, -57f, tabW);
             }
 
             if (confirmPanel != null)
@@ -323,6 +325,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 InactiveTabColor, "CONTRATS", () => SelectTab(MenuTab.Contracts));
             stockTabButton = MakeButton(tabBar, "TabStock", new Vector2(0, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "STOCK", () => SelectTab(MenuTab.Stock));
+            operationsTabButton = MakeButton(tabBar, "TabOperations", new Vector2(0, 0), new Vector2(systemTabWidth, 30),
+                InactiveTabColor, "ATELIER", () => SelectTab(MenuTab.Operations));
             systemTabButton = MakeButton(tabBar, "TabSystem", new Vector2(0, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "SYSTÈME", () => SelectTab(MenuTab.System));
 
@@ -495,6 +499,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 case MenuTab.Stock:
                     RefreshStockRows(pm, money);
                     break;
+                case MenuTab.Operations:
+                    RefreshOperationsRows(money);
+                    break;
                 case MenuTab.System:
                     RefreshSystemRows();
                     break;
@@ -531,8 +538,48 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 contractTabButton.targetGraphic.color = currentTab == MenuTab.Contracts ? ActiveTabColor : InactiveTabColor;
             if (stockTabButton != null && stockTabButton.targetGraphic != null)
                 stockTabButton.targetGraphic.color = currentTab == MenuTab.Stock ? ActiveTabColor : InactiveTabColor;
+            if (operationsTabButton != null && operationsTabButton.targetGraphic != null)
+                operationsTabButton.targetGraphic.color = currentTab == MenuTab.Operations ? ActiveTabColor : InactiveTabColor;
             if (systemTabButton != null && systemTabButton.targetGraphic != null)
                 systemTabButton.targetGraphic.color = currentTab == MenuTab.System ? ActiveTabColor : InactiveTabColor;
+        }
+
+        private void RefreshOperationsRows(double money)
+        {
+            var operations = WorkshopOperationsManager.Instance;
+            if (operations == null) return;
+
+            var status = CreateActionRow("Operations_Status", operations.GetStatusSummary(),
+                $"Avis {operations.AverageRating:F1}/5", true, false, "—", null, menuRows.Count, "État actuel");
+            menuRows.Add(status);
+
+            var campaignSmall = CreateActionRow("Operations_MarketingSmall", "Campagne locale",
+                FormatMoney(operations.GetMarketingCost(1)), false,
+                operations.CanStartMarketingCampaign(1), "Lancer",
+                () => operations.StartMarketingCampaign(1), menuRows.Count);
+            menuRows.Add(campaignSmall);
+
+            var campaignLarge = CreateActionRow("Operations_MarketingLarge", "Campagne régionale",
+                FormatMoney(operations.GetMarketingCost(2)), false,
+                operations.CanStartMarketingCampaign(2), "Lancer",
+                () => operations.StartMarketingCampaign(2), menuRows.Count);
+            menuRows.Add(campaignLarge);
+
+            bool canBranch = operations.CanOpenBranch();
+            var branch = CreateActionRow("Operations_Branch", $"Ouvrir une agence ({operations.Branches}/5)",
+                FormatMoney(operations.GetBranchCost()), false, canBranch, "Ouvrir",
+                () => operations.OpenBranch(), menuRows.Count);
+            menuRows.Add(branch);
+
+            var warranty = CreateActionRow("Operations_Warranty", "Retours sous garantie",
+                $"{operations.PendingWarrantyClaims} en attente · {operations.WarrantyClaims} traités",
+                true, false, "—", null, menuRows.Count, "Automatique");
+            menuRows.Add(warranty);
+
+            var objective = CreateActionRow("Operations_Objective", "Objectif de session",
+                $"{operations.ObjectiveProgress}/{operations.ObjectiveTarget} · cycle {operations.ObjectiveCycle + 1}",
+                true, false, "—", null, menuRows.Count, "Récompense 150 €");
+            menuRows.Add(objective);
         }
 
         private void RefreshSystemRows()

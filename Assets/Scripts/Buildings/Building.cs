@@ -303,10 +303,17 @@ namespace ElectronicsRepairTycoon.Buildings
                 }
             }
 
-            // Report to contract system
+            // Report to contract and workshop operations systems
             if (ProgressionManager.Instance != null && device != null)
             {
                 ProgressionManager.Instance.ReportRepairForContracts(device.category);
+            }
+            if (device != null)
+            {
+                WorkshopOperationsManager.Instance?.ReportRepairCompleted(
+                    device.category,
+                    qualityModifier,
+                    customer != null ? customer.satisfaction : 1f);
             }
 
             LastCompletedPayout = netPayout;

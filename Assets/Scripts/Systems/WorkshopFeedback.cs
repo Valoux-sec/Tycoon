@@ -10,6 +10,7 @@ namespace ElectronicsRepairTycoon.Systems
         private AudioClip successClip;
         private AudioClip deliveryClip;
         private AudioClip warningClip;
+        private WorkshopOperationsManager subscribedOperations;
         private string message;
         private float messageUntil;
         private GUIStyle style;
@@ -36,6 +37,7 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 StockManager.Instance.OnOrderDelivered += OnOrderDelivered;
             }
+            BindOperations();
         }
 
         private void OnDestroy()
@@ -49,6 +51,36 @@ namespace ElectronicsRepairTycoon.Systems
             }
             if (StockManager.Instance != null)
                 StockManager.Instance.OnOrderDelivered -= OnOrderDelivered;
+            UnbindOperations();
+        }
+
+        private void Update()
+        {
+            BindOperations();
+        }
+
+        private void BindOperations()
+        {
+            var operations = WorkshopOperationsManager.Instance;
+            if (operations == null || subscribedOperations == operations) return;
+            UnbindOperations();
+            subscribedOperations = operations;
+            subscribedOperations.OnReviewReceived += OnReviewReceived;
+            subscribedOperations.OnWarrantyClaim += OnWarrantyClaim;
+            subscribedOperations.OnMarketEventStarted += OnMarketEventStarted;
+            subscribedOperations.OnCertificationUnlocked += OnCertificationUnlocked;
+            subscribedOperations.OnObjectiveCompleted += OnObjectiveCompleted;
+        }
+
+        private void UnbindOperations()
+        {
+            if (subscribedOperations == null) return;
+            subscribedOperations.OnReviewReceived -= OnReviewReceived;
+            subscribedOperations.OnWarrantyClaim -= OnWarrantyClaim;
+            subscribedOperations.OnMarketEventStarted -= OnMarketEventStarted;
+            subscribedOperations.OnCertificationUnlocked -= OnCertificationUnlocked;
+            subscribedOperations.OnObjectiveCompleted -= OnObjectiveCompleted;
+            subscribedOperations = null;
         }
 
         private void OnRepairStarted(Building bench)
@@ -76,6 +108,31 @@ namespace ElectronicsRepairTycoon.Systems
         private void OnOrderDelivered(string partId)
         {
             Show($"Livraison reçue · {partId}", deliveryClip);
+        }
+
+        private void OnReviewReceived(string rating)
+        {
+            Show($"Nouvel avis client · {rating}", successClip);
+        }
+
+        private void OnWarrantyClaim(string text)
+        {
+            Show(text, warningClip);
+        }
+
+        private void OnMarketEventStarted(string eventId)
+        {
+            Show($"Demande exceptionnelle · {eventId}", deliveryClip);
+        }
+
+        private void OnCertificationUnlocked(string certificationId)
+        {
+            Show($"Certification obtenue · {certificationId}", successClip);
+        }
+
+        private void OnObjectiveCompleted(string objectiveId)
+        {
+            Show($"Objectif terminé · +150 €", successClip);
         }
 
         public void ShowWarning(string text)
