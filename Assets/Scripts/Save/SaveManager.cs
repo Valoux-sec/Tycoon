@@ -26,7 +26,7 @@ namespace ElectronicsRepairTycoon.Save
         }
 
         /// <summary>
-        /// Deletes the save file if it exists.
+        /// Deletes the save file and its backup if they exist.
         /// </summary>
         public static void DeleteSave()
         {
@@ -39,6 +39,18 @@ namespace ElectronicsRepairTycoon.Save
             else
             {
                 Debug.Log("No save file to delete.");
+            }
+            string backupPath = path + ".bak";
+            if (File.Exists(backupPath))
+            {
+                File.Delete(backupPath);
+                Debug.Log($"Save backup deleted: {backupPath}");
+            }
+            string tmpPath = path + ".tmp";
+            if (File.Exists(tmpPath))
+            {
+                File.Delete(tmpPath);
+                Debug.Log($"Save temp file deleted: {tmpPath}");
             }
         }
 
