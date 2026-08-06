@@ -73,6 +73,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 RegisterExistingStreetLights();
                 RegisterExistingVehicleHeadlights();
                 RegisterExistingWindowLights();
+                ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
                 return;
             }
 
@@ -89,6 +90,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 RegisterExistingStreetLights();
                 RegisterExistingVehicleHeadlights();
                 RegisterExistingWindowLights();
+                ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
                 return;
             }
 
@@ -107,6 +109,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             RegisterExistingStreetLights();
             RegisterExistingVehicleHeadlights();
             RegisterExistingWindowLights();
+            ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
         }
 
         private void EnsureMissingExteriorSections()
@@ -137,10 +140,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             if (visualRoot == null) return;
 
-            if (visualRoot.Find("Annex_Cafe") == null)
-                CreateAnnexBuilding("Annex_Cafe", new Vector3(-5.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
-            if (visualRoot.Find("Annex_Bookshop") == null)
-                CreateAnnexBuilding("Annex_Bookshop", new Vector3(5.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
+            EnsureAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
+            EnsureAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
 
             if (visualRoot.Find("Car_Family") == null)
                 CreateVehicle("Car_Family", new Vector3(-7.4f, 0.20f, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ, VehicleType.Family);
@@ -181,7 +182,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void RegisterExistingStreetLights()
         {
-            var timeOfDay = TimeOfDayController.Instance;
+            var timeOfDay = ResolveTimeOfDayController();
             if (timeOfDay == null || visualRoot == null) return;
 
             foreach (var light in visualRoot.GetComponentsInChildren<Light>(true))
@@ -239,7 +240,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void RegisterExistingVehicleHeadlights()
         {
-            var timeOfDay = TimeOfDayController.Instance;
+            var timeOfDay = ResolveTimeOfDayController();
             if (timeOfDay == null || visualRoot == null) return;
 
             foreach (var light in visualRoot.GetComponentsInChildren<Light>(true))
@@ -256,9 +257,17 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             }
         }
 
+        private TimeOfDayController ResolveTimeOfDayController()
+        {
+            if (TimeOfDayController.Instance != null)
+                return TimeOfDayController.Instance;
+
+            return GetComponent<TimeOfDayController>();
+        }
+
         private void RegisterExistingWindowLights()
         {
-            var timeOfDay = TimeOfDayController.Instance;
+            var timeOfDay = ResolveTimeOfDayController();
             if (timeOfDay == null || visualRoot == null) return;
 
             foreach (var renderer in visualRoot.GetComponentsInChildren<Renderer>(true))
@@ -285,7 +294,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             light.color = new Color(1f, 0.78f, 0.42f);
             light.shadows = LightShadows.None;
 
-            var timeOfDay = TimeOfDayController.Instance;
+            var timeOfDay = ResolveTimeOfDayController();
             if (timeOfDay != null)
                 timeOfDay.RegisterStreetLight(light);
         }
@@ -799,8 +808,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void BuildAnnexBuildings()
         {
-            CreateAnnexBuilding("Annex_Cafe", new Vector3(-5.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
-            CreateAnnexBuilding("Annex_Bookshop", new Vector3(5.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
+            CreateAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
+            CreateAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
+        }
+
+        private void EnsureAnnexBuilding(string name, Vector3 position, Color facadeColor, Color accentColor, Color trimColor)
+        {
+            var annex = visualRoot.Find(name);
+            if (annex == null)
+            {
+                CreateAnnexBuilding(name, position, facadeColor, accentColor, trimColor);
+                return;
+            }
+
+            annex.localPosition = position;
         }
 
         private void CreateAnnexBuilding(string name, Vector3 position, Color facadeColor, Color accentColor, Color trimColor)
@@ -1025,7 +1046,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (front)
             {
                 var headlight = EnsureHeadlightLight(bulb.gameObject);
-            var timeOfDay = TimeOfDayController.Instance;
+            var timeOfDay = ResolveTimeOfDayController();
             if (timeOfDay != null)
                 timeOfDay.RegisterVehicleHeadlight(headlight, bulbRenderer);
             }
@@ -1137,11 +1158,11 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             if (vehicle == null) return;
 
-            float mirrorX = cabinPosition.x + cabinSize.x * 0.50f + (isBus ? 0.02f : 0.01f);
-            float mirrorY = cabinPosition.y + cabinSize.y * 0.12f;
-            Vector3 housingScale = isBus ? new Vector3(0.16f, 0.13f, 0.075f) : new Vector3(0.13f, 0.10f, 0.065f);
-            float bodyOuterEdge = bodyWidth * 0.5f;
-            float mirrorZ = bodyOuterEdge + housingScale.z * 0.5f + 0.018f;
+            float mirrorX = cabinPosition.x + cabinSize.x * 0.50f + (isBus ? 0.025f : 0.015f);
+            float mirrorY = cabinPosition.y + cabinSize.y * 0.10f;
+            Vector3 housingScale = isBus ? new Vector3(0.20f, 0.15f, 0.09f) : new Vector3(0.16f, 0.12f, 0.08f);
+            float bodyOuterEdge = Mathf.Max(bodyWidth, cabinSize.z) * 0.5f;
+            float mirrorZ = bodyOuterEdge + housingScale.z * 0.5f + 0.025f;
 
             EnsureVehicleMirror(vehicle, "Mirror_Left", mirrorX, mirrorY, -mirrorZ, -1f, housingScale);
             EnsureVehicleMirror(vehicle, "Mirror_Right", mirrorX, mirrorY, mirrorZ, 1f, housingScale);
@@ -1172,29 +1193,38 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             var arm = mirror.Find("Arm");
             if (arm == null)
-                arm = CreateCube("Arm", mirror, new Vector3(0f, 0f, -sideSign * 0.055f), new Vector3(0.055f, 0.045f, 0.12f), new Color(0.07f, 0.08f, 0.09f)).transform;
-            else
-            {
-                arm.localPosition = new Vector3(0f, 0f, -sideSign * 0.055f);
-                arm.localScale = new Vector3(0.055f, 0.045f, 0.12f);
-            }
+                arm = CreateCube("Arm", mirror, new Vector3(0f, 0f, -sideSign * 0.065f), new Vector3(0.06f, 0.05f, 0.14f), new Color(0.07f, 0.08f, 0.09f)).transform;
+            arm.localPosition = new Vector3(0f, 0f, -sideSign * 0.065f);
+            arm.localRotation = Quaternion.identity;
+            arm.localScale = new Vector3(0.06f, 0.05f, 0.14f);
+            SetVehicleMirrorMaterial(arm, new Color(0.07f, 0.08f, 0.09f));
 
             var housing = mirror.Find("Housing");
             if (housing == null)
                 housing = CreateCube("Housing", mirror, Vector3.zero, housingScale, new Color(0.07f, 0.08f, 0.09f)).transform;
-            else
-                housing.localScale = housingScale;
+            housing.localPosition = Vector3.zero;
+            housing.localRotation = Quaternion.identity;
+            housing.localScale = housingScale;
+            SetVehicleMirrorMaterial(housing, new Color(0.07f, 0.08f, 0.09f));
 
             var glass = mirror.Find("Glass");
             Vector3 glassPosition = new Vector3(0f, 0f, sideSign * housingScale.z * 0.54f);
-            Vector3 glassScale = new Vector3(housingScale.x * 0.58f, housingScale.y * 0.56f, 0.018f);
+            Vector3 glassScale = new Vector3(housingScale.x * 0.60f, housingScale.y * 0.58f, 0.018f);
             if (glass == null)
-                glass = CreateCube("Glass", mirror, glassPosition, glassScale, new Color(0.18f, 0.32f, 0.38f)).transform;
-            else
-            {
-                glass.localPosition = glassPosition;
-                glass.localScale = glassScale;
-            }
+                glass = CreateCube("Glass", mirror, glassPosition, glassScale, new Color(0.18f, 0.38f, 0.48f)).transform;
+            glass.localPosition = glassPosition;
+            glass.localRotation = Quaternion.identity;
+            glass.localScale = glassScale;
+            SetVehicleMirrorMaterial(glass, new Color(0.18f, 0.38f, 0.48f));
+        }
+
+        private void SetVehicleMirrorMaterial(Transform part, Color color)
+        {
+            if (part == null) return;
+
+            var renderer = part.GetComponent<Renderer>();
+            if (renderer != null)
+                renderer.sharedMaterial = GetDecorMaterial(color);
         }
 
         private Transform FindVehicleDescendant(Transform vehicle, string name)
@@ -1403,7 +1433,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             keep.intensity = 2.4f;
             keep.color = new Color(1f, 0.86f, 0.56f);
             keep.shadows = LightShadows.None;
-            keep.enabled = TimeOfDayController.Instance == null || TimeOfDayController.Instance.CurrentMode != TimeOfDayMode.Day;
+            var timeOfDay = ResolveTimeOfDayController();
+            keep.enabled = timeOfDay == null || timeOfDay.CurrentMode != TimeOfDayMode.Day;
             return keep;
         }
 
