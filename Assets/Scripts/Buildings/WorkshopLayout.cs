@@ -126,6 +126,19 @@ namespace ElectronicsRepairTycoon.Buildings
             return Mathf.Max(0, waitingSeats.Length - occupiedSeats.Count);
         }
 
+        /// <summary>Returns how many physical queue positions are currently free (>= 0).</summary>
+        public int GetFreeQueueCount()
+        {
+            if (queuePositions == null || queuePositions.Length == 0) return 0;
+            return Mathf.Max(0, queuePositions.Length - occupiedQueue.Count);
+        }
+
+        /// <summary>True when a new customer can still occupy a seat or a queue position.</summary>
+        public bool HasAvailableCustomerCapacity()
+        {
+            return GetFreeSeatCount() > 0 || GetFreeQueueCount() > 0;
+        }
+
         /// <summary>
         /// Appends a new waiting seat (runtime-created) to the waitingSeats array.
         /// Existing occupied indices stay valid because new seats are only added at the end.

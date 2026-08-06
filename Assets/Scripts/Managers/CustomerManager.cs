@@ -188,6 +188,12 @@ namespace ElectronicsRepairTycoon.Managers
                 return;
             }
 
+            if (WorkshopLayout.Instance != null && !WorkshopLayout.Instance.HasAvailableCustomerCapacity())
+            {
+                Debug.Log($"[Dbg][Spawn] TrySpawnCustomer blocked: workshop capacity full (seats={WorkshopLayout.Instance.GetFreeSeatCount()}, queue={WorkshopLayout.Instance.GetFreeQueueCount()})");
+                return;
+            }
+
             // No technician available yet (or EmployeeManager not ready): customers don't enter the shop.
             if (EmployeeManager.Instance == null || !EmployeeManager.Instance.IsAnyTechnicianAvailable())
             {
