@@ -19287,7 +19287,8 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   baseSpawnInterval: 12
-  minSpawnInterval: 3
+  minSpawnInterval: 8
+  minimumArrivalGap: 8
   baseMaxQueue: 5
   maxQueuePer10Rep: 1
 --- !u!114 &988271841

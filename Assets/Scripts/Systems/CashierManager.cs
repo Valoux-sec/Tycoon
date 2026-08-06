@@ -25,6 +25,7 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private float baseIntakeDuration = 6f;
         [SerializeField] private float baseCheckoutDuration = 4f;
         [SerializeField] private float basePhoneInterval = 45f;
+        [SerializeField] private float minimumPhoneInterval = 30f;
 
         private class IntakeProcess
         {
@@ -497,21 +498,26 @@ namespace ElectronicsRepairTycoon.Systems
             int hiredCashiers = ProgressionManager.Instance != null ? ProgressionManager.Instance.GetHiredCashierCount() : 0;
             if (hiredCashiers <= 0) return;
 
+            bool hasCapacity = WorkshopLayout.Instance == null
+                || WorkshopLayout.Instance.HasAvailableCustomerCapacity();
+            if (!hasCapacity) return;
+
             phoneTimer -= deltaTime;
             if (phoneTimer > 0f) return;
 
             float phoneBonus = ProgressionManager.Instance != null ? ProgressionManager.Instance.GetCashDeskPhoneBonus() : 0f;
-            float interval = basePhoneInterval / Mathf.Max(0.2f, 1f + hiredCashiers * 0.2f + phoneBonus * 2f);
+            float interval = Mathf.Max(
+                minimumPhoneInterval,
+                basePhoneInterval / Mathf.Max(0.2f, 1f + hiredCashiers * 0.2f + phoneBonus * 2f));
             phoneTimer = interval;
 
-            // A phone call only brings a new customer when an idle cashier answers it
-            // AND a waiting seat is free: never spawn extra customers into a full
-            // waiting room where intake is paused (they would just lose patience).
-            bool hasFreeSeat = WorkshopLayout.Instance == null || WorkshopLayout.Instance.GetFreeSeatCount() > 0;
-            if (GetIdleCashiers().Count > 0 && hasFreeSeat)
+            // A phone call only brings a new customer when an idle cashier answers it.
+            // CustomerManager applies the shared arrival cooldown as a second guard.
+            if (GetIdleCashiers().Count > 0)
             {
-                CustomerManager.Instance?.TrySpawnCustomer();
-                Debug.Log($"[Dbg][Cashier] Phone call answered: new customer requested (next call in {interval:F0}s)");
+                bool spawned = CustomerManager.Instance != null && CustomerManager.Instance.TrySpawnCustomer();
+                if (spawned)
+                    Debug.Log($"[Dbg][Cashier] Phone call answered: new customer requested (next call in {interval:F0}s)");
             }
         }
     }

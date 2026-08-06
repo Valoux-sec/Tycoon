@@ -136,7 +136,12 @@ namespace ElectronicsRepairTycoon.Buildings
         /// <summary>True when a new customer can still occupy a seat or a queue position.</summary>
         public bool HasAvailableCustomerCapacity()
         {
-            return GetFreeSeatCount() > 0 || GetFreeQueueCount() > 0;
+            if (GetFreeSeatCount() > 0 || GetFreeQueueCount() > 0)
+                return true;
+
+            // Queue positions may be created on the first frame, after the first spawn attempt.
+            // Treat that short initialization window as unknown capacity, not as a full shop.
+            return !queueInitialized && (queuePositions == null || queuePositions.Length == 0);
         }
 
         /// <summary>

@@ -127,15 +127,22 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                     vehicle.localRotation = Quaternion.Euler(0f, 180f, 0f);
                 }
 
-                foreach (var bulbName in new[] { "LightFront_Left", "LightFront_Right" })
-                {
-                    var bulb = vehicle.Find(bulbName);
-                    if (bulb == null) continue;
+                var body = vehicle.Find("Body");
+                if (body == null) continue;
 
-                    ConfigureHeadlightBulb(bulb.gameObject);
-                    if (bulb.GetComponentInChildren<Light>(true) == null)
-                        CreateHeadlightLight(bulb.gameObject);
-                }
+                float bodyLength = Mathf.Abs(body.localScale.x);
+                float bodyWidth = Mathf.Abs(body.localScale.z);
+                float bodyY = body.localPosition.y;
+                float frontX = bodyLength * 0.5f + 0.08f;
+                float rearX = -bodyLength * 0.5f - 0.06f;
+                float lightY = bodyY + 0.05f;
+                float sideOffset = Mathf.Max(bodyWidth * 0.36f, 0.22f);
+
+                EnsureVehicleLight(vehicle, "LightFront_Left", new Vector3(frontX, lightY, -sideOffset), true);
+                EnsureVehicleLight(vehicle, "LightFront_Right", new Vector3(frontX, lightY, sideOffset), true);
+                EnsureVehicleLight(vehicle, "LightRear_Left", new Vector3(rearX, lightY, -sideOffset), false);
+                EnsureVehicleLight(vehicle, "LightRear_Right", new Vector3(rearX, lightY, sideOffset), false);
+                EnsureVehicleExhaust(vehicle, rearX, bodyWidth);
             }
         }
 
@@ -740,10 +747,12 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             CreateCube("FrontBumper", vehicle.transform, new Vector3(frontX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
             CreateCube("RearBumper", vehicle.transform, new Vector3(rearX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
-            CreateVehicleHeadlight("LightFront_Left", vehicle.transform, new Vector3(frontX + 0.07f, bodyY + 0.05f, -bodySize.z * 0.40f));
-            CreateVehicleHeadlight("LightFront_Right", vehicle.transform, new Vector3(frontX + 0.07f, bodyY + 0.05f, bodySize.z * 0.40f));
-            CreateCube("LightRear_Left", vehicle.transform, new Vector3(rearX - 0.05f, bodyY + 0.05f, -bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
-            CreateCube("LightRear_Right", vehicle.transform, new Vector3(rearX - 0.05f, bodyY + 0.05f, bodySize.z * 0.34f), new Vector3(0.025f, 0.08f, 0.12f), new Color(0.85f, 0.12f, 0.10f));
+            float sideOffset = Mathf.Max(bodySize.z * 0.36f, 0.22f);
+            EnsureVehicleLight(vehicle.transform, "LightFront_Left", new Vector3(frontX, bodyY + 0.05f, -sideOffset), true);
+            EnsureVehicleLight(vehicle.transform, "LightFront_Right", new Vector3(frontX, bodyY + 0.05f, sideOffset), true);
+            EnsureVehicleLight(vehicle.transform, "LightRear_Left", new Vector3(rearX, bodyY + 0.05f, -sideOffset), false);
+            EnsureVehicleLight(vehicle.transform, "LightRear_Right", new Vector3(rearX, bodyY + 0.05f, sideOffset), false);
+            EnsureVehicleExhaust(vehicle.transform, rearX, bodySize.z);
             CreateCube("WheelFront", vehicle.transform, new Vector3(wheelX, wheelHeight, bodySize.z * 0.52f), new Vector3(type == VehicleType.Bus ? 0.38f : 0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
             CreateCube("WheelRear", vehicle.transform, new Vector3(-wheelX, wheelHeight, bodySize.z * 0.52f), new Vector3(type == VehicleType.Bus ? 0.38f : 0.28f, 0.12f, 0.08f), new Color(0.05f, 0.05f, 0.06f));
 
@@ -751,32 +760,186 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ, vehicleLength);
         }
 
-        private void CreateVehicleHeadlight(string name, Transform vehicle, Vector3 localPosition)
+        private void EnsureVehicleLight(Transform vehicle, string name, Vector3 localPosition, bool front)
         {
-            var bulb = CreateCube(name, vehicle, localPosition, new Vector3(0.04f, 0.12f, 0.20f), new Color(1f, 0.86f, 0.45f));
-            ConfigureHeadlightBulb(bulb);
-            CreateHeadlightLight(bulb);
+            if (vehicle == null) return;
 
-            var timeOfDay = TimeOfDayController.Instance;
-            if (timeOfDay != null)
-                timeOfDay.RegisterVehicleHeadlight(bulb.GetComponentInChildren<Light>(true), bulb.GetComponent<Renderer>());
+            Color lensColor = front ? new Color(1f, 0.86f, 0.45f) : new Color(0.85f, 0.12f, 0.10f);
+            Vector3 lensScale = front ? new Vector3(0.045f, 0.11f, 0.18f) : new Vector3(0.035f, 0.09f, 0.16f);
+            var bulb = vehicle.Find(name);
+            if (bulb == null)
+            {
+                bulb = CreateCube(name, vehicle, localPosition, lensScale, lensColor).transform;
+            }
+            else
+            {
+                bulb.localPosition = localPosition;
+                bulb.localScale = lensScale;
+                var renderer = bulb.GetComponent<MeshRenderer>();
+                if (renderer != null)
+                    SetVehicleLightMaterial(renderer, lensColor, front ? Color.black : new Color(0.18f, 0.015f, 0.01f));
+            }
+
+            var housing = vehicle.Find(name + "_Housing");
+            if (housing == null)
+            {
+                housing = CreateCube(name + "_Housing", vehicle, localPosition + new Vector3(front ? -0.015f : 0.015f, 0f, 0f),
+                    front ? new Vector3(0.07f, 0.15f, 0.27f) : new Vector3(0.055f, 0.13f, 0.24f),
+                    new Color(0.06f, 0.07f, 0.08f)).transform;
+            }
+            else
+            {
+                housing.localPosition = localPosition + new Vector3(front ? -0.015f : 0.015f, 0f, 0f);
+                housing.localScale = front ? new Vector3(0.07f, 0.15f, 0.27f) : new Vector3(0.055f, 0.13f, 0.24f);
+            }
+
+            if (front)
+            {
+                if (bulb.GetComponentInChildren<Light>(true) == null)
+                    CreateHeadlightLight(bulb.gameObject);
+
+                var timeOfDay = TimeOfDayController.Instance;
+                if (timeOfDay != null)
+                    timeOfDay.RegisterVehicleHeadlight(bulb.GetComponentInChildren<Light>(true), bulb.GetComponent<Renderer>());
+            }
         }
 
-        private void ConfigureHeadlightBulb(GameObject bulb)
+        private void SetVehicleLightMaterial(Renderer renderer, Color baseColor, Color emissionColor)
         {
-            if (bulb == null) return;
+            if (renderer == null) return;
+            var material = renderer.material;
+            material.color = baseColor;
+            if (!material.HasProperty("_EmissionColor")) return;
+            material.SetColor("_EmissionColor", emissionColor);
+            if (emissionColor.maxColorComponent > 0.001f)
+                material.EnableKeyword("_EMISSION");
+            else
+                material.DisableKeyword("_EMISSION");
+        }
 
-            var body = bulb.transform.parent != null ? bulb.transform.parent.Find("Body") : null;
-            if (body == null) return;
+        private void EnsureVehicleExhaust(Transform vehicle, float rearX, float bodyWidth)
+        {
+            if (vehicle == null) return;
 
-            float bodyLength = Mathf.Abs(body.localScale.x);
-            float bodyWidth = Mathf.Abs(body.localScale.z);
-            float side = bulb.transform.localPosition.z < 0f ? -1f : 1f;
-            bulb.transform.localPosition = new Vector3(
-                bodyLength * 0.5f + 0.09f,
-                bulb.transform.localPosition.y,
-                side * Mathf.Max(bodyWidth * 0.40f, 0.30f));
-            bulb.transform.localScale = new Vector3(0.04f, 0.12f, Mathf.Max(bodyWidth * 0.23f, 0.18f));
+            float exhaustSide = Mathf.Max(bodyWidth * 0.28f, 0.18f);
+            var exhaust = vehicle.Find("Exhaust");
+            if (exhaust == null)
+            {
+                exhaust = new GameObject("Exhaust").transform;
+                exhaust.SetParent(vehicle, false);
+            }
+
+            exhaust.localPosition = new Vector3(rearX - 0.08f, 0.14f, exhaustSide);
+            exhaust.localRotation = Quaternion.identity;
+            exhaust.localScale = Vector3.one;
+
+            var pipe = exhaust.Find("ExhaustPipe");
+            if (pipe == null)
+                pipe = CreateCube("ExhaustPipe", exhaust, new Vector3(-0.10f, 0f, 0f), new Vector3(0.22f, 0.055f, 0.055f), new Color(0.16f, 0.17f, 0.18f)).transform;
+            else
+            {
+                pipe.localPosition = new Vector3(-0.10f, 0f, 0f);
+                pipe.localScale = new Vector3(0.22f, 0.055f, 0.055f);
+            }
+
+            var rim = exhaust.Find("ExhaustRim");
+            if (rim == null)
+                rim = CreateCube("ExhaustRim", exhaust, new Vector3(-0.205f, 0f, 0f), new Vector3(0.035f, 0.085f, 0.085f), new Color(0.34f, 0.36f, 0.38f)).transform;
+            else
+            {
+                rim.localPosition = new Vector3(-0.205f, 0f, 0f);
+                rim.localScale = new Vector3(0.035f, 0.085f, 0.085f);
+            }
+
+            var particles = exhaust.Find("ExhaustParticles");
+            ParticleSystem particleSystem;
+            if (particles == null)
+            {
+                var particleObject = new GameObject("ExhaustParticles");
+                particleObject.transform.SetParent(exhaust, false);
+                particleObject.transform.localPosition = new Vector3(-0.24f, 0f, 0f);
+                particleObject.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+                particleSystem = particleObject.AddComponent<ParticleSystem>();
+            }
+            else
+            {
+                particleSystem = particles.GetComponent<ParticleSystem>();
+                if (particleSystem == null)
+                    particleSystem = particles.gameObject.AddComponent<ParticleSystem>();
+                particles.localPosition = new Vector3(-0.24f, 0f, 0f);
+                particles.localRotation = Quaternion.Euler(0f, -90f, 0f);
+            }
+
+            ConfigureExhaustParticles(particleSystem);
+        }
+
+        private void ConfigureExhaustParticles(ParticleSystem particles)
+        {
+            if (particles == null) return;
+
+            var main = particles.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 24;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.7f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.16f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.10f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.16f, 0.15f, 0.14f, 0.28f), new Color(0.42f, 0.40f, 0.37f, 0.12f));
+            main.gravityModifier = -0.015f;
+
+            var emission = particles.emission;
+            emission.enabled = true;
+            emission.rateOverTime = new ParticleSystem.MinMaxCurve(1.8f, 3.2f);
+            emission.rateOverDistance = new ParticleSystem.MinMaxCurve(0.8f, 1.5f);
+
+            var shape = particles.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 9f;
+            shape.radius = 0.025f;
+            shape.length = 0.02f;
+
+            var velocity = particles.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.Local;
+            velocity.x = new ParticleSystem.MinMaxCurve(0.01f, 0.04f);
+            velocity.y = new ParticleSystem.MinMaxCurve(0.015f, 0.05f);
+            velocity.z = new ParticleSystem.MinMaxCurve(-0.01f, 0.01f);
+
+            var collision = particles.collision;
+            collision.enabled = false;
+            var trigger = particles.trigger;
+            trigger.enabled = false;
+
+            var renderer = particles.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            var currentMaterial = renderer.sharedMaterial;
+            if (currentMaterial == null || !currentMaterial.name.Contains("ExteriorExhaustMaterial"))
+                renderer.material = CreateExhaustMaterial();
+            if (!particles.isPlaying)
+                particles.Play();
+        }
+
+        private Material CreateExhaustMaterial()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null)
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+                shader = Shader.Find("Sprites/Default");
+            if (shader == null) return null;
+
+            var material = new Material(shader);
+            material.name = "ExteriorExhaustMaterial";
+            Color color = new Color(0.30f, 0.28f, 0.25f, 0.34f);
+            material.color = color;
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+            if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = 3000;
+            return material;
         }
 
         private void CreateHeadlightLight(GameObject bulb)
