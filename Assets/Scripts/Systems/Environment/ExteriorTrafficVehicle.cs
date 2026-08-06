@@ -14,6 +14,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private float maxX;
         private float laneZ;
         private int direction;
+        private float wheelRotationSign = -1f;
         private float vehicleLength = DefaultVehicleLength;
         private readonly List<Transform> wheelPivots = new List<Transform>();
         private readonly List<float> wheelRadii = new List<float>();
@@ -26,6 +27,11 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             vehicleLength = Mathf.Max(DefaultVehicleLength, configuredVehicleLength);
             maxX = Mathf.Max(configuredMinX + vehicleLength + SafetyGap, configuredMaxX);
             laneZ = configuredLaneZ;
+            Vector3 localForward = transform.localRotation * Vector3.right;
+            float orientationSign = Mathf.Sign(localForward.x);
+            if (Mathf.Approximately(orientationSign, 0f))
+                orientationSign = 1f;
+            wheelRotationSign = -orientationSign;
             CacheWheelPivots();
         }
 
@@ -76,8 +82,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 if (pivot.name != "WheelPivot") continue;
 
                 wheelPivots.Add(pivot);
-                var firstPave = pivot.Find("Pave_0");
-                float radius = firstPave != null ? firstPave.localPosition.magnitude : 0.12f;
+                var wheelCore = pivot.Find("WheelCore");
+                float radius = wheelCore != null ? Mathf.Abs(wheelCore.localScale.x) * 0.5f : 0.12f;
                 wheelRadii.Add(Mathf.Max(0.04f, radius));
             }
         }
@@ -93,7 +99,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
                 float radius = i < wheelRadii.Count ? wheelRadii[i] : 0.12f;
                 float angle = distance / Mathf.Max(0.04f, radius) * Mathf.Rad2Deg;
-                pivot.Rotate(0f, 0f, -angle * direction, Space.Self);
+                pivot.Rotate(0f, 0f, angle * wheelRotationSign, Space.Self);
             }
         }
 

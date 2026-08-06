@@ -14,6 +14,8 @@ namespace ElectronicsRepairTycoon.Systems
         private string message;
         private float messageUntil;
         private GUIStyle style;
+        private GUIStyle boxStyle;
+        private GUIStyle badgeStyle;
 
         private void Awake()
         {
@@ -167,17 +169,33 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 style = new GUIStyle(GUI.skin.label)
                 {
-                    alignment = TextAnchor.MiddleCenter,
+                    alignment = TextAnchor.MiddleLeft,
                     fontSize = Mathf.Max(14, Mathf.RoundToInt(Screen.height * 0.022f)),
+                    fontStyle = FontStyle.Bold,
+                    padding = new RectOffset(70, 20, 0, 0)
+                };
+                boxStyle = new GUIStyle(GUI.skin.box);
+                badgeStyle = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = Mathf.Max(10, Mathf.RoundToInt(Screen.height * 0.014f)),
                     fontStyle = FontStyle.Bold
                 };
             }
 
             float width = Mathf.Min(Screen.width * 0.72f, 720f);
-            float height = 48f;
+            float height = 56f;
             var box = new Rect((Screen.width - width) * 0.5f, 76f, width, height);
-            GUI.color = new Color(0.04f, 0.07f, 0.1f, 0.94f);
-            GUI.Box(box, GUIContent.none);
+            GUI.color = new Color(0f, 0f, 0f, 0.28f);
+            GUI.Box(new Rect(box.x + 0f, box.y + 4f, box.width, box.height), GUIContent.none, boxStyle);
+            GUI.color = new Color(0.035f, 0.055f, 0.075f, 0.97f);
+            GUI.Box(box, GUIContent.none, boxStyle);
+            GUI.color = new Color(0.98f, 0.68f, 0.20f, 1f);
+            GUI.DrawTexture(new Rect(box.x, box.y, 6f, box.height), Texture2D.whiteTexture);
+            GUI.color = new Color(0.18f, 0.62f, 0.82f, 1f);
+            GUI.DrawTexture(new Rect(box.x + 6f, box.y, box.width - 6f, 2f), Texture2D.whiteTexture);
+            GUI.color = new Color(0.98f, 0.68f, 0.20f, 1f);
+            GUI.Label(new Rect(box.x + 14f, box.y + 7f, 42f, 20f), "INFO", badgeStyle);
             GUI.color = Color.white;
             GUI.Label(box, message, style);
         }

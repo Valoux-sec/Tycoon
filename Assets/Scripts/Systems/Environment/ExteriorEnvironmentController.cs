@@ -212,11 +212,12 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 float bodyLength = Mathf.Abs(body.localScale.x);
                 float bodyWidth = Mathf.Abs(body.localScale.z);
                 float bodyY = body.localPosition.y;
-                float frontX = bodyLength * 0.5f + 0.08f;
-                float rearX = -bodyLength * 0.5f - 0.06f;
+                float frontX = bodyLength * 0.5f + 0.03f;
+                float rearX = -bodyLength * 0.5f - 0.02f;
                 float lightY = bodyY + 0.05f;
                 float sideOffset = Mathf.Max(bodyWidth * 0.36f, 0.22f);
 
+                RemoveOrphanedLegacyWheelObjects();
                 EnsureVehicleLight(vehicle, "LightFront_Left", new Vector3(frontX, lightY, -sideOffset), true);
                 EnsureVehicleLight(vehicle, "LightFront_Right", new Vector3(frontX, lightY, sideOffset), true);
                 EnsureVehicleLight(vehicle, "LightRear_Left", new Vector3(rearX, lightY, -sideOffset), false);
@@ -475,6 +476,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             EnsureSidewalkTileGrid();
             EnsureShopFrontLandmark();
+            EnsureFacadeGlassAndEntry();
             EnsureBollardLine();
             EnsureColorfulStreetBanners();
         }
@@ -518,6 +520,24 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 EnsureDecorCube("TycoonShopPlant_" + side, new Vector3(x, 0.68f, -3.36f), new Vector3(0.38f, 0.62f, 0.32f), planter);
                 EnsureDecorCube("TycoonShopPlantTop_" + side, new Vector3(x - side * 0.08f, 0.94f, -3.37f), new Vector3(0.24f, 0.20f, 0.22f), new Color(0.28f, 0.58f, 0.32f));
             }
+        }
+
+        private void EnsureFacadeGlassAndEntry()
+        {
+            Color glass = new Color(0.06f, 0.20f, 0.28f);
+            Color glow = new Color(0.10f, 0.58f, 0.76f);
+            Color frame = new Color(0.08f, 0.11f, 0.14f);
+            Color accent = new Color(0.96f, 0.70f, 0.22f);
+
+            EnsureDecorCube("TycoonShopWindow_Left", new Vector3(-0.72f, 0.86f, -3.39f), new Vector3(0.86f, 0.92f, 0.06f), glass);
+            EnsureDecorCube("TycoonShopWindow_Right", new Vector3(0.72f, 0.86f, -3.39f), new Vector3(0.86f, 0.92f, 0.06f), glass);
+            EnsureDecorCube("TycoonShopWindowGlow_Left", new Vector3(-0.72f, 0.88f, -3.43f), new Vector3(0.62f, 0.64f, 0.018f), glow);
+            EnsureDecorCube("TycoonShopWindowGlow_Right", new Vector3(0.72f, 0.88f, -3.43f), new Vector3(0.62f, 0.64f, 0.018f), glow);
+            EnsureDecorCube("TycoonShopDoorFrame", new Vector3(0f, 0.75f, -3.40f), new Vector3(0.62f, 1.48f, 0.07f), frame);
+            EnsureDecorCube("TycoonShopDoor", new Vector3(0f, 0.78f, -3.45f), new Vector3(0.46f, 1.20f, 0.022f), new Color(0.12f, 0.38f, 0.52f));
+            EnsureDecorCube("TycoonShopDoorHandle", new Vector3(0.17f, 0.78f, -3.49f), new Vector3(0.045f, 0.12f, 0.025f), accent);
+            EnsureDecorCube("TycoonShopAwning", new Vector3(0f, 1.38f, -3.48f), new Vector3(3.35f, 0.10f, 0.38f), new Color(0.10f, 0.36f, 0.55f));
+            EnsureDecorCube("TycoonShopAwningAccent", new Vector3(0f, 1.32f, -3.68f), new Vector3(3.20f, 0.07f, 0.04f), accent);
         }
 
         private void EnsureBollardLine()
@@ -990,10 +1010,12 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateCube("FrontBumper", vehicle.transform, new Vector3(frontX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
             CreateCube("RearBumper", vehicle.transform, new Vector3(rearX, 0.18f, 0f), new Vector3(0.08f, 0.10f, bodySize.z + 0.04f), new Color(0.12f, 0.13f, 0.15f));
             float sideOffset = Mathf.Max(bodySize.z * 0.36f, 0.22f);
-            EnsureVehicleLight(vehicle.transform, "LightFront_Left", new Vector3(frontX, bodyY + 0.05f, -sideOffset), true);
-            EnsureVehicleLight(vehicle.transform, "LightFront_Right", new Vector3(frontX, bodyY + 0.05f, sideOffset), true);
-            EnsureVehicleLight(vehicle.transform, "LightRear_Left", new Vector3(rearX, bodyY + 0.05f, -sideOffset), false);
-            EnsureVehicleLight(vehicle.transform, "LightRear_Right", new Vector3(rearX, bodyY + 0.05f, sideOffset), false);
+            float lightFrontX = bodySize.x * 0.5f + 0.03f;
+            float lightRearX = -bodySize.x * 0.5f - 0.02f;
+            EnsureVehicleLight(vehicle.transform, "LightFront_Left", new Vector3(lightFrontX, bodyY + 0.05f, -sideOffset), true);
+            EnsureVehicleLight(vehicle.transform, "LightFront_Right", new Vector3(lightFrontX, bodyY + 0.05f, sideOffset), true);
+            EnsureVehicleLight(vehicle.transform, "LightRear_Left", new Vector3(lightRearX, bodyY + 0.05f, -sideOffset), false);
+            EnsureVehicleLight(vehicle.transform, "LightRear_Right", new Vector3(lightRearX, bodyY + 0.05f, sideOffset), false);
             EnsureVehicleExhaust(vehicle.transform, rearX, bodySize.z);
             EnsureVehicleWheels(vehicle.transform, bodySize.x, bodySize.z, wheelX, wheelHeight, type == VehicleType.Bus);
             EnsureVehicleMirrors(vehicle.transform, cabinPosition, cabinSize, bodySize.z, type == VehicleType.Bus);
@@ -1069,43 +1091,94 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             if (vehicle == null) return;
 
+            RemoveLegacyVehicleWheelParts(vehicle);
             float wheelDiameter = isBus ? 0.30f : Mathf.Clamp(bodyLength * 0.14f, 0.23f, 0.28f);
             float wheelDepth = isBus ? 0.14f : 0.12f;
             float sideOffset = Mathf.Max(bodyWidth * 0.56f, 0.40f);
             Color tireColor = new Color(0.025f, 0.028f, 0.035f);
-            Color paveColor = new Color(0.075f, 0.082f, 0.095f);
             Color hubColor = isBus ? new Color(0.55f, 0.59f, 0.62f) : new Color(0.40f, 0.44f, 0.47f);
 
-            EnsureVehicleWheel(vehicle, "WheelFront", wheelX, wheelY, sideOffset, wheelDiameter, wheelDepth, 1f, tireColor, paveColor, hubColor);
-            EnsureVehicleWheel(vehicle, "WheelRear", -wheelX, wheelY, sideOffset, wheelDiameter, wheelDepth, 1f, tireColor, paveColor, hubColor);
-            EnsureVehicleWheel(vehicle, "WheelFront_Opposite", wheelX, wheelY, -sideOffset, wheelDiameter, wheelDepth, -1f, tireColor, paveColor, hubColor);
-            EnsureVehicleWheel(vehicle, "WheelRear_Opposite", -wheelX, wheelY, -sideOffset, wheelDiameter, wheelDepth, -1f, tireColor, paveColor, hubColor);
+            EnsureVehicleWheel(vehicle, "WheelFront", wheelX, wheelY, sideOffset, wheelDiameter, wheelDepth, 1f, tireColor, hubColor);
+            EnsureVehicleWheel(vehicle, "WheelRear", -wheelX, wheelY, sideOffset, wheelDiameter, wheelDepth, 1f, tireColor, hubColor);
+            EnsureVehicleWheel(vehicle, "WheelFront_Opposite", wheelX, wheelY, -sideOffset, wheelDiameter, wheelDepth, -1f, tireColor, hubColor);
+            EnsureVehicleWheel(vehicle, "WheelRear_Opposite", -wheelX, wheelY, -sideOffset, wheelDiameter, wheelDepth, -1f, tireColor, hubColor);
         }
 
-        private void EnsureVehicleWheel(Transform vehicle, string name, float x, float y, float z, float diameter, float depth, float sideSign, Color tireColor, Color paveColor, Color hubColor)
+        private void RemoveOrphanedLegacyWheelObjects()
+        {
+            if (visualRoot == null) return;
+
+            foreach (var transform in visualRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (transform == null || IsUnderExteriorVehicle(transform)) continue;
+
+                bool isLegacyPart = transform.name.StartsWith("Pave_") || transform.name == "Rim" || transform.name == "Hub";
+                if (!isLegacyPart || IsUnderBikeRack(transform)) continue;
+
+                transform.gameObject.SetActive(false);
+                Destroy(transform.gameObject);
+            }
+        }
+
+        private bool IsUnderExteriorVehicle(Transform transform)
+        {
+            var current = transform != null ? transform.parent : null;
+            while (current != null)
+            {
+                if (current.name.StartsWith("Car_") || current.name.StartsWith("Van_") || current.name.StartsWith("Bus_"))
+                    return true;
+                current = current.parent;
+            }
+
+            return false;
+        }
+
+        private bool IsUnderBikeRack(Transform transform)
+        {
+            var current = transform != null ? transform.parent : null;
+            while (current != null)
+            {
+                if (current.name == "BikeRack" || current.name.StartsWith("Bike_"))
+                    return true;
+                current = current.parent;
+            }
+
+            return false;
+        }
+
+        private void RemoveLegacyVehicleWheelParts(Transform vehicle)
+        {
+            if (vehicle == null) return;
+
+            foreach (var child in vehicle.GetComponentsInChildren<Transform>(true))
+            {
+                if (child == vehicle) continue;
+                if (!child.name.StartsWith("Pave_") && child.name != "Rim" && child.name != "Hub") continue;
+
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
+        }
+
+        private void EnsureVehicleWheel(Transform vehicle, string name, float x, float y, float z, float diameter, float depth, float sideSign, Color tireColor, Color hubColor)
         {
             if (vehicle == null) return;
 
             var wheel = vehicle.Find(name);
             if (wheel == null)
+                wheel = FindVehicleDescendant(vehicle, name);
+            if (wheel == null)
                 wheel = CreateCube(name, vehicle, new Vector3(x, y, z), Vector3.one, tireColor).transform;
+            else if (wheel.parent != vehicle)
+                wheel.SetParent(vehicle, false);
 
+            RemoveDuplicateVehicleDescendants(vehicle, name, wheel);
             wheel.localPosition = new Vector3(x, y, z);
+            wheel.localRotation = Quaternion.identity;
             wheel.localScale = Vector3.one;
-
             var legacyRenderer = wheel.GetComponent<Renderer>();
             if (legacyRenderer != null)
-            {
                 legacyRenderer.enabled = false;
-                legacyRenderer.material.color = tireColor;
-            }
-
-            for (int i = wheel.childCount - 1; i >= 0; i--)
-            {
-                var child = wheel.GetChild(i);
-                if (child.name == "Rim" || child.name == "Hub")
-                    Destroy(child.gameObject);
-            }
 
             var pivot = wheel.Find("WheelPivot");
             if (pivot == null)
@@ -1114,55 +1187,67 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 pivot.SetParent(wheel, false);
             }
 
+            for (int i = wheel.childCount - 1; i >= 0; i--)
+            {
+                var child = wheel.GetChild(i);
+                if (child != pivot)
+                {
+                    child.gameObject.SetActive(false);
+                    Destroy(child.gameObject);
+                }
+            }
+
             pivot.localPosition = Vector3.zero;
+            pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one;
 
-            const int paveCount = 10;
-            float radius = diameter * 0.5f;
-            float paveRadialSize = Mathf.Max(0.045f, diameter * 0.22f);
-            float paveLength = Mathf.Max(0.055f, 2f * Mathf.PI * radius / paveCount * 0.76f);
-            float paveZ = sideSign * depth * 0.04f;
-
-            for (int i = 0; i < paveCount; i++)
-            {
-                float angle = i * 360f / paveCount;
-                float radians = angle * Mathf.Deg2Rad;
-                var pave = pivot.Find("Pave_" + i);
-                if (pave == null)
-                    pave = CreateCube("Pave_" + i, pivot, Vector3.zero, Vector3.one, i % 2 == 0 ? tireColor : paveColor).transform;
-
-                pave.localPosition = new Vector3(Mathf.Cos(radians) * radius, Mathf.Sin(radians) * radius, paveZ);
-                pave.localRotation = Quaternion.Euler(0f, 0f, angle + 90f);
-                pave.localScale = new Vector3(paveLength, paveRadialSize, depth * 0.78f);
-                var paveRenderer = pave.GetComponent<Renderer>();
-                if (paveRenderer != null)
-                    paveRenderer.material.color = i % 2 == 0 ? tireColor : paveColor;
-            }
+            var core = pivot.Find("WheelCore");
+            if (core == null)
+                core = CreateCube("WheelCore", pivot, Vector3.zero, Vector3.one, tireColor).transform;
 
             var hub = pivot.Find("WheelHub");
             if (hub == null)
-                hub = CreateCube("WheelHub", pivot, new Vector3(0f, 0f, sideSign * depth * 0.08f),
-                    new Vector3(diameter * 0.30f, diameter * 0.30f, depth * 0.72f), hubColor).transform;
-            else
+                hub = CreateCube("WheelHub", pivot, Vector3.zero, Vector3.one, hubColor).transform;
+
+            for (int i = pivot.childCount - 1; i >= 0; i--)
             {
-                hub.localPosition = new Vector3(0f, 0f, sideSign * depth * 0.08f);
-                hub.localRotation = Quaternion.identity;
-                hub.localScale = new Vector3(diameter * 0.30f, diameter * 0.30f, depth * 0.72f);
-                var hubRenderer = hub.GetComponent<Renderer>();
-                if (hubRenderer != null)
-                    hubRenderer.material.color = hubColor;
+                var child = pivot.GetChild(i);
+                if (child != core && child != hub)
+                {
+                    child.gameObject.SetActive(false);
+                    Destroy(child.gameObject);
+                }
             }
+
+            core.localPosition = Vector3.zero;
+            core.localRotation = Quaternion.identity;
+            core.localScale = new Vector3(diameter, diameter, depth);
+            SetVehicleWheelMaterial(core, tireColor);
+
+            hub.localPosition = new Vector3(0f, 0f, sideSign * depth * 0.51f);
+            hub.localRotation = Quaternion.identity;
+            hub.localScale = new Vector3(diameter * 0.34f, diameter * 0.34f, depth * 0.08f);
+            SetVehicleWheelMaterial(hub, hubColor);
+        }
+
+        private void SetVehicleWheelMaterial(Transform part, Color color)
+        {
+            if (part == null) return;
+
+            var renderer = part.GetComponent<Renderer>();
+            if (renderer != null)
+                renderer.sharedMaterial = GetDecorMaterial(color);
         }
 
         private void EnsureVehicleMirrors(Transform vehicle, Vector3 cabinPosition, Vector3 cabinSize, float bodyWidth, bool isBus)
         {
             if (vehicle == null) return;
 
-            float mirrorX = cabinPosition.x + cabinSize.x * 0.50f + (isBus ? 0.025f : 0.015f);
-            float mirrorY = cabinPosition.y + cabinSize.y * 0.10f;
-            Vector3 housingScale = isBus ? new Vector3(0.20f, 0.15f, 0.09f) : new Vector3(0.16f, 0.12f, 0.08f);
+            float mirrorX = cabinPosition.x + cabinSize.x * 0.50f + (isBus ? 0.02f : 0.015f);
+            float mirrorY = cabinPosition.y + cabinSize.y * 0.12f;
+            Vector3 housingScale = isBus ? new Vector3(0.11f, 0.075f, 0.045f) : new Vector3(0.085f, 0.060f, 0.040f);
             float bodyOuterEdge = Mathf.Max(bodyWidth, cabinSize.z) * 0.5f;
-            float mirrorZ = bodyOuterEdge + housingScale.z * 0.5f + 0.025f;
+            float mirrorZ = bodyOuterEdge + housingScale.z * 0.5f + 0.018f;
 
             EnsureVehicleMirror(vehicle, "Mirror_Left", mirrorX, mirrorY, -mirrorZ, -1f, housingScale);
             EnsureVehicleMirror(vehicle, "Mirror_Right", mirrorX, mirrorY, mirrorZ, 1f, housingScale);
@@ -1188,34 +1273,51 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             RemoveDuplicateVehicleDescendants(vehicle, name, mirror);
             mirror.localPosition = new Vector3(x, y, z);
-            mirror.localRotation = Quaternion.Euler(0f, -sideSign * 12f, 0f);
+            mirror.localRotation = Quaternion.Euler(0f, -sideSign * 14f, 0f);
             mirror.localScale = Vector3.one;
 
             var arm = mirror.Find("Arm");
             if (arm == null)
-                arm = CreateCube("Arm", mirror, new Vector3(0f, 0f, -sideSign * 0.065f), new Vector3(0.06f, 0.05f, 0.14f), new Color(0.07f, 0.08f, 0.09f)).transform;
-            arm.localPosition = new Vector3(0f, 0f, -sideSign * 0.065f);
+                arm = CreateCube("Arm", mirror, new Vector3(0f, 0f, -sideSign * 0.032f), new Vector3(0.025f, 0.025f, 0.075f), new Color(0.07f, 0.08f, 0.09f)).transform;
+            arm.localPosition = new Vector3(0f, 0f, -sideSign * 0.032f);
             arm.localRotation = Quaternion.identity;
-            arm.localScale = new Vector3(0.06f, 0.05f, 0.14f);
+            arm.localScale = new Vector3(0.025f, 0.025f, 0.075f);
             SetVehicleMirrorMaterial(arm, new Color(0.07f, 0.08f, 0.09f));
+            RemoveDuplicateMirrorParts(mirror, "Arm", arm);
 
             var housing = mirror.Find("Housing");
             if (housing == null)
                 housing = CreateCube("Housing", mirror, Vector3.zero, housingScale, new Color(0.07f, 0.08f, 0.09f)).transform;
-            housing.localPosition = Vector3.zero;
+            housing.localPosition = new Vector3(0f, 0f, 0f);
             housing.localRotation = Quaternion.identity;
             housing.localScale = housingScale;
             SetVehicleMirrorMaterial(housing, new Color(0.07f, 0.08f, 0.09f));
+            RemoveDuplicateMirrorParts(mirror, "Housing", housing);
 
             var glass = mirror.Find("Glass");
-            Vector3 glassPosition = new Vector3(0f, 0f, sideSign * housingScale.z * 0.54f);
-            Vector3 glassScale = new Vector3(housingScale.x * 0.60f, housingScale.y * 0.58f, 0.018f);
+            Vector3 glassPosition = new Vector3(0f, 0f, sideSign * housingScale.z * 0.53f);
+            Vector3 glassScale = new Vector3(housingScale.x * 0.64f, housingScale.y * 0.62f, 0.010f);
             if (glass == null)
                 glass = CreateCube("Glass", mirror, glassPosition, glassScale, new Color(0.18f, 0.38f, 0.48f)).transform;
             glass.localPosition = glassPosition;
             glass.localRotation = Quaternion.identity;
             glass.localScale = glassScale;
             SetVehicleMirrorMaterial(glass, new Color(0.18f, 0.38f, 0.48f));
+            RemoveDuplicateMirrorParts(mirror, "Glass", glass);
+        }
+
+        private void RemoveDuplicateMirrorParts(Transform mirror, string name, Transform keep)
+        {
+            if (mirror == null) return;
+
+            foreach (var child in mirror.GetComponentsInChildren<Transform>(true))
+            {
+                if (child != mirror && child != keep && child.name == name)
+                {
+                    child.gameObject.SetActive(false);
+                    Destroy(child.gameObject);
+                }
+            }
         }
 
         private void SetVehicleMirrorMaterial(Transform part, Color color)
