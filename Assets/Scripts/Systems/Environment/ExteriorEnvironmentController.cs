@@ -158,6 +158,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 CreatePedestrian("Pedestrian_B", new Vector3(3.4f, 0.04f, InnerSidewalkCenterZ + 0.35f), -1, 0.62f, 1.8f);
             if (visualRoot.Find("Pedestrian_C") == null)
                 CreatePedestrian("Pedestrian_C", new Vector3(7.8f, 0.04f, OuterSidewalkCenterZ), -1, 0.78f, 3.1f);
+
+            EnsureExistingPedestrianGraphicDetails();
         }
 
         private void EnsureExteriorRenderersAndColliders()
@@ -229,6 +231,14 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                     : bodyLength * (vehicle.name.StartsWith("Bus_") ? 0.35f : vehicle.name.StartsWith("Van_") ? 0.34f : 0.31f);
                 float wheelY = existingWheel != null ? existingWheel.localPosition.y : 0.10f;
                 bool isBus = vehicle.name.StartsWith("Bus_");
+                VehicleType vehicleType = isBus
+                    ? VehicleType.Bus
+                    : vehicle.name.StartsWith("Van_")
+                        ? VehicleType.Van
+                        : vehicle.name.StartsWith("Car_Sport")
+                            ? VehicleType.Sport
+                            : VehicleType.Family;
+                EnsureVehicleGraphicDetails(vehicle, new Vector3(bodyLength, Mathf.Abs(body.localScale.y), bodyWidth), bodyY, vehicleType);
                 EnsureVehicleWheels(vehicle, bodyLength, bodyWidth, wheelX, wheelY, isBus);
 
                 var cabin = vehicle.Find("Cabin");
@@ -1017,11 +1027,62 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureVehicleLight(vehicle.transform, "LightRear_Left", new Vector3(lightRearX, bodyY + 0.05f, -sideOffset), false);
             EnsureVehicleLight(vehicle.transform, "LightRear_Right", new Vector3(lightRearX, bodyY + 0.05f, sideOffset), false);
             EnsureVehicleExhaust(vehicle.transform, rearX, bodySize.z);
+            EnsureVehicleGraphicDetails(vehicle.transform, bodySize, bodyY, type);
             EnsureVehicleWheels(vehicle.transform, bodySize.x, bodySize.z, wheelX, wheelHeight, type == VehicleType.Bus);
             EnsureVehicleMirrors(vehicle.transform, cabinPosition, cabinSize, bodySize.z, type == VehicleType.Bus);
 
             var mover = vehicle.AddComponent<ExteriorTrafficVehicle>();
             mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ, vehicleLength);
+        }
+
+        private void EnsureVehicleGraphicDetails(Transform vehicle, Vector3 bodySize, float bodyY, VehicleType type)
+        {
+            if (vehicle == null) return;
+
+            float bodyLength = Mathf.Abs(bodySize.x);
+            float bodyHeight = Mathf.Abs(bodySize.y);
+            float bodyWidth = Mathf.Abs(bodySize.z);
+            Color accent = type == VehicleType.Bus
+                ? new Color(0.98f, 0.72f, 0.20f)
+                : type == VehicleType.Sport
+                    ? new Color(1f, 0.78f, 0.30f)
+                    : type == VehicleType.Van
+                        ? new Color(0.92f, 0.92f, 0.84f)
+                        : new Color(0.28f, 0.72f, 0.94f);
+            Color dark = new Color(0.07f, 0.09f, 0.12f);
+
+            EnsureVehicleDetailCube(vehicle, "VehicleSideStripe", new Vector3(0f, bodyY + bodyHeight * 0.16f, -bodyWidth * 0.505f),
+                new Vector3(bodyLength * 0.62f, 0.025f, 0.018f), accent);
+            EnsureVehicleDetailCube(vehicle, "VehiclePlateFront", new Vector3(bodyLength * 0.5f + 0.045f, 0.22f, -bodyWidth * 0.22f),
+                new Vector3(0.018f, 0.065f, 0.22f), accent);
+            EnsureVehicleDetailCube(vehicle, "VehiclePlateRear", new Vector3(-bodyLength * 0.5f - 0.045f, 0.22f, -bodyWidth * 0.22f),
+                new Vector3(0.018f, 0.065f, 0.22f), accent);
+
+            if (type != VehicleType.Bus)
+            {
+                float handleX = type == VehicleType.Van ? 0.48f : type == VehicleType.Sport ? 0.05f : 0.22f;
+                EnsureVehicleDetailCube(vehicle, "VehicleDoorHandle", new Vector3(handleX, bodyY + bodyHeight * 0.36f, -bodyWidth * 0.525f),
+                    new Vector3(0.10f, 0.025f, 0.018f), dark);
+            }
+            else
+            {
+                EnsureVehicleDetailCube(vehicle, "VehicleRoofMarker", new Vector3(0f, bodyY + bodyHeight * 0.56f, 0f),
+                    new Vector3(0.42f, 0.06f, 0.20f), accent);
+            }
+        }
+
+        private void EnsureVehicleDetailCube(Transform vehicle, string name, Vector3 localPosition, Vector3 localScale, Color color)
+        {
+            var detail = vehicle.Find(name);
+            if (detail == null)
+                detail = CreateCube(name, vehicle, localPosition, localScale, color).transform;
+
+            detail.localPosition = localPosition;
+            detail.localRotation = Quaternion.identity;
+            detail.localScale = localScale;
+            var renderer = detail.GetComponent<Renderer>();
+            if (renderer != null)
+                renderer.sharedMaterial = GetDecorMaterial(color);
         }
 
         private void EnsureVehicleLight(Transform vehicle, string name, Vector3 localPosition, bool front)
@@ -1557,6 +1618,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             bool isFemale = Random.value < 0.5f;
             var model = ModelGenerator.CreateChibiCharacter(false, isFemale);
             model.name = "ChibiChar";
+            EnsurePedestrianGraphicDetails(model, isFemale);
             model.transform.SetParent(pedestrian.transform, false);
             model.transform.localRotation = Quaternion.Euler(0f, direction < 0 ? 270f : 90f, 0f);
             RemoveColliders(model);
@@ -1568,6 +1630,51 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             var mover = pedestrian.AddComponent<ExteriorPedestrian>();
             mover.Configure(speed, direction, RoadMinX, RoadMaxX, phase);
+        }
+
+        private void EnsureExistingPedestrianGraphicDetails()
+        {
+            if (visualRoot == null) return;
+
+            foreach (string name in new[] { "Pedestrian_A", "Pedestrian_B", "Pedestrian_C" })
+            {
+                var pedestrian = visualRoot.Find(name);
+                var model = pedestrian != null ? pedestrian.Find("ChibiChar") : null;
+                if (model == null) continue;
+
+                bool isFemale = model.transform.Find("Head/HairTop") == null && model.transform.Find("Head/SidePartTop") == null;
+                EnsurePedestrianGraphicDetails(model.gameObject, isFemale);
+            }
+        }
+
+        private void EnsurePedestrianGraphicDetails(GameObject model, bool isFemale)
+        {
+            if (model == null || model.transform.Find("Body") == null) return;
+
+            Transform badge = null;
+            foreach (var child in model.GetComponentsInChildren<Transform>(true))
+            {
+                if (child.name == "StreetBadge")
+                {
+                    badge = child;
+                    break;
+                }
+            }
+
+            if (badge == null)
+            {
+                badge = CreateCube("StreetBadge", model.transform, new Vector3(0.06f, 0.33f, 0.055f),
+                    new Vector3(0.045f, 0.025f, 0.012f),
+                    isFemale ? new Color(0.96f, 0.68f, 0.24f) : new Color(0.24f, 0.70f, 0.90f)).transform;
+            }
+            else if (badge.parent != model.transform)
+            {
+                badge.SetParent(model.transform, false);
+            }
+
+            badge.localPosition = new Vector3(0.06f, 0.33f, 0.055f);
+            badge.localRotation = Quaternion.identity;
+            badge.localScale = new Vector3(0.045f, 0.025f, 0.012f);
         }
 
         private void RemoveColliders(GameObject root)
