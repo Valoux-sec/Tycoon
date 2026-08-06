@@ -389,7 +389,6 @@ namespace ElectronicsRepairTycoon.Managers
             if (def == null) return false;
             if (!string.IsNullOrEmpty(def.promoteFromId)) return false;
             if (GetHiredCashierCount() >= GetMaxCashiers()) return false;
-            if (WorkshopLayout.Instance != null && WorkshopLayout.Instance.GetFreeSeatCount() <= 0) return false;
             if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.hiringCost) return false;
             return true;
         }
