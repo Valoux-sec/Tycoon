@@ -1186,8 +1186,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (cashierBaseRole != null)
             {
                 bool maxCashiers = pm.GetHiredCashierCount() >= pm.GetMaxCashiers();
-                bool noFreeSeat = WorkshopLayout.Instance == null || WorkshopLayout.Instance.GetFreeSeatCount() <= 0;
-                bool locked = maxCashiers || noFreeSeat;
+                bool locked = maxCashiers;
                 string label = $"Embaucher un {cashierBaseRole.roleName}";
                 var cashierHireRow = CreateActionRow("CashierHire_Next", label, FormatMoney(cashierBaseRole.hiringCost), locked,
                     money >= cashierBaseRole.hiringCost, "Embaucher", () => pm.HireCashier(cashierBaseRole.id), rowIndex);

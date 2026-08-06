@@ -123,9 +123,11 @@ namespace ElectronicsRepairTycoon.Systems
             if (CustomerManager.Instance == null || EmployeeManager.Instance == null) return;
 
             // Assign idle cashiers to the next customers at the counter whose intake
-            // has not started or completed yet.
+            // has not started or completed yet. Reception never starts an intake when
+            // no waiting seat is free: the customer waits for a seat to free up.
+            int freeSeats = WorkshopLayout.Instance != null ? WorkshopLayout.Instance.GetFreeSeatCount() : 0;
             var idleCashiers = GetIdleCashiers();
-            if (idleCashiers.Count > 0)
+            if (idleCashiers.Count > 0 && freeSeats > 0)
             {
                 var candidates = new List<Customer>();
                 foreach (var cust in CustomerManager.Instance.GetActiveCustomers())
@@ -139,7 +141,7 @@ namespace ElectronicsRepairTycoon.Systems
                 int assigned = 0;
                 foreach (var cashier in idleCashiers)
                 {
-                    if (assigned >= candidates.Count) break;
+                    if (assigned >= candidates.Count || assigned >= freeSeats) break;
                     var candidate = candidates[assigned];
                     assigned++;
                     if (candidate == null) continue;
