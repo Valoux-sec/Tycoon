@@ -311,25 +311,23 @@ namespace ElectronicsRepairTycoon.Save
 
             double repairsPerMinute = Math.Max(0.25d, staffedBenches * 0.75d);
             double estimatedRepairs = Math.Min(120d, cappedSeconds / 60d * repairsPerMinute);
-            if (StockManager.Instance != null)
-                estimatedRepairs = Math.Min(estimatedRepairs, StockManager.Instance.GetStockForCategory(DeviceCategory.Smartphone));
             int simulatedRepairs = Mathf.Max(0, Mathf.FloorToInt((float)estimatedRepairs));
             if (simulatedRepairs <= 0)
                 return;
-            if (StockManager.Instance != null)
-                simulatedRepairs = StockManager.Instance.ConsumePartsForCategory(DeviceCategory.Smartphone, simulatedRepairs);
-            if (simulatedRepairs <= 0)
-                return;
             estimatedRepairs = simulatedRepairs;
+            int offlineContracts = 0;
             for (int i = 0; i < simulatedRepairs; i++)
             {
                 MoneyManager.Instance.IncrementRepairsCompleted();
                 MoneyManager.Instance.IncrementClientsServed();
-                ProgressionManager.Instance?.ReportOfflineRepairForContracts();
+                offlineContracts += ProgressionManager.Instance != null
+                    ? ProgressionManager.Instance.ReportOfflineRepairForContracts()
+                    : 0;
             }
             double offlineMoney = estimatedRepairs * 35d;
             float offlineReputation = (float)(estimatedRepairs * 0.08d);
             int offlineXp = Mathf.RoundToInt((float)(estimatedRepairs * 4d));
+            int estimatedParts = simulatedRepairs;
 
             MoneyManager.Instance.AddMoney(offlineMoney);
             MoneyManager.Instance.AddReputation(offlineReputation);
@@ -341,7 +339,11 @@ namespace ElectronicsRepairTycoon.Save
                 simulatedRepairs,
                 offlineMoney,
                 offlineReputation,
-                0);
+                offlineContracts,
+                offlineXp,
+                (float)cappedSeconds,
+                staffedBenches,
+                estimatedParts);
             Debug.Log($"[Dbg][Idle] Offline progress: {estimatedRepairs:F0} repairs, +{offlineMoney:F0}€, +{offlineReputation:F1} réputation, +{offlineXp} XP.");
         }
 

@@ -168,7 +168,6 @@ namespace ElectronicsRepairTycoon.Systems
             MoveObject("CounterDesk", new Vector3(-3, 0, 1), Vector3.one);
             MoveObject("CashRegister", new Vector3(-3, 0.39f, 1.15f), Vector3.one);
             MoveObject("RepairBenchVisual", GetWorkbenchPosition("bench_1"), Vector3.one);
-            MoveObject("DeviceShelf", new Vector3(5.5f, 1.5f, 3.7f), Vector3.one);
 
             MoveObject("Seat_1", new Vector3(-4.5f, 0, -2), Vector3.one);
             MoveObject("Seat_2", new Vector3(-3, 0, -2), Vector3.one);
@@ -709,7 +708,6 @@ namespace ElectronicsRepairTycoon.Systems
         {
             CreateBench();
             CreateCounter();
-            CreateShelves();
             CreateRegister();
             CreateSeats();
             CreateDecorations();
@@ -834,70 +832,6 @@ namespace ElectronicsRepairTycoon.Systems
             handle.GetComponent<MeshRenderer>().material = metalMat;
         }
 
-        private void CreateShelves()
-        {
-            var parent = GameObject.Find("DeviceShelf");
-            if (parent == null) return;
-
-            if (parent.GetComponent<OccludableObject>() == null)
-                parent.AddComponent<OccludableObject>();
-
-            var shelf = parent.transform.Find("ShelfModel");
-            if (shelf != null) return;
-
-            var shelfObject = new GameObject("ShelfModel");
-            shelfObject.transform.SetParent(parent.transform);
-            shelfObject.transform.localPosition = new Vector3(0, 0.3f, 0);
-            shelf = shelfObject.transform;
-
-            var woodPlank = NewMat(new Color(0.42f, 0.33f, 0.2f), 0.4f);
-            var woodSide = NewMat(new Color(0.35f, 0.28f, 0.18f), 0.3f);
-
-            // Back panel
-            var backPanel = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            backPanel.transform.SetParent(shelf.transform);
-            backPanel.transform.localPosition = new Vector3(0, 0.25f, 0.2f);
-            backPanel.transform.localScale = new Vector3(2.6f, 0.52f, 0.03f);
-            backPanel.GetComponent<MeshRenderer>().material = NewMat(new Color(0.4f, 0.3f, 0.18f), 0.2f);
-
-            // 3 shelves
-            for (int i = 0; i < 3; i++)
-            {
-                var plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                plank.transform.SetParent(shelf.transform);
-                plank.transform.localPosition = new Vector3(0, i * 0.25f, 0);
-                plank.transform.localScale = new Vector3(2.6f, 0.04f, 0.35f);
-                plank.GetComponent<MeshRenderer>().material = woodPlank;
-            }
-
-            // Side panels
-            for (int s = -1; s <= 1; s += 2)
-            {
-                var side = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                side.transform.SetParent(shelf.transform);
-                side.transform.localPosition = new Vector3(s * 1.3f, 0.25f, 0);
-                side.transform.localScale = new Vector3(0.04f, 0.52f, 0.4f);
-                side.GetComponent<MeshRenderer>().material = woodSide;
-            }
-
-            // Small items on shelves
-            var shelfItems = new (Vector3 pos, float scale, Color color)[] {
-                (new Vector3(-0.6f, 0.16f, 0), 0.08f, new Color(0.8f,0.2f,0.1f)),
-                (new Vector3(0.2f, 0.16f, 0), 0.06f, new Color(0.1f,0.5f,0.8f)),
-                (new Vector3(0.8f, 0.16f, 0), 0.07f, new Color(0.2f,0.7f,0.2f)),
-                (new Vector3(-0.3f, 0.41f, 0), 0.09f, new Color(0.7f,0.5f,0.1f)),
-                (new Vector3(0.5f, 0.41f, 0), 0.06f, new Color(0.3f,0.3f,0.3f)),
-            };
-            foreach (var item in shelfItems)
-            {
-                var cube = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                cube.transform.SetParent(shelf.transform);
-                cube.transform.localPosition = item.pos;
-                cube.transform.localScale = new Vector3(item.scale, item.scale*0.5f, item.scale);
-                cube.GetComponent<MeshRenderer>().material = NewMat(item.color, 0.4f);
-            }
-        }
-
         private void CreateRegister()
         {
             var parent = GameObject.Find("CashRegister");
@@ -990,7 +924,6 @@ namespace ElectronicsRepairTycoon.Systems
             CreateEditorWorkbenchSlots(environment.transform);
             CreateEditorWorkshopPoints();
             CreateCounter();
-            CreateShelves();
             CreateRegister();
             CreateSeats();
             CreateEditorFunctionalVisuals(environment.transform);

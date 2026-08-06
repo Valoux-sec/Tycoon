@@ -42,7 +42,9 @@ namespace ElectronicsRepairTycoon.Systems
             Enable3D();
             SetupExteriorVisuals();
             SetupInspection();
+            SetupCashier();
             SetupFeedback();
+            SetupProgressionVisuals();
             SetupOcclusion();
         }
 
@@ -92,13 +94,6 @@ namespace ElectronicsRepairTycoon.Systems
                 var svGo = new GameObject("ShopVisuals");
                 svGo.transform.SetParent(transform);
                 svGo.AddComponent<ShopVisuals>();
-            }
-
-            if (FindAnyObjectByType<StockManager>() == null)
-            {
-                var stockGo = new GameObject("StockManager");
-                stockGo.transform.SetParent(transform);
-                stockGo.AddComponent<StockManager>();
             }
 
             if (FindAnyObjectByType<WorkshopOperationsSystem>() == null)
@@ -331,6 +326,24 @@ namespace ElectronicsRepairTycoon.Systems
                 feedbackGo.transform.SetParent(transform);
                 feedbackGo.AddComponent<WorkshopFeedback>();
             }
+        }
+
+        private void SetupCashier()
+        {
+            if (FindAnyObjectByType<CashierManager>() == null)
+            {
+                var cashierGo = new GameObject("CashierManager");
+                cashierGo.transform.SetParent(transform);
+                cashierGo.AddComponent<CashierManager>();
+            }
+        }
+
+        private void SetupProgressionVisuals()
+        {
+            if (FindAnyObjectByType<WorkshopProgressionVisuals>() != null) return;
+            var visualsGo = new GameObject("WorkshopProgressionVisuals");
+            visualsGo.transform.SetParent(transform);
+            visualsGo.AddComponent<WorkshopProgressionVisuals>();
         }
 
         private void SetupOcclusion()

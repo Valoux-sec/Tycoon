@@ -78,8 +78,12 @@ namespace ElectronicsRepairTycoon.Managers
                 MoneyManager.Instance.SetEmployeesCount(hiredEmployees.Count);
             }
 
-            // Auto-assign to the first available bench without an employee.
-            AutoAssignToFreeBench(employee);
+            // Auto-assign technicians to the first available bench; cashiers work the
+            // reception counter and never occupy a bench.
+            if (employee.roleType == EmployeeRoleType.Technician)
+            {
+                AutoAssignToFreeBench(employee);
+            }
 
             OnEmployeesChanged?.Invoke();
             Debug.Log($"Hired employee: {employee.employeeName} ({employee.id}, role={employee.roleId})");
@@ -91,7 +95,7 @@ namespace ElectronicsRepairTycoon.Managers
         /// </summary>
         private void AutoAssignToFreeBench(EmployeeData employee)
         {
-            if (employee == null) return;
+            if (employee == null || employee.roleType != EmployeeRoleType.Technician) return;
             var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
             foreach (var bench in benches)
             {
@@ -116,7 +120,7 @@ namespace ElectronicsRepairTycoon.Managers
             if (hiredEmployees == null) return;
             foreach (var emp in hiredEmployees)
             {
-                if (emp == null) continue;
+                if (emp == null || emp.roleType != EmployeeRoleType.Technician) continue;
                 string benchId = GetBenchAssignedToEmployee(emp.id);
                 if (IsEmployeeProperlyAssigned(emp.id, benchId)) continue;
 
@@ -314,6 +318,28 @@ namespace ElectronicsRepairTycoon.Managers
         public List<EmployeeData> GetHiredEmployees() => hiredEmployees;
         public List<EmployeeData> GetCandidatesPool() => candidatesPool;
 
+        public int GetHiredTechnicianCount()
+        {
+            if (hiredEmployees == null) return 0;
+            int count = 0;
+            foreach (var emp in hiredEmployees)
+            {
+                if (emp != null && emp.roleType == EmployeeRoleType.Technician) count++;
+            }
+            return count;
+        }
+
+        public int GetHiredCashierCount()
+        {
+            if (hiredEmployees == null) return 0;
+            int count = 0;
+            foreach (var emp in hiredEmployees)
+            {
+                if (emp != null && emp.roleType == EmployeeRoleType.Cashier) count++;
+            }
+            return count;
+        }
+
         public EmployeeData GetEmployeeById(string id)
         {
             var hired = hiredEmployees.Find(e => e.id == id);
@@ -389,6 +415,7 @@ namespace ElectronicsRepairTycoon.Managers
                     roleId = emp.roleId,
                     employeeName = emp.employeeName,
                     level = emp.level,
+                    roleTypeIndex = (int)emp.roleType,
                     assignedBenchId = GetBenchAssignedToEmployee(emp.id),
                     dailyWage = emp.dailyWage,
                     speedMultiplier = emp.speedMultiplier,
@@ -419,21 +446,41 @@ namespace ElectronicsRepairTycoon.Managers
                         savedRoleId = matchingRole.id;
                 }
 
-                // If not in the base pool, rebuild the dynamic progression technician.
+                // If not in the base pool, rebuild the dynamic progression employee.
                 if (template == null && ProgressionManager.Instance != null && ProgressionManager.Instance.content != null)
                 {
-                    var def = ProgressionManager.Instance.content.technicianRoles.Find(t => t.id == savedRoleId);
-                    if (def != null)
+                    if (!string.IsNullOrEmpty(savedRoleId))
                     {
-                        template = ScriptableObject.CreateInstance<EmployeeData>();
-                        template.id = def.id;
-                        template.roleId = def.id;
-                        template.employeeName = def.roleName;
-                        template.level = 1;
-                        template.dailyWage = def.dailyWage;
-                        template.speedMultiplier = def.baseSpeed;
-                        template.qualityBonus = def.baseQuality;
-                        template.specialization = def.specialization;
+                        var cDef = ProgressionManager.Instance.content.cashierRoles.Find(c => c.id == savedRoleId);
+                        if (cDef != null)
+                        {
+                            template = ScriptableObject.CreateInstance<EmployeeData>();
+                            template.id = cDef.id;
+                            template.roleId = cDef.id;
+                            template.employeeName = cDef.roleName;
+                            template.level = 1;
+                            template.dailyWage = cDef.dailyWage;
+                            template.speedMultiplier = cDef.intakeSpeed;
+                            template.qualityBonus = 1f;
+                            template.specialization = DeviceCategory.Smartphone;
+                            template.roleType = EmployeeRoleType.Cashier;
+                        }
+                        else
+                        {
+                            var tDef = ProgressionManager.Instance.content.technicianRoles.Find(t => t.id == savedRoleId);
+                            if (tDef != null)
+                            {
+                                template = ScriptableObject.CreateInstance<EmployeeData>();
+                                template.id = tDef.id;
+                                template.roleId = tDef.id;
+                                template.employeeName = tDef.roleName;
+                                template.level = 1;
+                                template.dailyWage = tDef.dailyWage;
+                                template.speedMultiplier = tDef.baseSpeed;
+                                template.qualityBonus = tDef.baseQuality;
+                                template.specialization = tDef.specialization;
+                            }
+                        }
                     }
                 }
 
@@ -451,6 +498,7 @@ namespace ElectronicsRepairTycoon.Managers
                     template.speedMultiplier = 1f;
                     template.qualityBonus = 1f;
                     template.specialization = DeviceCategory.Smartphone;
+                    template.roleType = (EmployeeRoleType)Mathf.Clamp(eState.roleTypeIndex, 0, 1);
                 }
 
                 // Always create a runtime copy so saved level/name are honored and the asset isn't mutated.
@@ -465,6 +513,11 @@ namespace ElectronicsRepairTycoon.Managers
                 data.specialization = Enum.IsDefined(typeof(DeviceCategory), eState.specializationIndex)
                     ? (DeviceCategory)eState.specializationIndex
                     : template.specialization;
+                bool isCashierRole = ProgressionManager.Instance != null && ProgressionManager.Instance.content != null
+                    && ProgressionManager.Instance.content.cashierRoles.Exists(c => c.id == data.roleId);
+                data.roleType = isCashierRole
+                    ? EmployeeRoleType.Cashier
+                    : (EmployeeRoleType)Mathf.Clamp(eState.roleTypeIndex, 0, 1);
 
                 // Legacy employees (old candidate-pool assets) have no roleId and match no
                 // role by id. Treat them as the base hireable role so they remain improvable

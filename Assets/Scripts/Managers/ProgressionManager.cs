@@ -5,6 +5,7 @@ using UnityEngine;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Save;
 using ElectronicsRepairTycoon.Systems;
+using ElectronicsRepairTycoon.Buildings;
 
 namespace ElectronicsRepairTycoon.Managers
 {
@@ -21,8 +22,10 @@ namespace ElectronicsRepairTycoon.Managers
         private Dictionary<string, int> workbenchLevels = new Dictionary<string, int>();
         private List<string> hiredTechnicianIds = new List<string>();
         private List<string> promotedTechnicianIds = new List<string>();
+        private List<string> hiredCashierIds = new List<string>();
+        private List<string> promotedCashierIds = new List<string>();
+        private int cashDeskLevelIndex = 0;
         private List<string> completedTrainingIds = new List<string>();
-        private List<string> activatedSupplierIds = new List<string>();
         private List<string> completedResearchIds = new List<string>();
         private List<string> activeContractIds = new List<string>();
         private List<string> completedContractIds = new List<string>();
@@ -38,7 +41,6 @@ namespace ElectronicsRepairTycoon.Managers
         public event Action<string, int> OnContractProgressChanged;
         public event Action<string> OnContractCompleted;
         public event Action<string> OnContractExpired;
-        public event Action<string> OnSupplierActivated;
 
         public int CurrentShopLevelIndex => currentShopLevelIndex;
         public ShopLevelDef CurrentShopLevel => content != null && content.shopLevels.Count > currentShopLevelIndex
@@ -123,9 +125,11 @@ namespace ElectronicsRepairTycoon.Managers
             return CurrentShopLevel?.maxTechnicians ?? 1;
         }
 
-        public int GetMaxStockSize()
+        public int GetMaxCashiers()
         {
-            return CurrentShopLevel?.maxStockSize ?? 10;
+            int shopCap = CurrentShopLevel?.maxCashiers ?? 1;
+            int deskCap = GetCashDeskLevel()?.maxCashiers ?? 1;
+            return Mathf.Min(shopCap, deskCap);
         }
 
         #endregion
@@ -263,6 +267,295 @@ namespace ElectronicsRepairTycoon.Managers
             if (content == null || content.workbenchTiers == null) return null;
             if (index < 0 || index >= content.workbenchTiers.Count) return null;
             return content.workbenchTiers[index];
+        }
+
+        #endregion
+
+        #region Cashier & Cash Desk
+
+        public CashDeskLevelDef GetCashDeskLevel()
+        {
+            if (content == null || content.cashDeskLevels == null || content.cashDeskLevels.Count == 0) return null;
+            if (cashDeskLevelIndex >= content.cashDeskLevels.Count) return null;
+            return content.cashDeskLevels[cashDeskLevelIndex];
+        }
+
+        public int GetCashDeskLevelIndex() => cashDeskLevelIndex;
+
+        public CashDeskLevelDef GetNextCashDeskLevel()
+        {
+            if (content == null || content.cashDeskLevels == null || cashDeskLevelIndex >= content.cashDeskLevels.Count - 1) return null;
+            return content.cashDeskLevels[cashDeskLevelIndex + 1];
+        }
+
+        public bool CanUpgradeCashDesk()
+        {
+            var next = GetNextCashDeskLevel();
+            if (next == null) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < next.cost) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Reputation < next.reputationRequired) return false;
+            return true;
+        }
+
+        public bool UpgradeCashDesk()
+        {
+            var next = GetNextCashDeskLevel();
+            if (next == null || MoneyManager.Instance == null) return false;
+            if (MoneyManager.Instance.Reputation < next.reputationRequired) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(next.cost)) return false;
+
+            cashDeskLevelIndex++;
+            purchasedIds.Add(next.id);
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Cash desk upgraded to: {next.name}");
+            return true;
+        }
+
+        public float GetCashDeskIntakeSpeedMultiplier()
+        {
+            return GetCashDeskLevel()?.intakeSpeedMultiplier ?? 1f;
+        }
+
+        public float GetCashDeskPhoneBonus()
+        {
+            return GetCashDeskLevel()?.phoneBonus ?? 0f;
+        }
+
+        public bool IsCashierHired(string cashierId)
+        {
+            return hiredCashierIds.Contains(cashierId);
+        }
+
+        public CashierRoleDef FindCashierRole(string roleId)
+        {
+            if (string.IsNullOrEmpty(roleId)) return null;
+            return content?.cashierRoles.Find(c => c != null && c.id == roleId);
+        }
+
+        public CashierRoleDef GetHireableCashierRole()
+        {
+            if (content == null) return null;
+            return content.cashierRoles.Find(c => c != null && string.IsNullOrEmpty(c.promoteFromId));
+        }
+
+        public CashierRoleDef GetNextCashierRole(string roleId)
+        {
+            if (content == null || string.IsNullOrEmpty(roleId)) return null;
+            return content.cashierRoles.Find(c => c != null && c.promoteFromId == roleId);
+        }
+
+        public CashierRoleDef GetCashierEmployeeRole(EmployeeData employee)
+        {
+            if (employee == null || employee.roleType != EmployeeRoleType.Cashier) return null;
+            string roleId = string.IsNullOrEmpty(employee.roleId) ? employee.id : employee.roleId;
+            var def = FindCashierRole(roleId);
+            return def != null ? def : GetHireableCashierRole();
+        }
+
+        public EmployeeData GetCashierEmployee(string roleId)
+        {
+            var def = FindCashierRole(roleId);
+            if (def == null || EmployeeManager.Instance == null) return null;
+
+            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
+            {
+                if (employee == null) continue;
+                var empRole = GetCashierEmployeeRole(employee);
+                if (empRole != null && empRole.id == roleId)
+                    return employee;
+            }
+
+            string sourceRoleId = string.IsNullOrEmpty(def.promoteFromId) ? roleId : def.promoteFromId;
+            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
+            {
+                if (employee == null) continue;
+                var empRole = GetCashierEmployeeRole(employee);
+                if (empRole != null && empRole.id == sourceRoleId)
+                    return employee;
+            }
+
+            return null;
+        }
+
+        public EmployeeData GetCashierEmployeeById(string employeeId)
+        {
+            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(employeeId)) return null;
+            return EmployeeManager.Instance.GetHiredEmployees().Find(employee => employee != null && employee.id == employeeId);
+        }
+
+        public bool CanHireCashier(string cashierId)
+        {
+            var def = FindCashierRole(cashierId);
+            if (def == null) return false;
+            if (!string.IsNullOrEmpty(def.promoteFromId)) return false;
+            if (GetHiredCashierCount() >= GetMaxCashiers()) return false;
+            if (WorkshopLayout.Instance != null && WorkshopLayout.Instance.GetFreeSeatCount() <= 0) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.hiringCost) return false;
+            return true;
+        }
+
+        public bool HireCashier(string cashierId)
+        {
+            if (!CanHireCashier(cashierId)) return false;
+            var def = FindCashierRole(cashierId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.hiringCost)) return false;
+
+            hiredCashierIds.Add(cashierId);
+            purchasedIds.Add(cashierId);
+
+            var data = ScriptableObject.CreateInstance<EmployeeData>();
+            data.id = CreateUniqueEmployeeId(def.id);
+            data.roleId = def.id;
+            data.employeeName = def.roleName;
+            data.level = 1;
+            data.dailyWage = def.dailyWage;
+            data.speedMultiplier = def.intakeSpeed;
+            data.qualityBonus = 1f;
+            data.specialization = DeviceCategory.Smartphone;
+            data.roleType = EmployeeRoleType.Cashier;
+
+            EmployeeManager.Instance?.HireEmployee(data);
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Cashier hired: {def.roleName}");
+            return true;
+        }
+
+        public bool CanPromoteCashier(string roleId)
+        {
+            var def = FindCashierRole(roleId);
+            if (def == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
+            var emp = GetCashierEmployee(def.promoteFromId);
+            return emp != null && CanPromoteCashier(roleId, emp.id);
+        }
+
+        public bool CanPromoteCashier(string roleId, string employeeId)
+        {
+            var def = FindCashierRole(roleId);
+            var emp = GetCashierEmployeeById(employeeId);
+            if (def == null || emp == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
+            var empRole = GetCashierEmployeeRole(emp);
+            if (empRole == null || empRole.id != def.promoteFromId) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.promotionCost) return false;
+            return true;
+        }
+
+        public bool PromoteCashier(string roleId)
+        {
+            var def = FindCashierRole(roleId);
+            var emp = def != null ? GetCashierEmployee(def.promoteFromId) : null;
+            return emp != null && PromoteCashier(roleId, emp.id);
+        }
+
+        public bool PromoteCashier(string roleId, string employeeId)
+        {
+            if (!CanPromoteCashier(roleId, employeeId)) return false;
+            var def = FindCashierRole(roleId);
+            var emp = GetCashierEmployeeById(employeeId);
+            if (def == null || emp == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.promotionCost)) return false;
+
+            emp.roleId = def.id;
+            emp.employeeName = def.roleName;
+            emp.dailyWage = def.promotionDailyWage;
+            emp.speedMultiplier = def.intakeSpeed;
+            emp.qualityBonus = 1f;
+
+            promotedCashierIds.Add(roleId);
+            purchasedIds.Add(roleId);
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Cashier promoted: {def.roleName} ({emp.id})");
+            return true;
+        }
+
+        public bool IsCashierPromoted(string roleId)
+        {
+            return promotedCashierIds.Contains(roleId);
+        }
+
+        public int GetHiredCashierCount(string roleId)
+        {
+            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(roleId)) return 0;
+            int count = 0;
+            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
+            {
+                if (employee == null) continue;
+                var role = GetCashierEmployeeRole(employee);
+                if (role != null && role.id == roleId) count++;
+            }
+            return count;
+        }
+
+        public int GetHiredCashierCount()
+        {
+            if (EmployeeManager.Instance != null)
+                return EmployeeManager.Instance.GetHiredCashierCount();
+            return hiredCashierIds.Count;
+        }
+
+        public int GetCashierMaxLevel(string roleId)
+        {
+            var def = FindCashierRole(roleId);
+            return def != null ? Mathf.Max(1, def.maxLevel) : 1;
+        }
+
+        public int GetCashierLevelUpCost(string roleId)
+        {
+            var emp = GetCashierEmployee(roleId);
+            return GetCashierLevelUpCost(roleId, emp?.id);
+        }
+
+        public int GetCashierLevelUpCost(string roleId, string employeeId)
+        {
+            var def = FindCashierRole(roleId);
+            var emp = GetCashierEmployeeById(employeeId);
+            if (def == null || emp == null) return 0;
+            int level = Mathf.Max(1, emp.level);
+            return Mathf.RoundToInt((float)(def.levelUpCostBase + def.levelUpCostStep * (level - 1)));
+        }
+
+        public bool CanUpgradeCashier(string roleId)
+        {
+            var emp = GetCashierEmployee(roleId);
+            return CanUpgradeCashier(roleId, emp?.id);
+        }
+
+        public bool CanUpgradeCashier(string roleId, string employeeId)
+        {
+            var def = FindCashierRole(roleId);
+            var emp = GetCashierEmployeeById(employeeId);
+            if (def == null || emp == null) return false;
+            if (emp.level >= GetCashierMaxLevel(roleId)) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetCashierLevelUpCost(roleId, employeeId)) return false;
+            return true;
+        }
+
+        public bool UpgradeCashier(string roleId)
+        {
+            var emp = GetCashierEmployee(roleId);
+            return UpgradeCashier(roleId, emp?.id);
+        }
+
+        public bool UpgradeCashier(string roleId, string employeeId)
+        {
+            var def = FindCashierRole(roleId);
+            var emp = GetCashierEmployeeById(employeeId);
+            if (def == null || emp == null) return false;
+            if (emp.level >= GetCashierMaxLevel(roleId)) return false;
+            if (MoneyManager.Instance == null) return false;
+
+            int cost = GetCashierLevelUpCost(roleId, employeeId);
+            if (!MoneyManager.Instance.TrySpendMoney(cost)) return false;
+
+            emp.level++;
+            emp.speedMultiplier += def.levelUpIntakeStep;
+            emp.dailyWage += def.levelUpWageIncrease;
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"Cashier upgraded: {emp.employeeName} ({emp.id}) -> Niveau {emp.level} (coût {cost}€, salaire {emp.dailyWage}€/jour)");
+            return true;
         }
 
         #endregion
@@ -462,37 +755,6 @@ namespace ElectronicsRepairTycoon.Managers
 
         #endregion
 
-        #region Parts
-
-        public bool IsPartUnlocked(string partId)
-        {
-            var def = FindPart(partId);
-            if (def == null) return false;
-            if (def.availableFromStart) return true;
-            if (purchasedIds.Contains(partId)) return true;
-            return MoneyManager.Instance != null && MoneyManager.Instance.Reputation >= def.reputationRequired;
-        }
-
-        public double GetPartCost(string partId)
-        {
-            var def = FindPart(partId);
-            if (def == null) return 0;
-            double cost = def.baseCost;
-            var supplier = GetBestSupplierForCategory(def.deviceCategory);
-            if (supplier != null)
-            {
-                cost *= supplier.discountMultiplier;
-            }
-            return cost;
-        }
-
-        private PartDef FindPart(string id)
-        {
-            return content?.parts.Find(p => p.id == id);
-        }
-
-        #endregion
-
         #region Client Segments
 
         public List<ClientSegmentDef> GetUnlockedClientSegments()
@@ -542,8 +804,9 @@ namespace ElectronicsRepairTycoon.Managers
             return true;
         }
 
-        public void ReportOfflineRepairForContracts()
+        public int ReportOfflineRepairForContracts()
         {
+            int completed = 0;
             foreach (var contractId in activeContractIds.ToList())
             {
                 var def = FindContract(contractId);
@@ -552,8 +815,12 @@ namespace ElectronicsRepairTycoon.Managers
                 int current = contractProgress[contractId];
                 OnContractProgressChanged?.Invoke(contractId, current);
                 if (current >= def.requiredRepairs)
+                {
                     CompleteContract(contractId);
+                    completed++;
+                }
             }
+            return completed;
         }
 
         public void ReportRepairForContracts(DeviceCategory category)
@@ -632,81 +899,6 @@ namespace ElectronicsRepairTycoon.Managers
         private ContractDef FindContract(string id)
         {
             return content?.contracts.Find(c => c.id == id);
-        }
-
-        #endregion
-
-        #region Suppliers
-
-        public bool CanActivateSupplier(string supplierId)
-        {
-            if (activatedSupplierIds.Contains(supplierId)) return false;
-            var def = FindSupplier(supplierId);
-            if (def == null) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Reputation < def.reputationRequired) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.activationCost) return false;
-
-            if (def.requiredUpgradeIds != null)
-            {
-                foreach (var req in def.requiredUpgradeIds)
-                {
-                    if (!purchasedIds.Contains(req)) return false;
-                }
-            }
-            return true;
-        }
-
-        public bool ActivateSupplier(string supplierId)
-        {
-            if (!CanActivateSupplier(supplierId)) return false;
-            var def = FindSupplier(supplierId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.activationCost)) return false;
-
-            activatedSupplierIds.Add(supplierId);
-            purchasedIds.Add(supplierId);
-            OnSupplierActivated?.Invoke(supplierId);
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Supplier activated: {def.name}");
-            return true;
-        }
-
-        public bool IsSupplierActivated(string supplierId)
-        {
-            return activatedSupplierIds.Contains(supplierId);
-        }
-
-        private SupplierDef FindSupplier(string id)
-        {
-            return content?.suppliers.Find(s => s.id == id);
-        }
-
-        public SupplierDef GetBestSupplierForCategory(DeviceCategory category)
-        {
-            SupplierDef best = null;
-            foreach (var sid in activatedSupplierIds)
-            {
-                var def = FindSupplier(sid);
-                if (def == null) continue;
-                if (def.suppliedCategories == null || !def.suppliedCategories.Contains(category)) continue;
-                if (best == null || def.discountMultiplier < best.discountMultiplier)
-                    best = def;
-            }
-            return best;
-        }
-
-        public SupplierDef GetFastestSupplierForCategory(DeviceCategory category)
-        {
-            SupplierDef fastest = null;
-            foreach (var sid in activatedSupplierIds)
-            {
-                var def = FindSupplier(sid);
-                if (def == null) continue;
-                if (def.suppliedCategories == null || !def.suppliedCategories.Contains(category)) continue;
-                if (fastest == null || def.deliveryTimeMultiplier < fastest.deliveryTimeMultiplier)
-                    fastest = def;
-            }
-            return fastest;
         }
 
         #endregion
@@ -1142,7 +1334,7 @@ namespace ElectronicsRepairTycoon.Managers
         public int GetHiredTechnicianCount()
         {
             if (EmployeeManager.Instance != null)
-                return EmployeeManager.Instance.GetHiredEmployees().Count;
+                return EmployeeManager.Instance.GetHiredTechnicianCount();
             return hiredTechnicianIds.Count;
         }
 
@@ -1227,8 +1419,10 @@ namespace ElectronicsRepairTycoon.Managers
                 .ToList();
             saveData.hiredTechnicianIds = new List<string>(hiredTechnicianIds);
             saveData.promotedTechnicianIds = new List<string>(promotedTechnicianIds);
+            saveData.hiredCashierIds = new List<string>(hiredCashierIds);
+            saveData.promotedCashierIds = new List<string>(promotedCashierIds);
+            saveData.cashDeskLevelIndex = cashDeskLevelIndex;
             saveData.completedTrainingIds = new List<string>(completedTrainingIds);
-            saveData.activatedSupplierIds = new List<string>(activatedSupplierIds);
             saveData.completedResearchIds = new List<string>(completedResearchIds);
             saveData.activeContractIds = new List<string>(activeContractIds);
             saveData.completedContractIds = new List<string>(completedContractIds);
@@ -1262,8 +1456,12 @@ namespace ElectronicsRepairTycoon.Managers
             }
             hiredTechnicianIds = new List<string>(saveData.hiredTechnicianIds ?? new List<string>());
             promotedTechnicianIds = new List<string>(saveData.promotedTechnicianIds ?? new List<string>());
+            hiredCashierIds = new List<string>(saveData.hiredCashierIds ?? new List<string>());
+            promotedCashierIds = new List<string>(saveData.promotedCashierIds ?? new List<string>());
+            cashDeskLevelIndex = saveData.cashDeskLevelIndex;
+            int maxDeskIndex = Mathf.Max(0, (content?.cashDeskLevels?.Count ?? 1) - 1);
+            cashDeskLevelIndex = Mathf.Clamp(cashDeskLevelIndex, 0, maxDeskIndex);
             completedTrainingIds = new List<string>(saveData.completedTrainingIds ?? new List<string>());
-            activatedSupplierIds = new List<string>(saveData.activatedSupplierIds ?? new List<string>());
             completedResearchIds = new List<string>(saveData.completedResearchIds ?? new List<string>());
             activeContractIds = new List<string>(saveData.activeContractIds ?? new List<string>());
             completedContractIds = new List<string>(saveData.completedContractIds ?? new List<string>());
