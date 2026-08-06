@@ -100,7 +100,6 @@ namespace ElectronicsRepairTycoon.Systems
             if (FindAnyObjectByType<WorkshopOperationsSystem>() == null)
             {
                 var operationsGo = new GameObject("WorkshopOperationsSystem");
-                operationsGo.transform.SetParent(transform);
                 operationsGo.AddComponent<WorkshopOperationsSystem>();
             }
         }

@@ -150,6 +150,10 @@ namespace ElectronicsRepairTycoon.Managers
                 if (customer.isInIntake)
                     continue;
 
+                // Customers waiting to pay at the counter (checkout) keep their patience too.
+                if (customer.isCheckoutPending)
+                    continue;
+
                 customer.currentPatience -= deltaTime;
                 customer.satisfaction = Mathf.Clamp01(customer.currentPatience / customer.maxPatience);
 
@@ -307,6 +311,7 @@ namespace ElectronicsRepairTycoon.Managers
                     patienceMultiplier = c.patienceMultiplier,
                     reputationRewardMultiplier = c.reputationRewardMultiplier,
                     intakeComplete = c.isIntakeComplete,
+                    checkoutPending = c.isCheckoutPending,
                     deviceDataIds = new List<string>(c.deviceDataIds)
                 });
             }
@@ -328,6 +333,7 @@ namespace ElectronicsRepairTycoon.Managers
                 c.patienceMultiplier = cState.patienceMultiplier > 0f ? cState.patienceMultiplier : 1f;
                 c.reputationRewardMultiplier = cState.reputationRewardMultiplier > 0f ? cState.reputationRewardMultiplier : 1f;
                 c.isIntakeComplete = cState.intakeComplete;
+                c.isCheckoutPending = cState.checkoutPending;
                 c.deviceDataIds = new List<string>(cState.deviceDataIds ?? new List<string>());
                 activeCustomers.Add(c);
             }

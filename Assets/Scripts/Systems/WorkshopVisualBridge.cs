@@ -203,6 +203,10 @@ namespace ElectronicsRepairTycoon.Systems
             int readyCustomers = 0;
             foreach (var customer in CustomerManager.Instance.GetActiveCustomers())
             {
+                // A customer awaiting checkout occupies the counter but is NOT ready for a
+                // new repair: they are leaving, not starting a job. Don't count them as a
+                // "ready" customer or the queue would stall when a bench frees up.
+                if (customer.isCheckoutPending) continue;
                 if (!Building.IsCustomerInRepair(customer.id) && ClientVisual.CustomersAtCounter.Contains(customer.id))
                     readyCustomers++;
             }

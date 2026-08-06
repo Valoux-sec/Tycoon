@@ -193,7 +193,7 @@ namespace ElectronicsRepairTycoon.Save
                     return false;
                 }
                 LastLoadedData = data;
-                const int knownWeatherMask = (int)(WeatherType.Rain | WeatherType.Fog | WeatherType.Storm | WeatherType.Clouds);
+                const int knownWeatherMask = (int)(WeatherType.Rain | WeatherType.Fog | WeatherType.Storm);
                 WeatherController.Instance?.SetWeather((WeatherType)(data.weatherMask & knownWeatherMask));
                 Building.ResetRepairRegistry();
                 ClientVisual.ResetCounterRegistry();

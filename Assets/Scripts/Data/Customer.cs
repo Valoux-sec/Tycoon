@@ -27,6 +27,12 @@ namespace ElectronicsRepairTycoon.Data
         // claim customers whose intake is complete (when a cashier is hired).
         public bool isIntakeComplete;
 
+        // True once the customer's device has been repaired and the customer is waiting
+        // to pay at the counter (checkout). The checkout is done by a hired cashier, or
+        // by the technician acting as cashier when none is hired. The customer is
+        // removed (and the payout applied) only when the checkout completes.
+        public bool isCheckoutPending;
+
         // Device IDs they brought for repair
         public List<string> deviceDataIds = new List<string>();
 

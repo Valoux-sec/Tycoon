@@ -126,6 +126,26 @@ namespace ElectronicsRepairTycoon.Buildings
             return Mathf.Max(0, waitingSeats.Length - occupiedSeats.Count);
         }
 
+        /// <summary>
+        /// Appends a new waiting seat (runtime-created) to the waitingSeats array.
+        /// Existing occupied indices stay valid because new seats are only added at the end.
+        /// </summary>
+        public void AddWaitingSeat(Transform seat)
+        {
+            if (seat == null) return;
+            int current = waitingSeats != null ? waitingSeats.Length : 0;
+            for (int i = 0; i < current; i++)
+            {
+                if (waitingSeats[i] == seat) return;
+            }
+            var updated = new Transform[current + 1];
+            if (current > 0)
+                System.Array.Copy(waitingSeats, updated, current);
+            updated[current] = seat;
+            waitingSeats = updated;
+            Debug.Log($"[Dbg][Queue] Waiting seat added: {seat.name} (now {waitingSeats.Length})");
+        }
+
         /// <summary>Returns the first free queue position, or null if the queue is full.</summary>
         public Transform OccupyNextFreeQueue()
         {

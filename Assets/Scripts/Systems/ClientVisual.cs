@@ -35,6 +35,7 @@ namespace ElectronicsRepairTycoon.Systems
         private Transform pendingSeat; // seat being walked to, sat on upon arrival
         private Transform occupiedQueuePos; // which queue position the client is standing at
         private bool isQueued; // true when waiting in queue (not at counter yet)
+        private bool headingToCheckout; // walking to the counter to pay for a finished repair
 
         public string CustomerId => customerId;
         public ClientVisualState CurrentState => currentState;
@@ -70,6 +71,17 @@ namespace ElectronicsRepairTycoon.Systems
                 animator = GetComponentInChildren<CharacterAnimator3D>();
 
             if (WorkshopLayout.Instance == null) return;
+
+            // A customer whose repair was already finished before the save must go
+            // straight to the counter to pay, not back into the queue.
+            var restoredCustomer = CustomerManager.Instance != null ? CustomerManager.Instance.GetCustomerById(customerId) : null;
+            if (restoredCustomer != null && restoredCustomer.isCheckoutPending)
+            {
+                headingToCheckout = true;
+                Debug.Log($"[Dbg][Client] {customerId} restored with pending checkout, walking to counter");
+                SetDestination(GetCheckoutPosition(), ClientVisualState.Walking);
+                return;
+            }
 
             // A customer whose repair was restored must not be sent back into the queue.
             if (!Building.IsCustomerInRepair(customerId) && IsTechnicianBusy())
@@ -143,6 +155,28 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (isDestroying) return;
 
+            // A finished repair marks the customer as awaiting checkout: walk to the
+            // counter to pay. The seat frees up immediately so intake capacity recovers
+            // while the payment is being collected.
+            var currentCustomer = CustomerManager.Instance != null ? CustomerManager.Instance.GetCustomerById(customerId) : null;
+            if (currentCustomer != null && currentCustomer.isCheckoutPending && !headingToCheckout && !isQueued)
+            {
+                headingToCheckout = true;
+                if (occupiedSeat != null && WorkshopLayout.Instance != null)
+                {
+                    WorkshopLayout.Instance.ReleaseSeat(occupiedSeat);
+                    occupiedSeat = null;
+                }
+                if (occupiedQueuePos != null && WorkshopLayout.Instance != null)
+                {
+                    WorkshopLayout.Instance.ReleaseQueue(occupiedQueuePos);
+                    occupiedQueuePos = null;
+                }
+                pendingSeat = null;
+                Debug.Log($"[Dbg][Client] {customerId} repair done, walking to counter to pay");
+                SetDestination(GetCheckoutPosition(), ClientVisualState.Walking);
+            }
+
             if (!isQueued && currentState == ClientVisualState.Waiting && !string.IsNullOrEmpty(customerId))
                 CustomersAtCounter.Add(customerId);
 
@@ -173,6 +207,16 @@ namespace ElectronicsRepairTycoon.Systems
             targetDestination = dest;
             hasArrived = false;
             SetAnimState(nextState);
+        }
+
+        /// <summary>Spot just in front of the counter desk where the client stands to pay.</summary>
+        private Vector3 GetCheckoutPosition()
+        {
+            if (WorkshopLayout.Instance == null || WorkshopLayout.Instance.counterPoint == null)
+                return transform.position;
+            Vector3 pos = WorkshopLayout.Instance.counterPoint.position;
+            pos.y = 0f;
+            return pos + new Vector3(0f, 0f, -0.9f);
         }
 
         /// <summary>Turns the character toward its movement direction (the model faces its local +Z).</summary>
@@ -211,6 +255,17 @@ namespace ElectronicsRepairTycoon.Systems
             Debug.Log($"[Dbg][Client] {customerId} arrived (state={currentState}, isQueued={isQueued}, dest={targetDestination})");
             if (currentState == ClientVisualState.Walking)
             {
+                // Arrived at the counter to pay: stand and wait for the checkout to finish.
+                if (headingToCheckout)
+                {
+                    currentState = ClientVisualState.Waiting;
+                    if (animator != null) animator.State = CharAnimState.Idle;
+                    if (!string.IsNullOrEmpty(customerId))
+                        CustomersAtCounter.Add(customerId);
+                    Debug.Log($"[Dbg][Client] {customerId} at counter awaiting checkout");
+                    return;
+                }
+
                 // If queued, client just arrived at queue position — stay standing (not sitting)
                 if (isQueued)
                 {
@@ -283,7 +338,7 @@ namespace ElectronicsRepairTycoon.Systems
         /// </summary>
         private void TryTakeFreeSeat()
         {
-            if (isQueued || isDestroying) return;
+            if (isQueued || isDestroying || headingToCheckout) return;
             if (currentState != ClientVisualState.Waiting || occupiedSeat != null || pendingSeat != null) return;
             if (WorkshopLayout.Instance == null || WorkshopLayout.Instance.GetFreeSeatCount() <= 0) return;
 

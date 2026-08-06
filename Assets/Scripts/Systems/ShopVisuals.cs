@@ -38,7 +38,10 @@ namespace ElectronicsRepairTycoon.Systems
             var level = content.shopLevels[levelIndex];
 
             if (IsometricSetup.Instance != null)
+            {
                 IsometricSetup.Instance.ApplyRoomSize(level.buildingSize);
+                IsometricSetup.Instance.EnsureWaitingSeatCount(level.waitingSeatCount);
+            }
 
             UpdateWallsAndFloor(level);
 

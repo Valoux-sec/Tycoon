@@ -798,17 +798,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 menuRows.Count);
             menuRows.Add(stormRow);
 
-            var cloudsRow = CreateActionRow(
-                "System_Clouds",
-                "Nuages",
-                IsWeatherEnabled(WeatherType.Clouds) ? "Activés · cumulables" : "Désactivés",
-                false,
-                true,
-                IsWeatherEnabled(WeatherType.Clouds) ? "DÉSACTIVER" : "ACTIVER",
-                () => ToggleWeather(WeatherType.Clouds),
-                menuRows.Count);
-            menuRows.Add(cloudsRow);
-
             var saveRow = CreateActionRow(
                 "System_Save",
                 "Sauvegarder la partie",
@@ -1042,7 +1031,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (next == null) return;
 
             bool canUpgrade = pm.CanUpgradeShop();
-            string label = $"{next.name} → {next.maxWorkbenches} établis · {next.maxTechnicians} techs";
+            string label = $"{next.name} → {next.maxWorkbenches} établis · {next.maxTechnicians} techs · {next.waitingSeatCount} sièges";
             string price = $"Rép. {next.reputationRequired} | {FormatMoney(next.cost)}";
             var row = CreateActionRow("Shop_Next", label, price, false, canUpgrade,
                 "Agrandir", () => pm.UpgradeShop(), menuRows.Count);

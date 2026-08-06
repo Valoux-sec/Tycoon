@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -9,8 +10,7 @@ namespace ElectronicsRepairTycoon.Systems
         None = 0,
         Rain = 1,
         Fog = 2,
-        Storm = 4,
-        Clouds = 8
+        Storm = 4
     }
 
     public sealed class WeatherController : MonoBehaviour
@@ -18,8 +18,30 @@ namespace ElectronicsRepairTycoon.Systems
         public static WeatherController Instance { get; private set; }
         public WeatherType ActiveWeather { get; private set; } = WeatherType.None;
 
+        private const int RainBlockerLayer = 2;
+        private const float RainSpawnHeight = 14f;
+        private const float RainBoxHeight = 0.4f;
+        private const float RainDensityPerSqm = 5f;
+        private const float RainMaxRate = 6000f;
+        private const float RainStormRateMultiplier = 1.35f;
+        private const float RainMinSpeed = 20f;
+        private const float RainMaxSpeed = 27f;
+        private const float RainMinWindX = -2.4f;
+        private const float RainMaxWindX = -1.2f;
+        private const float RainMinWindZ = -0.4f;
+        private const float RainMaxWindZ = 1.2f;
+        private const int RainMaxParticles = 12000;
+
         private ParticleSystem rainParticles;
-        private ParticleSystem cloudParticles;
+        private Transform rainRoot;
+        private Transform rainBlocker;
+        private BoxCollider rainBlockerCollider;
+        private Material rainMaterial;
+        private LayerMask rainCollisionMask;
+        private Canvas rainOverlayCanvas;
+        private RawImage rainOverlayA;
+        private RawImage rainOverlayB;
+        private float rainOverlayOffset;
         private Light lightningLight;
         private bool initialized;
         private bool originalFog;
@@ -63,10 +85,15 @@ namespace ElectronicsRepairTycoon.Systems
             originalLinearFogStart = RenderSettings.fogStartDistance;
             originalLinearFogEnd = RenderSettings.fogEndDistance;
             lastTimeOfDayMode = GetCurrentTimeOfDay();
+            rainCollisionMask = LayerMask.GetMask("Ignore Raycast");
 
             CreateRainParticles();
-            CreateCloudParticles();
+            CreateRainOverlay();
+            CreateRainBlocker();
+            UpdateRainBlocker();
+            Physics.SyncTransforms();
             CreateLightningLight();
+            ApplyRainTint();
             ApplyVisuals();
         }
 
@@ -96,10 +123,14 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!initialized) return;
 
+            UpdateRainOverlay();
+            UpdateRainTracking();
+
             TimeOfDayMode currentMode = GetCurrentTimeOfDay();
             if (currentMode != lastTimeOfDayMode)
             {
                 lastTimeOfDayMode = currentMode;
+                ApplyRainTint();
                 if (IsEnabled(WeatherType.Fog))
                     ApplyFog(true);
             }
@@ -111,72 +142,232 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var go = new GameObject("WeatherRain");
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 9f, 0f);
+            rainRoot = go.transform;
             rainParticles = go.AddComponent<ParticleSystem>();
+
             var main = rainParticles.main;
             main.loop = true;
             main.playOnAwake = false;
-            main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.maxParticles = 900;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.15f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = RainMaxParticles;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.3f, 1.7f);
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.055f);
-            main.startColor = new Color(0.62f, 0.78f, 1f, 0.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.015f, 0.03f);
+            main.startColor = Color.white;
             main.gravityModifier = 0f;
 
             var velocity = rainParticles.velocityOverLifetime;
             velocity.enabled = true;
             velocity.space = ParticleSystemSimulationSpace.Local;
-            velocity.x = 0f;
-            velocity.y = new ParticleSystem.MinMaxCurve(-15f, -20f);
-            velocity.z = 0f;
+            velocity.x = new ParticleSystem.MinMaxCurve(RainMinWindX, RainMaxWindX);
+            velocity.y = new ParticleSystem.MinMaxCurve(-RainMaxSpeed, -RainMinSpeed);
+            velocity.z = new ParticleSystem.MinMaxCurve(RainMinWindZ, RainMaxWindZ);
 
             var emission = rainParticles.emission;
             emission.enabled = false;
-            emission.rateOverTime = 260f;
+            emission.rateOverTime = 100f;
 
             var shape = rainParticles.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(18f, 0.2f, 13f);
+            shape.scale = new Vector3(40f, RainBoxHeight, 30f);
+
+            var collision = rainParticles.collision;
+            collision.enabled = true;
+            collision.type = ParticleSystemCollisionType.World;
+            collision.mode = ParticleSystemCollisionMode.Collision3D;
+            collision.collidesWith = rainCollisionMask;
+            collision.maxCollisionShapes = 1;
+            // Kill-on-collision: CollisionModule has no killOnCollision property; a very
+            // high minKillSpeed makes every raindrop die as soon as it hits the blocker.
+            collision.minKillSpeed = float.MaxValue;
+            collision.maxKillSpeed = 10000f;
+            collision.dampen = 0f;
+            collision.bounce = 0f;
+            collision.radiusScale = 0.5f;
 
             var renderer = rainParticles.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Stretch;
-            renderer.lengthScale = 1.8f;
+            renderer.lengthScale = 0.8f;
             renderer.velocityScale = 0.08f;
-            var material = CreateParticleMaterial(new Color(0.48f, 0.7f, 1f, 0.62f));
-            if (material != null)
-                renderer.material = material;
+            rainMaterial = CreateParticleMaterial(Color.white);
+            if (rainMaterial != null)
+                renderer.material = rainMaterial;
         }
 
-        private void CreateCloudParticles()
+        private void CreateRainOverlay()
         {
-            var go = new GameObject("WeatherClouds");
+            var go = new GameObject("WeatherRainOverlay");
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 7.5f, 1f);
-            cloudParticles = go.AddComponent<ParticleSystem>();
-            var main = cloudParticles.main;
-            main.loop = true;
-            main.playOnAwake = false;
-            main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.maxParticles = 16;
-            main.startLifetime = 999f;
-            main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 4.8f);
-            main.startColor = new Color(0.55f, 0.62f, 0.72f, 0.7f);
 
-            var emission = cloudParticles.emission;
-            emission.enabled = false;
-            emission.rateOverTime = 5f;
+            rainOverlayCanvas = go.AddComponent<Canvas>();
+            rainOverlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            rainOverlayCanvas.sortingOrder = -50;
 
-            var shape = cloudParticles.shape;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(17f, 1.5f, 11f);
+            var scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
 
-            var renderer = cloudParticles.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            var material = CreateParticleMaterial(new Color(0.58f, 0.65f, 0.75f, 0.58f));
-            if (material != null)
-                renderer.material = material;
+            var texture = GenerateRainTexture();
+            rainOverlayA = CreateOverlayLayer(go.transform, "RainOverlay_Far", texture, new Color(0.85f, 0.9f, 1f, 0.10f), 8f);
+            rainOverlayB = CreateOverlayLayer(go.transform, "RainOverlay_Near", texture, new Color(0.8f, 0.87f, 1f, 0.18f), 5f);
+        }
+
+        private RawImage CreateOverlayLayer(Transform parent, string name, Texture2D texture, Color color, float uvScale)
+        {
+            var layer = new GameObject(name);
+            layer.transform.SetParent(parent, false);
+            var rect = layer.AddComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var image = layer.AddComponent<RawImage>();
+            image.texture = texture;
+            image.color = color;
+            image.raycastTarget = false;
+            image.uvRect = new Rect(0f, 0f, uvScale, uvScale);
+            return image;
+        }
+
+        private Texture2D GenerateRainTexture()
+        {
+            const int size = 256;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.filterMode = FilterMode.Bilinear;
+            texture.wrapMode = TextureWrapMode.Repeat;
+            texture.anisoLevel = 0;
+
+            var pixels = new Color32[size * size];
+            var rng = new System.Random(1337);
+
+            for (int d = 0; d < 60; d++)
+            {
+                int x = rng.Next(0, size);
+                int y = rng.Next(0, size);
+                int radius = rng.Next(1, 3);
+                byte alpha = (byte)rng.Next(70, 150);
+                for (int dy = -radius; dy <= radius; dy++)
+                {
+                    for (int dx = -radius; dx <= radius; dx++)
+                    {
+                        if (dx * dx + dy * dy > radius * radius + 1) continue;
+                        int px = (x + dx + size) % size;
+                        int py = (y + dy + size) % size;
+                        int index = py * size + px;
+                        if (index >= 0 && index < pixels.Length)
+                            pixels[index] = new Color32(255, 255, 255, alpha);
+                    }
+                }
+            }
+
+            for (int d = 0; d < 30; d++)
+            {
+                int x = rng.Next(0, size);
+                int y = rng.Next(0, size);
+                byte alpha = (byte)rng.Next(60, 120);
+                int index = y * size + x;
+                if (index >= 0 && index < pixels.Length)
+                    pixels[index] = new Color32(255, 255, 255, alpha);
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        private void UpdateRainOverlay()
+        {
+            if (rainOverlayCanvas == null) return;
+
+            bool active = IsEnabled(WeatherType.Rain);
+            if (rainOverlayCanvas.gameObject.activeSelf != active)
+                rainOverlayCanvas.gameObject.SetActive(active);
+            if (!active) return;
+
+            rainOverlayOffset += Time.deltaTime;
+            if (rainOverlayA != null)
+                rainOverlayA.uvRect = new Rect(0f, rainOverlayOffset * 0.4f, 8f, 8f);
+            if (rainOverlayB != null)
+                rainOverlayB.uvRect = new Rect(0.5f, rainOverlayOffset * 0.7f, 5f, 5f);
+        }
+
+        private void CreateRainBlocker()
+        {
+            var go = new GameObject("WeatherRainBlocker");
+            go.transform.SetParent(transform, false);
+            go.layer = RainBlockerLayer;
+            rainBlocker = go.transform;
+            rainBlockerCollider = go.AddComponent<BoxCollider>();
+        }
+
+        private void UpdateRainBlocker()
+        {
+            if (rainBlocker == null || rainBlockerCollider == null) return;
+            var iso = IsometricSetup.Instance;
+            if (iso == null) return;
+
+            Vector2 room = iso.CurrentRoomSize;
+            float roomWidth = Mathf.Max(IsometricSetup.BaseRoomWidth, room.x);
+            float roomDepth = Mathf.Max(IsometricSetup.BaseRoomDepth, room.y);
+            float centerX = (roomWidth - IsometricSetup.BaseRoomWidth) * 0.5f;
+            float centerZ = (roomDepth - IsometricSetup.BaseRoomDepth) * 0.5f;
+
+            rainBlocker.position = new Vector3(centerX, IsometricSetup.WallHeight + 0.05f, centerZ);
+            rainBlockerCollider.size = new Vector3(
+                roomWidth + IsometricSetup.WallThickness,
+                0.3f,
+                roomDepth + IsometricSetup.WallThickness);
+        }
+
+        private void UpdateRainTracking()
+        {
+            if (rainParticles == null || rainRoot == null) return;
+
+            UpdateRainBlocker();
+
+            var cam = Camera.main;
+            if (cam == null || !cam.orthographic) return;
+
+            Vector3 camPos = cam.transform.position;
+            Vector3 fwd = cam.transform.forward;
+            if (fwd.y >= -0.001f) return;
+            Vector3 right = cam.transform.right;
+            Vector3 up = cam.transform.up;
+            float halfH = cam.orthographicSize;
+            float halfW = halfH * cam.aspect;
+
+            float minX = float.MaxValue, maxX = float.MinValue;
+            float minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float height = pass == 0 ? 0f : RainSpawnHeight;
+                for (int i = 0; i < 4; i++)
+                {
+                    float sx = (i & 1) == 0 ? -halfW : halfW;
+                    float sy = (i & 2) == 0 ? -halfH : halfH;
+                    Vector3 origin = camPos + right * sx + up * sy;
+                    float t = (height - origin.y) / fwd.y;
+                    Vector3 point = origin + fwd * t;
+                    minX = Mathf.Min(minX, point.x);
+                    maxX = Mathf.Max(maxX, point.x);
+                    minZ = Mathf.Min(minZ, point.z);
+                    maxZ = Mathf.Max(maxZ, point.z);
+                }
+            }
+
+            float width = Mathf.Max(4f, (maxX - minX) * 1.2f);
+            float depth = Mathf.Max(4f, (maxZ - minZ) * 1.2f);
+
+            rainRoot.position = new Vector3((minX + maxX) * 0.5f, RainSpawnHeight, (minZ + maxZ) * 0.5f);
+
+            var shape = rainParticles.shape;
+            shape.scale = new Vector3(width, RainBoxHeight, depth);
+
+            var emission = rainParticles.emission;
+            float stormMultiplier = IsEnabled(WeatherType.Storm) ? RainStormRateMultiplier : 1f;
+            emission.rateOverTime = Mathf.Min(RainDensityPerSqm * stormMultiplier * width * depth, RainMaxRate);
         }
 
         private void CreateLightningLight()
@@ -219,11 +410,9 @@ namespace ElectronicsRepairTycoon.Systems
             if (!initialized) return;
 
             bool rain = IsEnabled(WeatherType.Rain);
-            bool clouds = IsEnabled(WeatherType.Clouds);
             bool fog = IsEnabled(WeatherType.Fog);
 
             SetParticleState(rainParticles, rain);
-            SetParticleState(cloudParticles, clouds);
             ApplyFog(fog);
 
             if (!IsEnabled(WeatherType.Storm))
@@ -252,6 +441,23 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
+        }
+
+        private void ApplyRainTint()
+        {
+            Color color = GetRainColor(GetCurrentTimeOfDay());
+            if (IsEnabled(WeatherType.Storm))
+                color.a = Mathf.Min(1f, color.a * 1.25f);
+            if (rainMaterial != null)
+            {
+                rainMaterial.color = color;
+                if (rainMaterial.HasProperty("_BaseColor"))
+                    rainMaterial.SetColor("_BaseColor", color);
+            }
+            if (rainOverlayA != null)
+                rainOverlayA.color = new Color(color.r, color.g, color.b, color.a * 0.38f);
+            if (rainOverlayB != null)
+                rainOverlayB.color = new Color(color.r, color.g, color.b, color.a * 0.62f);
         }
 
         private void ApplyFog(bool enabled)
@@ -305,6 +511,19 @@ namespace ElectronicsRepairTycoon.Systems
             return TimeOfDayController.Instance != null
                 ? TimeOfDayController.Instance.CurrentMode
                 : TimeOfDayMode.Day;
+        }
+
+        private Color GetRainColor(TimeOfDayMode mode)
+        {
+            switch (mode)
+            {
+                case TimeOfDayMode.Dusk:
+                    return new Color(0.58f, 0.63f, 0.78f, 0.4f);
+                case TimeOfDayMode.Night:
+                    return new Color(0.32f, 0.4f, 0.58f, 0.34f);
+                default:
+                    return new Color(0.72f, 0.8f, 0.95f, 0.42f);
+            }
         }
 
         private Color GetFogColor(TimeOfDayMode mode)
