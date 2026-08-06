@@ -18,6 +18,10 @@ namespace ElectronicsRepairTycoon.Buildings
         [SerializeField] private BuildingData buildingData;
         [SerializeField] private string buildingId = "bench_main";
 
+        [Header("Reception")]
+        [Tooltip("Speed factor applied to repairs while no cashier is hired: the technician handles the customer intake themselves.")]
+        [SerializeField] private float noCashierSpeedPenalty = 0.6f;
+
         [Header("Runtime State")]
         [SerializeField] private bool isUnlocked = true;
 
@@ -136,6 +140,14 @@ namespace ElectronicsRepairTycoon.Buildings
             if (workbenchTier != null)
             {
                 totalSpeedModifier += (workbenchTier.speedMultiplier - 1.0f);
+            }
+
+            // 4. Reception penalty: without a hired cashier the technician has to
+            //    handle the customer intake (reception) himself, so repairs slow down.
+            bool cashierHired = CashierManager.Instance != null && CashierManager.Instance.IsIntakeRequired();
+            if (!cashierHired && noCashierSpeedPenalty < 1f)
+            {
+                totalSpeedModifier *= noCashierSpeedPenalty;
             }
 
             // Clamp speed so a negative or zero multiplier cannot halt or reverse progress.
