@@ -811,13 +811,13 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var pedestrian = new GameObject(name);
             pedestrian.transform.SetParent(visualRoot, false);
             pedestrian.transform.localPosition = position;
-            pedestrian.transform.localScale = new Vector3(direction * 1.2f, 1.2f, 1.2f);
+            pedestrian.transform.localScale = Vector3.one * 1.2f;
 
             bool isFemale = Random.value < 0.5f;
             var model = ModelGenerator.CreateChibiCharacter(false, isFemale);
             model.name = "ChibiChar";
             model.transform.SetParent(pedestrian.transform, false);
-            model.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            model.transform.localRotation = Quaternion.Euler(0f, direction < 0 ? 270f : 90f, 0f);
             RemoveColliders(model);
             RemoveOcclusionTarget(model);
 
