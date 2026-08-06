@@ -122,12 +122,19 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (CustomerManager.Instance == null || EmployeeManager.Instance == null) return;
 
+            // Reception only starts an intake while a waiting seat is free — the
+            // customer otherwise waits for a seat to free up. As a stall breaker, an
+            // intake may still start when every seat is occupied but at least one
+            // staffed bench is idle: a full waiting room must never freeze the whole
+            // shop (a repaired customer always frees a seat eventually).
+            bool intakeAllowed = WorkshopLayout.Instance == null
+                || WorkshopLayout.Instance.GetFreeSeatCount() > 0
+                || HasIdleStaffedBench();
+
             // Assign idle cashiers to the next customers at the counter whose intake
-            // has not started or completed yet. Reception never starts an intake when
-            // no waiting seat is free: the customer waits for a seat to free up.
-            int freeSeats = WorkshopLayout.Instance != null ? WorkshopLayout.Instance.GetFreeSeatCount() : 0;
+            // has not started or completed yet.
             var idleCashiers = GetIdleCashiers();
-            if (idleCashiers.Count > 0 && freeSeats > 0)
+            if (idleCashiers.Count > 0 && intakeAllowed)
             {
                 var candidates = new List<Customer>();
                 foreach (var cust in CustomerManager.Instance.GetActiveCustomers())
@@ -141,7 +148,7 @@ namespace ElectronicsRepairTycoon.Systems
                 int assigned = 0;
                 foreach (var cashier in idleCashiers)
                 {
-                    if (assigned >= candidates.Count || assigned >= freeSeats) break;
+                    if (assigned >= candidates.Count) break;
                     var candidate = candidates[assigned];
                     assigned++;
                     if (candidate == null) continue;
@@ -173,6 +180,26 @@ namespace ElectronicsRepairTycoon.Systems
                 result.Add(emp);
             }
             return result;
+        }
+
+        /// <summary>
+        /// True when at least one unlocked bench has an assigned technician and is not
+        /// currently repairing. Used to break the full-waiting-room stall: with no free
+        /// seat but an idle bench, an intake is allowed so the loop can restart.
+        /// </summary>
+        private bool HasIdleStaffedBench()
+        {
+            foreach (var bench in FindObjectsByType<Building>())
+            {
+                if (bench == null || !bench.IsUnlocked || bench.ActiveJob != null) continue;
+                string employeeId = bench.AssignedEmployeeId;
+                if (string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
+                    employeeId = EmployeeManager.Instance.GetEmployeeAssignedToBench(bench.BuildingId);
+                if (employeeId == "free_agent") return true;
+                if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null
+                    && EmployeeManager.Instance.GetEmployeeById(employeeId) != null) return true;
+            }
+            return false;
         }
 
         private void StartIntake(EmployeeData cashier, Customer customer)
@@ -213,8 +240,11 @@ namespace ElectronicsRepairTycoon.Systems
             float interval = basePhoneInterval / Mathf.Max(0.2f, 1f + hiredCashiers * 0.2f + phoneBonus * 2f);
             phoneTimer = interval;
 
-            // A phone call only brings a new customer when an idle cashier answers it.
-            if (GetIdleCashiers().Count > 0)
+            // A phone call only brings a new customer when an idle cashier answers it
+            // AND a waiting seat is free: never spawn extra customers into a full
+            // waiting room where intake is paused (they would just lose patience).
+            bool hasFreeSeat = WorkshopLayout.Instance == null || WorkshopLayout.Instance.GetFreeSeatCount() > 0;
+            if (GetIdleCashiers().Count > 0 && hasFreeSeat)
             {
                 CustomerManager.Instance?.TrySpawnCustomer();
                 Debug.Log($"[Dbg][Cashier] Phone call answered: new customer requested (next call in {interval:F0}s)");

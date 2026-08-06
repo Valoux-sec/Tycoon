@@ -483,7 +483,7 @@ namespace ElectronicsRepairTycoon.Systems
 
                 if (!instantiatedCashiers.ContainsKey(emp.id))
                 {
-                    Vector3 offset = new Vector3(0.35f + cashierIndex * 0.65f, 0f, 0.5f);
+                    Vector3 offset = new Vector3(-0.55f + cashierIndex * 0.55f, 0f, 1.5f);
                     SpawnCashierVisual(emp, offset);
                 }
                 cashierIndex++;
@@ -518,7 +518,7 @@ namespace ElectronicsRepairTycoon.Systems
                 cashierGO = new GameObject($"Cashier_{emp.employeeName}", typeof(CashierVisual));
                 cashierGO.transform.SetParent(transform);
 
-                var model = ModelGenerator.CreateChibiCharacter(true);
+                var model = ModelGenerator.CreateChibiCharacter(false, false, true);
                 model.transform.SetParent(cashierGO.transform);
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.Euler(0, 180, 0);
@@ -535,7 +535,7 @@ namespace ElectronicsRepairTycoon.Systems
             // Spawn near the counter; CashierVisual repositions to the counter every frame.
             var layout = WorkshopLayout.Instance;
             Vector3 spawnPos = layout != null && layout.counterPoint != null
-                ? layout.counterPoint.position + new Vector3(0.5f, 0f, 0.9f)
+                ? layout.counterPoint.position + new Vector3(0f, 0f, 1.5f)
                 : new Vector3(-2f, 0f, 2f);
             spawnPos.y = 0f;
             cashierGO.transform.position = spawnPos;

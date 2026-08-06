@@ -32,6 +32,9 @@ namespace ElectronicsRepairTycoon.Utils
         private static readonly Color HandColor   = SkinColor;
         private static readonly Color TieColor    = new Color(0.60f, 0.15f, 0.18f);
         private static readonly Color WhiteAccent = new Color(0.92f, 0.91f, 0.88f);
+        private static readonly Color CashierShirt = new Color(0.93f, 0.91f, 0.85f);
+        private static readonly Color CashierApron = new Color(0.15f, 0.34f, 0.29f);
+        private static readonly Color CashierPants = new Color(0.13f, 0.14f, 0.17f);
         private const float CharSmooth = 0f; // matte/flat for clean cartoon look
 
         /// <summary>
@@ -48,23 +51,34 @@ namespace ElectronicsRepairTycoon.Utils
         /// </summary>
         public static GameObject CreateChibiCharacter(bool isTechnician)
         {
-            return CreateChibiCharacter(isTechnician, false);
+            return CreateChibiCharacter(isTechnician, false, GetRandomHairStyle(false), false);
         }
 
         public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale)
         {
-            return CreateChibiCharacter(isTechnician, isFemale, GetRandomHairStyle(isFemale));
+            return CreateChibiCharacter(isTechnician, isFemale, GetRandomHairStyle(isFemale), false);
         }
 
         public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale, CharacterHairStyle hairStyle)
+        {
+            return CreateChibiCharacter(isTechnician, isFemale, hairStyle, false);
+        }
+
+        public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale, bool isCashier)
+        {
+            return CreateChibiCharacter(isTechnician, isFemale, GetRandomHairStyle(isFemale), isCashier);
+        }
+
+        public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale, CharacterHairStyle hairStyle, bool isCashier)
         {
             if (isTechnician && hairStyle != CharacterHairStyle.Bald)
                 hairStyle = CharacterHairStyle.Short;
 
             var root = new GameObject("ChibiChar");
             float s = 0.5f;
-            Color shirtColor = isTechnician ? TechBlue : ClientShirt;
+            Color shirtColor = isTechnician ? TechBlue : (isCashier ? CashierShirt : ClientShirt);
             Color collarColor = isTechnician ? TechShirt : WhiteAccent;
+            Color pantsColor = isCashier ? CashierPants : PantsDark;
 
             // ═══════════════════════════════════════════════════════════
             // FEET: small rectangular blocks, thick soles
@@ -83,10 +97,10 @@ namespace ElectronicsRepairTycoon.Utils
             var calfR = CreateJointPivot("CalfR", new Vector3(s * 0.14f, s * 0.24f, 0), root.transform);
             CreatePrimitiveCube("LowerLegL", calfL.transform,
                 new Vector3(0, -s * 0.10f, 0),
-                new Vector3(s * 0.10f, s * 0.16f, s * 0.10f), PantsDark);
+                new Vector3(s * 0.10f, s * 0.16f, s * 0.10f), pantsColor);
             CreatePrimitiveCube("LowerLegR", calfR.transform,
                 new Vector3(0, -s * 0.10f, 0),
-                new Vector3(s * 0.10f, s * 0.16f, s * 0.10f), PantsDark);
+                new Vector3(s * 0.10f, s * 0.16f, s * 0.10f), pantsColor);
 
             footL.transform.SetParent(calfL.transform);
             footR.transform.SetParent(calfR.transform);
@@ -98,10 +112,10 @@ namespace ElectronicsRepairTycoon.Utils
             var legR = CreateJointPivot("LegR", new Vector3(s * 0.14f, s * 0.46f, 0), root.transform);
             CreatePrimitiveCube("ThighL", legL.transform,
                 new Vector3(0, -s * 0.12f, 0),
-                new Vector3(s * 0.12f, s * 0.19f, s * 0.12f), PantsDark);
+                new Vector3(s * 0.12f, s * 0.19f, s * 0.12f), pantsColor);
             CreatePrimitiveCube("ThighR", legR.transform,
                 new Vector3(0, -s * 0.12f, 0),
-                new Vector3(s * 0.12f, s * 0.19f, s * 0.12f), PantsDark);
+                new Vector3(s * 0.12f, s * 0.19f, s * 0.12f), pantsColor);
 
             calfL.transform.SetParent(legL.transform);
             calfR.transform.SetParent(legR.transform);
@@ -111,7 +125,7 @@ namespace ElectronicsRepairTycoon.Utils
             // ═══════════════════════════════════════════════════════════
             CreatePrimitiveCube("Pelvis", root.transform,
                 new Vector3(0, s * 0.50f, 0),
-                new Vector3(s * 0.42f, s * 0.06f, s * 0.22f), PantsDark, 0.08f);
+                new Vector3(s * 0.42f, s * 0.06f, s * 0.22f), pantsColor, 0.08f);
 
             // Belt line on pelvis
             CreatePrimitiveCube("Belt", root.transform,
@@ -277,11 +291,22 @@ namespace ElectronicsRepairTycoon.Utils
             // ═══════════════════════════════════════════════════════════
             // CLOTHING: tie for clients (simple prism ≈ flat cube)
             // ═══════════════════════════════════════════════════════════
-            if (!isTechnician)
+            if (!isTechnician && !isCashier)
             {
                 CreatePrimitiveCube("Tie", root.transform,
                     new Vector3(0, s * 0.73f, s * 0.10f),
                     new Vector3(s * 0.03f, s * 0.08f, s * 0.01f), TieColor, 0.1f);
+            }
+
+            // Cashier uniform: apron over the torso + name tag, no tie, no tech cap.
+            if (isCashier)
+            {
+                CreatePrimitiveCube("Apron", root.transform,
+                    new Vector3(0, s * 0.64f, s * 0.105f),
+                    new Vector3(s * 0.34f, s * 0.20f, s * 0.02f), CashierApron, 0.05f);
+                CreatePrimitiveCube("NameTag", root.transform,
+                    new Vector3(-s * 0.07f, s * 0.72f, s * 0.106f),
+                    new Vector3(s * 0.07f, s * 0.025f, s * 0.02f), WhiteAccent, 0.05f);
             }
 
             root.AddComponent<OcclusionTarget>();

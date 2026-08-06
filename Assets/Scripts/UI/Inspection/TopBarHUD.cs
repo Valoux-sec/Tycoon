@@ -47,6 +47,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Button contractTabButton;
         private Button operationsTabButton;
         private WorkshopOperationsSystem subscribedOperations;
+        private WeatherController subscribedWeather;
         private GameObject detailPanel;
         private TextMeshProUGUI detailTitleText;
         private TextMeshProUGUI detailBodyText;
@@ -89,6 +90,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnShopLevelChanged += OnShopLevelChanged;
             }
             BindOperations();
+            BindWeather();
 
             RefreshStats();
             RefreshMenu();
@@ -110,6 +112,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnShopLevelChanged -= OnShopLevelChanged;
             }
             UnbindOperations();
+            UnbindWeather();
         }
 
         private void CreateDetailPanel()
@@ -181,6 +184,22 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             subscribedOperations = null;
         }
 
+        private void BindWeather()
+        {
+            var weather = WeatherController.Instance;
+            if (weather == null || subscribedWeather == weather) return;
+            UnbindWeather();
+            subscribedWeather = weather;
+            subscribedWeather.OnWeatherChanged += RefreshMenu;
+        }
+
+        private void UnbindWeather()
+        {
+            if (subscribedWeather == null) return;
+            subscribedWeather.OnWeatherChanged -= RefreshMenu;
+            subscribedWeather = null;
+        }
+
         private void CreateCanvas()
         {
             // Never reuse a WorldSpace canvas (e.g. the DonutProgressIndicator's canvas):
@@ -209,6 +228,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private void Update()
         {
             BindOperations();
+            BindWeather();
             var size = new Vector2Int(Screen.width, Screen.height);
             Rect safe = Screen.safeArea;
             float sf = canvas != null ? canvas.scaleFactor : 0f;
@@ -396,6 +416,16 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 InactiveTabColor, "SYSTÈME", () => SelectTab(MenuTab.System));
 
             menuPanel.SetActive(false);
+        }
+
+        private void ToggleWeather(WeatherType weather)
+        {
+            WeatherController.Instance?.ToggleWeather(weather);
+        }
+
+        private bool IsWeatherEnabled(WeatherType weather)
+        {
+            return WeatherController.Instance != null && WeatherController.Instance.IsEnabled(weather);
         }
 
         private void SetTimeOfDay(TimeOfDayMode mode)
@@ -734,6 +764,50 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 () => SetTimeOfDay(TimeOfDayMode.Night),
                 menuRows.Count);
             menuRows.Add(nightRow);
+
+            var rainRow = CreateActionRow(
+                "System_Rain",
+                "Pluie",
+                IsWeatherEnabled(WeatherType.Rain) ? "Activée · cumulable" : "Désactivée",
+                false,
+                true,
+                IsWeatherEnabled(WeatherType.Rain) ? "DÉSACTIVER" : "ACTIVER",
+                () => ToggleWeather(WeatherType.Rain),
+                menuRows.Count);
+            menuRows.Add(rainRow);
+
+            var fogRow = CreateActionRow(
+                "System_Fog",
+                "Brouillard",
+                IsWeatherEnabled(WeatherType.Fog) ? "Activé · cumulable" : "Désactivé",
+                false,
+                true,
+                IsWeatherEnabled(WeatherType.Fog) ? "DÉSACTIVER" : "ACTIVER",
+                () => ToggleWeather(WeatherType.Fog),
+                menuRows.Count);
+            menuRows.Add(fogRow);
+
+            var stormRow = CreateActionRow(
+                "System_Storm",
+                "Orage",
+                IsWeatherEnabled(WeatherType.Storm) ? "Activé · cumulable" : "Désactivé",
+                false,
+                true,
+                IsWeatherEnabled(WeatherType.Storm) ? "DÉSACTIVER" : "ACTIVER",
+                () => ToggleWeather(WeatherType.Storm),
+                menuRows.Count);
+            menuRows.Add(stormRow);
+
+            var cloudsRow = CreateActionRow(
+                "System_Clouds",
+                "Nuages",
+                IsWeatherEnabled(WeatherType.Clouds) ? "Activés · cumulables" : "Désactivés",
+                false,
+                true,
+                IsWeatherEnabled(WeatherType.Clouds) ? "DÉSACTIVER" : "ACTIVER",
+                () => ToggleWeather(WeatherType.Clouds),
+                menuRows.Count);
+            menuRows.Add(cloudsRow);
 
             var saveRow = CreateActionRow(
                 "System_Save",

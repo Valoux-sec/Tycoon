@@ -6,8 +6,9 @@ namespace ElectronicsRepairTycoon.Save
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
         public int saveVersion = CurrentVersion;
+        public int weatherMask;
 
         // Player core stats
         public double money;

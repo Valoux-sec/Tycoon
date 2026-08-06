@@ -146,6 +146,8 @@ namespace ElectronicsRepairTycoon.Systems
             if (!isQueued && currentState == ClientVisualState.Waiting && !string.IsNullOrEmpty(customerId))
                 CustomersAtCounter.Add(customerId);
 
+            TryTakeFreeSeat();
+
             float step = speed * Time.deltaTime;
             Vector3 before = transform.position;
             transform.position = Vector3.MoveTowards(before, targetDestination, step);
@@ -273,6 +275,25 @@ namespace ElectronicsRepairTycoon.Systems
                 Debug.Log($"[Dbg][Client] {customerId} leaving shop, fading out");
                 StartCoroutine(FadeOutAndDestroy());
             }
+        }
+
+        /// <summary>
+        /// A client standing at the counter (they arrived while every seat was taken)
+        /// sits down as soon as a seat frees up, instead of standing until they leave.
+        /// </summary>
+        private void TryTakeFreeSeat()
+        {
+            if (isQueued || isDestroying) return;
+            if (currentState != ClientVisualState.Waiting || occupiedSeat != null || pendingSeat != null) return;
+            if (WorkshopLayout.Instance == null || WorkshopLayout.Instance.GetFreeSeatCount() <= 0) return;
+
+            Transform seat = WorkshopLayout.Instance.OccupyNextFreeSeat();
+            if (seat == null) return;
+            occupiedSeat = seat;
+            pendingSeat = seat;
+            Vector3 approach = seat.position + seat.forward * seatApproachDistance;
+            Debug.Log($"[Dbg][Client] {customerId} took freed seat {seat.name}, walking to approach {approach}");
+            SetDestination(approach, ClientVisualState.Walking);
         }
 
         /// <summary>Snaps the client onto the chair (aligned with the seat) and plays the sitting pose.</summary>

@@ -43,6 +43,7 @@ namespace ElectronicsRepairTycoon.Systems
             SetupExteriorVisuals();
             SetupInspection();
             SetupCashier();
+            SetupWeather();
             SetupFeedback();
             SetupProgressionVisuals();
             SetupOcclusion();
@@ -316,6 +317,15 @@ namespace ElectronicsRepairTycoon.Systems
             u.unlocksCategory = unlocks;
             u.categoryToUnlock = cat;
             return u;
+        }
+
+        private void SetupWeather()
+        {
+            if (FindAnyObjectByType<WeatherController>() != null) return;
+            var weatherGo = new GameObject("WeatherController");
+            weatherGo.transform.SetParent(transform);
+            var weather = weatherGo.AddComponent<WeatherController>();
+            weather.Initialize();
         }
 
         private void SetupFeedback()

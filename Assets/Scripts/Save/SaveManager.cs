@@ -91,6 +91,9 @@ namespace ElectronicsRepairTycoon.Save
                 data.repairsCompletedCount = MoneyManager.SavedRepairsCompletedCount;
             }
 
+            if (WeatherController.Instance != null)
+                data.weatherMask = (int)WeatherController.Instance.ActiveWeather;
+
             // Gather building data from registered ISaveables
             foreach (var saveable in CollectSaveables())
             {
@@ -149,6 +152,7 @@ namespace ElectronicsRepairTycoon.Save
 
             var emptyData = new SaveData();
             LastLoadedData = emptyData;
+            WeatherController.Instance?.ResetToDefaults();
             foreach (var saveable in CollectSaveables())
             {
                 try
@@ -189,6 +193,8 @@ namespace ElectronicsRepairTycoon.Save
                     return false;
                 }
                 LastLoadedData = data;
+                const int knownWeatherMask = (int)(WeatherType.Rain | WeatherType.Fog | WeatherType.Storm | WeatherType.Clouds);
+                WeatherController.Instance?.SetWeather((WeatherType)(data.weatherMask & knownWeatherMask));
                 Building.ResetRepairRegistry();
                 ClientVisual.ResetCounterRegistry();
 
