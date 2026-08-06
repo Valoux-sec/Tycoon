@@ -29,6 +29,7 @@ namespace ElectronicsRepairTycoon.Systems
         private readonly HashSet<string> milestoneIds = new HashSet<string>();
         private readonly HashSet<string> badgeIds = new HashSet<string>();
         private readonly HashSet<string> encyclopediaDeviceIds = new HashSet<string>();
+        private readonly List<ReviewEntry> reviewHistory = new List<ReviewEntry>();
 
         private float workshopSatisfaction = 0.72f;
         private float qualityScore = 0.7f;
@@ -61,6 +62,20 @@ namespace ElectronicsRepairTycoon.Systems
         private double offlineMoney;
         private float offlineReputation;
         private int offlineContracts;
+        private int offlineXP;
+        private float offlineElapsedSeconds;
+        private int offlineStaffedBenches;
+        private int offlineEstimatedParts;
+
+        private static readonly string[] PrestigeTitles =
+        {
+            "Atelier débutant",
+            "Atelier reconnu",
+            "Atelier réputé",
+            "Atelier expert",
+            "Atelier d’élite",
+            "Légende de la réparation"
+        };
 
         public float WorkshopSatisfaction => workshopSatisfaction;
         public float QualityScore => qualityScore;
@@ -84,11 +99,19 @@ namespace ElectronicsRepairTycoon.Systems
         public float WordOfMouthRemainingSeconds => wordOfMouthRemainingSeconds;
         public string LastReviewText => lastReviewText;
         public string LastReviewRating => lastReviewRating;
+        public int ReviewHistoryCount => reviewHistory.Count;
         public int OfflineRepairs => offlineRepairs;
         public int OfflineClients => offlineClients;
         public double OfflineMoney => offlineMoney;
         public float OfflineReputation => offlineReputation;
         public int OfflineContracts => offlineContracts;
+        public int OfflineXP => offlineXP;
+        public float OfflineElapsedSeconds => offlineElapsedSeconds;
+        public int OfflineStaffedBenches => offlineStaffedBenches;
+        public int OfflineEstimatedParts => offlineEstimatedParts;
+        public int MilestoneCount => milestoneIds.Count;
+        public int BadgeCount => badgeIds.Count;
+        public int EncyclopediaCount => encyclopediaDeviceIds.Count;
 
         public float DemandMultiplier
         {
@@ -96,8 +119,35 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 float eventMultiplier = string.IsNullOrEmpty(activeMarketEventId) ? 1f : 1.35f;
                 float wordOfMouthMultiplier = 1f + Mathf.Min(0.45f, wordOfMouthCount * 0.08f);
-                return marketingDemandMultiplier * eventMultiplier * wordOfMouthMultiplier;
+                float prestigeMultiplier = 1f + prestigeLevel * 0.06f;
+                return marketingDemandMultiplier * eventMultiplier * wordOfMouthMultiplier * prestigeMultiplier;
             }
+        }
+
+        public string PrestigeTitle => PrestigeTitles[Mathf.Clamp(prestigeLevel, 0, PrestigeTitles.Length - 1)];
+
+        public int GetNextPrestigeLevel() => Mathf.Min(5, prestigeLevel + 1);
+
+        public int GetPrestigeRequiredRepairs()
+        {
+            return 100 + prestigeLevel * 50;
+        }
+
+        public float GetPrestigeDemandBonus(int level)
+        {
+            return Mathf.Clamp(level, 0, 5) * 0.06f;
+        }
+
+        public string GetPrestigeRewardSummary(int level)
+        {
+            level = Mathf.Clamp(level, 1, 5);
+            return $"+{level * 1_000:N0} € · +{level * 5} réputation · +{GetPrestigeDemandBonus(level) * 100f:F0}% demande · titre {PrestigeTitles[level]}";
+        }
+
+        public ReviewEntry GetReview(int index)
+        {
+            if (index < 0 || index >= reviewHistory.Count) return default;
+            return reviewHistory[index];
         }
 
         public int SaveLoadOrder => SaveOrder.Operations;
@@ -210,6 +260,16 @@ namespace ElectronicsRepairTycoon.Systems
                 "La réparation a pris trop longtemps, je reste déçu.";
             lastReviewRating = $"{rating:F1}/5";
             lastReviewText = reviewTone;
+            reviewHistory.Insert(0, new ReviewEntry
+            {
+                rating = rating,
+                ratingLabel = lastReviewRating,
+                text = reviewTone,
+                category = category.ToString(),
+                deviceId = deviceId
+            });
+            if (reviewHistory.Count > 50)
+                reviewHistory.RemoveAt(reviewHistory.Count - 1);
             averageRating = reviewsReceived <= 0
                 ? rating
                 : (averageRating * reviewsReceived + rating) / (reviewsReceived + 1);
@@ -246,15 +306,29 @@ namespace ElectronicsRepairTycoon.Systems
             NotifyChanged();
         }
 
-        public void RecordOfflineProgress(int repairs, int clients, double money, float reputation, int contracts)
+        public void RecordOfflineProgress(int repairs, int clients, double money, float reputation, int contracts,
+            int xp = 0, float elapsedSeconds = 0f, int staffedBenches = 0, int estimatedParts = 0)
         {
             offlineRepairs = Mathf.Max(0, repairs);
             offlineClients = Mathf.Max(0, clients);
             offlineMoney = Math.Max(0d, money);
             offlineReputation = Mathf.Max(0f, reputation);
             offlineContracts = Mathf.Max(0, contracts);
-            OnOfflineSummaryReady?.Invoke($"{offlineRepairs} réparations · +{offlineMoney:F0}€");
+            offlineXP = Mathf.Max(0, xp);
+            offlineElapsedSeconds = Mathf.Max(0f, elapsedSeconds);
+            offlineStaffedBenches = Mathf.Max(0, staffedBenches);
+            offlineEstimatedParts = Mathf.Max(0, estimatedParts);
+            OnOfflineSummaryReady?.Invoke(GetOfflineSummary());
             NotifyChanged();
+        }
+
+        public string GetOfflineSummary()
+        {
+            if (offlineRepairs <= 0) return "Aucune activité hors ligne enregistrée.";
+            string duration = offlineElapsedSeconds >= 3600f
+                ? $"{offlineElapsedSeconds / 3600f:F1} h"
+                : $"{offlineElapsedSeconds / 60f:F0} min";
+            return $"{duration} · {offlineStaffedBenches} établi(s) · {offlineRepairs} réparation(s) · {offlineClients} client(s) · +{offlineMoney:F0} € · +{offlineReputation:F1} rép. · +{offlineXP} XP · ~{offlineEstimatedParts} pièce(s)";
         }
 
         public string GetBottleneckSummary()
@@ -270,12 +344,11 @@ namespace ElectronicsRepairTycoon.Systems
             }
             if (waiting >= 4) return $"Goulot : file client ({waiting})";
             if (freeBenches == 0 && busyBenches > 0) return "Goulot : capacité des établis";
-            if (StockManager.Instance != null && StockManager.Instance.GetTotalStock() <= 2) return "Goulot : stock presque vide";
             if (pendingWarrantyClaims > 0) return $"Attention : {pendingWarrantyClaims} retour(s) sous garantie";
             return "Atelier fluide : aucun goulot critique";
         }
 
-        private float GetReceptionSatisfactionBonus()
+        public float GetReceptionPatienceBonus()
         {
             var progression = ProgressionManager.Instance;
             if (progression?.content?.receptionUpgrades == null) return 0f;
@@ -283,9 +356,27 @@ namespace ElectronicsRepairTycoon.Systems
             foreach (var reception in progression.content.receptionUpgrades)
             {
                 if (reception != null && progression.IsPurchased(reception.id))
+                    bonus += reception.patienceBonus;
+            }
+            return Mathf.Clamp(bonus, 0f, 120f);
+        }
+
+        private float GetReceptionSatisfactionBonus()
+        {
+            var progression = ProgressionManager.Instance;
+            if (progression?.content == null) return 0f;
+            float bonus = 0f;
+            foreach (var reception in progression.content.receptionUpgrades)
+            {
+                if (reception != null && progression.IsPurchased(reception.id))
                     bonus += reception.satisfactionBonus;
             }
-            return Mathf.Clamp(bonus, 0f, 0.35f);
+            foreach (var decoration in progression.content.decorations)
+            {
+                if (decoration != null && progression.IsPurchased(decoration.id))
+                    bonus += decoration.satisfactionBonus;
+            }
+            return Mathf.Clamp(bonus, 0f, 0.5f);
         }
 
         public void ReportCustomerLost()
@@ -378,21 +469,39 @@ namespace ElectronicsRepairTycoon.Systems
 
         public bool CanPrestige()
         {
-            return prestigeLevel < 5 && successfulRepairs >= 100 && MoneyManager.Instance != null
-                && MoneyManager.Instance.Reputation >= 100f;
+            return prestigeLevel < 5 && successfulRepairs >= GetPrestigeRequiredRepairs()
+                && MoneyManager.Instance != null && MoneyManager.Instance.Reputation >= 100f + prestigeLevel * 25f;
+        }
+
+        public string GetPrestigeRequirementSummary()
+        {
+            if (prestigeLevel >= 5) return "Niveau maximum atteint";
+            return $"{successfulRepairs}/{GetPrestigeRequiredRepairs()} réparations · {MoneyManager.Instance?.Reputation ?? 0f:F0}/{100f + prestigeLevel * 25f:F0} réputation";
         }
 
         public bool Prestige()
         {
             if (!CanPrestige()) return false;
             prestigeLevel++;
-            prestigePoints += 1;
+            prestigePoints += prestigeLevel;
             successfulRepairs = 0;
             objectiveProgress = 0;
             averageRating = 0f;
             reviewsReceived = 0;
             certificationIds.Clear();
             collectionIds.Clear();
+            pendingWarrantyClaims = 0;
+            warrantyTimer = 0f;
+            marketingRemainingSeconds = 0f;
+            marketingDemandMultiplier = 1f;
+            activeMarketEventId = null;
+            marketEventRemainingSeconds = 0f;
+            wordOfMouthCount = 0;
+            wordOfMouthRemainingSeconds = 0f;
+            objectiveRemainingSeconds = 300f;
+            lastReviewText = null;
+            lastReviewRating = null;
+            reviewHistory.Clear();
             if (MoneyManager.Instance != null)
             {
                 MoneyManager.Instance.AddMoney(1000d * prestigeLevel);
@@ -408,7 +517,7 @@ namespace ElectronicsRepairTycoon.Systems
             string eventText = string.IsNullOrEmpty(activeMarketEventId) ? "aucun événement" : activeMarketEventId;
             string marketingText = marketingRemainingSeconds > 0f ? $"marketing {marketingRemainingSeconds:F0}s" : "marketing inactif";
             string reviewText = string.IsNullOrEmpty(lastReviewRating) ? "aucun avis" : $"dernier avis {lastReviewRating}";
-            return $"Satisfaction {workshopSatisfaction * 100f:F0}% · qualité {qualityScore * 100f:F0}% · {reviewText} · {eventText} · {marketingText}";
+            return $"Satisfaction {workshopSatisfaction * 100f:F0}% · qualité {qualityScore * 100f:F0}% · {reviewText} · {reviewHistory.Count} avis · {eventText} · {marketingText}";
         }
 
         private void ResolveWarrantyClaim()
@@ -524,11 +633,27 @@ namespace ElectronicsRepairTycoon.Systems
             saveData.wordOfMouthRemainingSeconds = wordOfMouthRemainingSeconds;
             saveData.lastReviewText = lastReviewText;
             saveData.lastReviewRating = lastReviewRating;
+            saveData.reviewHistory = new List<ReviewSaveState>();
+            foreach (var review in reviewHistory)
+            {
+                saveData.reviewHistory.Add(new ReviewSaveState
+                {
+                    rating = review.rating,
+                    ratingLabel = review.ratingLabel,
+                    text = review.text,
+                    category = review.category,
+                    deviceId = review.deviceId
+                });
+            }
             saveData.offlineRepairs = offlineRepairs;
             saveData.offlineClients = offlineClients;
             saveData.offlineMoney = offlineMoney;
             saveData.offlineReputation = offlineReputation;
             saveData.offlineContracts = offlineContracts;
+            saveData.offlineXP = offlineXP;
+            saveData.offlineElapsedSeconds = offlineElapsedSeconds;
+            saveData.offlineStaffedBenches = offlineStaffedBenches;
+            saveData.offlineEstimatedParts = offlineEstimatedParts;
         }
 
         public void LoadState(SaveData saveData)
@@ -583,14 +708,36 @@ namespace ElectronicsRepairTycoon.Systems
             wordOfMouthRemainingSeconds = Mathf.Max(0f, saveData.wordOfMouthRemainingSeconds);
             lastReviewText = saveData.lastReviewText;
             lastReviewRating = saveData.lastReviewRating;
+            reviewHistory.Clear();
+            if (saveData.reviewHistory != null)
+            {
+                foreach (var review in saveData.reviewHistory)
+                {
+                    if (review == null) continue;
+                    reviewHistory.Add(new ReviewEntry
+                    {
+                        rating = Mathf.Clamp(review.rating, 0f, 5f),
+                        ratingLabel = review.ratingLabel,
+                        text = review.text,
+                        category = review.category,
+                        deviceId = review.deviceId
+                    });
+                }
+            }
             offlineRepairs = Mathf.Max(0, saveData.offlineRepairs);
             offlineClients = Mathf.Max(0, saveData.offlineClients);
             offlineMoney = Math.Max(0d, saveData.offlineMoney);
             offlineReputation = Mathf.Max(0f, saveData.offlineReputation);
             offlineContracts = Mathf.Max(0, saveData.offlineContracts);
+            offlineXP = Mathf.Max(0, saveData.offlineXP);
+            offlineElapsedSeconds = Mathf.Max(0f, saveData.offlineElapsedSeconds);
+            offlineStaffedBenches = Mathf.Max(0, saveData.offlineStaffedBenches);
+            offlineEstimatedParts = Mathf.Max(0, saveData.offlineEstimatedParts);
             if (MoneyManager.Instance != null)
                 MoneyManager.Instance.SetWorkshopsCount(branches);
             RefreshUnlocks();
+            EvaluateCollections();
+            EvaluateMilestones();
             NotifyChanged();
         }
 
@@ -601,6 +748,15 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 if (!string.IsNullOrEmpty(value)) target.Add(value);
             }
+        }
+
+        public struct ReviewEntry
+        {
+            public float rating;
+            public string ratingLabel;
+            public string text;
+            public string category;
+            public string deviceId;
         }
 
         private readonly struct MarketEvent

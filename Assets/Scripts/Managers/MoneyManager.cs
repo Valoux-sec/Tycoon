@@ -183,7 +183,7 @@ namespace ElectronicsRepairTycoon.Managers
 
         /// <summary>
         /// Attempts to spend a given amount. Returns true if successful.
-        /// A zero cost is a valid, always-successful transaction (free hires, free suppliers,
+        /// A zero cost is a valid, always-successful transaction (free hires,
         /// rewards) — only a negative amount is rejected.
         /// </summary>
         public bool TrySpendMoney(double amount)

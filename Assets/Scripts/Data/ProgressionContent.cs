@@ -16,7 +16,7 @@ namespace ElectronicsRepairTycoon.Data
         public int reputationRequired;
         public int maxWorkbenches;
         public int maxTechnicians;
-        public int maxStockSize;
+        public int maxCashiers;
         public Color wallColor = new Color(0.27f, 0.26f, 0.25f);
         public Color floorColor = new Color(0.2f, 0.2f, 0.22f);
         public Vector3 buildingSize = new Vector3(14, 3, 8);
@@ -91,6 +91,53 @@ namespace ElectronicsRepairTycoon.Data
         public double promotionDailyWage;
         public float levelUpSpeedStep = 0.1f;
         public float levelUpQualityStep = 0.1f;
+        public double levelUpCostBase = 300;
+        public double levelUpCostStep = 100;
+        public double levelUpWageIncrease = 5;
+        public int maxLevel = 10;
+    }
+
+    #endregion
+
+    #region Cashier & Cash Desk
+
+    /// <summary>
+    /// A level of the cash desk upgrade ladder (Basic → Modern → High Performance).
+    /// The list index IS the cash desk level. The effective cashier capacity is the
+    /// minimum of the cash desk level's maxCashiers and the current shop level's
+    /// maxCashiers.
+    /// </summary>
+    [Serializable]
+    public class CashDeskLevelDef
+    {
+        public string id;
+        public string name;
+        public string description;
+        public double cost;
+        public int reputationRequired;
+        public int maxCashiers;
+        public float intakeSpeedMultiplier = 1f;
+        public float phoneBonus;
+    }
+
+    /// <summary>
+    /// A role in the cashier promotion chain (Hôte d'Accueil → Réceptionniste →
+    /// Chef de l'Accueil). Only the role WITHOUT promoteFromId is directly hireable.
+    /// </summary>
+    [Serializable]
+    public class CashierRoleDef
+    {
+        public string id;
+        public string roleName;
+        public string description;
+        public double hiringCost;
+        public double dailyWage;
+        public float intakeSpeed = 1f;
+        public float phoneBonus;
+        public string promoteFromId;
+        public double promotionCost;
+        public double promotionDailyWage;
+        public float levelUpIntakeStep = 0.05f;
         public double levelUpCostBase = 300;
         public double levelUpCostStep = 100;
         public double levelUpWageIncrease = 5;
@@ -178,23 +225,6 @@ namespace ElectronicsRepairTycoon.Data
 
     #endregion
 
-    #region Parts
-
-    [Serializable]
-    public class PartDef
-    {
-        public string id;
-        public string name;
-        public string description;
-        public DeviceCategory deviceCategory;
-        public double baseCost;
-        public int maxStock;
-        public bool availableFromStart;
-        public int reputationRequired;
-    }
-
-    #endregion
-
     #region Client Segments
 
     [Serializable]
@@ -226,24 +256,6 @@ namespace ElectronicsRepairTycoon.Data
         public double financialReward;
         public float reputationReward;
         public float timeLimitSeconds;
-        public string[] requiredUpgradeIds;
-    }
-
-    #endregion
-
-    #region Suppliers
-
-    [Serializable]
-    public class SupplierDef
-    {
-        public string id;
-        public string name;
-        public string description;
-        public double activationCost;
-        public int reputationRequired;
-        public float discountMultiplier = 1f;
-        public float deliveryTimeMultiplier = 1f;
-        public DeviceCategory[] suppliedCategories;
         public string[] requiredUpgradeIds;
     }
 
@@ -313,14 +325,14 @@ namespace ElectronicsRepairTycoon.Data
         public List<WorkbenchSlotDef> workbenchSlots = new List<WorkbenchSlotDef>();
         public double newWorkbenchCost = 800;
         public List<TechnicianRoleDef> technicianRoles = new List<TechnicianRoleDef>();
+        public List<CashierRoleDef> cashierRoles = new List<CashierRoleDef>();
+        public List<CashDeskLevelDef> cashDeskLevels = new List<CashDeskLevelDef>();
         public List<TrainingDef> trainingCourses = new List<TrainingDef>();
         public List<ToolDef> tools = new List<ToolDef>();
         public List<MachineDef> machines = new List<MachineDef>();
         public List<ReceptionDef> receptionUpgrades = new List<ReceptionDef>();
-        public List<PartDef> parts = new List<PartDef>();
         public List<ClientSegmentDef> clientSegments = new List<ClientSegmentDef>();
         public List<ContractDef> contracts = new List<ContractDef>();
-        public List<SupplierDef> suppliers = new List<SupplierDef>();
         public List<DecorationDef> decorations = new List<DecorationDef>();
         public List<AutomationDef> automationUpgrades = new List<AutomationDef>();
         public List<ResearchDef> researchProjects = new List<ResearchDef>();
@@ -332,14 +344,14 @@ namespace ElectronicsRepairTycoon.Data
             content.workbenchTiers = CreateDefaultWorkbenchTiers();
             content.workbenchSlots = CreateDefaultWorkbenchSlots();
             content.technicianRoles = CreateDefaultTechnicianRoles();
+            content.cashierRoles = CreateDefaultCashierRoles();
+            content.cashDeskLevels = CreateDefaultCashDeskLevels();
             content.trainingCourses = CreateDefaultTrainingCourses();
             content.tools = CreateDefaultTools();
             content.machines = CreateDefaultMachines();
             content.receptionUpgrades = CreateDefaultReceptionUpgrades();
-            content.parts = CreateDefaultParts();
             content.clientSegments = CreateDefaultClientSegments();
             content.contracts = CreateDefaultContracts();
-            content.suppliers = CreateDefaultSuppliers();
             content.decorations = CreateDefaultDecorations();
             content.automationUpgrades = CreateDefaultAutomation();
             content.researchProjects = CreateDefaultResearch();
@@ -350,13 +362,13 @@ namespace ElectronicsRepairTycoon.Data
         {
             return new List<ShopLevelDef>
             {
-                new ShopLevelDef { id = "shop_garage", name = "Garage", description = "Un petit garage au fond d'une ruelle. L'odeur de renfermé et les ampoules qui clignotent donnent le ton.", cost = 0, reputationRequired = 0, maxWorkbenches = 1, maxTechnicians = 1, maxStockSize = 10, buildingSize = new Vector3(14, 3f, 8), cameraSize = 8f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.35f, 0.3f, 0.25f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.18f, 0.18f, 0.2f) } } },
-                new ShopLevelDef { id = "shop_small_workshop", name = "Petit Atelier", description = "Un vrai local avec de la lumière. On commence à respirer.", cost = 500, reputationRequired = 5, maxWorkbenches = 2, maxTechnicians = 2, maxStockSize = 25, buildingSize = new Vector3(14, 3, 8), cameraSize = 7.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.3f, 0.35f, 0.35f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.22f, 0.22f, 0.25f) } } },
-                new ShopLevelDef { id = "shop_modern_workshop", name = "Atelier Moderne", description = "Étagères rangées, bons outils, bonne ambiance.", cost = 2000, reputationRequired = 15, maxWorkbenches = 3, maxTechnicians = 3, maxStockSize = 50, buildingSize = new Vector3(16, 3.5f, 9), cameraSize = 7f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.25f, 0.4f, 0.45f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.25f, 0.25f, 0.28f) } } },
-                new ShopLevelDef { id = "shop_big_workshop", name = "Grand Atelier", description = "On commence à avoir de la place. Plusieurs techniciens peuvent travailler en même temps.", cost = 6000, reputationRequired = 30, maxWorkbenches = 4, maxTechnicians = 5, maxStockSize = 100, buildingSize = new Vector3(18, 3.5f, 10), cameraSize = 6.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.2f, 0.45f, 0.5f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.28f, 0.28f, 0.3f) } } },
-                new ShopLevelDef { id = "shop_repair_center", name = "Centre de Réparation", description = "Un vrai centre professionnel. Les clients viennent de toute la ville.", cost = 15000, reputationRequired = 50, maxWorkbenches = 6, maxTechnicians = 8, maxStockSize = 200, buildingSize = new Vector3(20, 4, 11), cameraSize = 6f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.18f, 0.5f, 0.55f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.3f, 0.3f, 0.33f) } } },
-                new ShopLevelDef { id = "shop_national_center", name = "Centre National", description = "Plusieurs agences, des techniciens partout. On rayonne au niveau national.", cost = 40000, reputationRequired = 80, maxWorkbenches = 8, maxTechnicians = 12, maxStockSize = 500, buildingSize = new Vector3(22, 4.5f, 12), cameraSize = 5.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.15f, 0.55f, 0.6f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.33f, 0.33f, 0.35f) } } },
-                new ShopLevelDef { id = "shop_headquarters", name = "Siège Social", description = "L'empire de la réparation. Rien ne vous résiste.", cost = 100000, reputationRequired = 120, maxWorkbenches = 12, maxTechnicians = 20, maxStockSize = 1000, buildingSize = new Vector3(24, 5, 14), cameraSize = 5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.12f, 0.6f, 0.65f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.35f, 0.35f, 0.38f) } } },
+                new ShopLevelDef { id = "shop_garage", name = "Garage", description = "Un petit garage au fond d'une ruelle. L'odeur de renfermé et les ampoules qui clignotent donnent le ton.", cost = 0, reputationRequired = 0, maxWorkbenches = 1, maxTechnicians = 1, maxCashiers = 1, buildingSize = new Vector3(14, 3f, 8), cameraSize = 8f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.35f, 0.3f, 0.25f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.18f, 0.18f, 0.2f) } } },
+                new ShopLevelDef { id = "shop_small_workshop", name = "Petit Atelier", description = "Un vrai local avec de la lumière. On commence à respirer.", cost = 500, reputationRequired = 5, maxWorkbenches = 2, maxTechnicians = 2, maxCashiers = 1, buildingSize = new Vector3(14, 3, 8), cameraSize = 7.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.3f, 0.35f, 0.35f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.22f, 0.22f, 0.25f) } } },
+                new ShopLevelDef { id = "shop_modern_workshop", name = "Atelier Moderne", description = "Étagères rangées, bons outils, bonne ambiance.", cost = 2000, reputationRequired = 15, maxWorkbenches = 3, maxTechnicians = 3, maxCashiers = 2, buildingSize = new Vector3(16, 3.5f, 9), cameraSize = 7f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.25f, 0.4f, 0.45f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.25f, 0.25f, 0.28f) } } },
+                new ShopLevelDef { id = "shop_big_workshop", name = "Grand Atelier", description = "On commence à avoir de la place. Plusieurs techniciens peuvent travailler en même temps.", cost = 6000, reputationRequired = 30, maxWorkbenches = 4, maxTechnicians = 5, maxCashiers = 2, buildingSize = new Vector3(18, 3.5f, 10), cameraSize = 6.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.2f, 0.45f, 0.5f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.28f, 0.28f, 0.3f) } } },
+                new ShopLevelDef { id = "shop_repair_center", name = "Centre de Réparation", description = "Un vrai centre professionnel. Les clients viennent de toute la ville.", cost = 15000, reputationRequired = 50, maxWorkbenches = 6, maxTechnicians = 8, maxCashiers = 3, buildingSize = new Vector3(20, 4, 11), cameraSize = 6f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.18f, 0.5f, 0.55f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.3f, 0.3f, 0.33f) } } },
+                new ShopLevelDef { id = "shop_national_center", name = "Centre National", description = "Plusieurs agences, des techniciens partout. On rayonne au niveau national.", cost = 40000, reputationRequired = 80, maxWorkbenches = 8, maxTechnicians = 12, maxCashiers = 3, buildingSize = new Vector3(22, 4.5f, 12), cameraSize = 5.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.15f, 0.55f, 0.6f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.33f, 0.33f, 0.35f) } } },
+                new ShopLevelDef { id = "shop_headquarters", name = "Siège Social", description = "L'empire de la réparation. Rien ne vous résiste.", cost = 100000, reputationRequired = 120, maxWorkbenches = 12, maxTechnicians = 20, maxCashiers = 4, buildingSize = new Vector3(24, 5, 14), cameraSize = 5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.12f, 0.6f, 0.65f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.35f, 0.35f, 0.38f) } } },
             };
         }
 
@@ -397,6 +409,28 @@ namespace ElectronicsRepairTycoon.Data
                 new TechnicianRoleDef { id = "tech_regular", roleName = "Technicien", description = "Un stagiaire confirmé, polyvalent et fiable.", hiringCost = 0, dailyWage = 25, baseSpeed = 0.9f, baseQuality = 0.95f, specialization = DeviceCategory.Smartphone, minLevel = 3, experienceMultiplier = 1f, promoteFromId = "tech_intern", promotionCost = 500, promotionDailyWage = 25 },
                 new TechnicianRoleDef { id = "tech_junior", roleName = "Technicien Junior", description = "Les bases sont acquises. Travaille correctement.", hiringCost = 0, dailyWage = 40, baseSpeed = 1.05f, baseQuality = 1.05f, specialization = DeviceCategory.Smartphone, minLevel = 6, experienceMultiplier = 0.9f, promoteFromId = "tech_regular", promotionCost = 1500, promotionDailyWage = 40 },
                 new TechnicianRoleDef { id = "tech_senior", roleName = "Technicien Senior", description = "Un expert confirmé, rapide et précis.", hiringCost = 0, dailyWage = 60, baseSpeed = 1.2f, baseQuality = 1.15f, specialization = DeviceCategory.Smartphone, minLevel = 9, experienceMultiplier = 0.8f, promoteFromId = "tech_junior", promotionCost = 3000, promotionDailyWage = 60 },
+            };
+        }
+
+        private static List<CashierRoleDef> CreateDefaultCashierRoles()
+        {
+            // Promotion chain: Hôte d'Accueil → Réceptionniste → Chef de l'Accueil.
+            // Only the role WITHOUT promoteFromId is directly hireable.
+            return new List<CashierRoleDef>
+            {
+                new CashierRoleDef { id = "cashier_starter", roleName = "Hôte d'Accueil", description = "Accueille les clients et prend les appareils en charge.", hiringCost = 0, dailyWage = 15, intakeSpeed = 1f, phoneBonus = 0f },
+                new CashierRoleDef { id = "cashier_regular", roleName = "Réceptionniste", description = "Gère la réception plus vite et répond mieux au téléphone.", hiringCost = 0, dailyWage = 25, intakeSpeed = 1.2f, phoneBonus = 0.1f, promoteFromId = "cashier_starter", promotionCost = 400, promotionDailyWage = 25 },
+                new CashierRoleDef { id = "cashier_senior", roleName = "Chef de l'Accueil", description = "Un as de l'accueil. Prise en charge éclair.", hiringCost = 0, dailyWage = 40, intakeSpeed = 1.4f, phoneBonus = 0.2f, promoteFromId = "cashier_regular", promotionCost = 1500, promotionDailyWage = 40 },
+            };
+        }
+
+        private static List<CashDeskLevelDef> CreateDefaultCashDeskLevels()
+        {
+            return new List<CashDeskLevelDef>
+            {
+                new CashDeskLevelDef { id = "desk_basic", name = "Caisse Basique", description = "Un simple comptoir d'accueil avec une chaise.", cost = 0, reputationRequired = 0, maxCashiers = 1, intakeSpeedMultiplier = 1f, phoneBonus = 0f },
+                new CashDeskLevelDef { id = "desk_modern", name = "Caisse Moderne", description = "Un poste d'accueil équipé. Traite la file plus vite.", cost = 500, reputationRequired = 5, maxCashiers = 2, intakeSpeedMultiplier = 1.15f, phoneBonus = 0.1f },
+                new CashDeskLevelDef { id = "desk_advanced", name = "Caisse Haute Performance", description = "Plusieurs caissiers, prise en charge express.", cost = 2500, reputationRequired = 20, maxCashiers = 3, intakeSpeedMultiplier = 1.3f, phoneBonus = 0.2f },
             };
         }
 
@@ -460,25 +494,6 @@ namespace ElectronicsRepairTycoon.Data
             };
         }
 
-        private static List<PartDef> CreateDefaultParts()
-        {
-            return new List<PartDef>
-            {
-                new PartDef { id = "part_screen_small", name = "Écran Smartphone", description = "Écran de remplacement pour smartphone.", deviceCategory = DeviceCategory.Smartphone, baseCost = 25, maxStock = 20, availableFromStart = true },
-                new PartDef { id = "part_battery_small", name = "Batterie Smartphone", description = "Batterie lithium standard.", deviceCategory = DeviceCategory.Smartphone, baseCost = 15, maxStock = 30, availableFromStart = true },
-                new PartDef { id = "part_screen_large", name = "Écran Tablette", description = "Écran pour tablette 10 pouces.", deviceCategory = DeviceCategory.Tablette, baseCost = 45, maxStock = 10, reputationRequired = 10 },
-                new PartDef { id = "part_battery_large", name = "Batterie Tablette", description = "Batterie haute capacité.", deviceCategory = DeviceCategory.Tablette, baseCost = 35, maxStock = 15, reputationRequired = 10 },
-                new PartDef { id = "part_connector", name = "Connecteur", description = "Nappes et connecteurs divers.", deviceCategory = DeviceCategory.Smartphone, baseCost = 8, maxStock = 50, availableFromStart = true },
-                new PartDef { id = "part_camera", name = "Appareil Photo", description = "Module caméra de remplacement.", deviceCategory = DeviceCategory.Smartphone, baseCost = 30, maxStock = 10, reputationRequired = 5 },
-                new PartDef { id = "part_motherboard", name = "Carte Mère", description = "Carte mère universelle.", deviceCategory = DeviceCategory.PC, baseCost = 80, maxStock = 5, reputationRequired = 25 },
-                new PartDef { id = "part_fan", name = "Ventilateur", description = "Ventilateur de refroidissement.", deviceCategory = DeviceCategory.PC, baseCost = 12, maxStock = 20, reputationRequired = 15 },
-                new PartDef { id = "part_ssd", name = "SSD", description = "Disque SSD 256 Go.", deviceCategory = DeviceCategory.Laptop, baseCost = 50, maxStock = 10, reputationRequired = 20 },
-                new PartDef { id = "part_ram", name = "Barrette RAM", description = "RAM DDR4 8 Go.", deviceCategory = DeviceCategory.PC, baseCost = 35, maxStock = 15, reputationRequired = 15 },
-                new PartDef { id = "part_console_drive", name = "Lecteur Console", description = "Lecteur disque pour console.", deviceCategory = DeviceCategory.Console, baseCost = 40, maxStock = 8, reputationRequired = 20 },
-                new PartDef { id = "part_drone_motor", name = "Moteur Drone", description = "Moteur brushless pour drone.", deviceCategory = DeviceCategory.Drone, baseCost = 25, maxStock = 6, reputationRequired = 35 },
-            };
-        }
-
         private static List<ClientSegmentDef> CreateDefaultClientSegments()
         {
             return new List<ClientSegmentDef>
@@ -509,20 +524,6 @@ namespace ElectronicsRepairTycoon.Data
             };
         }
 
-        private static List<SupplierDef> CreateDefaultSuppliers()
-        {
-            return new List<SupplierDef>
-            {
-                new SupplierDef { id = "supplier_budget", name = "Discount Pièces", description = "Pièces bas de gamme, prix bas.", activationCost = 0, discountMultiplier = 0.7f, deliveryTimeMultiplier = 2f, suppliedCategories = new[] { DeviceCategory.Smartphone, DeviceCategory.Tablette } },
-                new SupplierDef { id = "supplier_standard", name = "TechParts Pro", description = "Bon rapport qualité-prix, délais corrects.", activationCost = 200, reputationRequired = 5, discountMultiplier = 1f, deliveryTimeMultiplier = 1f, suppliedCategories = new[] { DeviceCategory.Smartphone, DeviceCategory.Tablette, DeviceCategory.Console, DeviceCategory.PC } },
-                new SupplierDef { id = "supplier_premium", name = "Premium Components", description = "Pièces de haute qualité, livraison rapide.", activationCost = 1000, reputationRequired = 25, discountMultiplier = 1.3f, deliveryTimeMultiplier = 0.5f, suppliedCategories = new[] { DeviceCategory.Smartphone, DeviceCategory.Tablette, DeviceCategory.Console, DeviceCategory.PC, DeviceCategory.Laptop, DeviceCategory.TV } },
-                new SupplierDef { id = "supplier_official_apple", name = "Apple Official", description = "Pièces Apple certifiées. Qualité garantie.", activationCost = 3000, reputationRequired = 50, discountMultiplier = 2f, deliveryTimeMultiplier = 0.7f, suppliedCategories = new[] { DeviceCategory.Smartphone, DeviceCategory.Tablette, DeviceCategory.Laptop } },
-                new SupplierDef { id = "supplier_official_samsung", name = "Samsung Parts", description = "Pièces Samsung d'origine.", activationCost = 2500, reputationRequired = 40, discountMultiplier = 1.8f, deliveryTimeMultiplier = 0.7f, suppliedCategories = new[] { DeviceCategory.Smartphone, DeviceCategory.Tablette, DeviceCategory.TV } },
-                new SupplierDef { id = "supplier_official_sony", name = "Sony Pro", description = "Pièces Sony pour consoles et électronique.", activationCost = 3000, reputationRequired = 45, discountMultiplier = 1.9f, deliveryTimeMultiplier = 0.6f, suppliedCategories = new[] { DeviceCategory.Console, DeviceCategory.TV } },
-                new SupplierDef { id = "supplier_official_dell", name = "Dell Enterprise", description = "Pièces Dell pour PC professionnels et serveurs.", activationCost = 4000, reputationRequired = 60, discountMultiplier = 2.2f, deliveryTimeMultiplier = 0.5f, suppliedCategories = new[] { DeviceCategory.PC, DeviceCategory.Laptop } },
-            };
-        }
-
         private static List<DecorationDef> CreateDefaultDecorations()
         {
             return new List<DecorationDef>
@@ -544,7 +545,6 @@ namespace ElectronicsRepairTycoon.Data
             {
                 new AutomationDef { id = "auto_diagnostic", name = "Diagnostic Automatique", description = "Les appareils sont diagnostiqués automatiquement à l'arrivée.", cost = 1000, automationType = "auto_diagnostic", effectValue = 1f, requiredUpgradeIds = new[] { "machine_robot" } },
                 new AutomationDef { id = "auto_billing", name = "Facturation Automatique", description = "Les clients sont facturés automatiquement en fin de réparation.", cost = 500, automationType = "auto_billing", effectValue = 1f },
-                new AutomationDef { id = "auto_parts", name = "Commande Automatique", description = "Les pièces sont commandées automatiquement quand le stock est bas.", cost = 1500, automationType = "auto_parts", effectValue = 1f, requiredUpgradeIds = new[] { "supplier_standard" } },
                 new AutomationDef { id = "auto_cleaning", name = "Robot de Nettoyage", description = "Un robot nettoie l'atelier chaque nuit.", cost = 800, automationType = "auto_cleaning", effectValue = 0.05f },
                 new AutomationDef { id = "auto_ai", name = "Assistant IA", description = "Un assistant IA aide les techniciens au diagnostic.", cost = 5000, automationType = "auto_ai", effectValue = 0.15f, requiredUpgradeIds = new[] { "machine_robot", "research_ai_diagnostics" } },
                 new AutomationDef { id = "auto_scheduling", name = "Gestion des Rendez-vous", description = "Planification automatique des rendez-vous clients.", cost = 1200, automationType = "auto_scheduling", effectValue = 1f },

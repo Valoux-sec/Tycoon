@@ -33,10 +33,6 @@ namespace ElectronicsRepairTycoon.Systems
                 ProgressionManager.Instance.OnContractCompleted += OnContractCompleted;
                 ProgressionManager.Instance.OnContractExpired += OnContractExpired;
             }
-            if (StockManager.Instance != null)
-            {
-                StockManager.Instance.OnOrderDelivered += OnOrderDelivered;
-            }
             BindOperations();
         }
 
@@ -49,8 +45,6 @@ namespace ElectronicsRepairTycoon.Systems
                 ProgressionManager.Instance.OnContractCompleted -= OnContractCompleted;
                 ProgressionManager.Instance.OnContractExpired -= OnContractExpired;
             }
-            if (StockManager.Instance != null)
-                StockManager.Instance.OnOrderDelivered -= OnOrderDelivered;
             UnbindOperations();
         }
 
@@ -109,11 +103,6 @@ namespace ElectronicsRepairTycoon.Systems
         private void OnContractExpired(string contractId)
         {
             Show($"Contrat expiré · {contractId}", warningClip);
-        }
-
-        private void OnOrderDelivered(string partId)
-        {
-            Show($"Livraison reçue · {partId}", deliveryClip);
         }
 
         private void OnReviewReceived(string rating)

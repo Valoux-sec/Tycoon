@@ -15,9 +15,11 @@ namespace ElectronicsRepairTycoon.Systems
         [Header("Templates / Prefabs")]
         [SerializeField] private GameObject clientVisualTemplate;
         [SerializeField] private GameObject technicianVisualTemplate;
+        [SerializeField] private GameObject cashierVisualTemplate;
 
         private Dictionary<string, ClientVisual> instantiatedClients = new Dictionary<string, ClientVisual>();
         private Dictionary<string, TechnicianVisual> instantiatedTechs = new Dictionary<string, TechnicianVisual>();
+        private Dictionary<string, CashierVisual> instantiatedCashiers = new Dictionary<string, CashierVisual>();
         private readonly HashSet<Buildings.Building> registeredBenches = new HashSet<Buildings.Building>();
         private const int MaxResyncAttempts = 40;
         private const float ResyncRetryDelay = 0.25f;
@@ -35,6 +37,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (EmployeeManager.Instance != null)
             {
                 EmployeeManager.Instance.OnEmployeesChanged += SyncTechniciansWithManager;
+                EmployeeManager.Instance.OnEmployeesChanged += SyncCashiersWithManager;
             }
 
             // Subscribe to repair completion to advance the client queue.
@@ -106,6 +109,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             SyncClientsWithManager();
             SyncTechniciansWithManager();
+            SyncCashiersWithManager();
 
             foreach (var tech in instantiatedTechs.Values)
             {
@@ -126,6 +130,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (EmployeeManager.Instance != null)
             {
                 EmployeeManager.Instance.OnEmployeesChanged -= SyncTechniciansWithManager;
+                EmployeeManager.Instance.OnEmployeesChanged -= SyncCashiersWithManager;
             }
 
             foreach (var b in registeredBenches)
@@ -314,9 +319,10 @@ namespace ElectronicsRepairTycoon.Systems
             var hired = EmployeeManager.Instance.GetHiredEmployees();
             HashSet<string> currentEmpIds = new HashSet<string>();
 
-            // Sync all hired employees.
+            // Sync all hired employees (technicians only — cashiers are handled separately).
             foreach (var emp in hired)
             {
+                if (emp == null || emp.roleType == EmployeeRoleType.Cashier) continue;
                 currentEmpIds.Add(emp.id);
                 if (!instantiatedTechs.ContainsKey(emp.id))
                 {
@@ -455,6 +461,87 @@ namespace ElectronicsRepairTycoon.Systems
 
             instantiatedTechs.Add(emp.id, visual);
             techGO.AddComponent<OcclusionTarget>();
+            // OcclusionTarget self-registers with OcclusionManager on Start().
+        }
+
+        /// <summary>
+        /// Spawns or removes cashier visuals based on hired cashiers in EmployeeManager.
+        /// Cashiers stand behind the counter; each gets a unique offset so they don't overlap.
+        /// </summary>
+        private void SyncCashiersWithManager()
+        {
+            if (EmployeeManager.Instance == null || WorkshopLayout.Instance == null) return;
+
+            var hired = EmployeeManager.Instance.GetHiredEmployees();
+            HashSet<string> currentCashierIds = new HashSet<string>();
+            int cashierIndex = 0;
+
+            foreach (var emp in hired)
+            {
+                if (emp == null || emp.roleType != EmployeeRoleType.Cashier) continue;
+                currentCashierIds.Add(emp.id);
+
+                if (!instantiatedCashiers.ContainsKey(emp.id))
+                {
+                    Vector3 offset = new Vector3(0.35f + cashierIndex * 0.65f, 0f, 0.5f);
+                    SpawnCashierVisual(emp, offset);
+                }
+                cashierIndex++;
+            }
+
+            // Remove cashiers that were fired / no longer hired.
+            var idsToRemove = new List<string>();
+            foreach (var pair in instantiatedCashiers)
+            {
+                if (!currentCashierIds.Contains(pair.Key))
+                {
+                    if (pair.Value != null) Destroy(pair.Value.gameObject);
+                    idsToRemove.Add(pair.Key);
+                }
+            }
+            foreach (var id in idsToRemove)
+            {
+                instantiatedCashiers.Remove(id);
+            }
+        }
+
+        private void SpawnCashierVisual(EmployeeData emp, Vector3 offset)
+        {
+            Debug.Log($"[Dbg][Bridge] SpawnCashierVisual {emp.employeeName} ({emp.id}) offset {offset}");
+            GameObject cashierGO;
+            if (cashierVisualTemplate != null)
+            {
+                cashierGO = Instantiate(cashierVisualTemplate, transform);
+            }
+            else
+            {
+                cashierGO = new GameObject($"Cashier_{emp.employeeName}", typeof(CashierVisual));
+                cashierGO.transform.SetParent(transform);
+
+                var model = ModelGenerator.CreateChibiCharacter(true);
+                model.transform.SetParent(cashierGO.transform);
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.Euler(0, 180, 0);
+                model.transform.localScale = Vector3.one * 1.2f;
+
+                var anim = cashierGO.AddComponent<CharacterAnimator3D>();
+                var cashierVis = cashierGO.GetComponent<CashierVisual>();
+                cashierVis.SetAnimator(anim);
+            }
+
+            var visual = cashierGO.GetComponent<CashierVisual>();
+            visual.Initialize(emp.id, offset);
+
+            // Spawn near the counter; CashierVisual repositions to the counter every frame.
+            var layout = WorkshopLayout.Instance;
+            Vector3 spawnPos = layout != null && layout.counterPoint != null
+                ? layout.counterPoint.position + new Vector3(0.5f, 0f, 0.9f)
+                : new Vector3(-2f, 0f, 2f);
+            spawnPos.y = 0f;
+            cashierGO.transform.position = spawnPos;
+
+            instantiatedCashiers.Add(emp.id, visual);
+            cashierGO.AddComponent<OcclusionTarget>();
             // OcclusionTarget self-registers with OcclusionManager on Start().
         }
 
