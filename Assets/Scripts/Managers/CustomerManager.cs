@@ -121,7 +121,18 @@ namespace ElectronicsRepairTycoon.Managers
                 float demandMultiplier = WorkshopOperationsSystem.Instance != null
                     ? Mathf.Max(1f, WorkshopOperationsSystem.Instance.DemandMultiplier)
                     : 1f;
-                spawnTimer = effectiveSpawnInterval / demandMultiplier;
+
+                // Cashiers answer the phone and keep the counter flowing: each hired
+                // cashier speeds up customer inflow, amplified by the cash desk phone bonus.
+                float cashierMultiplier = 1f;
+                if (ProgressionManager.Instance != null)
+                {
+                    int hiredCashiers = ProgressionManager.Instance.GetHiredCashierCount();
+                    float phoneBonus = ProgressionManager.Instance.GetCashDeskPhoneBonus();
+                    cashierMultiplier = 1f + hiredCashiers * 0.15f + phoneBonus;
+                }
+
+                spawnTimer = effectiveSpawnInterval / Mathf.Max(1f, demandMultiplier * cashierMultiplier);
                 TrySpawnCustomer();
             }
 
@@ -133,6 +144,10 @@ namespace ElectronicsRepairTycoon.Managers
 
                 // Customers do not lose patience while their device is actively being repaired.
                 if (Building.IsCustomerInRepair(customer.id))
+                    continue;
+
+                // Customers being processed by a cashier (intake) also keep their patience.
+                if (customer.isInIntake)
                     continue;
 
                 customer.currentPatience -= deltaTime;
@@ -183,7 +198,10 @@ namespace ElectronicsRepairTycoon.Managers
             string randomName = namePool[UnityEngine.Random.Range(0, namePool.Length)];
             int level = UnityEngine.Random.Range(1, 5);
             var segment = ProgressionManager.Instance?.GetRandomClientSegment();
-            float patience = UnityEngine.Random.Range(45.0f, 90.0f)
+            float receptionPatienceBonus = WorkshopOperationsSystem.Instance != null
+                ? WorkshopOperationsSystem.Instance.GetReceptionPatienceBonus()
+                : 0f;
+            float patience = (UnityEngine.Random.Range(45.0f, 90.0f) + receptionPatienceBonus)
                 * (segment != null ? Mathf.Max(0.5f, segment.patienceMultiplier) : 1f);
 
             Customer newCustomer = new Customer(id, randomName, level, patience, isFemale);
@@ -288,6 +306,7 @@ namespace ElectronicsRepairTycoon.Managers
                     budgetMultiplier = c.budgetMultiplier,
                     patienceMultiplier = c.patienceMultiplier,
                     reputationRewardMultiplier = c.reputationRewardMultiplier,
+                    intakeComplete = c.isIntakeComplete,
                     deviceDataIds = new List<string>(c.deviceDataIds)
                 });
             }
@@ -308,6 +327,7 @@ namespace ElectronicsRepairTycoon.Managers
                 c.budgetMultiplier = cState.budgetMultiplier > 0f ? cState.budgetMultiplier : 1f;
                 c.patienceMultiplier = cState.patienceMultiplier > 0f ? cState.patienceMultiplier : 1f;
                 c.reputationRewardMultiplier = cState.reputationRewardMultiplier > 0f ? cState.reputationRewardMultiplier : 1f;
+                c.isIntakeComplete = cState.intakeComplete;
                 c.deviceDataIds = new List<string>(cState.deviceDataIds ?? new List<string>());
                 activeCustomers.Add(c);
             }

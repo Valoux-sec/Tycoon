@@ -119,6 +119,13 @@ namespace ElectronicsRepairTycoon.Buildings
             }
         }
 
+        /// <summary>Returns how many waiting seats are currently free (>= 0).</summary>
+        public int GetFreeSeatCount()
+        {
+            if (waitingSeats == null || waitingSeats.Length == 0) return 0;
+            return Mathf.Max(0, waitingSeats.Length - occupiedSeats.Count);
+        }
+
         /// <summary>Returns the first free queue position, or null if the queue is full.</summary>
         public Transform OccupyNextFreeQueue()
         {

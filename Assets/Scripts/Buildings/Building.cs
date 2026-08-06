@@ -158,24 +158,6 @@ namespace ElectronicsRepairTycoon.Buildings
         {
             if (activeJob != null || job == null || job.state != RepairState.Waiting) return false;
 
-            if (StockManager.Instance != null && CustomerManager.Instance != null)
-            {
-                var device = CustomerManager.Instance.FindDeviceDataByName(job.deviceDataId);
-                string reservedPartId = job.requiredPartId;
-                double stockCost = job.materialCost;
-                if (device != null && string.IsNullOrEmpty(reservedPartId)
-                    && !StockManager.Instance.TryReserveForCategory(device.category, out reservedPartId, out stockCost))
-                {
-                    Debug.LogWarning($"[Dbg][Stock] Affectation refusée : aucune pièce disponible pour {device.category}.");
-                    return false;
-                }
-                if (device != null && !string.IsNullOrEmpty(reservedPartId))
-                {
-                    job.requiredPartId = reservedPartId;
-                    job.materialCost = stockCost;
-                }
-            }
-
             activeJob = job;
             activeJob.state = RepairState.InProgress;
             if (!string.IsNullOrEmpty(activeJob.customerId))
@@ -203,10 +185,6 @@ namespace ElectronicsRepairTycoon.Buildings
             if (!string.IsNullOrEmpty(activeJob.customerId))
             {
                 customersInRepair.Remove(activeJob.customerId);
-            }
-            if (StockManager.Instance != null && !string.IsNullOrEmpty(activeJob.requiredPartId))
-            {
-                StockManager.Instance.ReturnReservedPart(activeJob.requiredPartId);
             }
 
             activeJob.state = RepairState.Waiting;
@@ -367,6 +345,10 @@ namespace ElectronicsRepairTycoon.Buildings
             if (ClientVisual.CustomersAtCounter.Count == 0)
                 return;
 
+            // With hired cashiers, repairs only start once the cashier has completed the
+            // customer's intake (device handed off from reception to the technician).
+            bool intakeRequired = CashierManager.Instance != null && CashierManager.Instance.IsIntakeRequired();
+
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)
             {
@@ -376,6 +358,10 @@ namespace ElectronicsRepairTycoon.Buildings
 
                 // Repairs only start once the client has physically reached the counter/waiting area.
                 if (!ClientVisual.CustomersAtCounter.Contains(cust.id))
+                    continue;
+
+                // A bench never claims a customer still being processed by the cashier.
+                if (intakeRequired && !cust.isIntakeComplete)
                     continue;
 
                 // Look for an available device they brought
@@ -520,20 +506,6 @@ namespace ElectronicsRepairTycoon.Buildings
                             quoteAccepted = jState.quoteAccepted || jState.quotedPrice <= 0d,
                             state = (RepairState)jState.state
                         };
-                        if (StockManager.Instance != null && CustomerManager.Instance != null
-                            && string.IsNullOrEmpty(activeJob.requiredPartId))
-                        {
-                            var savedDevice = CustomerManager.Instance.FindDeviceDataByName(activeJob.deviceDataId);
-                            if (savedDevice != null && StockManager.Instance.TryReserveForCategory(savedDevice.category, out string restoredPartId, out double restoredCost))
-                            {
-                                activeJob.requiredPartId = restoredPartId;
-                                activeJob.materialCost = restoredCost;
-                            }
-                            else
-                            {
-                                activeJob = null;
-                            }
-                        }
                         if (activeJob != null && !string.IsNullOrEmpty(activeJob.customerId))
                         {
                             customersInRepair.Add(activeJob.customerId);

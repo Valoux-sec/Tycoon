@@ -19,6 +19,14 @@ namespace ElectronicsRepairTycoon.Data
         public float patienceMultiplier = 1f;
         public float reputationRewardMultiplier = 1f;
 
+        // True while a cashier is processing this customer's intake at the counter.
+        // Customers in intake do not lose patience (transient, not persisted).
+        public bool isInIntake;
+
+        // True once a cashier has completed this customer's intake; benches can only
+        // claim customers whose intake is complete (when a cashier is hired).
+        public bool isIntakeComplete;
+
         // Device IDs they brought for repair
         public List<string> deviceDataIds = new List<string>();
 

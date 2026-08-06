@@ -12,7 +12,6 @@ namespace ElectronicsRepairTycoon.Save
     {
         public const int Upgrades = 0;
         public const int Progression = 10;
-        public const int Stock = 15;
         public const int Buildings = 20;
         public const int Operations = 25;
         public const int Employees = 30;
