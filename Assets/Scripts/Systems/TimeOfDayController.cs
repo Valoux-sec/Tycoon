@@ -109,6 +109,24 @@ namespace ElectronicsRepairTycoon.Systems
             ApplyVehicleHeadlightVisual(CurrentMode);
         }
 
+        public void RefreshVehicleHeadlights()
+        {
+            for (int i = vehicleHeadlights.Count - 1; i >= 0; i--)
+            {
+                if (vehicleHeadlights[i] == null)
+                    vehicleHeadlights.RemoveAt(i);
+            }
+
+            for (int i = vehicleHeadlightBulbs.Count - 1; i >= 0; i--)
+            {
+                if (vehicleHeadlightBulbs[i] == null)
+                    vehicleHeadlightBulbs.RemoveAt(i);
+            }
+
+            DiscoverStreetLights();
+            ApplyMode(CurrentMode);
+        }
+
         public void RegisterWindowLight(Renderer window)
         {
             if (window == null) return;
