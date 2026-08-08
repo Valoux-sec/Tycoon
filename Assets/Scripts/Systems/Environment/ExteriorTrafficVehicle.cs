@@ -27,11 +27,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             vehicleLength = Mathf.Max(DefaultVehicleLength, configuredVehicleLength);
             maxX = Mathf.Max(configuredMinX + vehicleLength + SafetyGap, configuredMaxX);
             laneZ = configuredLaneZ;
-            Vector3 localForward = transform.localRotation * Vector3.right;
-            float orientationSign = Mathf.Sign(localForward.x);
-            if (Mathf.Approximately(orientationSign, 0f))
-                orientationSign = 1f;
-            wheelRotationSign = -orientationSign;
+            wheelRotationSign = -1f;
             CacheWheelPivots();
         }
 
