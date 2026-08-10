@@ -94,12 +94,6 @@ namespace ElectronicsRepairTycoon.Systems
             return ProgressionManager.Instance != null && ProgressionManager.Instance.GetHiredCashierCount() > 0;
         }
 
-        public bool IsCustomerInIntake(string customerId)
-        {
-            if (string.IsNullOrEmpty(customerId)) return false;
-            return activeIntakes.Exists(p => p.customerId == customerId);
-        }
-
         /// <summary>True when the given employee is currently processing an intake at the counter.</summary>
         public bool IsEmployeeInIntake(string employeeId)
         {

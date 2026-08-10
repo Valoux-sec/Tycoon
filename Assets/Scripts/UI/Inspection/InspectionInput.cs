@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.EnhancedTouch;
+using ElectronicsRepairTycoon.Systems;
 using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
@@ -39,12 +40,12 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void Start()
         {
-            cam = Camera.main;
+            cam = SceneCamera.Main;
         }
 
         private void Update()
         {
-            if (cam == null) cam = Camera.main;
+            if (cam == null) cam = SceneCamera.Main;
             if (cam == null) return;
 
             bool tapped = false;

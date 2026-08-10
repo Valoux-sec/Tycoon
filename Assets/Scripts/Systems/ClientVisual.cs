@@ -406,13 +406,6 @@ namespace ElectronicsRepairTycoon.Systems
             Destroy(gameObject);
         }
 
-        private int GetQueueIndex()
-        {
-            if (CustomerManager.Instance == null) return -1;
-            var list = CustomerManager.Instance.GetActiveCustomers();
-            return list.FindIndex(c => c.id == customerId);
-        }
-
         private void UpdatePatienceVisuals()
         {
             if (CustomerManager.Instance == null) return;

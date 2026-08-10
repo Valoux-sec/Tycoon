@@ -288,7 +288,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             // Re-check the camera every frame in case it is swapped or disabled.
             if (cacheCamera == null || !cacheCamera.gameObject.activeInHierarchy)
-                cacheCamera = Camera.main;
+                cacheCamera = SceneCamera.Main;
             if (cacheCamera == null) return;
 
             // Position the donut above the object and slightly toward the camera so it

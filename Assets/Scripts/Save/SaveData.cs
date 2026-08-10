@@ -6,6 +6,12 @@ namespace ElectronicsRepairTycoon.Save
     [Serializable]
     public class SaveData
     {
+        // Version history (steps are applied in SaveManager.MigrateToCurrent):
+        //  1 → 2 : initial schema
+        //  2 → 3 : workshop operations block (satisfaction, quality, marketing, objectives, certs)
+        //  3 → 4 : review history + offline session counters
+        //  4 → 5 : cashier system (hired/promoted cashier ids, cash desk level, roleTypeIndex)
+        //  5 → 6 : weather mask (WeatherController)
         public const int CurrentVersion = 6;
         public int saveVersion = CurrentVersion;
         public int weatherMask;

@@ -210,6 +210,7 @@ namespace ElectronicsRepairTycoon.Save
                     Debug.LogWarning("Saved stats block was empty/zeroed; recovering to starting profile.");
                     if (MoneyManager.Instance != null)
                         MoneyManager.Instance.ResetStats();
+                    saveChanged = true;
                 }
                 else if (MoneyManager.Instance != null)
                 {
@@ -272,6 +273,93 @@ namespace ElectronicsRepairTycoon.Save
                 Debug.LogWarning($"[Dbg][Save] Lecture impossible ({Path.GetFileName(path)}) : {ex.Message}");
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Steps an old save up to the current version, applying the per-version transforms.
+        /// JsonUtility only populates fields present in the JSON, so fields introduced by a
+        /// later version arrive as CLR defaults (null lists, 0 floats); each step restores
+        /// the schema defaults for the fields it introduced. Returns true when the save was
+        /// actually upgraded so the caller can decide to persist the migration.
+        /// </summary>
+        private bool MigrateToCurrent(SaveData data)
+        {
+            if (data == null) return false;
+            int version = data.saveVersion;
+            if (version <= 0) version = 1;
+            if (version >= SaveData.CurrentVersion) return false;
+
+            while (version < SaveData.CurrentVersion)
+            {
+                switch (version)
+                {
+                    case 1:
+                    case 2:
+                        MigrateToV3(data);
+                        break;
+                    case 3:
+                        MigrateToV4(data);
+                        break;
+                    case 4:
+                        MigrateToV5(data);
+                        break;
+                    case 5:
+                        MigrateToV6(data);
+                        break;
+                    default:
+                        Debug.LogWarning($"[Dbg][Save] Version de sauvegarde inconnue ({version}), migration ignorée.");
+                        return false;
+                }
+                version++;
+                data.saveVersion = version;
+                Debug.Log($"[Dbg][Save] Sauvegarde migrée de la version {version - 1} vers {version}.");
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// v2 → v3: the workshop operations block (quality, reviews, warranty, marketing,
+        /// objectives, certifications) was added.
+        /// </summary>
+        private void MigrateToV3(SaveData data)
+        {
+            data.workshopSatisfaction = data.workshopSatisfaction > 0f ? data.workshopSatisfaction : 0.72f;
+            data.qualityScore = data.qualityScore > 0f ? data.qualityScore : 0.7f;
+            data.workshopBranches = data.workshopBranches > 0 ? data.workshopBranches : 1;
+            data.objectiveTarget = data.objectiveTarget > 0 ? data.objectiveTarget : 5;
+            data.objectiveRemainingSeconds = data.objectiveRemainingSeconds > 0f ? data.objectiveRemainingSeconds : 300f;
+            data.marketingDemandMultiplier = data.marketingDemandMultiplier > 0f ? data.marketingDemandMultiplier : 1f;
+            data.certificationIds = data.certificationIds ?? new List<string>();
+            data.collectionIds = data.collectionIds ?? new List<string>();
+            data.departmentIds = data.departmentIds ?? new List<string>();
+            data.repairedCategoryIndices = data.repairedCategoryIndices ?? new List<int>();
+        }
+
+        /// <summary>
+        /// v3 → v4: review history and offline session counters were added.
+        /// </summary>
+        private void MigrateToV4(SaveData data)
+        {
+            data.reviewHistory = data.reviewHistory ?? new List<ReviewSaveState>();
+        }
+
+        /// <summary>
+        /// v4 → v5: the cashier system landed (hired/promoted cashier ids, cash desk level,
+        /// per-employee roleTypeIndex). Cashier fields default to empty; employees of an old
+        /// save are technicians unless their role matches a cashier role (resolved at load).
+        /// </summary>
+        private void MigrateToV5(SaveData data)
+        {
+            data.hiredCashierIds = data.hiredCashierIds ?? new List<string>();
+            data.promotedCashierIds = data.promotedCashierIds ?? new List<string>();
+        }
+
+        /// <summary>
+        /// v5 → v6: the weather mask was added. A missing mask means no weather (0), which is
+        /// already the CLR default — nothing to transform.
+        /// </summary>
+        private void MigrateToV6(SaveData data)
+        {
         }
 
         private bool ApplyOfflineProgress(SaveData data)
