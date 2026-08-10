@@ -365,6 +365,7 @@ namespace ElectronicsRepairTycoon.Save
                 staffedBenches,
                 estimatedParts);
             Debug.Log($"[Dbg][Idle] Offline progress: {estimatedRepairs:F0} repairs, +{offlineMoney:F0}€, +{offlineReputation:F1} réputation, +{offlineXp} XP.");
+            return true;
         }
 
         /// <summary>
