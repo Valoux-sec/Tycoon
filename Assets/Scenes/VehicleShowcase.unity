@@ -553,6 +553,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7243840491820726335, guid: 9a5e204d3fe64f1408b9b200294a47b2, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -1.0903
+      objectReference: {fileID: 0}
     - target: {fileID: 7260533907258025140, guid: 9a5e204d3fe64f1408b9b200294a47b2, type: 3}
       propertyPath: m_Name
       value: Van_Service
