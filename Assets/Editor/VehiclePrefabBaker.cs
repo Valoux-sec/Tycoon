@@ -17,6 +17,26 @@ public static class VehiclePrefabBaker
     [MenuItem("Tools/Exterior/Générer les prefabs véhicules")]
     public static void BakeAll()
     {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.Log("[Dbg][Bake] Sortie du Play Mode, génération reportée...");
+            EditorApplication.playModeStateChanged += RunWhenEditMode;
+            EditorApplication.ExitPlaymode();
+            return;
+        }
+
+        RunBake();
+    }
+
+    private static void RunWhenEditMode(PlayModeStateChange state)
+    {
+        if (state != PlayModeStateChange.EnteredEditMode) return;
+        EditorApplication.playModeStateChanged -= RunWhenEditMode;
+        BakeAll();
+    }
+
+    private static void RunBake()
+    {
         string originalScenePath = SceneManager.GetActiveScene().path;
 
         EnsureFolder(PrefabDir);
@@ -45,10 +65,30 @@ public static class VehiclePrefabBaker
         root.transform.position = Vector3.zero;
         root.transform.rotation = Quaternion.identity;
 
+        EnsureAssetMaterials(root, name);
+
         var path = PrefabDir + "/" + name + ".prefab";
         PrefabUtility.SaveAsPrefabAsset(root, path);
         UnityEngine.Object.DestroyImmediate(root);
         Debug.Log("[Dbg][Bake] " + path);
+    }
+
+    private static void EnsureAssetMaterials(GameObject root, string prefabName)
+    {
+        foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            var materials = renderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                var material = materials[i];
+                if (material == null || AssetDatabase.Contains(material)) continue;
+
+                string safeName = renderer.name.Replace('/', '_');
+                string path = MaterialDir + "/Embedded_" + prefabName + "_" + safeName + "_" + i + ".mat";
+                AssetDatabase.DeleteAsset(path);
+                AssetDatabase.CreateAsset(material, path);
+            }
+        }
     }
 
     private static Material GetOrCreateMaterial(Color color)
