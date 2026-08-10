@@ -304,11 +304,6 @@ namespace ElectronicsRepairTycoon.Systems
             point.position = position;
         }
 
-        private void MoveWaypoint(Transform t, Vector3 pos)
-        {
-            if (t != null) t.position = pos;
-        }
-
         private void CreateFloor()
         {
             var floor = GameObject.Find("Floor3D");
@@ -439,11 +434,6 @@ namespace ElectronicsRepairTycoon.Systems
             var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
             if (bridge != null)
                 bridge.ResyncAll();
-        }
-
-        public Vector3 GetWorkshopPosition(Vector3 basePosition)
-        {
-            return basePosition;
         }
 
         public bool TryGetWorkbenchPosition(string benchId, out Vector3 position)
@@ -626,14 +616,6 @@ namespace ElectronicsRepairTycoon.Systems
             if (bench != null)
                 return bench.transform;
             return null;
-        }
-
-        public Vector3 ResolveWorkbenchPosition(string benchId)
-        {
-            var tracked = ResolveWorkbenchTransform(benchId);
-            if (tracked != null)
-                return tracked.position;
-            return GetWorkbenchPosition(benchId);
         }
 
         /// <summary>
@@ -1145,15 +1127,6 @@ namespace ElectronicsRepairTycoon.Systems
             if (point.GetComponent<WorkshopPointMarker>() == null)
                 point.position = defaultPosition;
             AddPointMarker(point, pointId);
-        }
-
-        private Transform CreateRuntimePoint(Transform parent, string pointName, Vector3 position)
-        {
-            var point = new GameObject(pointName);
-            point.transform.SetParent(parent, true);
-            point.transform.position = position;
-            AddPointMarker(point.transform, pointName);
-            return point.transform;
         }
 
         private void CreateEditorFunctionalVisuals(Transform parent)

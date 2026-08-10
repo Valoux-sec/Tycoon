@@ -7,7 +7,6 @@ using ElectronicsRepairTycoon.Buildings;
 using ElectronicsRepairTycoon.UI;
 using ElectronicsRepairTycoon.UI.Inspection;
 using System.Collections.Generic;
-using System.Reflection;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -167,51 +166,44 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void EnsureScriptableObjectReferences()
         {
-            if (CustomerManager.Instance != null)
+            if (CustomerManager.Instance != null
+                && IsNullOrAllNull(CustomerManager.Instance.GetPossibleDevices()))
             {
-                var devicesField = CustomerManager.Instance.GetType()
-                    .GetField("possibleDevices", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                if (devicesField != null)
-                {
-                    var list = devicesField.GetValue(CustomerManager.Instance) as System.Collections.IList;
-                    if (list == null || list.Count == 0 || AllNull(list))
-                    {
-                        devicesField.SetValue(CustomerManager.Instance, CreateDefaultDevices());
-                    }
-                }
+                CustomerManager.Instance.SetPossibleDevices(CreateDefaultDevices());
             }
 
-            if (EmployeeManager.Instance != null)
+            if (EmployeeManager.Instance != null
+                && IsNullOrAllNull(EmployeeManager.Instance.GetCandidatesPool()))
             {
-                var poolField = EmployeeManager.Instance.GetType()
-                    .GetField("candidatesPool", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                if (poolField != null)
-                {
-                    var list = poolField.GetValue(EmployeeManager.Instance) as System.Collections.IList;
-                    if (list == null || list.Count == 0 || AllNull(list))
-                    {
-                        poolField.SetValue(EmployeeManager.Instance, CreateDefaultEmployees());
-                    }
-                }
+                EmployeeManager.Instance.SetCandidatesPool(CreateDefaultEmployees());
             }
 
-            if (UpgradeManager.Instance != null)
+            if (UpgradeManager.Instance != null
+                && IsNullOrAllNull(UpgradeManager.Instance.GetAllUpgrades()))
             {
-                var upgradesField = UpgradeManager.Instance.GetType()
-                    .GetField("allUpgrades", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                if (upgradesField != null)
-                {
-                    var list = upgradesField.GetValue(UpgradeManager.Instance) as System.Collections.IList;
-                    if (list == null || list.Count == 0 || AllNull(list))
-                    {
-                        upgradesField.SetValue(UpgradeManager.Instance, CreateDefaultUpgrades());
-                    }
-                }
+                UpgradeManager.Instance.SetAllUpgrades(CreateDefaultUpgrades());
             }
         }
 
-        private static bool AllNull(System.Collections.IList list)
+        private static bool IsNullOrAllNull(List<DeviceData> list)
         {
+            if (list == null || list.Count == 0) return true;
+            foreach (var item in list)
+                if (item != null) return false;
+            return true;
+        }
+
+        private static bool IsNullOrAllNull(List<EmployeeData> list)
+        {
+            if (list == null || list.Count == 0) return true;
+            foreach (var item in list)
+                if (item != null) return false;
+            return true;
+        }
+
+        private static bool IsNullOrAllNull(List<UpgradeData> list)
+        {
+            if (list == null || list.Count == 0) return true;
             foreach (var item in list)
                 if (item != null) return false;
             return true;

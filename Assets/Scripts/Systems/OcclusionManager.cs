@@ -146,7 +146,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private Camera ResolveTargetCamera()
         {
-            var main = Camera.main;
+            var main = SceneCamera.Main;
             if (main != null && main.isActiveAndEnabled) return main;
 
             var cameras = Camera.allCameras;

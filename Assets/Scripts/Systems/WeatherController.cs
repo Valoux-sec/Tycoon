@@ -327,7 +327,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             UpdateRainBlocker();
 
-            var cam = Camera.main;
+            var cam = SceneCamera.Main;
             if (cam == null || !cam.orthographic) return;
 
             Vector3 camPos = cam.transform.position;
