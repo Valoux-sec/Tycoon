@@ -38,7 +38,6 @@ namespace ElectronicsRepairTycoon.Managers
         public event Action<string> OnWorkbenchPurchased;
         public event Action<string, int> OnWorkbenchUpgraded;
         public event Action<string> OnTrainingCompleted;
-        public event Action<string> OnResearchCompleted;
         public event Action<string, int> OnContractProgressChanged;
         public event Action<string> OnContractCompleted;
         public event Action<string> OnContractExpired;
@@ -231,12 +230,6 @@ namespace ElectronicsRepairTycoon.Managers
             return GetNextWorkbenchTier(benchId) == null;
         }
 
-        public double GetWorkbenchUpgradeCost(string benchId)
-        {
-            var next = GetNextWorkbenchTier(benchId);
-            return next != null ? next.cost : 0;
-        }
-
         public bool CanUpgradeWorkbench(string benchId)
         {
             if (!IsWorkbenchOwned(benchId)) return false;
@@ -281,8 +274,6 @@ namespace ElectronicsRepairTycoon.Managers
             return content.cashDeskLevels[cashDeskLevelIndex];
         }
 
-        public int GetCashDeskLevelIndex() => cashDeskLevelIndex;
-
         public CashDeskLevelDef GetNextCashDeskLevel()
         {
             if (content == null || content.cashDeskLevels == null || cashDeskLevelIndex >= content.cashDeskLevels.Count - 1) return null;
@@ -320,11 +311,6 @@ namespace ElectronicsRepairTycoon.Managers
         public float GetCashDeskPhoneBonus()
         {
             return GetCashDeskLevel()?.phoneBonus ?? 0f;
-        }
-
-        public bool IsCashierHired(string cashierId)
-        {
-            return hiredCashierIds.Contains(cashierId);
         }
 
         public CashierRoleDef FindCashierRole(string roleId)
@@ -470,11 +456,6 @@ namespace ElectronicsRepairTycoon.Managers
             return true;
         }
 
-        public bool IsCashierPromoted(string roleId)
-        {
-            return promotedCashierIds.Contains(roleId);
-        }
-
         public int GetHiredCashierCount(string roleId)
         {
             if (EmployeeManager.Instance == null || string.IsNullOrEmpty(roleId)) return 0;
@@ -614,12 +595,6 @@ namespace ElectronicsRepairTycoon.Managers
             return content?.trainingCourses.Find(t => t.id == id);
         }
 
-        public List<TrainingDef> GetCompletedTraining()
-        {
-            if (content == null) return new List<TrainingDef>();
-            return content.trainingCourses.Where(t => completedTrainingIds.Contains(t.id)).ToList();
-        }
-
         #endregion
 
         #region Tools
@@ -707,50 +682,6 @@ namespace ElectronicsRepairTycoon.Managers
         private MachineDef FindMachine(string id)
         {
             return content?.machines.Find(m => m.id == id);
-        }
-
-        #endregion
-
-        #region Reception
-
-        public bool CanPurchaseReception(string receptionId)
-        {
-            if (purchasedIds.Contains(receptionId)) return false;
-            var def = FindReception(receptionId);
-            if (def == null) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
-
-            if (def.requiredUpgradeIds != null)
-            {
-                foreach (var req in def.requiredUpgradeIds)
-                {
-                    if (!purchasedIds.Contains(req)) return false;
-                }
-            }
-            return true;
-        }
-
-        public bool PurchaseReception(string receptionId)
-        {
-            if (!CanPurchaseReception(receptionId)) return false;
-            var def = FindReception(receptionId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
-
-            purchasedIds.Add(receptionId);
-            if (def.reputationBonus > 0)
-            {
-                MoneyManager.Instance?.AddReputation(def.reputationBonus);
-            }
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Reception upgrade purchased: {def.name}");
-            return true;
-        }
-
-        private ReceptionDef FindReception(string id)
-        {
-            return content?.receptionUpgrades.Find(r => r.id == id);
         }
 
         #endregion
@@ -903,133 +834,7 @@ namespace ElectronicsRepairTycoon.Managers
 
         #endregion
 
-        #region Decorations
-
-        public bool CanPurchaseDecoration(string decorationId)
-        {
-            if (purchasedIds.Contains(decorationId)) return false;
-            var def = FindDecoration(decorationId);
-            if (def == null) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
-            return true;
-        }
-
-        public bool PurchaseDecoration(string decorationId)
-        {
-            if (!CanPurchaseDecoration(decorationId)) return false;
-            var def = FindDecoration(decorationId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
-
-            purchasedIds.Add(decorationId);
-            if (def.reputationBonus > 0)
-                MoneyManager.Instance.AddReputation(def.reputationBonus);
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Decoration purchased: {def.name}");
-            return true;
-        }
-
-        private DecorationDef FindDecoration(string id)
-        {
-            return content?.decorations.Find(d => d.id == id);
-        }
-
-        #endregion
-
-        #region Automation
-
-        public bool CanPurchaseAutomation(string automationId)
-        {
-            if (purchasedIds.Contains(automationId)) return false;
-            var def = FindAutomation(automationId);
-            if (def == null) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
-
-            if (def.requiredUpgradeIds != null)
-            {
-                foreach (var req in def.requiredUpgradeIds)
-                {
-                    if (!purchasedIds.Contains(req)) return false;
-                }
-            }
-            return true;
-        }
-
-        public bool PurchaseAutomation(string automationId)
-        {
-            if (!CanPurchaseAutomation(automationId)) return false;
-            var def = FindAutomation(automationId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
-
-            purchasedIds.Add(automationId);
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Automation purchased: {def.name}");
-            return true;
-        }
-
-        public bool HasAutomation(string automationType)
-        {
-            if (content == null) return false;
-            return content.automationUpgrades.Any(a =>
-                purchasedIds.Contains(a.id) && a.automationType == automationType);
-        }
-
-        private AutomationDef FindAutomation(string id)
-        {
-            return content?.automationUpgrades.Find(a => a.id == id);
-        }
-
-        #endregion
-
         #region Research
-
-        public bool CanStartResearch(string researchId)
-        {
-            if (completedResearchIds.Contains(researchId)) return false;
-            var def = FindResearch(researchId);
-            if (def == null) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
-            if (def.requiredResearchIds != null)
-            {
-                foreach (var req in def.requiredResearchIds)
-                {
-                    if (!completedResearchIds.Contains(req)) return false;
-                }
-            }
-            return true;
-        }
-
-        public bool StartResearch(string researchId)
-        {
-            if (!CanStartResearch(researchId)) return false;
-            var def = FindResearch(researchId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
-
-            // Bonuses and cost reduction are derived from completedResearchIds — see CompleteTraining.
-            purchasedIds.Add(researchId);
-            completedResearchIds.Add(researchId);
-
-            if (def.unlocksDeviceCategories != null)
-            {
-                foreach (var cat in def.unlocksDeviceCategories)
-                {
-                    UpgradeManager.Instance?.UnlockCategory(cat);
-                }
-            }
-
-            OnResearchCompleted?.Invoke(researchId);
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Research completed: {def.name}");
-            return true;
-        }
-
-        public bool IsResearchCompleted(string researchId)
-        {
-            return completedResearchIds.Contains(researchId);
-        }
 
         private ResearchDef FindResearch(string id)
         {
@@ -1053,11 +858,6 @@ namespace ElectronicsRepairTycoon.Managers
         public bool IsContractCompleted(string id)
         {
             return completedContractIds.Contains(id);
-        }
-
-        public bool IsTechnicianHired(string technicianId)
-        {
-            return hiredTechnicianIds.Contains(technicianId);
         }
 
         public bool CanHireTechnician(string technicianId)
@@ -1150,11 +950,6 @@ namespace ElectronicsRepairTycoon.Managers
             return true;
         }
 
-        public bool IsTechnicianPromoted(string roleId)
-        {
-            return promotedTechnicianIds.Contains(roleId);
-        }
-
         public int GetHiredTechnicianCount(string roleId)
         {
             if (EmployeeManager.Instance == null || string.IsNullOrEmpty(roleId)) return 0;
@@ -1219,18 +1014,6 @@ namespace ElectronicsRepairTycoon.Managers
         {
             if (content == null || string.IsNullOrEmpty(roleId)) return null;
             return content.technicianRoles.Find(t => t != null && t.promoteFromId == roleId);
-        }
-
-        public bool HasEmployeeWithRole(string roleId)
-        {
-            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(roleId)) return false;
-            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
-            {
-                if (employee == null) continue;
-                var role = GetEmployeeRole(employee);
-                if (role != null && role.id == roleId) return true;
-            }
-            return false;
         }
 
         /// <summary>
@@ -1338,11 +1121,6 @@ namespace ElectronicsRepairTycoon.Managers
             return hiredTechnicianIds.Count;
         }
 
-        public HashSet<string> GetPurchasedIds()
-        {
-            return new HashSet<string>(purchasedIds);
-        }
-
         public float GetTotalSpeedBonus()
         {
             float bonus = 0;
@@ -1387,21 +1165,6 @@ namespace ElectronicsRepairTycoon.Managers
                 if (machine != null) bonus += machine.qualityBonus;
             }
             return bonus;
-        }
-
-        /// <summary>
-        /// Total parts cost reduction (0..1) granted by completed research. Derived from the
-        /// saved purchase list so it survives a reload identically.
-        /// </summary>
-        public float GetTotalCostReduction()
-        {
-            float reduction = 0;
-            foreach (var id in completedResearchIds)
-            {
-                var r = FindResearch(id);
-                if (r != null) reduction += r.costReduction;
-            }
-            return reduction;
         }
 
         #endregion

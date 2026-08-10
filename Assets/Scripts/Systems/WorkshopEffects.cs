@@ -55,7 +55,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private static void RefreshCameraCache()
         {
-            cachedCamera = Camera.main;
+            cachedCamera = SceneCamera.Main;
             lastCameraRefresh = Time.time;
         }
 

@@ -299,6 +299,15 @@ namespace ElectronicsRepairTycoon.Managers
         public List<EmployeeData> GetHiredEmployees() => hiredEmployees;
         public List<EmployeeData> GetCandidatesPool() => candidatesPool;
 
+        /// <summary>
+        /// Replaces the hire candidate pool. Used at bootstrap to restore defaults
+        /// when the serialized pool was cleared.
+        /// </summary>
+        public void SetCandidatesPool(List<EmployeeData> pool)
+        {
+            candidatesPool = pool ?? new List<EmployeeData>();
+        }
+
         public int GetHiredTechnicianCount()
         {
             if (hiredEmployees == null) return 0;

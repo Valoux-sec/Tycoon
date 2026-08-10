@@ -43,6 +43,17 @@ namespace ElectronicsRepairTycoon.Managers
 
         public event Action OnCustomerQueueChanged;
 
+        public List<DeviceData> GetPossibleDevices() => possibleDevices;
+
+        /// <summary>
+        /// Replaces the device pool used to generate customers. Used at bootstrap to
+        /// restore defaults when the serialized pool was cleared.
+        /// </summary>
+        public void SetPossibleDevices(List<DeviceData> devices)
+        {
+            possibleDevices = devices ?? new List<DeviceData>();
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)

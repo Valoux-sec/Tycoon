@@ -36,28 +36,6 @@ namespace ElectronicsRepairTycoon.Managers
         }
 
         /// <summary>
-        /// Attempts to buy an upgrade. Returns true if successful.
-        /// </summary>
-        public bool BuyUpgrade(UpgradeData upgrade)
-        {
-            if (upgrade == null || purchasedUpgradeIds.Contains(upgrade.id)) return false;
-
-            if (MoneyManager.Instance != null && MoneyManager.Instance.TrySpendMoney(upgrade.cost))
-            {
-                purchasedUpgradeIds.Add(upgrade.id);
-                OnUpgradesChanged?.Invoke();
-                Debug.Log($"Purchased upgrade: {upgrade.upgradeName}");
-                return true;
-            }
-            return false;
-        }
-
-        public bool IsUpgradePurchased(string upgradeId)
-        {
-            return purchasedUpgradeIds.Contains(upgradeId);
-        }
-
-        /// <summary>
         /// Aggregate global speed bonus. Single source of truth: everything is derived from the
         /// purchase lists that are persisted in the save (shop upgrades here, trainings /
         /// research / tools / machines in ProgressionManager). Never keep a running accumulator
@@ -99,17 +77,6 @@ namespace ElectronicsRepairTycoon.Managers
         }
 
         /// <summary>
-        /// Aggregate parts cost reduction (0..1) granted by completed research.
-        /// </summary>
-        public float GetGlobalCostReduction()
-        {
-            float reduction = ProgressionManager.Instance != null
-                ? ProgressionManager.Instance.GetTotalCostReduction()
-                : 0f;
-            return Mathf.Clamp(reduction, 0f, 0.9f);
-        }
-
-        /// <summary>
         /// Checks if a device category is unlocked. Default categories (Smartphone, Tablette,
         /// Console) are always available.
         /// </summary>
@@ -137,15 +104,6 @@ namespace ElectronicsRepairTycoon.Managers
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// True if this specific device was unlocked individually (TrainingDef.deviceIdsToUnlock),
-        /// even when its whole category is still locked.
-        /// </summary>
-        public bool IsDeviceUnlocked(string deviceId)
-        {
-            return !string.IsNullOrEmpty(deviceId) && unlockedDeviceIds.Contains(deviceId);
         }
 
         /// <summary>
@@ -181,6 +139,15 @@ namespace ElectronicsRepairTycoon.Managers
         }
 
         public List<UpgradeData> GetAllUpgrades() => allUpgrades;
+
+        /// <summary>
+        /// Replaces the available upgrade list. Used at bootstrap to restore defaults
+        /// when the serialized list was cleared.
+        /// </summary>
+        public void SetAllUpgrades(List<UpgradeData> upgrades)
+        {
+            allUpgrades = upgrades ?? new List<UpgradeData>();
+        }
 
         #region ISaveable Implementation
 
