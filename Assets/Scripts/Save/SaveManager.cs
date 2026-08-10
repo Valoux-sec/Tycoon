@@ -193,6 +193,7 @@ namespace ElectronicsRepairTycoon.Save
                     return false;
                 }
                 LastLoadedData = data;
+                bool saveChanged = MigrateToCurrent(data);
                 const int knownWeatherMask = (int)(WeatherType.Rain | WeatherType.Fog | WeatherType.Storm);
                 WeatherController.Instance?.SetWeather((WeatherType)(data.weatherMask & knownWeatherMask));
                 Building.ResetRepairRegistry();
@@ -239,9 +240,10 @@ namespace ElectronicsRepairTycoon.Save
                     }
                 }
 
-                ApplyOfflineProgress(data);
+                saveChanged |= ApplyOfflineProgress(data);
                 RunPostLoadSync();
-                SaveGame();
+                if (saveChanged)
+                    SaveGame();
 
                 Debug.Log("Game loaded successfully.");
                 return true;
@@ -272,10 +274,10 @@ namespace ElectronicsRepairTycoon.Save
             }
         }
 
-        private void ApplyOfflineProgress(SaveData data)
+        private bool ApplyOfflineProgress(SaveData data)
         {
             if (data == null || data.lastSaveUtcTicks <= 0 || MoneyManager.Instance == null)
-                return;
+                return false;
 
             DateTime savedAt;
             try
@@ -284,13 +286,13 @@ namespace ElectronicsRepairTycoon.Save
             }
             catch (ArgumentOutOfRangeException)
             {
-                return;
+                return false;
             }
 
             double elapsedSeconds = Math.Max(0d, (DateTime.UtcNow - savedAt).TotalSeconds);
             double cappedSeconds = Math.Min(elapsedSeconds, 4d * 60d * 60d);
             if (cappedSeconds < 30d)
-                return;
+                return false;
 
             var benchesInScene = FindObjectsByType<Building>(FindObjectsInactive.Exclude);
             bool hasHiredEmployees = EmployeeManager.Instance != null
@@ -325,13 +327,13 @@ namespace ElectronicsRepairTycoon.Save
             }
 
             if (staffedBenches == 0)
-                return;
+                return false;
 
             double repairsPerMinute = Math.Max(0.25d, staffedBenches * 0.75d);
             double estimatedRepairs = Math.Min(120d, cappedSeconds / 60d * repairsPerMinute);
             int simulatedRepairs = Mathf.Max(0, Mathf.FloorToInt((float)estimatedRepairs));
             if (simulatedRepairs <= 0)
-                return;
+                return false;
             estimatedRepairs = simulatedRepairs;
             int offlineContracts = 0;
             for (int i = 0; i < simulatedRepairs; i++)

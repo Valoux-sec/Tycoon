@@ -1639,11 +1639,12 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             if (vehicle == null) return;
 
-            float mirrorX = cabinPosition.x + cabinSize.x * 0.50f + (isBus ? 0.02f : 0.015f);
+            float cabinFrontX = cabinPosition.x + cabinSize.x * 0.5f;
+            float mirrorX = cabinFrontX + (isBus ? 0.02f : 0.015f);
             float mirrorY = cabinPosition.y + cabinSize.y * 0.12f;
             Vector3 housingScale = isBus ? new Vector3(0.11f, 0.075f, 0.045f) : new Vector3(0.085f, 0.060f, 0.040f);
-            float bodyOuterEdge = Mathf.Max(bodyWidth, cabinSize.z) * 0.5f;
-            float mirrorZ = bodyOuterEdge + housingScale.z * 0.5f + 0.018f;
+            float outerBodyEdge = Mathf.Max(Mathf.Abs(bodyWidth), Mathf.Abs(cabinSize.z)) * 0.5f;
+            float mirrorZ = outerBodyEdge + housingScale.z * 0.5f + 0.018f;
 
             EnsureVehicleMirror(vehicle, "Mirror_Left", mirrorX, mirrorY, -mirrorZ, -1f, housingScale);
             EnsureVehicleMirror(vehicle, "Mirror_Right", mirrorX, mirrorY, mirrorZ, 1f, housingScale);
@@ -1703,7 +1704,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (glass == null)
                 glass = CreateCube("Glass", mirror, glassPosition, glassScale, new Color(0.18f, 0.38f, 0.48f)).transform;
             glass.localPosition = glassPosition;
-            glass.localRotation = Quaternion.Euler(0f, -20f, 0f);
+            glass.localRotation = Quaternion.Euler(0f, -20f * sideSign, 0f);
             glass.localScale = glassScale;
             SetVehicleMirrorMaterial(glass, new Color(0.18f, 0.38f, 0.48f));
             RemoveDuplicateMirrorParts(mirror, "Glass", glass);
