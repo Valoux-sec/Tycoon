@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using ElectronicsRepairTycoon.Utils;
@@ -26,34 +26,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private const float RoadSurfaceY = 0.025f;
         private const float SidewalkSurfaceY = 0.08f;
         private const float BikeWheelLiftY = 0.06f;
-
-        private enum VehicleType
-        {
-            Family,
-            Sport,
-            Van,
-            Bus
-        }
-
-        private struct VehicleSpec
-        {
-            public Vector3 bodySize;
-            public float bodyY;
-            public Vector3 cabinPosition;
-            public Vector3 cabinSize;
-            public float wheelX;
-            public float vehicleLength;
-            public Color windowColor;
-
-            public float BodyLength => Mathf.Abs(bodySize.x);
-            public float BodyHeight => Mathf.Abs(bodySize.y);
-            public float BodyWidth => Mathf.Abs(bodySize.z);
-            public float BodyTop => bodyY + BodyHeight * 0.5f;
-            public float BodyBottom => bodyY - BodyHeight * 0.5f;
-            public float FrontX => BodyLength * 0.53f;
-            public float RearX => -FrontX;
-            public Vector3 CabinFinalPosition => new Vector3(cabinPosition.x, BodyTop + cabinSize.y * 0.5f, cabinPosition.z);
-        }
 
         private static readonly int[] LampIndices = { 1, -1, 2, -2, 3, -3 };
 
@@ -94,7 +66,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 EnsureExpandedExterior();
                 EnsureCoreExteriorContent();
                 EnsureStreetLights();
-                EnsureExistingVehicleHeadlights();
+                RefreshVehiclePlacement();
                 EnsureExteriorRenderersAndColliders();
                 RegisterExistingStreetLights();
                 RegisterExistingVehicleHeadlights();
@@ -111,7 +83,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 EnsureExpandedExterior();
                 EnsureCoreExteriorContent();
                 EnsureStreetLights();
-                EnsureExistingVehicleHeadlights();
+                RefreshVehiclePlacement();
                 EnsureExteriorRenderersAndColliders();
                 RegisterExistingStreetLights();
                 RegisterExistingVehicleHeadlights();
@@ -131,7 +103,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             BuildTraffic();
             BuildPedestrians();
             EnsureExpandedExterior();
-            EnsureExistingVehicleHeadlights();
+            RefreshVehiclePlacement();
             RegisterExistingStreetLights();
             RegisterExistingVehicleHeadlights();
             RegisterExistingWindowLights();
@@ -170,14 +142,10 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
             EnsureAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
 
-            if (visualRoot.Find("Car_Family") == null)
-                CreateVehicle("Car_Family", new Vector3(-7.4f, RoadSurfaceY, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ, VehicleType.Family);
-            if (visualRoot.Find("Car_Sport") == null)
-                CreateVehicle("Car_Sport", new Vector3(1.8f, RoadSurfaceY, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.20f, ForwardLaneFarZ, VehicleType.Sport);
-            if (visualRoot.Find("Van_Service") == null)
-                CreateVehicle("Van_Service", new Vector3(6.8f, RoadSurfaceY, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 0.95f, ReverseLaneNearZ, VehicleType.Van);
-            if (visualRoot.Find("Bus_City") == null)
-                CreateVehicle("Bus_City", new Vector3(-2.3f, RoadSurfaceY, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 0.78f, ReverseLaneFarZ, VehicleType.Bus);
+            EnsureVehicle("Car_Family", new Vector3(-7.4f, RoadSurfaceY, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ, VehicleType.Family);
+            EnsureVehicle("Car_Sport", new Vector3(1.8f, RoadSurfaceY, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.20f, ForwardLaneFarZ, VehicleType.Sport);
+            EnsureVehicle("Van_Service", new Vector3(6.8f, RoadSurfaceY, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 0.95f, ReverseLaneNearZ, VehicleType.Van);
+            EnsureVehicle("Bus_City", new Vector3(-2.3f, RoadSurfaceY, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 0.78f, ReverseLaneFarZ, VehicleType.Bus);
 
             if (visualRoot.Find("Pedestrian_A") == null)
                 CreatePedestrian("Pedestrian_A", new Vector3(-8.8f, 0.04f, InnerSidewalkCenterZ), 1, 0.72f, 0f);
@@ -222,12 +190,13 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             }
         }
 
-        private void EnsureExistingVehicleHeadlights()
+        private void RefreshVehiclePlacement()
         {
             if (visualRoot == null) return;
 
             foreach (var vehicle in visualRoot.GetComponentsInChildren<Transform>(true))
             {
+                if (vehicle.parent != visualRoot) continue;
                 if (!vehicle.name.StartsWith("Car_") && !vehicle.name.StartsWith("Van_") && !vehicle.name.StartsWith("Bus_")) continue;
 
                 if (vehicle.localScale.x < 0f)
@@ -237,41 +206,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 }
 
                 vehicle.localPosition = new Vector3(vehicle.localPosition.x, RoadSurfaceY, vehicle.localPosition.z);
-
-                var body = vehicle.Find("Body");
-                if (body == null) continue;
-
-                bool isBus = vehicle.name.StartsWith("Bus_");
-                VehicleType vehicleType = isBus
-                    ? VehicleType.Bus
-                    : vehicle.name.StartsWith("Van_")
-                        ? VehicleType.Van
-                        : vehicle.name.StartsWith("Car_Sport")
-                            ? VehicleType.Sport
-                            : VehicleType.Family;
-                VehicleSpec spec = GetVehicleSpec(vehicleType);
-                Color bodyColor = GetVehicleBodyColor(body, vehicleType);
-                Vector3 cabinPosition = spec.CabinFinalPosition;
-                Vector3 cabinSize = spec.cabinSize;
-
-                EnsureVehicleBaseGeometry(vehicle, spec, bodyColor);
-                EnsureVehicleSideWindows(vehicle, cabinPosition, cabinSize, spec.windowColor, vehicleType);
-
-                RemoveOrphanedLegacyWheelObjects();
-
-                float sideOffset = Mathf.Max(spec.BodyWidth * 0.36f, 0.22f);
-                float lightY = spec.bodyY + 0.05f;
-                EnsureVehicleLight(vehicle, "LightFront_Left", new Vector3(spec.FrontX, lightY, -sideOffset), true);
-                EnsureVehicleLight(vehicle, "LightFront_Right", new Vector3(spec.FrontX, lightY, sideOffset), true);
-                EnsureVehicleLight(vehicle, "LightRear_Left", new Vector3(spec.RearX, lightY, -sideOffset), false);
-                EnsureVehicleLight(vehicle, "LightRear_Right", new Vector3(spec.RearX, lightY, sideOffset), false);
-
-                EnsureVehicleGraphicDetails(vehicle, spec.bodySize, spec.bodyY, cabinPosition, cabinSize, bodyColor, vehicleType);
-                EnsureVehicleBumpers(vehicle, spec.FrontX, spec.RearX);
-                EnsureVehiclePlates(vehicle, spec.BodyLength, spec.bodyY, spec.BodyHeight, spec.BodyWidth, isBus);
-                EnsureVehicleWheels(vehicle, spec.BodyLength, spec.BodyWidth, spec.wheelX, isBus);
-                EnsureVehicleMirrors(vehicle, cabinPosition, cabinSize, spec.BodyWidth, isBus);
-                EnsureVehicleExhaust(vehicle, spec.RearX, spec.BodyWidth);
             }
         }
 
@@ -496,8 +430,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private void BuildAdditionalStreetDecor()
         {
             EnsureTycoonStreetPresentation();
-            // Les arbres sont plantés hors de l'empreinte des bâtiments annexes
-            // (x -17.65..-13.15 et 13.15..17.65) pour que leurs couronnes ne chevauchent jamais les façades.
+            // Les arbres sont plantÃ©s hors de l'empreinte des bÃ¢timents annexes
+            // (x -17.65..-13.15 et 13.15..17.65) pour que leurs couronnes ne chevauchent jamais les faÃ§ades.
             EnsureTree("DecorTree_Left", new Vector3(-11.4f, 0f, -12.20f), new Color(0.18f, 0.42f, 0.22f));
             EnsureTree("DecorTree_Right", new Vector3(11.4f, 0f, -12.20f), new Color(0.22f, 0.48f, 0.24f));
             EnsureTree("DecorTree_OuterLeft", new Vector3(-4.8f, 0f, -12.25f), new Color(0.24f, 0.50f, 0.27f));
@@ -555,13 +489,13 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             Color planter = new Color(0.18f, 0.43f, 0.32f);
             Color cream = new Color(0.88f, 0.85f, 0.76f);
 
-            // Ancien poteau d'enseigne planté au milieu de l'entrée : supprimé.
-            // L'enseigne est désormais fixée à la façade, au-dessus de l'auvent.
+            // Ancien poteau d'enseigne plantÃ© au milieu de l'entrÃ©e : supprimÃ©.
+            // L'enseigne est dÃ©sormais fixÃ©e Ã  la faÃ§ade, au-dessus de l'auvent.
             var oldPole = visualRoot.Find("TycoonShopSignPole");
             if (oldPole != null)
                 Destroy(oldPole.gameObject);
 
-            // Enseigne de façade suspendue au-dessus de l'auvent (jamais devant la porte).
+            // Enseigne de faÃ§ade suspendue au-dessus de l'auvent (jamais devant la porte).
             EnsureDecorCube("TycoonShopSign", new Vector3(0f, 1.90f, -3.42f), new Vector3(3.40f, 0.56f, 0.12f), blue);
             EnsureDecorCube("TycoonShopSignAccent", new Vector3(0f, 1.90f, -3.49f), new Vector3(2.40f, 0.10f, 0.025f), yellow);
             EnsureDecorCube("TycoonShopSignTrim", new Vector3(0f, 1.90f, -3.38f), new Vector3(3.46f, 0.62f, 0.03f), dark);
@@ -575,7 +509,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 EnsureDecorCube("TycoonShopPlant_" + side, new Vector3(x, 0.68f, -3.36f), new Vector3(0.38f, 0.62f, 0.32f), planter);
                 EnsureDecorCube("TycoonShopPlantTop_" + side, new Vector3(x - side * 0.08f, 0.94f, -3.37f), new Vector3(0.24f, 0.20f, 0.22f), new Color(0.28f, 0.58f, 0.32f));
 
-                // Piliers latéraux qui encadrent la vitrine.
+                // Piliers latÃ©raux qui encadrent la vitrine.
                 EnsureDecorCube("TycoonShopPilaster_" + side, new Vector3(side * 2.62f, 1.18f, -3.40f), new Vector3(0.18f, 2.36f, 0.20f), cream);
                 EnsureDecorCube("TycoonShopPilasterCap_" + side, new Vector3(side * 2.62f, 2.44f, -3.40f), new Vector3(0.30f, 0.14f, 0.30f), dark);
             }
@@ -1058,1011 +992,47 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void BuildTraffic()
         {
-            CreateVehicle("Car_Family", new Vector3(-7.4f, RoadSurfaceY, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ, VehicleType.Family);
-            CreateVehicle("Car_Sport", new Vector3(1.8f, RoadSurfaceY, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.20f, ForwardLaneFarZ, VehicleType.Sport);
-            CreateVehicle("Van_Service", new Vector3(6.8f, RoadSurfaceY, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 0.95f, ReverseLaneNearZ, VehicleType.Van);
-            CreateVehicle("Bus_City", new Vector3(-2.3f, RoadSurfaceY, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 0.78f, ReverseLaneFarZ, VehicleType.Bus);
+            EnsureVehicle("Car_Family", new Vector3(-7.4f, RoadSurfaceY, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ, VehicleType.Family);
+            EnsureVehicle("Car_Sport", new Vector3(1.8f, RoadSurfaceY, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.20f, ForwardLaneFarZ, VehicleType.Sport);
+            EnsureVehicle("Van_Service", new Vector3(6.8f, RoadSurfaceY, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 0.95f, ReverseLaneNearZ, VehicleType.Van);
+            EnsureVehicle("Bus_City", new Vector3(-2.3f, RoadSurfaceY, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 0.78f, ReverseLaneFarZ, VehicleType.Bus);
         }
 
-        private VehicleSpec GetVehicleSpec(VehicleType type)
+        private void EnsureVehicle(string name, Vector3 position, Color bodyColor, int direction, float speed, float laneZ, VehicleType type)
         {
-            switch (type)
+            var existing = visualRoot.Find(name);
+            if (existing != null)
             {
-                case VehicleType.Sport:
-                    return new VehicleSpec
-                    {
-                        bodySize = new Vector3(1.80f, 0.16f, 0.78f),
-                        bodyY = 0.16f,
-                        cabinPosition = new Vector3(-0.22f, 0f, 0f),
-                        cabinSize = new Vector3(0.66f, 0.20f, 0.50f),
-                        wheelX = 0.58f,
-                        vehicleLength = 2.10f,
-                        windowColor = new Color(0.08f, 0.20f, 0.27f)
-                    };
-                case VehicleType.Van:
-                    return new VehicleSpec
-                    {
-                        bodySize = new Vector3(2.10f, 0.55f, 0.84f),
-                        bodyY = 0.40f,
-                        cabinPosition = new Vector3(0.46f, 0f, 0f),
-                        cabinSize = new Vector3(0.66f, 0.36f, 0.76f),
-                        wheelX = 0.70f,
-                        vehicleLength = 2.50f,
-                        windowColor = new Color(0.08f, 0.20f, 0.27f)
-                    };
-                case VehicleType.Bus:
-                    return new VehicleSpec
-                    {
-                        bodySize = new Vector3(3.30f, 0.76f, 0.92f),
-                        bodyY = 0.54f,
-                        cabinPosition = new Vector3(0f, 0f, 0f),
-                        cabinSize = new Vector3(2.90f, 0.32f, 0.90f),
-                        wheelX = 1.15f,
-                        vehicleLength = 3.60f,
-                        windowColor = new Color(0.06f, 0.24f, 0.30f)
-                    };
-                default:
-                    return new VehicleSpec
-                    {
-                        bodySize = new Vector3(1.68f, 0.24f, 0.76f),
-                        bodyY = 0.21f,
-                        cabinPosition = new Vector3(-0.06f, 0f, 0f),
-                        cabinSize = new Vector3(0.84f, 0.30f, 0.60f),
-                        wheelX = 0.52f,
-                        vehicleLength = 1.95f,
-                        windowColor = new Color(0.08f, 0.20f, 0.27f)
-                    };
+                existing.name = name + "_Old";
+                Destroy(existing.gameObject);
             }
+
+            CreateVehicle(name, position, bodyColor, direction, speed, laneZ, type);
         }
 
         private void CreateVehicle(string name, Vector3 position, Color bodyColor, int direction, float speed, float laneZ, VehicleType type)
         {
-            VehicleSpec spec = GetVehicleSpec(type);
-            Vector3 cabinPosition = spec.CabinFinalPosition;
-            float trimY = spec.BodyBottom - 0.04f;
+            GameObject vehicle = null;
+            var prefab = Resources.Load<GameObject>("Prefabs/Exterior/" + name);
+            if (prefab != null)
+            {
+                vehicle = Instantiate(prefab, visualRoot);
+                vehicle.name = name;
+            }
+            else
+            {
+                vehicle = VehicleBuilder.Build(name, type, bodyColor, GetDecorMaterial);
+                vehicle.transform.SetParent(visualRoot, false);
+            }
 
-            var vehicle = new GameObject(name);
-            vehicle.transform.SetParent(visualRoot, false);
+            if (vehicle == null) return;
+
             vehicle.transform.localPosition = position;
             vehicle.transform.localScale = Vector3.one;
             vehicle.transform.localRotation = Quaternion.Euler(0f, direction < 0 ? 180f : 0f, 0f);
 
-            CreateCube("Body", vehicle.transform, new Vector3(0f, spec.bodyY, 0f), spec.bodySize, bodyColor);
-            CreateCube("LowerTrim", vehicle.transform, new Vector3(0f, trimY, 0f), new Vector3(spec.BodyLength * 0.96f, 0.08f, spec.BodyWidth + 0.04f), new Color(0.10f, 0.11f, 0.13f));
-            CreateCube("Cabin", vehicle.transform, cabinPosition, spec.cabinSize, Color.Lerp(bodyColor, Color.white, 0.24f));
-
-            EnsureVehicleSideWindows(vehicle.transform, cabinPosition, spec.cabinSize, spec.windowColor, type);
-
-            float sideOffset = Mathf.Max(spec.BodyWidth * 0.36f, 0.22f);
-            float lightFrontX = spec.FrontX;
-            float lightRearX = spec.RearX;
-            EnsureVehicleLight(vehicle.transform, "LightFront_Left", new Vector3(lightFrontX, spec.bodyY + 0.05f, -sideOffset), true);
-            EnsureVehicleLight(vehicle.transform, "LightFront_Right", new Vector3(lightFrontX, spec.bodyY + 0.05f, sideOffset), true);
-            EnsureVehicleLight(vehicle.transform, "LightRear_Left", new Vector3(lightRearX, spec.bodyY + 0.05f, -sideOffset), false);
-            EnsureVehicleLight(vehicle.transform, "LightRear_Right", new Vector3(lightRearX, spec.bodyY + 0.05f, sideOffset), false);
-            EnsureVehicleBumpers(vehicle.transform, spec.FrontX, spec.RearX);
-            EnsureVehicleExhaust(vehicle.transform, spec.RearX, spec.BodyWidth);
-            EnsureVehicleGraphicDetails(vehicle.transform, spec.bodySize, spec.bodyY, cabinPosition, spec.cabinSize, bodyColor, type);
-            EnsureVehiclePlates(vehicle.transform, spec.BodyLength, spec.bodyY, spec.BodyHeight, spec.BodyWidth, type == VehicleType.Bus);
-            EnsureVehicleWheels(vehicle.transform, spec.BodyLength, spec.BodyWidth, spec.wheelX, type == VehicleType.Bus);
-            EnsureVehicleMirrors(vehicle.transform, cabinPosition, spec.cabinSize, spec.BodyWidth, type == VehicleType.Bus);
-
             var mover = vehicle.AddComponent<ExteriorTrafficVehicle>();
-            mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ, spec.vehicleLength);
-        }
-
-        private void EnsureVehicleBaseGeometry(Transform vehicle, VehicleSpec spec, Color bodyColor)
-        {
-            if (vehicle == null) return;
-
-            var body = vehicle.Find("Body");
-            if (body == null) return;
-
-            body.localPosition = new Vector3(0f, spec.bodyY, 0f);
-            body.localScale = spec.bodySize;
-
-            float trimY = spec.BodyBottom - 0.04f;
-            Color trimColor = new Color(0.10f, 0.11f, 0.13f);
-            var trim = vehicle.Find("LowerTrim");
-            if (trim == null)
-                trim = FindVehicleDescendant(vehicle, "LowerTrim");
-            if (trim == null)
-                trim = CreateCube("LowerTrim", vehicle, new Vector3(0f, trimY, 0f), new Vector3(spec.BodyLength * 0.96f, 0.08f, spec.BodyWidth + 0.04f), trimColor).transform;
-            else if (trim.parent != vehicle)
-                trim.SetParent(vehicle, false);
-            RemoveDuplicateVehicleDescendants(vehicle, "LowerTrim", trim);
-            trim.localPosition = new Vector3(0f, trimY, 0f);
-            trim.localRotation = Quaternion.identity;
-            trim.localScale = new Vector3(spec.BodyLength * 0.96f, 0.08f, spec.BodyWidth + 0.04f);
-            var trimRenderer = trim.GetComponent<Renderer>();
-            if (trimRenderer != null)
-                trimRenderer.sharedMaterial = GetDecorMaterial(trimColor);
-
-            var cabin = vehicle.Find("Cabin");
-            if (cabin == null)
-                cabin = FindVehicleDescendant(vehicle, "Cabin");
-            if (cabin == null)
-                cabin = CreateCube("Cabin", vehicle, spec.CabinFinalPosition, spec.cabinSize, Color.Lerp(bodyColor, Color.white, 0.24f)).transform;
-            else if (cabin.parent != vehicle)
-                cabin.SetParent(vehicle, false);
-            RemoveDuplicateVehicleDescendants(vehicle, "Cabin", cabin);
-            cabin.localPosition = spec.CabinFinalPosition;
-            cabin.localRotation = Quaternion.identity;
-            cabin.localScale = spec.cabinSize;
-            var cabinRenderer = cabin.GetComponent<Renderer>();
-            if (cabinRenderer != null)
-                cabinRenderer.sharedMaterial = GetDecorMaterial(Color.Lerp(bodyColor, Color.white, 0.24f));
-        }
-
-        private void EnsureVehicleSideWindows(Transform vehicle, Vector3 cabinPosition, Vector3 cabinSize, Color windowColor, VehicleType type)
-        {
-            if (vehicle == null || cabinSize.sqrMagnitude <= 0.001f) return;
-
-            RemoveLegacySideWindows(vehicle);
-
-            if (type == VehicleType.Bus)
-            {
-                for (int i = -1; i <= 1; i++)
-                {
-                    Vector3 position = new Vector3(i * 0.92f, cabinPosition.y, -(cabinSize.z * 0.5f + 0.012f));
-                    Vector3 scale = new Vector3(0.72f, 0.18f, 0.025f);
-                    EnsureVehicleWindowCube(vehicle, "BusWindow_" + i, position, scale, windowColor);
-                }
-                return;
-            }
-
-            float frontX = cabinPosition.x + cabinSize.x * 0.25f;
-            float rearX = cabinPosition.x - cabinSize.x * 0.25f;
-            Vector3 windowScale = new Vector3(cabinSize.x * 0.34f, cabinSize.y * 0.58f, 0.025f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float windowZ = side * (cabinSize.z * 0.5f + 0.012f);
-                string frontName = side < 0 ? "WindowFront_Left" : "WindowFront_Right";
-                string rearName = side < 0 ? "WindowRear_Left" : "WindowRear_Right";
-                EnsureVehicleWindowCube(vehicle, frontName, new Vector3(frontX, cabinPosition.y + 0.01f, windowZ), windowScale, windowColor);
-                EnsureVehicleWindowCube(vehicle, rearName, new Vector3(rearX, cabinPosition.y + 0.01f, windowZ), windowScale, windowColor);
-            }
-        }
-
-        private void EnsureVehicleWindowCube(Transform vehicle, string name, Vector3 position, Vector3 scale, Color color)
-        {
-            var window = vehicle.Find(name);
-            if (window == null)
-                window = FindVehicleDescendant(vehicle, name);
-            if (window == null)
-                window = CreateCube(name, vehicle, position, scale, color).transform;
-            else if (window.parent != vehicle)
-                window.SetParent(vehicle, false);
-            RemoveDuplicateVehicleDescendants(vehicle, name, window);
-            window.localPosition = position;
-            window.localRotation = Quaternion.identity;
-            window.localScale = scale;
-            SetVehicleMirrorMaterial(window, color);
-        }
-
-        private void RemoveLegacySideWindows(Transform vehicle)
-        {
-            if (vehicle == null) return;
-
-            foreach (string legacyName in new[] { "WindowFront", "WindowRear" })
-            {
-                var legacy = FindVehicleDescendant(vehicle, legacyName);
-                if (legacy == null) continue;
-                legacy.gameObject.SetActive(false);
-                Destroy(legacy.gameObject);
-            }
-        }
-
-        private Color GetVehicleBodyColor(Transform body, VehicleType type)
-        {
-            if (body != null)
-            {
-                var renderer = body.GetComponent<Renderer>();
-                if (renderer != null && renderer.sharedMaterial != null)
-                {
-                    var material = renderer.sharedMaterial;
-                    if (material.HasProperty("_BaseColor"))
-                        return material.GetColor("_BaseColor");
-                    if (material.HasProperty("_Color"))
-                        return material.color;
-                }
-            }
-
-            switch (type)
-            {
-                case VehicleType.Sport: return new Color(0.90f, 0.25f, 0.18f);
-                case VehicleType.Van: return new Color(0.88f, 0.88f, 0.84f);
-                case VehicleType.Bus: return new Color(0.95f, 0.55f, 0.15f);
-                default: return new Color(0.15f, 0.45f, 0.75f);
-            }
-        }
-
-        private void EnsureVehicleGraphicDetails(Transform vehicle, Vector3 bodySize, float bodyY, Vector3 cabinPosition, Vector3 cabinSize, Color bodyColor, VehicleType type)
-        {
-            if (vehicle == null) return;
-
-            float bodyLength = Mathf.Abs(bodySize.x);
-            float bodyHeight = Mathf.Abs(bodySize.y);
-            float bodyWidth = Mathf.Abs(bodySize.z);
-            float bodyBottom = bodyY - bodyHeight * 0.5f;
-            Color accent = type == VehicleType.Bus
-                ? new Color(0.98f, 0.72f, 0.20f)
-                : type == VehicleType.Sport
-                    ? new Color(1f, 0.78f, 0.30f)
-                    : type == VehicleType.Van
-                        ? new Color(0.92f, 0.92f, 0.84f)
-                        : new Color(0.28f, 0.72f, 0.94f);
-            Color dark = new Color(0.07f, 0.09f, 0.12f);
-            Color windowDark = new Color(0.08f, 0.20f, 0.27f);
-            float sideZ = bodyWidth * 0.5f + 0.008f;
-
-            EnsureVehicleDetailCube(vehicle, "VehicleSideStripe", new Vector3(0f, bodyY + bodyHeight * 0.16f, -sideZ),
-                new Vector3(bodyLength * 0.62f, 0.025f, 0.018f), accent);
-            EnsureVehicleDetailCube(vehicle, "VehicleRocker", new Vector3(0f, bodyBottom + 0.055f, -sideZ - 0.002f),
-                new Vector3(bodyLength * 0.72f, 0.02f, 0.02f), dark);
-            EnsureVehicleDetailCube(vehicle, "VehicleGrille", new Vector3(bodyLength * 0.5f + 0.006f, bodyY - bodyHeight * 0.05f, 0f),
-                new Vector3(0.02f, bodyHeight * 0.32f, bodyWidth * 0.40f), dark);
-
-            if (cabinSize.sqrMagnitude > 0.001f)
-            {
-                float cabinFrontX = cabinPosition.x + cabinSize.x * 0.5f;
-                float cabinRearX = cabinPosition.x - cabinSize.x * 0.5f;
-                float cabinGlassY = cabinPosition.y + cabinSize.y * 0.03f;
-                float cabinRoofY = cabinPosition.y + cabinSize.y * 0.5f;
-                float rake = type == VehicleType.Bus ? 14f : type == VehicleType.Sport ? 30f : 24f;
-                float glassFactor = type == VehicleType.Bus ? 0.55f : 0.72f;
-                float glassHeight = cabinSize.y * glassFactor / Mathf.Cos(rake * Mathf.Deg2Rad);
-
-                var windshield = EnsureVehicleDetailCube(vehicle, "VehicleWindshield", new Vector3(cabinFrontX + 0.012f, cabinGlassY, 0f),
-                    new Vector3(0.022f, glassHeight, cabinSize.z * 0.80f), windowDark);
-                if (windshield != null)
-                    windshield.localRotation = Quaternion.Euler(0f, 0f, rake);
-
-                var rearWindow = EnsureVehicleDetailCube(vehicle, "VehicleRearWindow", new Vector3(cabinRearX - 0.012f, cabinGlassY, 0f),
-                    new Vector3(0.022f, glassHeight, cabinSize.z * 0.80f), windowDark);
-                if (rearWindow != null)
-                    rearWindow.localRotation = Quaternion.Euler(0f, 0f, -rake);
-
-                if (type == VehicleType.Sport)
-                {
-                    EnsureVehicleDetailCube(vehicle, "SportRacingStripe", new Vector3(cabinPosition.x, cabinRoofY + 0.008f, 0f),
-                        new Vector3(cabinSize.x * 0.95f, 0.010f, 0.08f), accent);
-                }
-                else
-                {
-                    EnsureVehicleDetailCube(vehicle, "VehicleRoofPanel", new Vector3(cabinPosition.x, cabinRoofY + 0.012f, 0f),
-                        new Vector3(cabinSize.x * 0.70f, 0.02f, cabinSize.z * 0.70f), Color.Lerp(bodyColor, Color.black, 0.22f));
-                }
-
-                if (type == VehicleType.Van)
-                {
-                    float rackY = cabinRoofY + 0.04f;
-                    EnsureVehicleDetailCube(vehicle, "VanRoofBar_1", new Vector3(cabinPosition.x + 0.30f, rackY, 0f),
-                        new Vector3(0.05f, 0.03f, cabinSize.z * 0.85f), dark);
-                    EnsureVehicleDetailCube(vehicle, "VanRoofBar_2", new Vector3(cabinPosition.x - 0.30f, rackY, 0f),
-                        new Vector3(0.05f, 0.03f, cabinSize.z * 0.85f), dark);
-                }
-            }
-
-            if (type == VehicleType.Family)
-            {
-                float cabinFrontX = cabinPosition.x + cabinSize.x * 0.5f;
-                float cabinRearX = cabinPosition.x - cabinSize.x * 0.5f;
-                float bodyFrontX = bodyLength * 0.5f;
-                float bodyRearX = -bodyLength * 0.5f;
-                EnsureVehicleDetailCube(vehicle, "VehicleHood", new Vector3((cabinFrontX + bodyFrontX) * 0.5f, bodyY + bodyHeight * 0.55f, 0f),
-                    new Vector3(bodyFrontX - cabinFrontX, bodyHeight * 0.36f, bodyWidth * 0.84f), Color.Lerp(bodyColor, Color.black, 0.08f));
-                EnsureVehicleDetailCube(vehicle, "VehicleTrunk", new Vector3((cabinRearX + bodyRearX) * 0.5f, bodyY + bodyHeight * 0.56f, 0f),
-                    new Vector3(cabinRearX - bodyRearX, bodyHeight * 0.38f, bodyWidth * 0.84f), Color.Lerp(bodyColor, Color.black, 0.08f));
-            }
-            else if (type == VehicleType.Sport)
-            {
-                float splitterY = bodyBottom - 0.02f;
-                EnsureVehicleDetailCube(vehicle, "SportSplitter", new Vector3(bodyLength * 0.5f + 0.02f, splitterY, 0f),
-                    new Vector3(0.075f, 0.04f, bodyWidth * 0.86f), dark);
-                EnsureVehicleDetailCube(vehicle, "SportSkirt_L", new Vector3(0f, splitterY, -(bodyWidth * 0.5f + 0.012f)),
-                    new Vector3(bodyLength * 0.46f, 0.04f, 0.022f), dark);
-                EnsureVehicleDetailCube(vehicle, "SportSkirt_R", new Vector3(0f, splitterY, bodyWidth * 0.5f + 0.012f),
-                    new Vector3(bodyLength * 0.46f, 0.04f, 0.022f), dark);
-
-                float bodyTop = bodyY + bodyHeight * 0.5f;
-                float spoilerX = -bodyLength * 0.5f + 0.10f;
-                float spoilerY = bodyTop + 0.12f;
-                EnsureVehicleDetailCube(vehicle, "SportSpoiler", new Vector3(spoilerX, spoilerY, 0f),
-                    new Vector3(0.12f, 0.05f, 0.62f), Color.Lerp(bodyColor, Color.black, 0.22f));
-                EnsureVehicleDetailCube(vehicle, "SportSpoilerStrut_L", new Vector3(spoilerX, bodyTop + 0.06f, -0.18f),
-                    new Vector3(0.03f, 0.12f, 0.03f), dark);
-                EnsureVehicleDetailCube(vehicle, "SportSpoilerStrut_R", new Vector3(spoilerX, bodyTop + 0.06f, 0.18f),
-                    new Vector3(0.03f, 0.12f, 0.03f), dark);
-            }
-            else if (type == VehicleType.Van)
-            {
-                float fenderX = bodyLength * 0.34f;
-                float fenderY = bodyBottom + 0.10f;
-                float fenderZ = bodyWidth * 0.55f;
-                Vector3 fenderScale = new Vector3(0.26f, 0.16f, 0.07f);
-                Color fenderColor = Color.Lerp(bodyColor, Color.black, 0.10f);
-                EnsureVehicleDetailCube(vehicle, "VanFender_FL", new Vector3(fenderX, fenderY, -fenderZ), fenderScale, fenderColor);
-                EnsureVehicleDetailCube(vehicle, "VanFender_FR", new Vector3(fenderX, fenderY, fenderZ), fenderScale, fenderColor);
-                EnsureVehicleDetailCube(vehicle, "VanFender_RL", new Vector3(-fenderX, fenderY, -fenderZ), fenderScale, fenderColor);
-                EnsureVehicleDetailCube(vehicle, "VanFender_RR", new Vector3(-fenderX, fenderY, fenderZ), fenderScale, fenderColor);
-
-                EnsureVehicleDetailCube(vehicle, "CargoPanel", new Vector3(-0.38f, bodyY + bodyHeight * 0.24f, -(bodyWidth * 0.5f + 0.01f)),
-                    new Vector3(0.82f, bodyHeight * 0.44f, 0.025f), Color.Lerp(bodyColor, Color.black, 0.18f));
-            }
-            else
-            {
-                float archX = bodyLength * 0.35f;
-                float archY = bodyBottom + 0.13f;
-                float archZ = bodyWidth * 0.55f;
-                Vector3 archScale = new Vector3(0.30f, 0.18f, 0.09f);
-                Color archColor = new Color(0.16f, 0.18f, 0.20f);
-                EnsureVehicleDetailCube(vehicle, "BusArch_FL", new Vector3(archX, archY, -archZ), archScale, archColor);
-                EnsureVehicleDetailCube(vehicle, "BusArch_FR", new Vector3(archX, archY, archZ), archScale, archColor);
-                EnsureVehicleDetailCube(vehicle, "BusArch_RL", new Vector3(-archX, archY, -archZ), archScale, archColor);
-                EnsureVehicleDetailCube(vehicle, "BusArch_RR", new Vector3(-archX, archY, archZ), archScale, archColor);
-                EnsureVehicleDetailCube(vehicle, "BusBellyBand", new Vector3(0f, bodyBottom + 0.22f, 0f),
-                    new Vector3(bodyLength * 1.02f, 0.10f, bodyWidth * 1.02f), new Color(0.14f, 0.16f, 0.18f));
-            }
-
-            if (type != VehicleType.Bus)
-            {
-                float handleX = type == VehicleType.Van ? 0.58f : type == VehicleType.Sport ? 0.05f : 0.22f;
-                EnsureVehicleDetailCube(vehicle, "VehicleDoorHandle", new Vector3(handleX, bodyY + bodyHeight * 0.36f, -(bodyWidth * 0.5f + 0.015f)),
-                    new Vector3(0.10f, 0.025f, 0.018f), dark);
-            }
-            else
-            {
-                float cabinRoofY = cabinPosition.y + cabinSize.y * 0.5f;
-                EnsureVehicleDetailCube(vehicle, "VehicleRoofMarker", new Vector3(0f, cabinRoofY + 0.045f, 0f),
-                    new Vector3(0.42f, 0.06f, 0.20f), accent);
-                EnsureVehicleDetailCube(vehicle, "BusRouteSign", new Vector3(cabinPosition.x + cabinSize.x * 0.5f + 0.02f, cabinRoofY - 0.05f, 0f),
-                    new Vector3(0.03f, 0.10f, 0.30f), dark);
-                EnsureVehicleDetailCube(vehicle, "BusDoorSeam", new Vector3(0.45f, bodyY + bodyHeight * 0.30f, -(bodyWidth * 0.5f + 0.012f)),
-                    new Vector3(0.025f, bodyHeight * 0.34f, 0.02f), dark);
-            }
-        }
-
-        private Transform EnsureVehicleDetailCube(Transform vehicle, string name, Vector3 localPosition, Vector3 localScale, Color color)
-        {
-            var detail = vehicle.Find(name);
-            if (detail == null)
-                detail = CreateCube(name, vehicle, localPosition, localScale, color).transform;
-
-            detail.localPosition = localPosition;
-            detail.localRotation = Quaternion.identity;
-            detail.localScale = localScale;
-            var renderer = detail.GetComponent<Renderer>();
-            if (renderer != null)
-                renderer.sharedMaterial = GetDecorMaterial(color);
-            return detail;
-        }
-
-        private void EnsureVehicleLight(Transform vehicle, string name, Vector3 localPosition, bool front)
-        {
-            if (vehicle == null) return;
-
-            Color lensColor = front ? new Color(1f, 0.86f, 0.45f) : new Color(0.85f, 0.12f, 0.10f);
-            Vector3 lensScale = front ? new Vector3(0.045f, 0.11f, 0.18f) : new Vector3(0.035f, 0.09f, 0.16f);
-            var bulb = vehicle.Find(name);
-            if (bulb == null)
-                bulb = FindVehicleDescendant(vehicle, name);
-            if (bulb == null)
-                bulb = CreateCube(name, vehicle, localPosition, lensScale, lensColor).transform;
-            else if (bulb.parent != vehicle)
-                bulb.SetParent(vehicle, false);
-
-            bulb.localPosition = localPosition;
-            bulb.localRotation = Quaternion.identity;
-            bulb.localScale = lensScale;
-            var bulbRenderer = bulb.GetComponent<MeshRenderer>();
-            if (bulbRenderer != null)
-                SetVehicleLightMaterial(bulbRenderer, lensColor, front ? Color.black : new Color(0.18f, 0.015f, 0.01f));
-            RemoveDuplicateVehicleDescendants(vehicle, name, bulb);
-
-            var housing = vehicle.Find(name + "_Housing");
-            if (housing == null)
-                housing = FindVehicleDescendant(vehicle, name + "_Housing");
-            if (housing == null)
-            {
-                housing = CreateCube(name + "_Housing", vehicle, localPosition + new Vector3(front ? -0.015f : 0.015f, 0f, 0f),
-                    front ? new Vector3(0.07f, 0.15f, 0.27f) : new Vector3(0.055f, 0.13f, 0.24f),
-                    new Color(0.06f, 0.07f, 0.08f)).transform;
-            }
-            else
-            {
-                if (housing.parent != vehicle)
-                    housing.SetParent(vehicle, false);
-                housing.localPosition = localPosition + new Vector3(front ? -0.015f : 0.015f, 0f, 0f);
-                housing.localRotation = Quaternion.identity;
-                housing.localScale = front ? new Vector3(0.07f, 0.15f, 0.27f) : new Vector3(0.055f, 0.13f, 0.24f);
-            }
-            RemoveDuplicateVehicleDescendants(vehicle, name + "_Housing", housing);
-
-            if (front)
-            {
-                var headlight = EnsureHeadlightLight(bulb.gameObject);
-            var timeOfDay = ResolveTimeOfDayController();
-            if (timeOfDay != null)
-                timeOfDay.RegisterVehicleHeadlight(headlight, bulbRenderer);
-            }
-        }
-
-        private void SetVehicleLightMaterial(Renderer renderer, Color baseColor, Color emissionColor)
-        {
-            if (renderer == null) return;
-            var material = renderer.material;
-            material.color = baseColor;
-            if (!material.HasProperty("_EmissionColor")) return;
-            material.SetColor("_EmissionColor", emissionColor);
-            if (emissionColor.maxColorComponent > 0.001f)
-                material.EnableKeyword("_EMISSION");
-            else
-                material.DisableKeyword("_EMISSION");
-        }
-
-        private void EnsureVehicleBumpers(Transform vehicle, float frontX, float rearX)
-        {
-            if (vehicle == null) return;
-
-            var body = vehicle.Find("Body");
-            if (body == null) return;
-
-            float bodyWidth = Mathf.Abs(body.localScale.z);
-            float bodyY = body.localPosition.y;
-            float bodyHeight = Mathf.Abs(body.localScale.y);
-            float bumperY = bodyY - bodyHeight * 0.5f + 0.09f;
-            Vector3 bumperScale = new Vector3(0.08f, 0.10f, bodyWidth + 0.04f);
-            Color bumperColor = new Color(0.12f, 0.13f, 0.15f);
-
-            EnsureVehicleBumper(vehicle, "FrontBumper", frontX, bumperY, bumperScale, bumperColor);
-            EnsureVehicleBumper(vehicle, "RearBumper", rearX, bumperY, bumperScale, bumperColor);
-        }
-
-        private void EnsureVehicleBumper(Transform vehicle, string name, float x, float y, Vector3 scale, Color color)
-        {
-            var bumper = vehicle.Find(name);
-            if (bumper == null)
-                bumper = FindVehicleDescendant(vehicle, name);
-            if (bumper == null)
-                bumper = CreateCube(name, vehicle, new Vector3(x, y, 0f), scale, color).transform;
-            else if (bumper.parent != vehicle)
-                bumper.SetParent(vehicle, false);
-
-            RemoveDuplicateVehicleDescendants(vehicle, name, bumper);
-            bumper.localPosition = new Vector3(x, y, 0f);
-            bumper.localRotation = Quaternion.identity;
-            bumper.localScale = scale;
-            var renderer = bumper.GetComponent<Renderer>();
-            if (renderer != null)
-                renderer.sharedMaterial = GetDecorMaterial(color);
-        }
-
-        private void EnsureVehiclePlates(Transform vehicle, float bodyLength, float bodyY, float bodyHeight, float bodyWidth, bool isBus)
-        {
-            if (vehicle == null) return;
-
-            float bumperY = bodyY - bodyHeight * 0.5f + 0.09f;
-            float plateY = bumperY + 0.065f;
-            float plateX = bodyLength * 0.5f + 0.055f;
-            float plateZ = -bodyWidth * 0.21f;
-            Vector3 plateScale = new Vector3(0.020f, 0.065f, isBus ? 0.20f : 0.16f);
-            Color plateColor = new Color(0.94f, 0.95f, 0.90f);
-            Color mountColor = new Color(0.07f, 0.09f, 0.12f);
-
-            EnsureVehiclePlate(vehicle, "VehiclePlateFront", new Vector3(plateX, plateY, plateZ), plateScale, plateColor, mountColor);
-            EnsureVehiclePlate(vehicle, "VehiclePlateRear", new Vector3(-plateX, plateY, plateZ), plateScale, plateColor, mountColor);
-        }
-
-        private void EnsureVehiclePlate(Transform vehicle, string name, Vector3 localPosition, Vector3 scale, Color plateColor, Color mountColor)
-        {
-            var plate = vehicle.Find(name);
-            if (plate == null)
-                plate = FindVehicleDescendant(vehicle, name);
-            if (plate == null)
-                plate = CreateCube(name, vehicle, localPosition, scale, plateColor).transform;
-            else if (plate.parent != vehicle)
-                plate.SetParent(vehicle, false);
-
-            RemoveDuplicateVehicleDescendants(vehicle, name, plate);
-            plate.localPosition = localPosition;
-            plate.localRotation = Quaternion.identity;
-            plate.localScale = scale;
-            var plateRenderer = plate.GetComponent<Renderer>();
-            if (plateRenderer != null)
-                plateRenderer.sharedMaterial = GetDecorMaterial(plateColor);
-
-            string mountName = name + "Mount";
-            Vector3 mountPosition = new Vector3(localPosition.x - Mathf.Sign(localPosition.x) * 0.018f, localPosition.y, localPosition.z);
-            Vector3 mountScale = new Vector3(0.015f, 0.06f, 0.20f);
-            var mount = vehicle.Find(mountName);
-            if (mount == null)
-                mount = FindVehicleDescendant(vehicle, mountName);
-            if (mount == null)
-                mount = CreateCube(mountName, vehicle, mountPosition, mountScale, mountColor).transform;
-            else if (mount.parent != vehicle)
-                mount.SetParent(vehicle, false);
-
-            RemoveDuplicateVehicleDescendants(vehicle, mountName, mount);
-            mount.localPosition = mountPosition;
-            mount.localRotation = Quaternion.identity;
-            mount.localScale = mountScale;
-            var mountRenderer = mount.GetComponent<Renderer>();
-            if (mountRenderer != null)
-                mountRenderer.sharedMaterial = GetDecorMaterial(mountColor);
-        }
-
-        private void EnsureVehicleWheels(Transform vehicle, float bodyLength, float bodyWidth, float wheelX, bool isBus)
-        {
-            if (vehicle == null) return;
-
-            RemoveLegacyVehicleWheelParts(vehicle);
-            float wheelDiameter = isBus ? 0.30f : Mathf.Clamp(bodyLength * 0.14f, 0.23f, 0.28f);
-            float wheelCenterY = wheelDiameter * 0.5f;
-            float wheelDepth = isBus ? 0.14f : 0.12f;
-            float sideOffset = Mathf.Max(bodyWidth * 0.56f, 0.40f);
-            Color tireColor = new Color(0.025f, 0.028f, 0.035f);
-            Color hubColor = isBus ? new Color(0.55f, 0.59f, 0.62f) : new Color(0.40f, 0.44f, 0.47f);
-
-            EnsureVehicleWheel(vehicle, "WheelFront", wheelX, wheelCenterY, sideOffset, wheelDiameter, wheelDepth, 1f, tireColor, hubColor);
-            EnsureVehicleWheel(vehicle, "WheelRear", -wheelX, wheelCenterY, sideOffset, wheelDiameter, wheelDepth, 1f, tireColor, hubColor);
-            EnsureVehicleWheel(vehicle, "WheelFront_Opposite", wheelX, wheelCenterY, -sideOffset, wheelDiameter, wheelDepth, -1f, tireColor, hubColor);
-            EnsureVehicleWheel(vehicle, "WheelRear_Opposite", -wheelX, wheelCenterY, -sideOffset, wheelDiameter, wheelDepth, -1f, tireColor, hubColor);
-        }
-
-        private void RemoveOrphanedLegacyWheelObjects()
-        {
-            if (visualRoot == null) return;
-
-            foreach (var transform in visualRoot.GetComponentsInChildren<Transform>(true))
-            {
-                if (transform == null || IsUnderExteriorVehicle(transform)) continue;
-
-                bool isLegacyPart = transform.name.StartsWith("Pave_") || transform.name == "Rim" || transform.name == "Hub";
-                if (!isLegacyPart || IsUnderBikeRack(transform)) continue;
-
-                transform.gameObject.SetActive(false);
-                Destroy(transform.gameObject);
-            }
-        }
-
-        private bool IsUnderExteriorVehicle(Transform transform)
-        {
-            var current = transform != null ? transform.parent : null;
-            while (current != null)
-            {
-                if (current.name.StartsWith("Car_") || current.name.StartsWith("Van_") || current.name.StartsWith("Bus_"))
-                    return true;
-                current = current.parent;
-            }
-
-            return false;
-        }
-
-        private bool IsUnderBikeRack(Transform transform)
-        {
-            var current = transform != null ? transform.parent : null;
-            while (current != null)
-            {
-                if (current.name == "BikeRack" || current.name.StartsWith("Bike_"))
-                    return true;
-                current = current.parent;
-            }
-
-            return false;
-        }
-
-        private void RemoveLegacyVehicleWheelParts(Transform vehicle)
-        {
-            if (vehicle == null) return;
-
-            foreach (var child in vehicle.GetComponentsInChildren<Transform>(true))
-            {
-                if (child == vehicle) continue;
-                if (!child.name.StartsWith("Pave_") && child.name != "Rim" && child.name != "Hub") continue;
-
-                child.gameObject.SetActive(false);
-                Destroy(child.gameObject);
-            }
-        }
-
-        private void EnsureVehicleWheel(Transform vehicle, string name, float x, float y, float z, float diameter, float depth, float sideSign, Color tireColor, Color hubColor)
-        {
-            if (vehicle == null) return;
-
-            var wheel = vehicle.Find(name);
-            if (wheel == null)
-                wheel = FindVehicleDescendant(vehicle, name);
-            if (wheel == null)
-                wheel = CreateCube(name, vehicle, new Vector3(x, y, z), Vector3.one, tireColor).transform;
-            else if (wheel.parent != vehicle)
-                wheel.SetParent(vehicle, false);
-
-            RemoveDuplicateVehicleDescendants(vehicle, name, wheel);
-            wheel.localPosition = new Vector3(x, y, z);
-            wheel.localRotation = Quaternion.identity;
-            wheel.localScale = Vector3.one;
-            var legacyRenderer = wheel.GetComponent<Renderer>();
-            if (legacyRenderer != null)
-                legacyRenderer.enabled = false;
-
-            var pivot = wheel.Find("WheelPivot");
-            if (pivot == null)
-            {
-                pivot = new GameObject("WheelPivot").transform;
-                pivot.SetParent(wheel, false);
-            }
-
-            for (int i = wheel.childCount - 1; i >= 0; i--)
-            {
-                var child = wheel.GetChild(i);
-                if (child != pivot)
-                {
-                    child.gameObject.SetActive(false);
-                    Destroy(child.gameObject);
-                }
-            }
-
-            pivot.localPosition = Vector3.zero;
-            pivot.localRotation = Quaternion.identity;
-            pivot.localScale = Vector3.one;
-
-            var core = pivot.Find("WheelCore");
-            if (core == null)
-                core = CreateCube("WheelCore", pivot, Vector3.zero, Vector3.one, tireColor).transform;
-
-            var hub = pivot.Find("WheelHub");
-            if (hub == null)
-                hub = CreateCube("WheelHub", pivot, Vector3.zero, Vector3.one, hubColor).transform;
-
-            var bolt = pivot.Find("WheelBolt");
-            if (bolt == null)
-                bolt = CreateCube("WheelBolt", pivot, Vector3.zero, Vector3.one, new Color(0.05f, 0.06f, 0.07f)).transform;
-
-            for (int i = pivot.childCount - 1; i >= 0; i--)
-            {
-                var child = pivot.GetChild(i);
-                if (child != core && child != hub && child != bolt)
-                {
-                    child.gameObject.SetActive(false);
-                    Destroy(child.gameObject);
-                }
-            }
-
-            core.localPosition = Vector3.zero;
-            core.localRotation = Quaternion.identity;
-            core.localScale = new Vector3(diameter, diameter, depth);
-            SetVehicleWheelMaterial(core, tireColor);
-
-            hub.localPosition = Vector3.zero;
-            hub.localRotation = Quaternion.identity;
-            hub.localScale = new Vector3(diameter * 0.55f, diameter * 0.55f, depth * 0.80f);
-            SetVehicleWheelMaterial(hub, hubColor);
-
-            bolt.localPosition = new Vector3(0f, 0f, sideSign * depth * 0.41f);
-            bolt.localRotation = Quaternion.identity;
-            bolt.localScale = new Vector3(diameter * 0.12f, diameter * 0.12f, depth * 0.06f);
-            SetVehicleWheelMaterial(bolt, new Color(0.05f, 0.06f, 0.07f));
-        }
-
-        private void SetVehicleWheelMaterial(Transform part, Color color)
-        {
-            if (part == null) return;
-
-            var renderer = part.GetComponent<Renderer>();
-            if (renderer != null)
-                renderer.sharedMaterial = GetDecorMaterial(color);
-        }
-
-        private void EnsureVehicleMirrors(Transform vehicle, Vector3 cabinPosition, Vector3 cabinSize, float bodyWidth, bool isBus)
-        {
-            if (vehicle == null) return;
-
-            float cabinFrontX = cabinPosition.x + cabinSize.x * 0.5f;
-            float mirrorX = cabinFrontX + (isBus ? 0.02f : 0.015f);
-            float mirrorY = cabinPosition.y + cabinSize.y * 0.12f;
-            Vector3 housingScale = isBus ? new Vector3(0.045f, 0.075f, 0.11f) : new Vector3(0.040f, 0.060f, 0.085f);
-            float outerBodyEdge = Mathf.Max(Mathf.Abs(bodyWidth), Mathf.Abs(cabinSize.z)) * 0.5f;
-            float mirrorZ = outerBodyEdge + housingScale.z * 0.5f + 0.018f;
-
-            EnsureVehicleMirror(vehicle, "Mirror_Left", mirrorX, mirrorY, -mirrorZ, -1f, housingScale);
-            EnsureVehicleMirror(vehicle, "Mirror_Right", mirrorX, mirrorY, mirrorZ, 1f, housingScale);
-        }
-
-        private void EnsureVehicleMirror(Transform vehicle, string name, float x, float y, float z, float sideSign, Vector3 housingScale)
-        {
-            var mirror = vehicle.Find(name);
-            if (mirror == null)
-            {
-                var nestedMirror = FindVehicleDescendant(vehicle, name);
-                if (nestedMirror != null)
-                {
-                    mirror = nestedMirror;
-                    mirror.SetParent(vehicle, false);
-                }
-                else
-                {
-                    mirror = new GameObject(name).transform;
-                    mirror.SetParent(vehicle, false);
-                }
-            }
-
-            RemoveDuplicateVehicleDescendants(vehicle, name, mirror);
-            mirror.localPosition = new Vector3(x, y, z);
-            mirror.localRotation = Quaternion.identity;
-            mirror.localScale = Vector3.one;
-
-            var legacyRenderer = mirror.GetComponent<Renderer>();
-            if (legacyRenderer != null)
-                legacyRenderer.enabled = false;
-
-            Color dark = new Color(0.07f, 0.08f, 0.09f);
-
-            float reach = housingScale.z * 0.5f + 0.018f;
-            var arm = mirror.Find("Arm");
-            if (arm == null)
-                arm = CreateCube("Arm", mirror, new Vector3(0f, 0f, -sideSign * reach * 0.5f), new Vector3(0.025f, 0.025f, reach), dark).transform;
-            arm.localPosition = new Vector3(0f, 0f, -sideSign * reach * 0.5f);
-            arm.localRotation = Quaternion.identity;
-            arm.localScale = new Vector3(0.025f, 0.025f, reach);
-            SetVehicleMirrorMaterial(arm, dark);
-            RemoveDuplicateMirrorParts(mirror, "Arm", arm);
-
-            var housing = mirror.Find("Housing");
-            if (housing == null)
-                housing = CreateCube("Housing", mirror, Vector3.zero, housingScale, dark).transform;
-            housing.localPosition = Vector3.zero;
-            housing.localRotation = Quaternion.identity;
-            housing.localScale = housingScale;
-            SetVehicleMirrorMaterial(housing, dark);
-            RemoveDuplicateMirrorParts(mirror, "Housing", housing);
-
-            Vector3 glassPosition = new Vector3(-housingScale.x * 0.32f, 0f, sideSign * housingScale.z * 0.52f);
-            Vector3 glassScale = new Vector3(0.010f, housingScale.y * 0.62f, housingScale.z * 0.64f);
-            var glass = mirror.Find("Glass");
-            if (glass == null)
-                glass = CreateCube("Glass", mirror, glassPosition, glassScale, new Color(0.18f, 0.38f, 0.48f)).transform;
-            glass.localPosition = glassPosition;
-            glass.localRotation = Quaternion.Euler(0f, -20f * sideSign, 0f);
-            glass.localScale = glassScale;
-            SetVehicleMirrorMaterial(glass, new Color(0.18f, 0.38f, 0.48f));
-            RemoveDuplicateMirrorParts(mirror, "Glass", glass);
-        }
-
-        private void RemoveDuplicateMirrorParts(Transform mirror, string name, Transform keep)
-        {
-            if (mirror == null) return;
-
-            foreach (var child in mirror.GetComponentsInChildren<Transform>(true))
-            {
-                if (child != mirror && child != keep && child.name == name)
-                {
-                    child.gameObject.SetActive(false);
-                    Destroy(child.gameObject);
-                }
-            }
-        }
-
-        private void SetVehicleMirrorMaterial(Transform part, Color color)
-        {
-            if (part == null) return;
-
-            var renderer = part.GetComponent<Renderer>();
-            if (renderer != null)
-                renderer.sharedMaterial = GetDecorMaterial(color);
-        }
-
-        private Transform FindVehicleDescendant(Transform vehicle, string name)
-        {
-            if (vehicle == null) return null;
-
-            foreach (var child in vehicle.GetComponentsInChildren<Transform>(true))
-            {
-                if (child != vehicle && child.name == name)
-                    return child;
-            }
-
-            return null;
-        }
-
-        private void RemoveDuplicateVehicleDescendants(Transform vehicle, string name, Transform keep)
-        {
-            if (vehicle == null) return;
-
-            foreach (var child in vehicle.GetComponentsInChildren<Transform>(true))
-            {
-                if (child != vehicle && child != keep && child.name == name)
-                    Destroy(child.gameObject);
-            }
-        }
-
-        private void EnsureVehicleExhaust(Transform vehicle, float rearX, float bodyWidth)
-        {
-            if (vehicle == null) return;
-
-            float exhaustSide = Mathf.Max(bodyWidth * 0.28f, 0.18f);
-            var exhaust = vehicle.Find("Exhaust");
-            if (exhaust == null)
-            {
-                exhaust = new GameObject("Exhaust").transform;
-                exhaust.SetParent(vehicle, false);
-            }
-
-            exhaust.localPosition = new Vector3(rearX - 0.10f, 0.11f, exhaustSide * 0.82f);
-            exhaust.localRotation = Quaternion.identity;
-            exhaust.localScale = Vector3.one;
-
-            var pipe = exhaust.Find("ExhaustPipe");
-            if (pipe == null)
-                pipe = CreateCube("ExhaustPipe", exhaust, new Vector3(0.06f, 0f, 0f), new Vector3(0.19f, 0.05f, 0.05f), new Color(0.16f, 0.17f, 0.18f)).transform;
-            else
-            {
-                pipe.localPosition = new Vector3(0.06f, 0f, 0f);
-                pipe.localScale = new Vector3(0.19f, 0.05f, 0.05f);
-            }
-            SetVehicleMirrorMaterial(pipe, new Color(0.16f, 0.17f, 0.18f));
-
-            var rim = exhaust.Find("ExhaustRim");
-            if (rim == null)
-                rim = CreateCube("ExhaustRim", exhaust, new Vector3(-0.06f, 0f, 0f), new Vector3(0.02f, 0.065f, 0.065f), new Color(0.34f, 0.36f, 0.38f)).transform;
-            else
-            {
-                rim.localPosition = new Vector3(-0.06f, 0f, 0f);
-                rim.localScale = new Vector3(0.02f, 0.065f, 0.065f);
-            }
-            SetVehicleMirrorMaterial(rim, new Color(0.34f, 0.36f, 0.38f));
-
-            var particles = exhaust.Find("ExhaustParticles");
-            ParticleSystem particleSystem;
-            if (particles == null)
-            {
-                var particleObject = new GameObject("ExhaustParticles");
-                particleObject.transform.SetParent(exhaust, false);
-                particleObject.transform.localPosition = new Vector3(-0.11f, 0f, 0f);
-                particleObject.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
-                particleSystem = particleObject.AddComponent<ParticleSystem>();
-            }
-            else
-            {
-                particleSystem = particles.GetComponent<ParticleSystem>();
-                if (particleSystem == null)
-                    particleSystem = particles.gameObject.AddComponent<ParticleSystem>();
-                particles.localPosition = new Vector3(-0.11f, 0f, 0f);
-                particles.localRotation = Quaternion.Euler(0f, -90f, 0f);
-            }
-
-            ConfigureExhaustParticles(particleSystem);
-        }
-
-        private void ConfigureExhaustParticles(ParticleSystem particles)
-        {
-            if (particles == null) return;
-
-            var main = particles.main;
-            main.loop = true;
-            main.playOnAwake = true;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 24;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.7f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.16f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.10f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.16f, 0.15f, 0.14f, 0.28f), new Color(0.42f, 0.40f, 0.37f, 0.12f));
-            main.gravityModifier = -0.015f;
-
-            var emission = particles.emission;
-            emission.enabled = true;
-            emission.rateOverTime = new ParticleSystem.MinMaxCurve(1.8f, 3.2f);
-            emission.rateOverDistance = new ParticleSystem.MinMaxCurve(0.8f, 1.5f);
-
-            var shape = particles.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 9f;
-            shape.radius = 0.025f;
-            shape.length = 0.02f;
-
-            var velocity = particles.velocityOverLifetime;
-            velocity.enabled = true;
-            velocity.space = ParticleSystemSimulationSpace.Local;
-            velocity.x = new ParticleSystem.MinMaxCurve(-0.005f, 0.005f);
-            velocity.y = new ParticleSystem.MinMaxCurve(0.015f, 0.05f);
-            velocity.z = new ParticleSystem.MinMaxCurve(0.01f, 0.04f);
-
-            var collision = particles.collision;
-            collision.enabled = false;
-            var trigger = particles.trigger;
-            trigger.enabled = false;
-
-            var renderer = particles.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            var currentMaterial = renderer.sharedMaterial;
-            if (currentMaterial == null || !currentMaterial.name.Contains("ExteriorExhaustMaterial"))
-                renderer.material = CreateExhaustMaterial();
-            if (!particles.isPlaying)
-                particles.Play();
-        }
-
-        private Material CreateExhaustMaterial()
-        {
-            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (shader == null)
-                shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null)
-                shader = Shader.Find("Sprites/Default");
-            if (shader == null) return null;
-
-            var material = new Material(shader);
-            material.name = "ExteriorExhaustMaterial";
-            Color color = new Color(0.30f, 0.28f, 0.25f, 0.34f);
-            material.color = color;
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-            if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
-            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
-            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            material.renderQueue = 3000;
-            return material;
-        }
-
-        private Light EnsureHeadlightLight(GameObject bulb)
-        {
-            if (bulb == null) return null;
-
-            var renderer = bulb.GetComponent<MeshRenderer>();
-            if (renderer != null)
-            {
-                var material = renderer.material;
-                if (material.HasProperty("_EmissionColor"))
-                {
-                    material.SetColor("_EmissionColor", Color.black);
-                    material.DisableKeyword("_EMISSION");
-                }
-            }
-
-            string lightName = "VehicleHeadlight_" + bulb.name.Replace("LightFront_", string.Empty);
-            Light keep = null;
-            foreach (var light in bulb.GetComponentsInChildren<Light>(true))
-            {
-                if (light.name == lightName || light.name.StartsWith("VehicleHeadlight_"))
-                {
-                    keep = light;
-                    break;
-                }
-            }
-
-            foreach (var light in bulb.GetComponentsInChildren<Light>(true))
-            {
-                if (keep == null && light.name == lightName)
-                    keep = light;
-                else if (light != keep)
-                    Destroy(light.gameObject);
-            }
-
-            if (keep != null)
-            {
-                keep.name = lightName;
-                if (keep.transform.parent != bulb.transform)
-                    keep.transform.SetParent(bulb.transform, false);
-            }
-
-            if (keep == null)
-            {
-                var lightObject = new GameObject(lightName);
-                lightObject.transform.SetParent(bulb.transform, false);
-                keep = lightObject.AddComponent<Light>();
-            }
-
-            keep.transform.localPosition = Vector3.zero;
-            keep.transform.localRotation = Quaternion.Euler(15f, 90f, 0f);
-            keep.type = LightType.Spot;
-            keep.range = 5.5f;
-            keep.spotAngle = 42f;
-            keep.innerSpotAngle = 24f;
-            keep.intensity = 2.4f;
-            keep.color = new Color(1f, 0.86f, 0.56f);
-            keep.shadows = LightShadows.None;
-            var timeOfDay = ResolveTimeOfDayController();
-            keep.enabled = timeOfDay == null || timeOfDay.CurrentMode != TimeOfDayMode.Day;
-            return keep;
+            mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ, VehicleBuilder.GetVehicleSpec(type).vehicleLength);
         }
 
         private void BuildPedestrians()
@@ -2193,14 +1163,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void ConfigureExteriorRenderer(Renderer renderer, Vector3 scale)
         {
-            if (renderer == null) return;
-
-            renderer.allowOcclusionWhenDynamic = true;
-            bool isSmallDetail = Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z)) <= 0.35f || scale.x * scale.y * scale.z <= 0.02f;
-            if (!isSmallDetail) return;
-
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
+            VehicleBuilder.ConfigureRenderer(renderer, scale);
         }
     }
 }
