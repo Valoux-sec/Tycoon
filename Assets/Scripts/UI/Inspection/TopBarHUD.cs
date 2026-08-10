@@ -21,8 +21,11 @@ namespace ElectronicsRepairTycoon.UI.Inspection
     public class TopBarHUD : MonoBehaviour
     {
         private const float TabBarHeight = 76f;
-        private static readonly Color ActiveTabColor = new Color(0.15f, 0.6f, 0.8f);
-        private static readonly Color InactiveTabColor = new Color(0.22f, 0.28f, 0.34f);
+        private static readonly Color ActiveTabColor = new Color(0.18f, 0.62f, 0.82f);
+        private static readonly Color InactiveTabColor = new Color(0.18f, 0.24f, 0.30f);
+        private static readonly Color PanelColor = new Color(0.035f, 0.055f, 0.075f, 0.97f);
+        private static readonly Color AccentGold = new Color(1f, 0.72f, 0.22f);
+        private static readonly Color AccentMint = new Color(0.38f, 0.92f, 0.68f);
 
         private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, Machines, Contracts, Operations, System }
 
@@ -47,6 +50,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Button contractTabButton;
         private Button operationsTabButton;
         private WorkshopOperationsSystem subscribedOperations;
+        private WeatherController subscribedWeather;
         private GameObject detailPanel;
         private TextMeshProUGUI detailTitleText;
         private TextMeshProUGUI detailBodyText;
@@ -89,6 +93,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnShopLevelChanged += OnShopLevelChanged;
             }
             BindOperations();
+            BindWeather();
 
             RefreshStats();
             RefreshMenu();
@@ -110,6 +115,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnShopLevelChanged -= OnShopLevelChanged;
             }
             UnbindOperations();
+            UnbindWeather();
         }
 
         private void CreateDetailPanel()
@@ -181,6 +187,22 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             subscribedOperations = null;
         }
 
+        private void BindWeather()
+        {
+            var weather = WeatherController.Instance;
+            if (weather == null || subscribedWeather == weather) return;
+            UnbindWeather();
+            subscribedWeather = weather;
+            subscribedWeather.OnWeatherChanged += RefreshMenu;
+        }
+
+        private void UnbindWeather()
+        {
+            if (subscribedWeather == null) return;
+            subscribedWeather.OnWeatherChanged -= RefreshMenu;
+            subscribedWeather = null;
+        }
+
         private void CreateCanvas()
         {
             // Never reuse a WorldSpace canvas (e.g. the DonutProgressIndicator's canvas):
@@ -209,6 +231,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private void Update()
         {
             BindOperations();
+            BindWeather();
             var size = new Vector2Int(Screen.width, Screen.height);
             Rect safe = Screen.safeArea;
             float sf = canvas != null ? canvas.scaleFactor : 0f;
@@ -321,10 +344,21 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             rt.offsetMax = new Vector2(0, 0);
 
             var bg = topBar.GetComponent<Image>();
-            bg.color = new Color(0.04f, 0.06f, 0.08f, 0.92f);
+            bg.color = PanelColor;
+
+            var topAccent = new GameObject("TopBarAccent", typeof(RectTransform), typeof(Image));
+            topAccent.transform.SetParent(topBar.transform, false);
+            var accentRt = topAccent.GetComponent<RectTransform>();
+            accentRt.anchorMin = new Vector2(0, 0);
+            accentRt.anchorMax = new Vector2(1, 0);
+            accentRt.pivot = new Vector2(0.5f, 0);
+            accentRt.anchoredPosition = Vector2.zero;
+            accentRt.sizeDelta = new Vector2(0, 3);
+            topAccent.GetComponent<Image>().color = ActiveTabColor;
 
             moneyText = MakeLabel(topBar, "Money", new Vector2(24, 0), new Vector2(260, 26));
             moneyText.fontSize = 16;
+            moneyText.color = AccentGold;
             AnchorLeft(moneyText.rectTransform);
             moneyRt = moneyText.rectTransform;
 
@@ -342,7 +376,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
             xpText = MakeLabel(topBar, "XP", new Vector2(696, 0), new Vector2(130, 26));
             xpText.fontSize = 13;
-            xpText.color = new Color(0.6f, 1f, 0.6f);
+            xpText.color = AccentMint;
             AnchorLeft(xpText.rectTransform);
             xpRt = xpText.rectTransform;
 
@@ -364,7 +398,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             rt.sizeDelta = new Vector2(640, 300);
 
             var bg = menuPanel.GetComponent<Image>();
-            bg.color = new Color(0.05f, 0.07f, 0.09f, 0.95f);
+            bg.color = PanelColor;
 
             var tabBar = new GameObject("TabBar", typeof(RectTransform));
             tabBar.transform.SetParent(menuPanel.transform, false);
@@ -396,6 +430,16 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 InactiveTabColor, "SYSTÈME", () => SelectTab(MenuTab.System));
 
             menuPanel.SetActive(false);
+        }
+
+        private void ToggleWeather(WeatherType weather)
+        {
+            WeatherController.Instance?.ToggleWeather(weather);
+        }
+
+        private bool IsWeatherEnabled(WeatherType weather)
+        {
+            return WeatherController.Instance != null && WeatherController.Instance.IsEnabled(weather);
         }
 
         private void SetTimeOfDay(TimeOfDayMode mode)
@@ -735,6 +779,39 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 menuRows.Count);
             menuRows.Add(nightRow);
 
+            var rainRow = CreateActionRow(
+                "System_Rain",
+                "Pluie",
+                IsWeatherEnabled(WeatherType.Rain) ? "Activée · cumulable" : "Désactivée",
+                false,
+                true,
+                IsWeatherEnabled(WeatherType.Rain) ? "DÉSACTIVER" : "ACTIVER",
+                () => ToggleWeather(WeatherType.Rain),
+                menuRows.Count);
+            menuRows.Add(rainRow);
+
+            var fogRow = CreateActionRow(
+                "System_Fog",
+                "Brouillard",
+                IsWeatherEnabled(WeatherType.Fog) ? "Activé · cumulable" : "Désactivé",
+                false,
+                true,
+                IsWeatherEnabled(WeatherType.Fog) ? "DÉSACTIVER" : "ACTIVER",
+                () => ToggleWeather(WeatherType.Fog),
+                menuRows.Count);
+            menuRows.Add(fogRow);
+
+            var stormRow = CreateActionRow(
+                "System_Storm",
+                "Orage",
+                IsWeatherEnabled(WeatherType.Storm) ? "Activé · cumulable" : "Désactivé",
+                false,
+                true,
+                IsWeatherEnabled(WeatherType.Storm) ? "DÉSACTIVER" : "ACTIVER",
+                () => ToggleWeather(WeatherType.Storm),
+                menuRows.Count);
+            menuRows.Add(stormRow);
+
             var saveRow = CreateActionRow(
                 "System_Save",
                 "Sauvegarder la partie",
@@ -968,7 +1045,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (next == null) return;
 
             bool canUpgrade = pm.CanUpgradeShop();
-            string label = $"{next.name} → {next.maxWorkbenches} établis · {next.maxTechnicians} techs";
+            string label = $"{next.name} → {next.maxWorkbenches} établis · {next.maxTechnicians} techs · {next.waitingSeatCount} sièges";
             string price = $"Rép. {next.reputationRequired} | {FormatMoney(next.cost)}";
             var row = CreateActionRow("Shop_Next", label, price, false, canUpgrade,
                 "Agrandir", () => pm.UpgradeShop(), menuRows.Count);
@@ -1221,7 +1298,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             var priceLabel = MakeLabel(row, "Price", new Vector2(70, 0), new Vector2(90, 30));
             priceLabel.text = price;
             priceLabel.fontSize = 13;
-            priceLabel.color = new Color(1f, 0.85f, 0.4f);
+            priceLabel.color = AccentGold;
             priceLabel.alignment = TextAlignmentOptions.Left;
 
             if (locked)
@@ -1233,7 +1310,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
 
             MakeButton(row, "Action", new Vector2(220, 0), new Vector2(180, 36),
-                canAfford ? new Color(0.15f, 0.6f, 0.8f) : new Color(0.22f, 0.28f, 0.34f),
+                canAfford ? ActiveTabColor : InactiveTabColor,
                 buttonText, () => ArmAction(rowName, label, price, buttonText, canAfford, onClick));
             var labelGo = row.transform.Find("Action").GetComponentInChildren<TextMeshProUGUI>();
             if (labelGo != null) labelGo.fontSize = 11;

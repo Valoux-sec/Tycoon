@@ -30,6 +30,7 @@ namespace ElectronicsRepairTycoon.Systems
         private readonly HashSet<string> badgeIds = new HashSet<string>();
         private readonly HashSet<string> encyclopediaDeviceIds = new HashSet<string>();
         private readonly List<ReviewEntry> reviewHistory = new List<ReviewEntry>();
+        private readonly List<string> contractIterationBuffer = new List<string>();
 
         private float workshopSatisfaction = 0.72f;
         private float qualityScore = 0.7f;
@@ -337,7 +338,7 @@ namespace ElectronicsRepairTycoon.Systems
             int waiting = customerManager != null ? customerManager.GetActiveCustomers().Count : 0;
             int freeBenches = 0;
             int busyBenches = 0;
-            foreach (var bench in FindObjectsByType<ElectronicsRepairTycoon.Buildings.Building>(FindObjectsInactive.Exclude))
+            foreach (var bench in ElectronicsRepairTycoon.Buildings.Building.ActiveBuildings)
             {
                 if (bench == null || !bench.IsUnlocked) continue;
                 if (bench.ActiveJob == null) freeBenches++; else busyBenches++;

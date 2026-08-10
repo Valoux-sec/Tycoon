@@ -18,19 +18,25 @@ namespace ElectronicsRepairTycoon.Buildings
         [SerializeField] private BuildingData buildingData;
         [SerializeField] private string buildingId = "bench_main";
 
-        [Header("Reception")]
-        [Tooltip("Speed factor applied to repairs while no cashier is hired: the technician handles the customer intake themselves.")]
-        [SerializeField] private float noCashierSpeedPenalty = 0.6f;
-
         [Header("Runtime State")]
         [SerializeField] private bool isUnlocked = true;
 
         private RepairJob activeJob = null;
+        private RepairJob completedJob = null;
         private string assignedEmployeeId = null;
         private WorkbenchDef workbenchTier = null;
 
+        // True while the assigned technician is physically standing at the bench. The
+        // repair timer only progresses while he is present, so a repair never starts
+        // before he arrives at the bench (he may be walking back from the counter).
+        // Defaults to true so benches without a TechnicianVisual keep working as before.
+        private bool isTechnicianPresent = true;
+
         // Fast lookup of customers whose devices are currently being repaired on any bench.
-        private static HashSet<string> customersInRepair = new HashSet<string>();
+        private static readonly HashSet<string> customersInRepair = new HashSet<string>();
+        private static readonly List<Building> activeBuildings = new List<Building>();
+
+        public static IReadOnlyList<Building> ActiveBuildings => activeBuildings;
 
         // Custom events for UI updates
         public event Action<Building> OnWorkstationStateChanged;
@@ -42,6 +48,7 @@ namespace ElectronicsRepairTycoon.Buildings
         public BuildingData Data => buildingData;
         public bool IsUnlocked => isUnlocked;
         public RepairJob ActiveJob => activeJob;
+        public RepairJob CompletedJob => completedJob;
         public double LastCompletedPayout { get; private set; }
         public RepairJob PendingQuote => activeJob;
         public string AssignedEmployeeId => assignedEmployeeId;
@@ -49,6 +56,26 @@ namespace ElectronicsRepairTycoon.Buildings
 
         /// <summary>Overrides the serialized buildingId at runtime (used when created procedurally).</summary>
         public void SetBuildingId(string id) { buildingId = id; }
+
+        /// <summary>
+        /// Called by the technician visual every frame to report whether its technician
+        /// is physically present at the bench. The repair timer pauses while he is away.
+        /// </summary>
+        public void SetTechnicianPresent(bool present)
+        {
+            isTechnicianPresent = present;
+        }
+
+        private void OnEnable()
+        {
+            if (!activeBuildings.Contains(this))
+                activeBuildings.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            activeBuildings.Remove(this);
+        }
 
         private void Start()
         {
@@ -66,6 +93,7 @@ namespace ElectronicsRepairTycoon.Buildings
 
         private void OnDestroy()
         {
+            activeBuildings.Remove(this);
             if (TimeManager.Instance != null)
             {
                 TimeManager.Instance.UnregisterTickable(this);
@@ -117,6 +145,14 @@ namespace ElectronicsRepairTycoon.Buildings
                 }
             }
 
+            // The repair only progresses while the assigned technician is at the bench.
+            // Claiming a job is still allowed while he walks (the job waits for him), but
+            // the repair time and the progress donut only run once he has arrived.
+            if (!isTechnicianPresent)
+            {
+                return;
+            }
+
             // Calculate total speed multiplier
             float totalSpeedModifier = 1.0f;
 
@@ -140,14 +176,6 @@ namespace ElectronicsRepairTycoon.Buildings
             if (workbenchTier != null)
             {
                 totalSpeedModifier += (workbenchTier.speedMultiplier - 1.0f);
-            }
-
-            // 4. Reception penalty: without a hired cashier the technician has to
-            //    handle the customer intake (reception) himself, so repairs slow down.
-            bool cashierHired = CashierManager.Instance != null && CashierManager.Instance.IsIntakeRequired();
-            if (!cashierHired && noCashierSpeedPenalty < 1f)
-            {
-                totalSpeedModifier *= noCashierSpeedPenalty;
             }
 
             // Clamp speed so a negative or zero multiplier cannot halt or reverse progress.
@@ -208,7 +236,10 @@ namespace ElectronicsRepairTycoon.Buildings
         }
 
         /// <summary>
-        /// Completes the assigned repair job, adds payouts, and clears the bench.
+        /// Completes the assigned repair job: the device is fixed, the customer is flagged
+        /// as awaiting checkout (payment), and the bench frees up. The payout itself is
+        /// applied by <see cref="CompleteCheckout"/> once the cashier (or the technician
+        /// acting as cashier when none is hired) has taken the payment at the counter.
         /// </summary>
         private void CompleteRepair()
         {
@@ -217,16 +248,52 @@ namespace ElectronicsRepairTycoon.Buildings
             activeJob.state = RepairState.Completed;
             Debug.Log($"[Dbg][Repair] {BuildingId} CompleteRepair job {activeJob.jobId} ({activeJob.deviceDataId}) for customer {activeJob.customerId}");
 
+            // The customer is no longer "in repair": they now wait to pay. Keeping them
+            // out of customersInRepair prevents this bench (or another) from claiming
+            // them again; isCheckoutPending gates the rest.
+            if (!string.IsNullOrEmpty(activeJob.customerId))
+            {
+                customersInRepair.Remove(activeJob.customerId);
+            }
+
+            var customer = CustomerManager.Instance != null
+                ? CustomerManager.Instance.GetCustomerById(activeJob.customerId)
+                : null;
+            if (customer != null)
+                customer.isCheckoutPending = true;
+
+            completedJob = activeJob;
+            activeJob = null;
+
+            OnWorkstationStateChanged?.Invoke(this);
+            // Payout, customer removal and OnRepairCompleted are deliberately deferred to
+            // CompleteCheckout(). OnRepairProgressChanged is also NOT fired here — the
+            // completion animation was already triggered by the final progress event.
+        }
+
+        /// <summary>
+        /// Called by CashierManager when the customer's checkout (payment) is complete.
+        /// Applies the payout and FX, then removes the customer so they leave the shop.
+        /// </summary>
+        public void CompleteCheckout(string customerId)
+        {
+            if (completedJob == null || completedJob.customerId != customerId) return;
+
+            RepairJob job = completedJob;
+            completedJob = null;
+
+            Debug.Log($"[Dbg][Repair] {BuildingId} CompleteCheckout job {job.jobId} ({job.deviceDataId}) for customer {customerId}");
+
             // Fetch device details
             DeviceData device = null;
             if (CustomerManager.Instance != null)
             {
-                device = CustomerManager.Instance.FindDeviceDataByName(activeJob.deviceDataId);
+                device = CustomerManager.Instance.FindDeviceDataByName(job.deviceDataId);
             }
 
-            double payout = activeJob.quotedPrice > 0d ? activeJob.quotedPrice : activeJob.repairPrice;
+            double payout = job.quotedPrice > 0d ? job.quotedPrice : job.repairPrice;
             var customer = CustomerManager.Instance != null
-                ? CustomerManager.Instance.GetCustomerById(activeJob.customerId)
+                ? CustomerManager.Instance.GetCustomerById(job.customerId)
                 : null;
             double baseMaterialCost = 0.0;
             if (device != null)
@@ -240,11 +307,11 @@ namespace ElectronicsRepairTycoon.Buildings
 
             // Deduct material cost from the payout rather than requiring upfront funds.
             // Cap the cost so the player always earns a net profit and never gets soft-locked.
-            double materialCost = activeJob.materialCost > 0d
-                ? activeJob.materialCost
+            double materialCost = job.materialCost > 0d
+                ? job.materialCost
                 : baseMaterialCost;
             materialCost = Math.Min(materialCost, billedPayout * 0.5);
-            activeJob.materialCost = materialCost;
+            job.materialCost = materialCost;
             double netPayout = billedPayout - materialCost;
 
             int xpReward = device != null ? device.xpReward : 15;
@@ -304,26 +371,16 @@ namespace ElectronicsRepairTycoon.Buildings
                     device.category,
                     qualityModifier,
                     customer != null ? customer.satisfaction : 1f,
-                    activeJob.deviceDataId);
+                    job.deviceDataId);
             }
 
             LastCompletedPayout = netPayout;
 
-            // Notify visual effects before clearing the job
+            Debug.Log($"Checkout complete! Earned {netPayout}€ (parts cost {materialCost}€), +{reputationReward:F1} Reputation, +{xpReward} XP.");
+
+            // Notify visual effects now that the money is actually collected
             OnAnyRepairCompleted?.Invoke(this);
             OnRepairCompleted?.Invoke(this);
-
-            // Clear bench
-            if (!string.IsNullOrEmpty(activeJob.customerId))
-            {
-                customersInRepair.Remove(activeJob.customerId);
-            }
-            activeJob = null;
-            OnWorkstationStateChanged?.Invoke(this);
-            // Don't fire OnRepairProgressChanged here — it would interrupt the completion
-            // animation (green glow + fade) that was just triggered by the final progress event.
-            // The next job's AssignJob() will fire its own OnRepairProgressChanged when it starts.
-            Debug.Log($"Repair complete! Earned {netPayout}€ (parts cost {materialCost}€), +{reputationReward:F1} Reputation, +{xpReward} XP.");
         }
 
         /// <summary>
@@ -352,15 +409,27 @@ namespace ElectronicsRepairTycoon.Buildings
                 (EmployeeManager.Instance != null && EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId) != null);
             if (!hasValidTechnician) return;
 
+            // When no cashier is hired, the technician handles the reception himself: his
+            // bench must not claim a new customer while he is at the counter doing an
+            // intake or a checkout (otherwise he would be pulled away from the counter).
+            if (CashierManager.Instance != null && CashierManager.Instance.IsEmployeeBusy(assignedEmployeeId))
+                return;
+
+            // Same rule, covering the window before the checkout is even assigned: in
+            // no-cashier mode the pending checkout must be collected by this bench's
+            // technician before the bench starts a new repair. With a hired cashier the
+            // checkout and the next repair can run in parallel.
+            if (completedJob != null && (CashierManager.Instance == null || !CashierManager.Instance.IsIntakeRequired()))
+                return;
+
             // Fast path: no client has physically reached the counter yet, so no job can
             // be claimed by this bench. Avoids scanning the whole queue on every tick.
             if (ClientVisual.CustomersAtCounter.Count == 0)
                 return;
 
-            // With hired cashiers, repairs only start once the cashier has completed the
-            // customer's intake (device handed off from reception to the technician).
-            bool intakeRequired = CashierManager.Instance != null && CashierManager.Instance.IsIntakeRequired();
-
+            // Reception intake is always part of the flow: a hired cashier handles it,
+            // otherwise the technician does it himself at the counter. A bench never
+            // claims a customer whose intake has not completed yet.
             var customers = CustomerManager.Instance.GetActiveCustomers();
             foreach (var cust in customers)
             {
@@ -368,12 +437,16 @@ namespace ElectronicsRepairTycoon.Buildings
                 if (IsCustomerInRepair(cust.id))
                     continue;
 
+                // Skip customers still being processed (intake) or waiting to pay (checkout).
+                if (cust.isInIntake || cust.isCheckoutPending)
+                    continue;
+
                 // Repairs only start once the client has physically reached the counter/waiting area.
                 if (!ClientVisual.CustomersAtCounter.Contains(cust.id))
                     continue;
 
-                // A bench never claims a customer still being processed by the cashier.
-                if (intakeRequired && !cust.isIntakeComplete)
+                // The reception intake (cashier or technician) must be complete first.
+                if (!cust.isIntakeComplete)
                     continue;
 
                 // Look for an available device they brought
@@ -425,6 +498,7 @@ namespace ElectronicsRepairTycoon.Buildings
         private void ResetRuntimeState()
         {
             activeJob = null;
+            completedJob = null;
             assignedEmployeeId = null;
             isUnlocked = true;
             OnWorkstationStateChanged?.Invoke(this);
@@ -471,6 +545,28 @@ namespace ElectronicsRepairTycoon.Buildings
                     diagnosticConfidence = activeJob.diagnosticConfidence,
                     quoteAccepted = activeJob.quoteAccepted,
                     state = (int)activeJob.state
+                });
+            }
+
+            if (completedJob != null)
+            {
+                bState.checkoutJobId = completedJob.jobId;
+                saveData.activeJobs.RemoveAll(j => j.jobId == completedJob.jobId);
+                saveData.activeJobs.Add(new RepairJobSaveState
+                {
+                    jobId = completedJob.jobId,
+                    customerId = completedJob.customerId,
+                    deviceDataId = completedJob.deviceDataId,
+                    baseRepairTime = completedJob.baseRepairTime,
+                    remainingRepairTime = completedJob.remainingRepairTime,
+                    repairPrice = completedJob.repairPrice,
+                    quotedPrice = completedJob.quotedPrice,
+                    materialCost = completedJob.materialCost,
+                    requiredPartId = completedJob.requiredPartId,
+                    diagnosticSummary = completedJob.diagnosticSummary,
+                    diagnosticConfidence = completedJob.diagnosticConfidence,
+                    quoteAccepted = completedJob.quoteAccepted,
+                    state = (int)RepairState.Completed
                 });
             }
 
@@ -527,6 +623,29 @@ namespace ElectronicsRepairTycoon.Buildings
                 else
                 {
                     activeJob = null;
+                }
+
+                // Restore a job that completed before the save (awaiting checkout). The
+                // customer is flagged isCheckoutPending by CustomerManager.LoadState, so
+                // CashierManager can resume the checkout on the next tick.
+                completedJob = null;
+                if (!string.IsNullOrEmpty(state.checkoutJobId))
+                {
+                    var cjState = activeJobs.Find(j => j.jobId == state.checkoutJobId);
+                    if (cjState != null)
+                    {
+                        completedJob = new RepairJob(cjState.jobId, cjState.customerId, cjState.deviceDataId, cjState.baseRepairTime, cjState.repairPrice)
+                        {
+                            remainingRepairTime = cjState.remainingRepairTime,
+                            quotedPrice = cjState.quotedPrice > 0d ? cjState.quotedPrice : cjState.repairPrice,
+                            materialCost = Math.Max(0d, cjState.materialCost),
+                            requiredPartId = cjState.requiredPartId,
+                            diagnosticSummary = string.IsNullOrEmpty(cjState.diagnosticSummary) ? "Diagnostic initial en attente" : cjState.diagnosticSummary,
+                            diagnosticConfidence = cjState.diagnosticConfidence > 0f ? cjState.diagnosticConfidence : 0.5f,
+                            quoteAccepted = cjState.quoteAccepted || cjState.quotedPrice <= 0d,
+                            state = RepairState.Completed
+                        };
+                    }
                 }
 
                 // ProgressionManager (order 10) restores workbench levels before Buildings

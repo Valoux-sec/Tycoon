@@ -42,7 +42,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             // Subscribe to repair completion to advance the client queue.
             // Benches created at runtime (purchased workbenches) call RegisterBench() themselves.
-            var buildings = FindObjectsByType<Buildings.Building>();
+            var buildings = Buildings.Building.ActiveBuildings;
             foreach (var b in buildings)
             {
                 RegisterBench(b);
@@ -102,7 +102,7 @@ namespace ElectronicsRepairTycoon.Systems
                 return;
             }
 
-            foreach (var bench in FindObjectsByType<Buildings.Building>(FindObjectsInactive.Include))
+            foreach (var bench in Buildings.Building.ActiveBuildings)
             {
                 RegisterBench(bench);
             }
@@ -183,7 +183,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             int availableBenches = 0;
             var hired = EmployeeManager.Instance.GetHiredEmployees();
-            var benches = FindObjectsByType<Buildings.Building>(FindObjectsInactive.Exclude);
+            var benches = Buildings.Building.ActiveBuildings;
             foreach (var bench in benches)
             {
                 if (bench == null || !bench.IsUnlocked || bench.ActiveJob != null) continue;
@@ -203,6 +203,10 @@ namespace ElectronicsRepairTycoon.Systems
             int readyCustomers = 0;
             foreach (var customer in CustomerManager.Instance.GetActiveCustomers())
             {
+                // A customer awaiting checkout occupies the counter but is NOT ready for a
+                // new repair: they are leaving, not starting a job. Don't count them as a
+                // "ready" customer or the queue would stall when a bench frees up.
+                if (customer.isCheckoutPending) continue;
                 if (!Building.IsCustomerInRepair(customer.id) && ClientVisual.CustomersAtCounter.Contains(customer.id))
                     readyCustomers++;
             }
@@ -353,7 +357,7 @@ namespace ElectronicsRepairTycoon.Systems
                 // Re-apply this assignment on every synchronization. A fresh profile resets
                 // Building state after WorkshopVisualBridge.Start(), so only assigning when the
                 // visual is first created leaves the bench unstaffed and prevents auto-repair.
-                var firstBench = FindAnyObjectByType<Buildings.Building>();
+                var firstBench = Buildings.Building.ActiveBuildings.Count > 0 ? Buildings.Building.ActiveBuildings[0] : null;
                 if (firstBench != null && firstBench.AssignedEmployeeId != "free_agent")
                 {
                     firstBench.SetAssignedEmployee("free_agent");
@@ -375,7 +379,7 @@ namespace ElectronicsRepairTycoon.Systems
                 // Free_agent placeholder: make sure its bench is released for real employees
                 if (id == "free_agent")
                 {
-                    var benches = FindObjectsByType<Buildings.Building>();
+                    var benches = Buildings.Building.ActiveBuildings;
                     foreach (var b in benches)
                     {
                         if (b.AssignedEmployeeId == "free_agent")
@@ -420,7 +424,7 @@ namespace ElectronicsRepairTycoon.Systems
             string benchId = EmployeeManager.Instance?.GetBenchAssignedToEmployee(emp.id);
             if (!string.IsNullOrEmpty(benchId))
             {
-                var allBenches = FindObjectsByType<Buildings.Building>();
+                var allBenches = Buildings.Building.ActiveBuildings;
                 foreach (var b in allBenches)
                 {
                     if (b.BuildingId == benchId) { assignedBench = b; break; }
@@ -483,7 +487,7 @@ namespace ElectronicsRepairTycoon.Systems
 
                 if (!instantiatedCashiers.ContainsKey(emp.id))
                 {
-                    Vector3 offset = new Vector3(0.35f + cashierIndex * 0.65f, 0f, 0.5f);
+                    Vector3 offset = new Vector3(-0.55f + cashierIndex * 0.55f, 0f, 1.5f);
                     SpawnCashierVisual(emp, offset);
                 }
                 cashierIndex++;
@@ -518,7 +522,7 @@ namespace ElectronicsRepairTycoon.Systems
                 cashierGO = new GameObject($"Cashier_{emp.employeeName}", typeof(CashierVisual));
                 cashierGO.transform.SetParent(transform);
 
-                var model = ModelGenerator.CreateChibiCharacter(true);
+                var model = ModelGenerator.CreateChibiCharacter(false, false, true);
                 model.transform.SetParent(cashierGO.transform);
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.Euler(0, 180, 0);
@@ -535,7 +539,7 @@ namespace ElectronicsRepairTycoon.Systems
             // Spawn near the counter; CashierVisual repositions to the counter every frame.
             var layout = WorkshopLayout.Instance;
             Vector3 spawnPos = layout != null && layout.counterPoint != null
-                ? layout.counterPoint.position + new Vector3(0.5f, 0f, 0.9f)
+                ? layout.counterPoint.position + new Vector3(0f, 0f, 1.5f)
                 : new Vector3(-2f, 0f, 2f);
             spawnPos.y = 0f;
             cashierGO.transform.position = spawnPos;
@@ -544,39 +548,5 @@ namespace ElectronicsRepairTycoon.Systems
             cashierGO.AddComponent<OcclusionTarget>();
             // OcclusionTarget self-registers with OcclusionManager on Start().
         }
-
-        #region Procedural Sprite fallbacks if none are in assets
-
-        private Sprite CreateProceduralCircleSprite()
-        {
-            Texture2D tex = new Texture2D(32, 32);
-            for (int y = 0; y < 32; y++)
-            {
-                for (int x = 0; x < 32; x++)
-                {
-                    float dist = Vector2.Distance(new Vector2(x, y), new Vector2(16, 16));
-                    tex.SetPixel(x, y, dist < 14f ? Color.white : Color.clear);
-                }
-            }
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f));
-        }
-
-        private Sprite CreateProceduralSquareSprite()
-        {
-            Texture2D tex = new Texture2D(32, 32);
-            for (int y = 0; y < 32; y++)
-            {
-                for (int x = 0; x < 32; x++)
-                {
-                    bool inside = (x >= 4 && x <= 27 && y >= 4 && y <= 27);
-                    tex.SetPixel(x, y, inside ? Color.white : Color.clear);
-                }
-            }
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f));
-        }
-
-        #endregion
     }
 }

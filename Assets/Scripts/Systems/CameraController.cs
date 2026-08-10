@@ -299,16 +299,6 @@ namespace ElectronicsRepairTycoon.Systems
             return focus - forward * (height / drop);
         }
 
-        public void ResetPosition()
-        {
-            Vector3 euler = transform.rotation.eulerAngles;
-            targetCameraPos = FramePosition(Vector3.zero, euler.x, euler.y, 10f);
-            transform.position = targetCameraPos;
-            cam.orthographicSize = 7.5f;
-            targetOrthoSize = cam.orthographicSize;
-            dragVelocity = Vector3.zero;
-        }
-
         /// <summary>
         /// While locked, the camera ignores all pan/zoom/drag input. Used by the
         /// inspection mode so the view stays framed on the improvement being previewed.

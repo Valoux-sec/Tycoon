@@ -14,7 +14,10 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private float maxX;
         private float laneZ;
         private int direction;
+        private float wheelRotationSign = -1f;
         private float vehicleLength = DefaultVehicleLength;
+        private readonly List<Transform> wheelPivots = new List<Transform>();
+        private readonly List<float> wheelRadii = new List<float>();
 
         public void Configure(float configuredSpeed, int configuredDirection, float configuredMinX, float configuredMaxX, float configuredLaneZ, float configuredVehicleLength = DefaultVehicleLength)
         {
@@ -24,12 +27,15 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             vehicleLength = Mathf.Max(DefaultVehicleLength, configuredVehicleLength);
             maxX = Mathf.Max(configuredMinX + vehicleLength + SafetyGap, configuredMaxX);
             laneZ = configuredLaneZ;
+            wheelRotationSign = -1f;
+            CacheWheelPivots();
         }
 
         private void OnEnable()
         {
             if (!ActiveVehicles.Contains(this))
                 ActiveVehicles.Add(this);
+            CacheWheelPivots();
         }
 
         private void OnDisable()
@@ -41,6 +47,9 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             float movement = speed * Time.deltaTime;
             if (movement <= 0f || !HasClearanceAhead()) return;
+
+            if (wheelPivots.Count == 0)
+                CacheWheelPivots();
 
             var position = transform.localPosition;
             position.x += movement * direction;
@@ -56,6 +65,38 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             }
             position.z = laneZ;
             transform.localPosition = position;
+            RotateWheels(movement);
+        }
+
+        private void CacheWheelPivots()
+        {
+            wheelPivots.Clear();
+            wheelRadii.Clear();
+            var pivots = GetComponentsInChildren<Transform>(true);
+            foreach (var pivot in pivots)
+            {
+                if (pivot.name != "WheelPivot") continue;
+
+                wheelPivots.Add(pivot);
+                var wheelCore = pivot.Find("WheelCore");
+                float radius = wheelCore != null ? Mathf.Abs(wheelCore.localScale.x) * 0.5f : 0.12f;
+                wheelRadii.Add(Mathf.Max(0.04f, radius));
+            }
+        }
+
+        private void RotateWheels(float distance)
+        {
+            if (wheelPivots.Count == 0) return;
+
+            for (int i = 0; i < wheelPivots.Count; i++)
+            {
+                var pivot = wheelPivots[i];
+                if (pivot == null) continue;
+
+                float radius = i < wheelRadii.Count ? wheelRadii[i] : 0.12f;
+                float angle = distance / Mathf.Max(0.04f, radius) * Mathf.Rad2Deg;
+                pivot.Rotate(0f, 0f, angle * wheelRotationSign, Space.Self);
+            }
         }
 
         private bool HasClearanceAhead()

@@ -10,7 +10,8 @@ namespace ElectronicsRepairTycoon.Systems
     {
         Idle,
         Walking,
-        Repairing
+        Repairing,
+        AtCounter
     }
 
     public class TechnicianVisual : MonoBehaviour
@@ -37,7 +38,6 @@ namespace ElectronicsRepairTycoon.Systems
 
         // ── Cancel / job tracking ───────────────────────────────────
         private string trackedJobId;        // id of the job currently driving the donut
-        private bool didCatchUp;            // ensures catch-up runs only once after subscription
         private Building fallbackBench;     // cached free-agent fallback
 
         public TechVisualState CurrentState => currentState;
@@ -115,17 +115,15 @@ namespace ElectronicsRepairTycoon.Systems
         /// </summary>
         private void TrySubscribeToBench()
         {
-            // Resolve assigned bench. Use a fresh scene scan instead of
-            // ProductionSystem's cached list: that list is captured in Start() and may
-            // predate runtime-created benches (e.g. IsometricSetup.CreateBench), which
-            // would make the technician watch the wrong bench and never see ActiveJob.
+            // Resolve the assigned bench from the live Building registry so runtime-created
+            // workbenches are handled without a scene-wide search.
             Building bench = null;
             if (!IsFreeAgent && EmployeeManager.Instance != null)
             {
                 string assignedId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
                 if (!string.IsNullOrEmpty(assignedId))
                 {
-                    var allBenches = FindObjectsByType<Building>();
+                    var allBenches = Building.ActiveBuildings;
                     if (allBenches != null)
                     {
                         foreach (var b in allBenches)
@@ -134,7 +132,7 @@ namespace ElectronicsRepairTycoon.Systems
                         }
                     }
                     if (bench == null && (targetBench != null || progressSubscribedBench != null))
-                        Debug.Log($"[Dbg][Tech] {employeeId}: assigned bench '{assignedId}' NOT found in scene ({allBenches.Length} benches found)");
+                        Debug.Log($"[Dbg][Tech] {employeeId}: assigned bench '{assignedId}' NOT found in scene ({allBenches.Count} benches found)");
                 }
                 else if (targetBench != null || progressSubscribedBench != null)
                 {
@@ -156,8 +154,8 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 else
                 {
-                    var benches = FindObjectsByType<Building>();
-                    if (benches != null && benches.Length > 0)
+                    var benches = Building.ActiveBuildings;
+                    if (benches != null && benches.Count > 0)
                     {
                         bench = benches[0];
                         fallbackBench = bench;
@@ -174,7 +172,10 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 trackedJobId = null;
                 if (donut != null && donut.IsShown && !donut.IsCompleting)
+                {
+                    Debug.Log($"[Dbg][Donut] Tech {employeeId} hiding donut (no bench)");
                     donut.HideInstantly();
+                }
                 targetBench = null;
                 return;
             }
@@ -191,14 +192,18 @@ namespace ElectronicsRepairTycoon.Systems
             if (bench != progressSubscribedBench)
             {
                 if (progressSubscribedBench != null)
+                {
+                    // The technician no longer works the old bench: release its presence
+                    // flag so a leftover job there cannot keep ticking.
+                    progressSubscribedBench.SetTechnicianPresent(false);
                     progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
+                }
 
                 progressSubscribedBench = bench;
 
                 if (progressSubscribedBench != null)
                 {
                     progressSubscribedBench.OnRepairProgressChanged += OnProgressChanged;
-                    didCatchUp = false; // trigger catch‑up next Update
                 }
             }
         }
@@ -218,7 +223,7 @@ namespace ElectronicsRepairTycoon.Systems
                 }
             }
 
-            // If no bench found yet, try once more (e.g. ProductionSystem not ready during Start)
+            // If no bench found yet, try once more after runtime setup has completed.
             if (targetBench == null)
             {
                 if (IsFreeAgent || lastAssignedBenchId != null)
@@ -234,35 +239,64 @@ namespace ElectronicsRepairTycoon.Systems
                 }
             }
 
-            // ── 2. Catch‑up: sync donut with current bench state after subscribing ──
-            if (!didCatchUp && progressSubscribedBench != null)
+            // ── 2. Reception (intake / checkout) when no cashier is hired ──
+            // Without a cashier the technician acts as cashier: he walks to the counter
+            // to take the next customer in charge (intake) and later to collect payment
+            // (checkout). While at the counter his bench stays idle — TryAutomateJobSelection
+            // is gated on CashierManager.IsEmployeeBusy so no new job claims him away.
+            bool receptionMode = CashierManager.Instance != null && !CashierManager.Instance.IsIntakeRequired();
+            bool inIntake = receptionMode && CashierManager.Instance.IsEmployeeInIntake(employeeId);
+            bool inCheckout = receptionMode && CashierManager.Instance.IsEmployeeInCheckout(employeeId);
+            bool checkoutStandby = receptionMode && !inIntake && !inCheckout
+                && targetBench != null && targetBench.CompletedJob != null;
+
+            if (inIntake || inCheckout || checkoutStandby)
             {
-                didCatchUp = true;
-                SyncDonutWithCurrentJob();
+                // The technician is away from the bench: the repair timer must pause.
+                if (targetBench != null)
+                    targetBench.SetTechnicianPresent(false);
+
+                targetDestination = GetCounterStandPosition();
+                targetDestination.y = 0f;
+                float receptionStep = speed * Time.deltaTime;
+                transform.position = Vector3.MoveTowards(transform.position, targetDestination, receptionStep);
+
+                Vector3 receptionOffset = transform.position - targetDestination;
+                receptionOffset.y = 0f;
+                float distanceToCounter = receptionOffset.magnitude;
+
+                // Reception timers only start once the technician is physically at the
+                // counter — until then the donut stays hidden.
+                if (distanceToCounter <= 0.2f && (inIntake || inCheckout))
+                    CashierManager.Instance.MarkEmployeeReady(employeeId);
+
+                bool receptionStarted = false;
+                if (inIntake)
+                    receptionStarted = CashierManager.Instance.IsEmployeeIntakeStarted(employeeId);
+                else if (inCheckout)
+                    receptionStarted = CashierManager.Instance.IsEmployeeCheckoutStarted(employeeId);
+
+                if (inIntake)
+                    UpdateReceptionDonut(receptionStarted, CashierManager.Instance.GetEmployeeIntakeProgress(employeeId));
+                else if (inCheckout)
+                    UpdateReceptionDonut(receptionStarted, CashierManager.Instance.GetEmployeeCheckoutProgress(employeeId));
+                else
+                    UpdateReceptionDonut(false, 0f);
+
+                if (distanceToCounter > 0.2f)
+                    SetState(TechVisualState.Walking);
+                else if (inIntake || inCheckout)
+                    SetState(TechVisualState.AtCounter);
+                else
+                    SetState(TechVisualState.Idle);
+
+                UpdateBenchDevice();
+                return;
             }
 
             // ── 3. Movement & state logic ──
             bool isRepairing = targetBench.ActiveJob != null;
             string currentJobId = isRepairing ? targetBench.ActiveJob.jobId : null;
-
-            // Job cancelled / completed and no new job took its place
-            if (trackedJobId != null && currentJobId == null)
-            {
-                if (donut != null && donut.IsShown && !donut.IsCompleting)
-                {
-                    Debug.Log($"[Dbg][Tech] {employeeId}: job {trackedJobId} ended (cancel/complete), hiding donut");
-                    donut.HideInstantly();
-                }
-            }
-            // New job (or first job) started. Interrupt any lingering completion animation.
-            else if (currentJobId != null && currentJobId != trackedJobId)
-            {
-                if (donut != null)
-                {
-                    Debug.Log($"[Dbg][Tech] {employeeId}: new job {currentJobId} detected, showing donut");
-                    donut.Show();
-                }
-            }
 
             trackedJobId = currentJobId;
 
@@ -313,6 +347,34 @@ namespace ElectronicsRepairTycoon.Systems
                 SetState(TechVisualState.Idle);
             }
 
+            // ── 4. Bench presence & donut ──
+            // The technician is "present" at the bench only when he is physically there
+            // (or idle at it with no job to walk to). While he walks to or away from the
+            // bench the repair timer pauses and the donut stays hidden; it catches up with
+            // the current job progress as soon as he arrives.
+            bool isAtBench = distanceToTarget <= 0.2f;
+            targetBench.SetTechnicianPresent(isAtBench);
+
+            if (currentJobId != null)
+            {
+                if (isAtBench && donut != null && !donut.IsShown && !donut.IsCompleting)
+                {
+                    Debug.Log($"[Dbg][Donut] Tech {employeeId} showing repair donut (arrived at bench, job {currentJobId})");
+                    donut.Show();
+                    SyncDonutWithCurrentJob();
+                }
+                else if (!isAtBench && donut != null && donut.IsShown && !donut.IsCompleting)
+                {
+                    Debug.Log($"[Dbg][Donut] Tech {employeeId} hiding repair donut (walking)");
+                    donut.HideInstantly();
+                }
+            }
+            else if (donut != null && donut.IsShown && !donut.IsCompleting)
+            {
+                Debug.Log($"[Dbg][Donut] Tech {employeeId} hiding repair donut (job ended)");
+                donut.HideInstantly();
+            }
+
             UpdateBenchDevice();
         }
 
@@ -351,7 +413,10 @@ namespace ElectronicsRepairTycoon.Systems
                 // No job — hide the donut just in case
                 trackedJobId = null;
                 if (donut.IsShown)
+                {
+                    Debug.Log($"[Dbg][Donut] Tech {employeeId} hiding donut (sync, no job)");
                     donut.HideInstantly();
+                }
             }
         }
 
@@ -379,6 +444,9 @@ namespace ElectronicsRepairTycoon.Systems
                     case TechVisualState.Repairing:
                         animatorState = CharAnimState.Repair;
                         break;
+                    case TechVisualState.AtCounter:
+                        animatorState = CharAnimState.Repair;
+                        break;
                 }
 
                 if (animator.State != animatorState)
@@ -387,12 +455,44 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (newState == TechVisualState.Idle && donut != null && donut.IsShown && !donut.IsCompleting)
             {
-                Debug.Log($"[TechnicianVisual] Hiding donut for {employeeId} on Idle state.");
+                Debug.Log($"[Dbg][Donut] Tech {employeeId} hiding donut (Idle)");
                 donut.HideInstantly();
             }
         }
 
         // ── Device icon helpers ──────────────────────────────────────
+
+        private Vector3 GetCounterStandPosition()
+        {
+            if (WorkshopLayout.Instance == null || WorkshopLayout.Instance.counterPoint == null)
+                return transform.position;
+            Vector3 counterPos = WorkshopLayout.Instance.counterPoint.position;
+            counterPos.y = 0f;
+            return counterPos + new Vector3(0f, 0f, 1.5f);
+        }
+
+        private void UpdateReceptionDonut(bool active, float progress)
+        {
+            if (donut == null) return;
+            if (active)
+            {
+                if (!donut.IsShown && !donut.IsCompleting)
+                {
+                    Debug.Log($"[Dbg][Donut] Tech {employeeId} showing reception donut");
+                    donut.Show();
+                }
+                if (donut.IsShown)
+                    donut.SetProgress(Mathf.Clamp01(progress));
+            }
+            else
+            {
+                if (donut.IsShown && !donut.IsCompleting)
+                {
+                    Debug.Log($"[Dbg][Donut] Tech {employeeId} hiding reception donut");
+                    donut.HideInstantly();
+                }
+            }
+        }
 
         private Vector3 GetBenchStandPosition(Building bench)
         {
@@ -485,6 +585,7 @@ namespace ElectronicsRepairTycoon.Systems
             // ── Job just completed → trigger completion animation ─────
             if (pct >= 1f && !donut.IsCompleting)
             {
+                Debug.Log($"[Dbg][Donut] Tech {employeeId} repair donut complete");
                 donut.Complete();
                 return; // don't overwrite the completion with SetProgress
             }
@@ -509,7 +610,10 @@ namespace ElectronicsRepairTycoon.Systems
         private void OnDestroy()
         {
             if (progressSubscribedBench != null)
+            {
+                progressSubscribedBench.SetTechnicianPresent(false);
                 progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
+            }
 
             // Clean up any leftover bench device model
             if (benchDeviceModel != null)

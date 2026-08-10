@@ -71,15 +71,21 @@ namespace ElectronicsRepairTycoon.Systems
             // Counter may move when the shop upgrades — re-resolve each frame.
             ResolveStandPosition();
 
-            bool busy = CashierManager.Instance.IsCashierBusy(cashierId);
-            float progress = busy ? CashierManager.Instance.GetCashierIntakeProgress(cashierId) : 0f;
+            bool inIntake = CashierManager.Instance.IsEmployeeInIntake(cashierId);
+            bool inCheckout = CashierManager.Instance.IsEmployeeInCheckout(cashierId);
+            bool busy = inIntake || inCheckout;
+            float progress = 0f;
+            if (inIntake)
+                progress = CashierManager.Instance.GetEmployeeIntakeProgress(cashierId);
+            else if (inCheckout)
+                progress = CashierManager.Instance.GetEmployeeCheckoutProgress(cashierId);
 
             // Donut sync (transition-based logs only).
             if (busy && donut != null)
             {
                 if (!donut.IsShown && !donut.IsCompleting)
                 {
-                    Debug.Log($"[Dbg][Donut] Cashier {cashierId} showing intake donut");
+                    Debug.Log($"[Dbg][Donut] Cashier {cashierId} showing reception donut");
                     donut.Show();
                 }
                 if (donut.IsShown)
@@ -87,7 +93,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else if (donut != null && donut.IsShown && !donut.IsCompleting)
             {
-                Debug.Log($"[Dbg][Donut] Cashier {cashierId} hiding intake donut");
+                Debug.Log($"[Dbg][Donut] Cashier {cashierId} hiding reception donut");
                 donut.HideInstantly();
             }
 
@@ -97,6 +103,10 @@ namespace ElectronicsRepairTycoon.Systems
             Vector3 horizontal = transform.position - targetDestination;
             horizontal.y = 0f;
             float dist = horizontal.magnitude;
+
+            // Reception timers only start once the cashier is physically behind the counter.
+            if (dist <= 0.2f && busy)
+                CashierManager.Instance.MarkEmployeeReady(cashierId);
 
             if (dist > 0.2f)
                 SetState(CashierVisualState.Walking);
