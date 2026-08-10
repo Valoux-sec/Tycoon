@@ -391,11 +391,6 @@ namespace ElectronicsRepairTycoon.Save
                 EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
             }
 
-            if (ProductionSystem.Instance != null)
-            {
-                ProductionSystem.Instance.FindActiveBuildings();
-            }
-
             if (IsometricSetup.Instance != null)
             {
                 IsometricSetup.Instance.RestoreSavedWorkbenchPositions();

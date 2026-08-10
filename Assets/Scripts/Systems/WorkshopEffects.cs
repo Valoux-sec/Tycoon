@@ -15,7 +15,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Start()
         {
-            var benches = FindObjectsByType<Building>();
+            var benches = Building.ActiveBuildings;
             foreach (var bench in benches)
             {
                 RegisterBench(bench);

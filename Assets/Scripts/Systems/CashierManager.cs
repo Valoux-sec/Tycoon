@@ -187,10 +187,6 @@ namespace ElectronicsRepairTycoon.Systems
             return false;
         }
 
-        // Legacy accessors kept for compatibility.
-        public bool IsCashierBusy(string cashierId) => IsEmployeeInIntake(cashierId);
-        public float GetCashierIntakeProgress(string cashierId) => GetEmployeeIntakeProgress(cashierId);
-
         public void Tick(float deltaTime)
         {
             // Checkout has priority over intake: a customer whose device is fixed must
@@ -442,7 +438,7 @@ namespace ElectronicsRepairTycoon.Systems
         /// </summary>
         private bool HasIdleStaffedBench()
         {
-            foreach (var bench in FindObjectsByType<Building>())
+            foreach (var bench in Building.ActiveBuildings)
             {
                 if (bench == null || !bench.IsUnlocked || bench.ActiveJob != null) continue;
                 string employeeId = bench.AssignedEmployeeId;
@@ -467,7 +463,7 @@ namespace ElectronicsRepairTycoon.Systems
         private Building FindBenchById(string benchId)
         {
             if (string.IsNullOrEmpty(benchId)) return null;
-            foreach (var bench in FindObjectsByType<Building>())
+            foreach (var bench in Building.ActiveBuildings)
             {
                 if (bench != null && bench.BuildingId == benchId) return bench;
             }
@@ -476,7 +472,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private Building FindFreeAgentBench()
         {
-            foreach (var bench in FindObjectsByType<Building>())
+            foreach (var bench in Building.ActiveBuildings)
             {
                 if (bench != null && bench.AssignedEmployeeId == "free_agent") return bench;
             }
@@ -485,7 +481,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private Building FindBenchWithCompletedJob(string customerId)
         {
-            foreach (var bench in FindObjectsByType<Building>())
+            foreach (var bench in Building.ActiveBuildings)
             {
                 if (bench == null || bench.CompletedJob == null) continue;
                 if (bench.CompletedJob.customerId == customerId) return bench;

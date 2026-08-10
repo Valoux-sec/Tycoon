@@ -106,8 +106,8 @@ namespace ElectronicsRepairTycoon.Systems
         /// <summary>Returns true only when every staffed bench is already occupied.</summary>
         private bool IsTechnicianBusy()
         {
-            var buildings = FindObjectsByType<Building>(FindObjectsInactive.Exclude);
-            if (buildings == null || buildings.Length == 0) return false;
+            var buildings = Building.ActiveBuildings;
+            if (buildings == null || buildings.Count == 0) return false;
 
             int staffedBenches = 0;
             int busyStaffedBenches = 0;

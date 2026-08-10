@@ -747,12 +747,6 @@ namespace ElectronicsRepairTycoon.Systems
             var tier = ProgressionManager.Instance?.GetWorkbenchTier("bench_1");
             if (tier != null) ModelGenerator.ApplyBenchTierColor(parent, tier.tierColor);
 
-            // Make ProductionSystem aware of this runtime-created bench. Its cached list
-            // is captured in Start() and would otherwise miss this bench, leaving
-            // technicians / UI watching a stale (wrong) bench.
-            if (ProductionSystem.Instance != null)
-                ProductionSystem.Instance.FindActiveBuildings();
-
             if (EmployeeManager.Instance != null)
                 EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
 

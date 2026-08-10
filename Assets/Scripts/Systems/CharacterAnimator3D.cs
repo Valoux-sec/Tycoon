@@ -430,20 +430,5 @@ namespace ElectronicsRepairTycoon.Systems
             if (body) body.localRotation = Quaternion.Euler(angles);
         }
 
-        public void ResetPose()
-        {
-            if (modelRoot != null) modelRoot.localPosition = modelRootOrig;
-            if (head)   { head.localPosition = headOrig; head.localRotation = headRotOrig; }
-            if (body)   body.localPosition = bodyOrig;
-            if (pelvis) pelvis.localRotation = pelvisRotOrig;
-            if (lArm)   lArm.localRotation   = lArmRotOrig;
-            if (rArm)   rArm.localRotation   = rArmRotOrig;
-            if (lLeg)   lLeg.localRotation   = lLegRotOrig;
-            if (rLeg)   rLeg.localRotation   = rLegRotOrig;
-            if (lForearm) lForearm.localRotation = lForearmRotOrig;
-            if (rForearm) rForearm.localRotation = rForearmRotOrig;
-            if (lCalf)    lCalf.localRotation    = lCalfRotOrig;
-            if (rCalf)    rCalf.localRotation    = rCalfRotOrig;
-        }
     }
 }

@@ -12,6 +12,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private const float ExteriorWidth = 40f;
         private const float RoadMinX = -19.5f;
         private const float RoadMaxX = 19.5f;
+        private const float CrossingCenterX = 8f;
         private const float RoadCenterZ = -7.70f;
         private const float RoadDepth = 5.50f;
         private const float InnerRoadEdgeZ = -4.95f;
@@ -130,9 +131,9 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (visualRoot.Find("OuterSidewalk") == null)
                 CreateCube("OuterSidewalk", new Vector3(0f, 0.04f, OuterSidewalkCenterZ), new Vector3(ExteriorWidth, 0.08f, 1.40f), new Color(0.56f, 0.58f, 0.56f));
             if (visualRoot.Find("CrossingRamp_Inner") == null)
-                CreateCube("CrossingRamp_Inner", new Vector3(0f, 0.07f, InnerRoadEdgeZ - 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.48f, 0.54f, 0.52f));
+                CreateCube("CrossingRamp_Inner", new Vector3(CrossingCenterX, 0.07f, InnerRoadEdgeZ - 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.48f, 0.54f, 0.52f));
             if (visualRoot.Find("CrossingRamp_Outer") == null)
-                CreateCube("CrossingRamp_Outer", new Vector3(0f, 0.07f, OuterRoadEdgeZ + 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.44f, 0.50f, 0.48f));
+                CreateCube("CrossingRamp_Outer", new Vector3(CrossingCenterX, 0.07f, OuterRoadEdgeZ + 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.44f, 0.50f, 0.48f));
 
             for (int i = 0; i < LampIndices.Length; i++)
             {
@@ -365,8 +366,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             for (int i = -4; i <= 4; i++)
                 CreateCrosswalkStripe("Crossing_" + i, i * 0.55f, crossingMaterial);
 
-            CreateCube("CrossingRamp_Inner", new Vector3(0f, 0.07f, InnerRoadEdgeZ - 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.48f, 0.54f, 0.52f));
-            CreateCube("CrossingRamp_Outer", new Vector3(0f, 0.07f, OuterRoadEdgeZ + 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.44f, 0.50f, 0.48f));
+            CreateCube("CrossingRamp_Inner", new Vector3(CrossingCenterX, 0.07f, InnerRoadEdgeZ - 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.48f, 0.54f, 0.52f));
+            CreateCube("CrossingRamp_Outer", new Vector3(CrossingCenterX, 0.07f, OuterRoadEdgeZ + 0.10f), new Vector3(3.20f, 0.08f, 0.22f), new Color(0.44f, 0.50f, 0.48f));
         }
 
         private void CreateRoadMarking(string name, float x, float z, Material material, float length, float width)
@@ -447,7 +448,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void CreateCrosswalkStripe(string name, float zOffset, Material material)
         {
-            CreateCube(name, new Vector3(0f, 0.038f, RoadCenterZ + zOffset), new Vector3(3.20f, 0.014f, 0.22f), material);
+            CreateCube(name, new Vector3(CrossingCenterX, 0.038f, RoadCenterZ + zOffset), new Vector3(3.20f, 0.014f, 0.22f), material);
         }
 
         private void EnsureCrosswalkStripe(string name, float zOffset, Material material)
@@ -459,7 +460,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 return;
             }
 
-            stripe.localPosition = new Vector3(0f, 0.038f, RoadCenterZ + zOffset);
+            stripe.localPosition = new Vector3(CrossingCenterX, 0.038f, RoadCenterZ + zOffset);
             stripe.localScale = new Vector3(3.20f, 0.014f, 0.22f);
         }
 
@@ -468,7 +469,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var ramp = visualRoot.Find(name);
             if (ramp == null) return;
 
-            ramp.localPosition = new Vector3(0f, 0.07f, z);
+            ramp.localPosition = new Vector3(CrossingCenterX, 0.07f, z);
             ramp.localScale = new Vector3(3.20f, 0.08f, 0.22f);
         }
 
@@ -511,7 +512,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureShopFrontLandmark();
             EnsureFacadeGlassAndEntry();
             EnsureBollardLine();
-            EnsureColorfulStreetBanners();
+            RemoveStreetBanners();
         }
 
         private void EnsureSidewalkTileGrid()
@@ -601,23 +602,13 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             }
         }
 
-        private void EnsureColorfulStreetBanners()
+        private void RemoveStreetBanners()
         {
-            Color[] colors =
-            {
-                new Color(0.12f, 0.46f, 0.72f),
-                new Color(0.95f, 0.56f, 0.16f),
-                new Color(0.20f, 0.62f, 0.40f),
-                new Color(0.78f, 0.22f, 0.28f)
-            };
-
             for (int i = 0; i < 4; i++)
             {
-                float x = -6.0f + i * 4.0f;
-                Color color = colors[i];
-                EnsureDecorCube("TycoonBannerPole_" + i, new Vector3(x, 0.92f, -3.54f), new Vector3(0.055f, 1.84f, 0.055f), new Color(0.14f, 0.16f, 0.18f));
-                EnsureDecorCube("TycoonBanner_" + i, new Vector3(x + 0.16f, 1.55f, -3.56f), new Vector3(0.30f, 0.58f, 0.035f), color);
-                EnsureDecorCube("TycoonBannerCap_" + i, new Vector3(x, 1.86f, -3.54f), new Vector3(0.16f, 0.08f, 0.16f), color);
+                DestroyExteriorObject("TycoonBannerPole_" + i);
+                DestroyExteriorObject("TycoonBanner_" + i);
+                DestroyExteriorObject("TycoonBannerCap_" + i);
             }
         }
 
@@ -656,15 +647,15 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             var inner = visualRoot.Find("TrafficLight_Inner");
             if (inner == null)
-                CreateTrafficLight("TrafficLight_Inner", new Vector3(-2.35f, 0f, InnerSidewalkCenterZ - 0.18f), 0f);
+                CreateTrafficLight("TrafficLight_Inner", new Vector3(CrossingCenterX - 2.35f, 0f, InnerSidewalkCenterZ - 0.18f), 90f);
             else
-                inner.localRotation = Quaternion.Euler(0f, 0f, 0f);
+                inner.localRotation = Quaternion.Euler(0f, 90f, 0f);
 
             var outer = visualRoot.Find("TrafficLight_Outer");
             if (outer == null)
-                CreateTrafficLight("TrafficLight_Outer", new Vector3(2.35f, 0f, OuterSidewalkCenterZ + 0.12f), 180f);
+                CreateTrafficLight("TrafficLight_Outer", new Vector3(CrossingCenterX + 2.35f, 0f, OuterSidewalkCenterZ + 0.12f), -90f);
             else
-                outer.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                outer.localRotation = Quaternion.Euler(0f, -90f, 0f);
 
             if (trafficLightPhase < 0)
                 trafficLightPhase = 0;
@@ -742,7 +733,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (visualRoot.Find("StreetSign") == null)
                 CreateStreetSign();
             EnsureMailbox();
-            EnsureParkBench();
+            RemoveParkBench();
         }
 
         private void EnsureMailbox()
@@ -755,6 +746,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             }
 
             mailbox.localPosition = new Vector3(-6.2f, 0f, -4.85f);
+            DestroyChild(mailbox, "Flag");
+            DestroyChild(mailbox, "FlagTip");
         }
 
         private void CreateMailbox()
@@ -770,41 +763,27 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateCube("Slot", mailbox.transform, new Vector3(0f, 0.92f, 0.13f), new Vector3(0.18f, 0.045f, 0.015f), dark);
             CreateCube("Dome", mailbox.transform, new Vector3(0f, 0.99f, 0f), new Vector3(0.34f, 0.05f, 0.26f), yellow);
             CreateCube("DomeTop", mailbox.transform, new Vector3(0f, 1.04f, 0f), new Vector3(0.22f, 0.06f, 0.18f), dark);
-            CreateCube("Flag", mailbox.transform, new Vector3(0.19f, 0.86f, 0f), new Vector3(0.015f, 0.22f, 0.05f), new Color(0.85f, 0.20f, 0.15f));
-            CreateCube("FlagTip", mailbox.transform, new Vector3(0.19f, 0.99f, 0.055f), new Vector3(0.015f, 0.05f, 0.09f), new Color(0.85f, 0.20f, 0.15f));
         }
 
-        private void EnsureParkBench()
+        private void RemoveParkBench()
         {
-            var bench = visualRoot.Find("ParkBench");
-            if (bench == null)
-            {
-                CreateParkBench();
-                return;
-            }
-
-            bench.localPosition = new Vector3(6.4f, 0f, -4.90f);
+            DestroyExteriorObject("ParkBench");
         }
 
-        private void CreateParkBench()
+        private void DestroyExteriorObject(string name)
         {
-            var bench = new GameObject("ParkBench");
-            bench.transform.SetParent(visualRoot, false);
-            bench.transform.localPosition = new Vector3(6.4f, 0f, -4.90f);
-            var wood = new Color(0.38f, 0.26f, 0.14f);
-            var woodDark = new Color(0.27f, 0.18f, 0.10f);
-            var metal = new Color(0.12f, 0.14f, 0.16f);
-            CreateCube("Seat", bench.transform, new Vector3(0f, 0.48f, 0f), new Vector3(1.40f, 0.10f, 0.44f), wood);
-            CreateCube("SeatSlatBack", bench.transform, new Vector3(0f, 0.56f, -0.17f), new Vector3(1.40f, 0.06f, 0.05f), woodDark);
-            CreateCube("SeatSlatFront", bench.transform, new Vector3(0f, 0.56f, 0.17f), new Vector3(1.40f, 0.06f, 0.05f), woodDark);
-            CreateCube("Backrest", bench.transform, new Vector3(0f, 0.82f, -0.24f), new Vector3(1.30f, 0.52f, 0.06f), woodDark);
-            CreateCube("ArmL", bench.transform, new Vector3(-0.66f, 0.74f, -0.02f), new Vector3(0.06f, 0.30f, 0.40f), wood);
-            CreateCube("ArmR", bench.transform, new Vector3(0.66f, 0.74f, -0.02f), new Vector3(0.06f, 0.30f, 0.40f), wood);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                CreateCube("Leg_" + side, bench.transform, new Vector3(side * 0.60f, 0.26f, 0f), new Vector3(0.07f, 0.44f, 0.06f), metal);
-                CreateCube("LegBase_" + side, bench.transform, new Vector3(side * 0.60f, 0.05f, 0f), new Vector3(0.12f, 0.08f, 0.34f), metal);
-            }
+            if (visualRoot == null) return;
+            var existing = visualRoot.Find(name);
+            if (existing != null)
+                Destroy(existing.gameObject);
+        }
+
+        private void DestroyChild(Transform parent, string name)
+        {
+            if (parent == null) return;
+            var child = parent.Find(name);
+            if (child != null)
+                Destroy(child.gameObject);
         }
 
         private void CreateStreetBin(string name, Vector3 position)

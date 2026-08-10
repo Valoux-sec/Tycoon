@@ -29,6 +29,7 @@ namespace ElectronicsRepairTycoon.Buildings
         // Track which seat indices are currently occupied
         private HashSet<int> occupiedSeats = new HashSet<int>();
         private HashSet<int> occupiedQueue = new HashSet<int>();
+        private Dictionary<string, Transform> workbenchWorkPoints = new Dictionary<string, Transform>();
 
         private bool queueInitialized;
 
@@ -209,13 +210,6 @@ namespace ElectronicsRepairTycoon.Buildings
             Debug.Log($"[Dbg][Queue] ResetQueueOccupancy({count}) -> first {limit} slots occupied");
         }
 
-        // Legacy method kept for compatibility — occupiedSeats tracking is the new approach
-        public Transform GetWaitingSeat(int index)
-        {
-            if (waitingSeats == null || waitingSeats.Length == 0) return counterPoint;
-            return waitingSeats[index % waitingSeats.Length];
-        }
-
         public Transform GetClientSpawnPoint()
         {
             return clientSpawnPoint != null ? clientSpawnPoint : entrancePoint;
@@ -235,25 +229,44 @@ namespace ElectronicsRepairTycoon.Buildings
         public Transform GetWorkbenchWorkPoint(string benchId)
         {
             if (string.IsNullOrEmpty(benchId)) return null;
+            if (workbenchWorkPoints.TryGetValue(benchId, out var cachedPoint))
+            {
+                if (cachedPoint != null) return cachedPoint;
+                workbenchWorkPoints.Remove(benchId);
+            }
 
             string pointName = $"BenchWorkPoint_{benchId}";
             var point = transform.Find(pointName);
-            if (point != null) return point;
-
-            foreach (var candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+            if (point == null)
             {
-                if (candidate != null && candidate.name == pointName)
-                    return candidate;
+                foreach (var candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+                {
+                    if (candidate != null && candidate.name == pointName)
+                    {
+                        point = candidate;
+                        break;
+                    }
+                }
             }
 
-            string legacyName = $"BenchWaypoint_{benchId}";
-            foreach (var candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+            if (point == null)
             {
-                if (candidate != null && candidate.name == legacyName)
-                    return candidate;
+                string legacyName = $"BenchWaypoint_{benchId}";
+                foreach (var candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+                {
+                    if (candidate != null && candidate.name == legacyName)
+                    {
+                        point = candidate;
+                        break;
+                    }
+                }
             }
 
-            return benchId == "bench_1" ? repairBenchPoint : null;
+            if (point == null && benchId == "bench_1")
+                point = repairBenchPoint;
+            if (point != null)
+                workbenchWorkPoints[benchId] = point;
+            return point;
         }
 
         public Transform EnsureWorkbenchWorkPoint(string benchId, Vector3 fallbackPosition)
@@ -267,6 +280,7 @@ namespace ElectronicsRepairTycoon.Buildings
             var marker = point.AddComponent<ElectronicsRepairTycoon.Systems.WorkshopPointMarker>();
             marker.SetPointId(point.name);
             marker.MarkInitialized();
+            workbenchWorkPoints[benchId] = point.transform;
             if (benchId == "bench_1")
                 repairBenchPoint = point.transform;
             return point.transform;

@@ -206,16 +206,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (EmployeeManager.Instance != null)
                 EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
 
-            if (ProductionSystem.Instance != null)
-                ProductionSystem.Instance.FindActiveBuildings();
-
-            var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
-            if (bridge != null)
-                bridge.RegisterBench(building);
-
-            var effects = FindAnyObjectByType<WorkshopEffects>();
-            if (effects != null)
-                effects.RegisterBench(building);
+            RegisterBenchSystems(building);
 
             Debug.Log($"Workbench visual created: {benchId} at {benchPosition}");
         }
@@ -228,6 +219,19 @@ namespace ElectronicsRepairTycoon.Systems
             var state = data.buildings.Find(saved => saved != null && saved.buildingId == building.BuildingId);
             if (state == null) return;
             building.LoadState(data);
+        }
+
+        private static void RegisterBenchSystems(Buildings.Building building)
+        {
+            if (building == null) return;
+
+            var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
+            if (bridge != null)
+                bridge.RegisterBench(building);
+
+            var effects = FindAnyObjectByType<WorkshopEffects>();
+            if (effects != null)
+                effects.RegisterBench(building);
         }
 
         private void OnWorkbenchUpgraded(string benchId, int level)
@@ -271,6 +275,7 @@ namespace ElectronicsRepairTycoon.Systems
                     if (bench == null) continue;
                     bench.gameObject.SetActive(true);
                     bench.RefreshWorkbenchTier();
+                    RegisterBenchSystems(bench);
                     var tier = pm.GetWorkbenchTier(id);
                     if (tier != null) ModelGenerator.ApplyBenchTierColor(bench.gameObject, tier.tierColor);
                 }

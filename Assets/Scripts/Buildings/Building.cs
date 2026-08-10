@@ -33,7 +33,10 @@ namespace ElectronicsRepairTycoon.Buildings
         private bool isTechnicianPresent = true;
 
         // Fast lookup of customers whose devices are currently being repaired on any bench.
-        private static HashSet<string> customersInRepair = new HashSet<string>();
+        private static readonly HashSet<string> customersInRepair = new HashSet<string>();
+        private static readonly List<Building> activeBuildings = new List<Building>();
+
+        public static IReadOnlyList<Building> ActiveBuildings => activeBuildings;
 
         // Custom events for UI updates
         public event Action<Building> OnWorkstationStateChanged;
@@ -63,6 +66,17 @@ namespace ElectronicsRepairTycoon.Buildings
             isTechnicianPresent = present;
         }
 
+        private void OnEnable()
+        {
+            if (!activeBuildings.Contains(this))
+                activeBuildings.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            activeBuildings.Remove(this);
+        }
+
         private void Start()
         {
             if (TimeManager.Instance != null)
@@ -79,6 +93,7 @@ namespace ElectronicsRepairTycoon.Buildings
 
         private void OnDestroy()
         {
+            activeBuildings.Remove(this);
             if (TimeManager.Instance != null)
             {
                 TimeManager.Instance.UnregisterTickable(this);

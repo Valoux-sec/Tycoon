@@ -115,17 +115,15 @@ namespace ElectronicsRepairTycoon.Systems
         /// </summary>
         private void TrySubscribeToBench()
         {
-            // Resolve assigned bench. Use a fresh scene scan instead of
-            // ProductionSystem's cached list: that list is captured in Start() and may
-            // predate runtime-created benches (e.g. IsometricSetup.CreateBench), which
-            // would make the technician watch the wrong bench and never see ActiveJob.
+            // Resolve the assigned bench from the live Building registry so runtime-created
+            // workbenches are handled without a scene-wide search.
             Building bench = null;
             if (!IsFreeAgent && EmployeeManager.Instance != null)
             {
                 string assignedId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
                 if (!string.IsNullOrEmpty(assignedId))
                 {
-                    var allBenches = FindObjectsByType<Building>();
+                    var allBenches = Building.ActiveBuildings;
                     if (allBenches != null)
                     {
                         foreach (var b in allBenches)
@@ -134,7 +132,7 @@ namespace ElectronicsRepairTycoon.Systems
                         }
                     }
                     if (bench == null && (targetBench != null || progressSubscribedBench != null))
-                        Debug.Log($"[Dbg][Tech] {employeeId}: assigned bench '{assignedId}' NOT found in scene ({allBenches.Length} benches found)");
+                        Debug.Log($"[Dbg][Tech] {employeeId}: assigned bench '{assignedId}' NOT found in scene ({allBenches.Count} benches found)");
                 }
                 else if (targetBench != null || progressSubscribedBench != null)
                 {
@@ -156,8 +154,8 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 else
                 {
-                    var benches = FindObjectsByType<Building>();
-                    if (benches != null && benches.Length > 0)
+                    var benches = Building.ActiveBuildings;
+                    if (benches != null && benches.Count > 0)
                     {
                         bench = benches[0];
                         fallbackBench = bench;
@@ -225,7 +223,7 @@ namespace ElectronicsRepairTycoon.Systems
                 }
             }
 
-            // If no bench found yet, try once more (e.g. ProductionSystem not ready during Start)
+            // If no bench found yet, try once more after runtime setup has completed.
             if (targetBench == null)
             {
                 if (IsFreeAgent || lastAssignedBenchId != null)

@@ -147,11 +147,6 @@ namespace ElectronicsRepairTycoon.Systems
             Show($"Retour à l'atelier · {summary}", deliveryClip);
         }
 
-        public void ShowWarning(string text)
-        {
-            Show(text, warningClip);
-        }
-
         private void Show(string text, AudioClip clip)
         {
             message = text;
