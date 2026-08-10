@@ -1090,45 +1090,45 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             switch (type)
             {
                 case VehicleType.Sport:
-                    bodySize = new Vector3(1.70f, 0.20f, 0.74f);
-                    cabinPosition = new Vector3(-0.18f, 0.39f, 0f);
-                    cabinSize = new Vector3(0.68f, 0.20f, 0.52f);
+                    bodySize = new Vector3(1.80f, 0.16f, 0.78f);
+                    cabinPosition = new Vector3(-0.22f, 0.38f, 0f);
+                    cabinSize = new Vector3(0.66f, 0.20f, 0.50f);
                     bodyY = 0.16f;
-                    frontX = 0.90f;
-                    rearX = -0.90f;
-                    wheelX = 0.55f;
-                    vehicleLength = 2.00f;
+                    frontX = 0.95f;
+                    rearX = -0.95f;
+                    wheelX = 0.58f;
+                    vehicleLength = 2.10f;
                     break;
                 case VehicleType.Van:
-                    bodySize = new Vector3(1.95f, 0.50f, 0.82f);
-                    cabinPosition = new Vector3(0.42f, 0.62f, 0f);
-                    cabinSize = new Vector3(0.62f, 0.34f, 0.74f);
-                    bodyY = 0.38f;
-                    frontX = 1.03f;
-                    rearX = -1.03f;
-                    wheelX = 0.66f;
-                    vehicleLength = 2.30f;
+                    bodySize = new Vector3(2.10f, 0.55f, 0.84f);
+                    cabinPosition = new Vector3(0.46f, 0.66f, 0f);
+                    cabinSize = new Vector3(0.66f, 0.36f, 0.76f);
+                    bodyY = 0.40f;
+                    frontX = 1.12f;
+                    rearX = -1.12f;
+                    wheelX = 0.70f;
+                    vehicleLength = 2.50f;
                     break;
                 case VehicleType.Bus:
-                    bodySize = new Vector3(3.20f, 0.72f, 0.90f);
-                    cabinPosition = new Vector3(0f, 0.78f, 0f);
-                    cabinSize = new Vector3(2.82f, 0.30f, 0.84f);
-                    bodyY = 0.52f;
-                    frontX = 1.70f;
-                    rearX = -1.70f;
-                    wheelX = 1.12f;
-                    vehicleLength = 3.50f;
+                    bodySize = new Vector3(3.30f, 0.76f, 0.92f);
+                    cabinPosition = new Vector3(0f, 0.80f, 0f);
+                    cabinSize = new Vector3(2.90f, 0.32f, 0.86f);
+                    bodyY = 0.54f;
+                    frontX = 1.75f;
+                    rearX = -1.75f;
+                    wheelX = 1.15f;
+                    vehicleLength = 3.60f;
                     windowColor = new Color(0.06f, 0.24f, 0.30f);
                     break;
                 default:
-                    bodySize = new Vector3(1.55f, 0.28f, 0.72f);
-                    cabinPosition = new Vector3(-0.08f, 0.46f, 0f);
-                    cabinSize = new Vector3(0.78f, 0.28f, 0.58f);
-                    bodyY = 0.20f;
-                    frontX = 0.84f;
-                    rearX = -0.84f;
-                    wheelX = 0.48f;
-                    vehicleLength = 1.80f;
+                    bodySize = new Vector3(1.68f, 0.24f, 0.76f);
+                    cabinPosition = new Vector3(-0.10f, 0.48f, 0f);
+                    cabinSize = new Vector3(0.84f, 0.30f, 0.60f);
+                    bodyY = 0.21f;
+                    frontX = 0.88f;
+                    rearX = -0.88f;
+                    wheelX = 0.52f;
+                    vehicleLength = 1.95f;
                     break;
             }
 
@@ -1230,11 +1230,18 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 float cabinRearX = cabinPosition.x - cabinSize.x * 0.5f;
                 float cabinGlassY = cabinPosition.y + cabinSize.y * 0.03f;
                 float cabinRoofY = cabinPosition.y + cabinSize.y * 0.5f;
+                float rake = type == VehicleType.Bus ? 14f : type == VehicleType.Sport ? 30f : 24f;
+                float glassHeight = cabinSize.y * 0.72f / Mathf.Cos(rake * Mathf.Deg2Rad);
 
-                EnsureVehicleDetailCube(vehicle, "VehicleWindshield", new Vector3(cabinFrontX + 0.012f, cabinGlassY, 0f),
-                    new Vector3(0.025f, cabinSize.y * 0.72f, cabinSize.z * 0.80f), windowDark);
-                EnsureVehicleDetailCube(vehicle, "VehicleRearWindow", new Vector3(cabinRearX - 0.012f, cabinGlassY, 0f),
-                    new Vector3(0.025f, cabinSize.y * 0.72f, cabinSize.z * 0.80f), windowDark);
+                var windshield = EnsureVehicleDetailCube(vehicle, "VehicleWindshield", new Vector3(cabinFrontX + 0.012f, cabinGlassY, 0f),
+                    new Vector3(0.022f, glassHeight, cabinSize.z * 0.80f), windowDark);
+                if (windshield != null)
+                    windshield.localRotation = Quaternion.Euler(0f, 0f, rake);
+
+                var rearWindow = EnsureVehicleDetailCube(vehicle, "VehicleRearWindow", new Vector3(cabinRearX - 0.012f, cabinGlassY, 0f),
+                    new Vector3(0.022f, glassHeight, cabinSize.z * 0.80f), windowDark);
+                if (rearWindow != null)
+                    rearWindow.localRotation = Quaternion.Euler(0f, 0f, -rake);
 
                 if (type == VehicleType.Sport)
                 {
@@ -1257,6 +1264,50 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 }
             }
 
+            if (type == VehicleType.Family)
+            {
+                EnsureVehicleDetailCube(vehicle, "VehicleHood", new Vector3(bodyLength * 0.26f, bodyY + bodyHeight * 0.55f, 0f),
+                    new Vector3(bodyLength * 0.30f, bodyHeight * 0.36f, bodyWidth * 0.84f), Color.Lerp(bodyColor, Color.black, 0.08f));
+                EnsureVehicleDetailCube(vehicle, "VehicleTrunk", new Vector3(-bodyLength * 0.30f, bodyY + bodyHeight * 0.56f, 0f),
+                    new Vector3(bodyLength * 0.26f, bodyHeight * 0.38f, bodyWidth * 0.84f), Color.Lerp(bodyColor, Color.black, 0.08f));
+            }
+            else if (type == VehicleType.Sport)
+            {
+                float splitterY = bodyY - bodyHeight * 0.5f + 0.04f;
+                EnsureVehicleDetailCube(vehicle, "SportSplitter", new Vector3(bodyLength * 0.5f + 0.015f, splitterY, 0f),
+                    new Vector3(0.075f, 0.04f, bodyWidth * 0.86f), dark);
+                EnsureVehicleDetailCube(vehicle, "SportSkirt_L", new Vector3(0f, splitterY, -bodyWidth * 0.52f),
+                    new Vector3(bodyLength * 0.66f, 0.04f, 0.022f), dark);
+                EnsureVehicleDetailCube(vehicle, "SportSkirt_R", new Vector3(0f, splitterY, bodyWidth * 0.52f),
+                    new Vector3(bodyLength * 0.66f, 0.04f, 0.022f), dark);
+            }
+            else if (type == VehicleType.Van)
+            {
+                float fenderX = bodyLength * 0.34f;
+                float fenderY = bodyY - bodyHeight * 0.5f + 0.10f;
+                float fenderZ = bodyWidth * 0.55f;
+                Vector3 fenderScale = new Vector3(0.26f, 0.16f, 0.07f);
+                Color fenderColor = Color.Lerp(bodyColor, Color.black, 0.10f);
+                EnsureVehicleDetailCube(vehicle, "VanFender_FL", new Vector3(fenderX, fenderY, -fenderZ), fenderScale, fenderColor);
+                EnsureVehicleDetailCube(vehicle, "VanFender_FR", new Vector3(fenderX, fenderY, fenderZ), fenderScale, fenderColor);
+                EnsureVehicleDetailCube(vehicle, "VanFender_RL", new Vector3(-fenderX, fenderY, -fenderZ), fenderScale, fenderColor);
+                EnsureVehicleDetailCube(vehicle, "VanFender_RR", new Vector3(-fenderX, fenderY, fenderZ), fenderScale, fenderColor);
+            }
+            else
+            {
+                float archX = bodyLength * 0.35f;
+                float archY = bodyY - bodyHeight * 0.5f + 0.13f;
+                float archZ = bodyWidth * 0.55f;
+                Vector3 archScale = new Vector3(0.30f, 0.18f, 0.09f);
+                Color archColor = new Color(0.16f, 0.18f, 0.20f);
+                EnsureVehicleDetailCube(vehicle, "BusArch_FL", new Vector3(archX, archY, -archZ), archScale, archColor);
+                EnsureVehicleDetailCube(vehicle, "BusArch_FR", new Vector3(archX, archY, archZ), archScale, archColor);
+                EnsureVehicleDetailCube(vehicle, "BusArch_RL", new Vector3(-archX, archY, -archZ), archScale, archColor);
+                EnsureVehicleDetailCube(vehicle, "BusArch_RR", new Vector3(-archX, archY, archZ), archScale, archColor);
+                EnsureVehicleDetailCube(vehicle, "BusBellyBand", new Vector3(0f, bodyY - bodyHeight * 0.5f + 0.20f, 0f),
+                    new Vector3(bodyLength * 0.98f, 0.10f, bodyWidth * 1.02f), new Color(0.14f, 0.16f, 0.18f));
+            }
+
             if (type != VehicleType.Bus)
             {
                 float handleX = type == VehicleType.Van ? 0.48f : type == VehicleType.Sport ? 0.05f : 0.22f;
@@ -1274,7 +1325,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             }
         }
 
-        private void EnsureVehicleDetailCube(Transform vehicle, string name, Vector3 localPosition, Vector3 localScale, Color color)
+        private Transform EnsureVehicleDetailCube(Transform vehicle, string name, Vector3 localPosition, Vector3 localScale, Color color)
         {
             var detail = vehicle.Find(name);
             if (detail == null)
@@ -1286,6 +1337,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var renderer = detail.GetComponent<Renderer>();
             if (renderer != null)
                 renderer.sharedMaterial = GetDecorMaterial(color);
+            return detail;
         }
 
         private void EnsureVehicleLight(Transform vehicle, string name, Vector3 localPosition, bool front)
