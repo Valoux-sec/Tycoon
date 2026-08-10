@@ -21,10 +21,10 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField] private Vector3 cameraFocus = Vector3.zero;
 
         private const string FillLightName = "FillLight";
-        private const float BaseRoomWidth = 14f;
-        private const float BaseRoomDepth = 8f;
-        private const float WallHeight = 3f;
-        private const float WallThickness = 0.3f;
+        public const float BaseRoomWidth = 14f;
+        public const float BaseRoomDepth = 8f;
+        public const float WallHeight = 3f;
+        public const float WallThickness = 0.3f;
         private const float WorkbenchWidth = 2.8f;
         private const float WorkbenchDepth = 1f;
         private const float WorkbenchClearance = 0.3f;
@@ -213,6 +213,10 @@ namespace ElectronicsRepairTycoon.Systems
             CreateFurniture();
             CreateExtraDecor();
             InitEffects();
+
+            var pm = ProgressionManager.Instance;
+            int seatCount = pm?.CurrentShopLevel?.waitingSeatCount ?? 3;
+            EnsureWaitingSeatCount(seatCount);
         }
 
         private void CreateExtraDecor()
@@ -743,12 +747,6 @@ namespace ElectronicsRepairTycoon.Systems
             var tier = ProgressionManager.Instance?.GetWorkbenchTier("bench_1");
             if (tier != null) ModelGenerator.ApplyBenchTierColor(parent, tier.tierColor);
 
-            // Make ProductionSystem aware of this runtime-created bench. Its cached list
-            // is captured in Start() and would otherwise miss this bench, leaving
-            // technicians / UI watching a stale (wrong) bench.
-            if (ProductionSystem.Instance != null)
-                ProductionSystem.Instance.FindActiveBuildings();
-
             if (EmployeeManager.Instance != null)
                 EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
 
@@ -895,6 +893,51 @@ namespace ElectronicsRepairTycoon.Systems
                 seat.transform.localPosition = Vector3.zero;
                 seat.transform.localScale = Vector3.one;
             }
+        }
+
+        private const int SeatsPerRow = 7;
+
+        private Vector3 GetSeatPosition(int index)
+        {
+            int row = index / SeatsPerRow;
+            int column = index % SeatsPerRow;
+            return new Vector3(-4.5f + column * 1.5f, 0f, -2f - row * 1.2f);
+        }
+
+        /// <summary>
+        /// Ensures the workshop has at least <paramref name="count"/> waiting seats. The first
+        /// three are the scene seats (Seat_1..3); the extra ones are created at runtime as
+        /// Seat_4..N with a chair model, placed in a second row further toward the entrance.
+        /// </summary>
+        public void EnsureWaitingSeatCount(int count)
+        {
+            var layout = FindAnyObjectByType<WorkshopLayout>();
+            if (layout == null || count <= 0) return;
+
+            int current = layout.waitingSeats != null ? layout.waitingSeats.Length : 0;
+            if (current >= count) return;
+
+            for (int i = current; i < count; i++)
+            {
+                var go = GameObject.Find($"Seat_{i + 1}");
+                if (go == null)
+                {
+                    go = new GameObject($"Seat_{i + 1}");
+                    go.transform.SetParent(layout.transform, true);
+                }
+                if (go.transform.Find("Chair3D") == null)
+                {
+                    var chair = ModelGenerator.CreateChair(0.5f);
+                    chair.name = "Chair3D";
+                    chair.transform.SetParent(go.transform);
+                    chair.transform.localPosition = Vector3.zero;
+                    chair.transform.localScale = Vector3.one;
+                }
+                go.transform.position = GetSeatPosition(i);
+                layout.AddWaitingSeat(go.transform);
+            }
+
+            Debug.Log($"[Dbg][Queue] Waiting seats extended to {count} ({layout.waitingSeats.Length})");
         }
 
         private void CreateDecorations()

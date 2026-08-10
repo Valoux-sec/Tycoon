@@ -6,8 +6,9 @@ namespace ElectronicsRepairTycoon.Save
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
         public int saveVersion = CurrentVersion;
+        public int weatherMask;
 
         // Player core stats
         public double money;
@@ -128,6 +129,7 @@ namespace ElectronicsRepairTycoon.Save
         public bool isUnlocked;
         public string assignedEmployeeId; // ID of the employee assigned to this bench
         public string activeJobId; // ID of the active repair job on this bench
+        public string checkoutJobId; // ID of the completed job awaiting checkout on this bench
         public bool hasSavedPosition;
         public float positionX;
         public float positionY;
@@ -149,6 +151,7 @@ namespace ElectronicsRepairTycoon.Save
         public float patienceMultiplier = 1f;
         public float reputationRewardMultiplier = 1f;
         public bool intakeComplete;
+        public bool checkoutPending;
         public List<string> deviceDataIds = new List<string>();
     }
 

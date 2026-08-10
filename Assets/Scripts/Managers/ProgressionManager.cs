@@ -31,6 +31,7 @@ namespace ElectronicsRepairTycoon.Managers
         private List<string> completedContractIds = new List<string>();
         private Dictionary<string, int> contractProgress = new Dictionary<string, int>();
         private Dictionary<string, float> contractRemainingSeconds = new Dictionary<string, float>();
+        private readonly List<string> contractIterationBuffer = new List<string>();
 
         public event Action OnProgressionChanged;
         public event Action<int> OnShopLevelChanged;
@@ -806,7 +807,9 @@ namespace ElectronicsRepairTycoon.Managers
         public int ReportOfflineRepairForContracts()
         {
             int completed = 0;
-            foreach (var contractId in activeContractIds.ToList())
+            contractIterationBuffer.Clear();
+            contractIterationBuffer.AddRange(activeContractIds);
+            foreach (var contractId in contractIterationBuffer)
             {
                 var def = FindContract(contractId);
                 if (def == null || !def.anyCategory) continue;
@@ -824,7 +827,9 @@ namespace ElectronicsRepairTycoon.Managers
 
         public void ReportRepairForContracts(DeviceCategory category)
         {
-            foreach (var contractId in activeContractIds.ToList())
+            contractIterationBuffer.Clear();
+            contractIterationBuffer.AddRange(activeContractIds);
+            foreach (var contractId in contractIterationBuffer)
             {
                 var def = FindContract(contractId);
                 if (def == null) continue;
@@ -868,7 +873,9 @@ namespace ElectronicsRepairTycoon.Managers
         public void Tick(float deltaTime)
         {
             if (activeContractIds.Count == 0) return;
-            foreach (var contractId in activeContractIds.ToList())
+            contractIterationBuffer.Clear();
+            contractIterationBuffer.AddRange(activeContractIds);
+            foreach (var contractId in contractIterationBuffer)
             {
                 if (!contractRemainingSeconds.ContainsKey(contractId)) continue;
                 contractRemainingSeconds[contractId] -= deltaTime;
@@ -882,12 +889,6 @@ namespace ElectronicsRepairTycoon.Managers
                     OnProgressionChanged?.Invoke();
                 }
             }
-        }
-
-        public ContractDef GetActiveContractProgress(string contractId)
-        {
-            var def = FindContract(contractId);
-            return def;
         }
 
         public int GetContractProgress(string contractId)

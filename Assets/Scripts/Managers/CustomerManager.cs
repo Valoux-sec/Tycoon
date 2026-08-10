@@ -20,7 +20,8 @@ namespace ElectronicsRepairTycoon.Managers
 
         [Header("Base Spawn (scaled by reputation)")]
         [SerializeField] private float baseSpawnInterval = 12f;
-        [SerializeField] private float minSpawnInterval = 3f;
+        [SerializeField] private float minSpawnInterval = 8f;
+        [SerializeField] private float minimumArrivalGap = 8f;
         [SerializeField] private int baseMaxQueue = 5;
         [SerializeField] private int maxQueuePer10Rep = 1; // +1 slot every 10 reputation
 
@@ -29,6 +30,7 @@ namespace ElectronicsRepairTycoon.Managers
         private int effectiveMaxQueue = 5;
 
         private float spawnTimer = 0f;
+        private float arrivalCooldownTimer;
         private List<Customer> activeCustomers = new List<Customer>();
         
         private string[] maleCustomerNames = {
@@ -72,7 +74,7 @@ namespace ElectronicsRepairTycoon.Managers
             }
 
             RecalculateFromReputation();
-            spawnTimer = effectiveSpawnInterval * 0.5f; // Spawn first client sooner
+            spawnTimer = effectiveSpawnInterval;
         }
 
         private void OnDestroy()
@@ -114,26 +116,36 @@ namespace ElectronicsRepairTycoon.Managers
         /// </summary>
         public void Tick(float deltaTime)
         {
-            // Spawn timer
-            spawnTimer -= deltaTime;
-            if (spawnTimer <= 0)
+            arrivalCooldownTimer = Mathf.Max(0f, arrivalCooldownTimer - deltaTime);
+
+            // Spawn timer. Demand and staff bonuses accelerate arrivals, but never
+            // below a stable gameplay cadence. While the shop is full, pause the timer
+            // instead of accumulating an instant burst when a seat is released.
+            bool hasCapacity = WorkshopLayout.Instance == null
+                || WorkshopLayout.Instance.HasAvailableCustomerCapacity();
+            if (hasCapacity)
             {
-                float demandMultiplier = WorkshopOperationsSystem.Instance != null
-                    ? Mathf.Max(1f, WorkshopOperationsSystem.Instance.DemandMultiplier)
-                    : 1f;
-
-                // Cashiers answer the phone and keep the counter flowing: each hired
-                // cashier speeds up customer inflow, amplified by the cash desk phone bonus.
-                float cashierMultiplier = 1f;
-                if (ProgressionManager.Instance != null)
+                spawnTimer -= deltaTime;
+                if (spawnTimer <= 0f)
                 {
-                    int hiredCashiers = ProgressionManager.Instance.GetHiredCashierCount();
-                    float phoneBonus = ProgressionManager.Instance.GetCashDeskPhoneBonus();
-                    cashierMultiplier = 1f + hiredCashiers * 0.15f + phoneBonus;
-                }
+                    float demandMultiplier = WorkshopOperationsSystem.Instance != null
+                        ? Mathf.Max(1f, WorkshopOperationsSystem.Instance.DemandMultiplier)
+                        : 1f;
 
-                spawnTimer = effectiveSpawnInterval / Mathf.Max(1f, demandMultiplier * cashierMultiplier);
-                TrySpawnCustomer();
+                    // Cashiers answer the phone and keep the counter flowing: each hired
+                    // cashier speeds up customer inflow, amplified by the cash desk phone bonus.
+                    float cashierMultiplier = 1f;
+                    if (ProgressionManager.Instance != null)
+                    {
+                        int hiredCashiers = ProgressionManager.Instance.GetHiredCashierCount();
+                        float phoneBonus = ProgressionManager.Instance.GetCashDeskPhoneBonus();
+                        cashierMultiplier = 1f + hiredCashiers * 0.15f + phoneBonus;
+                    }
+
+                    float rawInterval = effectiveSpawnInterval / Mathf.Max(1f, demandMultiplier * cashierMultiplier);
+                    spawnTimer = Mathf.Max(minimumArrivalGap, rawInterval);
+                    TrySpawnCustomer();
+                }
             }
 
             // Patience ticking
@@ -148,6 +160,10 @@ namespace ElectronicsRepairTycoon.Managers
 
                 // Customers being processed by a cashier (intake) also keep their patience.
                 if (customer.isInIntake)
+                    continue;
+
+                // Customers waiting to pay at the counter (checkout) keep their patience too.
+                if (customer.isCheckoutPending)
                     continue;
 
                 customer.currentPatience -= deltaTime;
@@ -176,19 +192,28 @@ namespace ElectronicsRepairTycoon.Managers
         /// <summary>
         /// Generates a customer with realistic properties and a device.
         /// </summary>
-        public void TrySpawnCustomer()
+        public bool TrySpawnCustomer()
         {
+            if (arrivalCooldownTimer > 0f)
+                return false;
+
             if (activeCustomers.Count >= effectiveMaxQueue)
             {
                 Debug.Log($"[Dbg][Spawn] TrySpawnCustomer blocked: queue full ({activeCustomers.Count}/{effectiveMaxQueue})");
-                return;
+                return false;
+            }
+
+            if (WorkshopLayout.Instance != null && !WorkshopLayout.Instance.HasAvailableCustomerCapacity())
+            {
+                Debug.Log($"[Dbg][Spawn] TrySpawnCustomer blocked: workshop capacity full (seats={WorkshopLayout.Instance.GetFreeSeatCount()}, queue={WorkshopLayout.Instance.GetFreeQueueCount()})");
+                return false;
             }
 
             // No technician available yet (or EmployeeManager not ready): customers don't enter the shop.
             if (EmployeeManager.Instance == null || !EmployeeManager.Instance.IsAnyTechnicianAvailable())
             {
                 Debug.Log($"[Dbg][Spawn] TrySpawnCustomer blocked: no technician available (EmployeeManager ready={EmployeeManager.Instance != null})");
-                return;
+                return false;
             }
 
             string id = Guid.NewGuid().ToString();
@@ -219,12 +244,15 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 newCustomer.deviceDataIds.Add(targetDevice.name);
                 activeCustomers.Add(newCustomer);
+                arrivalCooldownTimer = minimumArrivalGap;
                 OnCustomerQueueChanged?.Invoke();
                 Debug.Log($"[Dbg][Spawn] {randomName} ({id}) spawned with {targetDevice.deviceName}, activeCustomers={activeCustomers.Count}");
+                return true;
             }
             else
             {
                 Debug.Log($"[Dbg][Spawn] TrySpawnCustomer: no unlocked device available ({randomName} not spawned)");
+                return false;
             }
         }
 
@@ -307,6 +335,7 @@ namespace ElectronicsRepairTycoon.Managers
                     patienceMultiplier = c.patienceMultiplier,
                     reputationRewardMultiplier = c.reputationRewardMultiplier,
                     intakeComplete = c.isIntakeComplete,
+                    checkoutPending = c.isCheckoutPending,
                     deviceDataIds = new List<string>(c.deviceDataIds)
                 });
             }
@@ -328,6 +357,7 @@ namespace ElectronicsRepairTycoon.Managers
                 c.patienceMultiplier = cState.patienceMultiplier > 0f ? cState.patienceMultiplier : 1f;
                 c.reputationRewardMultiplier = cState.reputationRewardMultiplier > 0f ? cState.reputationRewardMultiplier : 1f;
                 c.isIntakeComplete = cState.intakeComplete;
+                c.isCheckoutPending = cState.checkoutPending;
                 c.deviceDataIds = new List<string>(cState.deviceDataIds ?? new List<string>());
                 activeCustomers.Add(c);
             }
