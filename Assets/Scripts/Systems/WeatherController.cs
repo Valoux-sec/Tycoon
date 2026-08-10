@@ -21,22 +21,27 @@ namespace ElectronicsRepairTycoon.Systems
         private const int RainBlockerLayer = 2;
         private const float RainSpawnHeight = 14f;
         private const float RainBoxHeight = 0.4f;
-        private const float RainDensityPerSqm = 5f;
-        private const float RainMaxRate = 6000f;
-        private const float RainStormRateMultiplier = 1.35f;
-        private const float RainMinSpeed = 20f;
-        private const float RainMaxSpeed = 27f;
-        private const float RainMinWindX = -2.4f;
-        private const float RainMaxWindX = -1.2f;
-        private const float RainMinWindZ = -0.4f;
-        private const float RainMaxWindZ = 1.2f;
-        private const int RainMaxParticles = 12000;
+        private const float RainDensityPerSqm = 2.8f;
+        private const float RainMaxRate = 4800f;
+        private const float RainStormRateMultiplier = 1.3f;
+        private const float RainMinSpeed = 18f;
+        private const float RainMaxSpeed = 24f;
+        private const float RainMinWindX = -1.8f;
+        private const float RainMaxWindX = -0.8f;
+        private const float RainMinWindZ = -0.25f;
+        private const float RainMaxWindZ = 0.8f;
+        private const int RainMaxParticles = 7000;
+        private const int WeatherAudioSampleRate = 22050;
+        private const float WeatherAudioFadeSpeed = 0.9f;
+        private const float LightningDuration = 0.22f;
 
         private ParticleSystem rainParticles;
         private Transform rainRoot;
         private Transform rainBlocker;
         private BoxCollider rainBlockerCollider;
         private Material rainMaterial;
+        private Texture2D rainParticleTexture;
+        private Texture2D rainOverlayTexture;
         private LayerMask rainCollisionMask;
         private Canvas rainOverlayCanvas;
         private RawImage rainOverlayA;
@@ -53,6 +58,17 @@ namespace ElectronicsRepairTycoon.Systems
         private TimeOfDayMode lastTimeOfDayMode;
         private float lightningTimer;
         private float flashRemaining;
+        private bool rainTrackingDirty = true;
+        private Vector3 lastRainCameraPosition;
+        private Quaternion lastRainCameraRotation;
+        private float lastRainCameraAspect;
+        private float lastRainCameraSize;
+        private AudioSource rainAudioSource;
+        private AudioSource windAudioSource;
+        private AudioSource thunderAudioSource;
+        private AudioClip rainAudioClip;
+        private AudioClip windAudioClip;
+        private AudioClip thunderAudioClip;
 
         private void Awake()
         {
@@ -67,6 +83,22 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void OnDestroy()
         {
+            if (initialized)
+                ApplyFog(false);
+
+            if (rainMaterial != null)
+                Destroy(rainMaterial);
+            if (rainParticleTexture != null)
+                Destroy(rainParticleTexture);
+            if (rainOverlayTexture != null)
+                Destroy(rainOverlayTexture);
+            if (rainAudioClip != null)
+                Destroy(rainAudioClip);
+            if (windAudioClip != null)
+                Destroy(windAudioClip);
+            if (thunderAudioClip != null)
+                Destroy(thunderAudioClip);
+
             if (Instance == this)
                 Instance = null;
         }
@@ -93,6 +125,7 @@ namespace ElectronicsRepairTycoon.Systems
             UpdateRainBlocker();
             Physics.SyncTransforms();
             CreateLightningLight();
+            CreateWeatherAudio();
             ApplyRainTint();
             ApplyVisuals();
         }
@@ -109,7 +142,14 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void SetWeather(WeatherType weather)
         {
+            bool wasStorm = IsEnabled(WeatherType.Storm);
             ActiveWeather = weather;
+            rainTrackingDirty = true;
+            if (!wasStorm && IsEnabled(WeatherType.Storm))
+            {
+                lightningTimer = UnityEngine.Random.Range(3f, 8f);
+                flashRemaining = 0f;
+            }
             ApplyVisuals();
             OnWeatherChanged?.Invoke();
         }
@@ -125,6 +165,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             UpdateRainOverlay();
             UpdateRainTracking();
+            UpdateWeatherAudio();
 
             TimeOfDayMode currentMode = GetCurrentTimeOfDay();
             if (currentMode != lastTimeOfDayMode)
@@ -177,19 +218,20 @@ namespace ElectronicsRepairTycoon.Systems
             collision.mode = ParticleSystemCollisionMode.Collision3D;
             collision.collidesWith = rainCollisionMask;
             collision.maxCollisionShapes = 1;
-            // Kill-on-collision: CollisionModule has no killOnCollision property; a very
-            // high minKillSpeed makes every raindrop die as soon as it hits the blocker.
-            collision.minKillSpeed = float.MaxValue;
+            collision.minKillSpeed = 0f;
             collision.maxKillSpeed = 10000f;
+            collision.lifetimeLoss = 1f;
             collision.dampen = 0f;
             collision.bounce = 0f;
             collision.radiusScale = 0.5f;
 
             var renderer = rainParticles.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Stretch;
-            renderer.lengthScale = 0.8f;
-            renderer.velocityScale = 0.08f;
-            rainMaterial = CreateParticleMaterial(Color.white);
+            renderer.lengthScale = 0.95f;
+            renderer.velocityScale = 0.11f;
+            renderer.enableGPUInstancing = true;
+            rainParticleTexture = GenerateRainParticleTexture();
+            rainMaterial = CreateParticleMaterial(Color.white, rainParticleTexture);
             if (rainMaterial != null)
                 renderer.material = rainMaterial;
         }
@@ -208,9 +250,9 @@ namespace ElectronicsRepairTycoon.Systems
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            var texture = GenerateRainTexture();
-            rainOverlayA = CreateOverlayLayer(go.transform, "RainOverlay_Far", texture, new Color(0.85f, 0.9f, 1f, 0.10f), 8f);
-            rainOverlayB = CreateOverlayLayer(go.transform, "RainOverlay_Near", texture, new Color(0.8f, 0.87f, 1f, 0.18f), 5f);
+            rainOverlayTexture = GenerateRainTexture();
+            rainOverlayA = CreateOverlayLayer(go.transform, "RainOverlay_Far", rainOverlayTexture, new Color(0.85f, 0.9f, 1f, 0.07f), 7f);
+            rainOverlayB = CreateOverlayLayer(go.transform, "RainOverlay_Near", rainOverlayTexture, new Color(0.8f, 0.87f, 1f, 0.11f), 4f);
         }
 
         private RawImage CreateOverlayLayer(Transform parent, string name, Texture2D texture, Color color, float uvScale)
@@ -241,35 +283,58 @@ namespace ElectronicsRepairTycoon.Systems
 
             var pixels = new Color32[size * size];
             var rng = new System.Random(1337);
-
-            for (int d = 0; d < 60; d++)
+            for (int streak = 0; streak < 92; streak++)
             {
-                int x = rng.Next(0, size);
-                int y = rng.Next(0, size);
-                int radius = rng.Next(1, 3);
-                byte alpha = (byte)rng.Next(70, 150);
-                for (int dy = -radius; dy <= radius; dy++)
+                int startX = rng.Next(0, size);
+                int startY = rng.Next(0, size);
+                int length = rng.Next(20, 58);
+                float drift = rng.Next(-12, -3);
+                float strength = (float)(0.22 + rng.NextDouble() * 0.42);
+                int thickness = rng.Next(0, 2);
+
+                for (int step = 0; step < length; step++)
                 {
-                    for (int dx = -radius; dx <= radius; dx++)
+                    float progress = step / (float)(length - 1);
+                    float edgeFade = Mathf.SmoothStep(0f, 1f, Mathf.Min(progress * 4f, (1f - progress) * 4f));
+                    int centerX = Mathf.RoundToInt(startX + drift * progress);
+                    int centerY = (startY + step) % size;
+                    byte alpha = (byte)Mathf.Clamp(Mathf.RoundToInt(255f * strength * edgeFade), 0, 255);
+
+                    for (int offset = -thickness; offset <= thickness; offset++)
                     {
-                        if (dx * dx + dy * dy > radius * radius + 1) continue;
-                        int px = (x + dx + size) % size;
-                        int py = (y + dy + size) % size;
+                        int px = (centerX + offset + size) % size;
+                        int py = centerY;
                         int index = py * size + px;
-                        if (index >= 0 && index < pixels.Length)
-                            pixels[index] = new Color32(255, 255, 255, alpha);
+                        if (alpha > pixels[index].a)
+                            pixels[index] = new Color32(220, 235, 255, alpha);
                     }
                 }
             }
 
-            for (int d = 0; d < 30; d++)
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        private Texture2D GenerateRainParticleTexture()
+        {
+            const int width = 16;
+            const int height = 96;
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            texture.filterMode = FilterMode.Bilinear;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            var pixels = new Color32[width * height];
+
+            for (int y = 0; y < height; y++)
             {
-                int x = rng.Next(0, size);
-                int y = rng.Next(0, size);
-                byte alpha = (byte)rng.Next(60, 120);
-                int index = y * size + x;
-                if (index >= 0 && index < pixels.Length)
-                    pixels[index] = new Color32(255, 255, 255, alpha);
+                float verticalFade = Mathf.SmoothStep(0f, 1f, Mathf.Min(y / 18f, (height - 1 - y) / 18f));
+                for (int x = 0; x < width; x++)
+                {
+                    float distance = Mathf.Abs(x - (width - 1) * 0.5f) / ((width - 1) * 0.5f);
+                    float horizontalFade = Mathf.Clamp01(1f - distance * distance);
+                    byte alpha = (byte)Mathf.Clamp(Mathf.RoundToInt(255f * verticalFade * horizontalFade), 0, 255);
+                    pixels[y * width + x] = new Color32(205, 230, 255, alpha);
+                }
             }
 
             texture.SetPixels32(pixels);
@@ -360,6 +425,13 @@ namespace ElectronicsRepairTycoon.Systems
             float width = Mathf.Max(4f, (maxX - minX) * 1.2f);
             float depth = Mathf.Max(4f, (maxZ - minZ) * 1.2f);
 
+            bool cameraChanged = rainTrackingDirty
+                || (cam.transform.position - lastRainCameraPosition).sqrMagnitude > 0.0025f
+                || Quaternion.Angle(cam.transform.rotation, lastRainCameraRotation) > 0.35f
+                || Mathf.Abs(cam.aspect - lastRainCameraAspect) > 0.005f
+                || Mathf.Abs(cam.orthographicSize - lastRainCameraSize) > 0.01f;
+            if (!cameraChanged) return;
+
             rainRoot.position = new Vector3((minX + maxX) * 0.5f, RainSpawnHeight, (minZ + maxZ) * 0.5f);
 
             var shape = rainParticles.shape;
@@ -368,6 +440,170 @@ namespace ElectronicsRepairTycoon.Systems
             var emission = rainParticles.emission;
             float stormMultiplier = IsEnabled(WeatherType.Storm) ? RainStormRateMultiplier : 1f;
             emission.rateOverTime = Mathf.Min(RainDensityPerSqm * stormMultiplier * width * depth, RainMaxRate);
+            lastRainCameraPosition = cam.transform.position;
+            lastRainCameraRotation = cam.transform.rotation;
+            lastRainCameraAspect = cam.aspect;
+            lastRainCameraSize = cam.orthographicSize;
+            rainTrackingDirty = false;
+        }
+
+        private void CreateWeatherAudio()
+        {
+            rainAudioSource = CreateWeatherAudioSource("WeatherRainAudio", true);
+            windAudioSource = CreateWeatherAudioSource("WeatherWindAudio", true);
+            thunderAudioSource = CreateWeatherAudioSource("WeatherThunderAudio", false);
+
+            rainAudioClip = GenerateRainAudioClip();
+            windAudioClip = GenerateWindAudioClip();
+            thunderAudioClip = GenerateThunderAudioClip();
+            rainAudioSource.clip = rainAudioClip;
+            windAudioSource.clip = windAudioClip;
+
+            var rainFilter = rainAudioSource.gameObject.AddComponent<AudioLowPassFilter>();
+            rainFilter.cutoffFrequency = 5200f;
+            rainFilter.lowpassResonanceQ = 0.7f;
+            var windFilter = windAudioSource.gameObject.AddComponent<AudioLowPassFilter>();
+            windFilter.cutoffFrequency = 900f;
+            windFilter.lowpassResonanceQ = 0.8f;
+        }
+
+        private AudioSource CreateWeatherAudioSource(string name, bool loop)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var source = go.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = loop;
+            source.spatialBlend = 0f;
+            source.dopplerLevel = 0f;
+            source.volume = 0f;
+            source.priority = 128;
+            return source;
+        }
+
+        private void UpdateWeatherAudio()
+        {
+            if (rainAudioSource == null || windAudioSource == null)
+                return;
+
+            float delta = Mathf.Max(0f, Time.unscaledDeltaTime) * WeatherAudioFadeSpeed;
+            float rainTarget = IsEnabled(WeatherType.Rain)
+                ? (IsEnabled(WeatherType.Storm) ? 0.32f : 0.24f)
+                : 0f;
+            float windTarget = IsEnabled(WeatherType.Storm)
+                ? 0.14f
+                : (IsEnabled(WeatherType.Fog) ? 0.045f : 0f);
+
+            rainAudioSource.volume = Mathf.MoveTowards(rainAudioSource.volume, rainTarget, delta);
+            windAudioSource.volume = Mathf.MoveTowards(windAudioSource.volume, windTarget, delta);
+
+            UpdateLoopingAudioSource(rainAudioSource, rainTarget);
+            UpdateLoopingAudioSource(windAudioSource, windTarget);
+        }
+
+        private void UpdateLoopingAudioSource(AudioSource source, float targetVolume)
+        {
+            if (source == null) return;
+            if (targetVolume > 0f)
+            {
+                if (!source.isPlaying)
+                    source.Play();
+            }
+            else if (source.isPlaying && source.volume <= 0.001f)
+            {
+                source.Stop();
+            }
+        }
+
+        private AudioClip GenerateRainAudioClip()
+        {
+            const int seconds = 4;
+            int sampleCount = WeatherAudioSampleRate * seconds;
+            var data = new float[sampleCount * 2];
+            var rng = new System.Random(4817);
+            float lowNoise = 0f;
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lowNoise = Mathf.Lerp(lowNoise, white, 0.035f);
+                float highNoise = white - lowNoise;
+                float sample = lowNoise * 0.42f + highNoise * 0.12f;
+                data[i * 2] = sample;
+                data[i * 2 + 1] = sample * 0.96f;
+            }
+
+            SmoothAudioLoop(data, sampleCount, 2, WeatherAudioSampleRate / 12);
+            var clip = AudioClip.Create("WeatherRainLoop", sampleCount, 2, WeatherAudioSampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateWindAudioClip()
+        {
+            const int seconds = 5;
+            int sampleCount = WeatherAudioSampleRate * seconds;
+            var data = new float[sampleCount * 2];
+            var rng = new System.Random(9271);
+            float lowNoise = 0f;
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lowNoise = Mathf.Lerp(lowNoise, white, 0.012f);
+                float pulse = 0.65f + 0.35f * Mathf.Sin(i / (float)WeatherAudioSampleRate * Mathf.PI * 2f / 3.2f);
+                float sample = lowNoise * 0.7f * pulse;
+                data[i * 2] = sample;
+                data[i * 2 + 1] = sample * 0.92f;
+            }
+
+            SmoothAudioLoop(data, sampleCount, 2, WeatherAudioSampleRate / 10);
+            var clip = AudioClip.Create("WeatherWindLoop", sampleCount, 2, WeatherAudioSampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateThunderAudioClip()
+        {
+            const float duration = 2.8f;
+            int sampleCount = Mathf.RoundToInt(WeatherAudioSampleRate * duration);
+            var data = new float[sampleCount * 2];
+            var rng = new System.Random(6412);
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float time = i / (float)WeatherAudioSampleRate;
+                float attack = Mathf.Clamp01(time / 0.018f);
+                float decay = Mathf.Exp(-time * 1.65f);
+                float frequency = Mathf.Lerp(82f, 38f, Mathf.Clamp01(time / duration));
+                float boom = Mathf.Sin(2f * Mathf.PI * frequency * time) * 0.72f;
+                boom += Mathf.Sin(2f * Mathf.PI * 47f * time) * 0.24f;
+                float rumble = (float)(rng.NextDouble() * 2.0 - 1.0) * 0.32f;
+                float sample = (boom + rumble) * attack * decay * 0.7f;
+                data[i * 2] = sample;
+                data[i * 2 + 1] = sample * 0.88f;
+            }
+
+            var clip = AudioClip.Create("WeatherThunder", sampleCount, 2, WeatherAudioSampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private void SmoothAudioLoop(float[] data, int sampleCount, int channels, int crossfadeSamples)
+        {
+            int fade = Mathf.Clamp(crossfadeSamples, 1, sampleCount / 2);
+            for (int i = 0; i < fade; i++)
+            {
+                float t = (i + 1f) / (fade + 1f);
+                int start = i * channels;
+                int end = (sampleCount - fade + i) * channels;
+                for (int channel = 0; channel < channels; channel++)
+                {
+                    float blended = Mathf.Lerp(data[end + channel], data[start + channel], t);
+                    data[start + channel] = blended;
+                    data[end + channel] = blended;
+                }
+            }
         }
 
         private void CreateLightningLight()
@@ -383,7 +619,7 @@ namespace ElectronicsRepairTycoon.Systems
             lightningLight.shadows = LightShadows.None;
         }
 
-        private Material CreateParticleMaterial(Color color)
+        private Material CreateParticleMaterial(Color color, Texture texture)
         {
             var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
             if (shader == null)
@@ -395,6 +631,13 @@ namespace ElectronicsRepairTycoon.Systems
 
             var material = new Material(shader);
             material.color = color;
+            if (texture != null)
+            {
+                if (material.HasProperty("_BaseMap"))
+                    material.SetTexture("_BaseMap", texture);
+                if (material.HasProperty("_MainTex"))
+                    material.SetTexture("_MainTex", texture);
+            }
             if (material.HasProperty("_BaseColor"))
                 material.SetColor("_BaseColor", color);
             if (material.HasProperty("_Surface"))
@@ -409,6 +652,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!initialized) return;
 
+            ApplyRainTint();
             bool rain = IsEnabled(WeatherType.Rain);
             bool fog = IsEnabled(WeatherType.Fog);
 
@@ -424,6 +668,8 @@ namespace ElectronicsRepairTycoon.Systems
                     lightningLight.enabled = false;
                     lightningLight.intensity = 0f;
                 }
+                if (thunderAudioSource != null)
+                    thunderAudioSource.Stop();
             }
         }
 
@@ -487,8 +733,14 @@ namespace ElectronicsRepairTycoon.Systems
             if (flashRemaining > 0f)
             {
                 flashRemaining -= Time.deltaTime;
+                float progress = 1f - Mathf.Clamp01(flashRemaining / LightningDuration);
+                float envelope = progress < 0.16f
+                    ? progress / 0.16f
+                    : 1f - Mathf.Clamp01((progress - 0.16f) / 0.84f);
+                if (progress > 0.48f && progress < 0.62f)
+                    envelope *= 0.55f;
                 lightningLight.enabled = true;
-                lightningLight.intensity = 7f;
+                lightningLight.intensity = 8.5f * Mathf.Clamp01(envelope);
                 if (flashRemaining <= 0f)
                 {
                     lightningLight.enabled = false;
@@ -501,9 +753,19 @@ namespace ElectronicsRepairTycoon.Systems
             if (lightningTimer > 0f) return;
 
             lightningTimer = UnityEngine.Random.Range(7f, 18f);
-            flashRemaining = 0.12f;
+            flashRemaining = LightningDuration;
             lightningLight.enabled = true;
-            lightningLight.intensity = 7f;
+            lightningLight.intensity = 0f;
+            PlayThunder();
+        }
+
+        private void PlayThunder()
+        {
+            if (thunderAudioSource == null || thunderAudioClip == null)
+                return;
+
+            thunderAudioSource.pitch = UnityEngine.Random.Range(0.88f, 1.04f);
+            thunderAudioSource.PlayOneShot(thunderAudioClip, UnityEngine.Random.Range(0.7f, 0.95f));
         }
 
         private TimeOfDayMode GetCurrentTimeOfDay()
