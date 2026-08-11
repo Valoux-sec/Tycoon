@@ -141,11 +141,33 @@ public static class VehiclePrefabBaker
 
     private static void WrapVehicleWheels(Transform modelRoot)
     {
+        var wheels = new List<Transform>();
         foreach (var wheel in modelRoot.GetComponentsInChildren<Transform>(true))
         {
             if (wheel == modelRoot) continue;
             if (!wheel.name.StartsWith("Wheel")) continue;
             if (wheel.GetComponent<MeshFilter>() == null) continue;
+            wheels.Add(wheel);
+        }
+
+        if (wheels.Count == 0) return;
+
+        var wheelPositions = new Vector3[wheels.Count];
+        Vector3 groupCenter = Vector3.zero;
+        for (int i = 0; i < wheels.Count; i++)
+        {
+            wheelPositions[i] = modelRoot.InverseTransformPoint(wheels[i].position);
+            groupCenter += wheelPositions[i];
+        }
+        groupCenter /= wheels.Count;
+
+        Vector3 bodyCenter = modelRoot.InverseTransformPoint(Vector3.zero);
+        Vector3 offset = bodyCenter - groupCenter;
+        offset.y = 0f;
+
+        for (int i = 0; i < wheels.Count; i++)
+        {
+            var wheel = wheels[i];
 
             var renderer = wheel.GetComponent<MeshRenderer>();
             float diameter = 0.5f;
@@ -155,11 +177,9 @@ public static class VehiclePrefabBaker
                 diameter = Mathf.Max(0.3f, Mathf.Max(s.x, Mathf.Max(s.y, s.z)));
             }
 
-            Vector3 wheelPosition = modelRoot.InverseTransformPoint(wheel.position);
-
             var pivot = new GameObject("WheelPivot").transform;
             pivot.SetParent(modelRoot, false);
-            pivot.localPosition = wheelPosition;
+            pivot.localPosition = wheelPositions[i] + offset;
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one;
 
