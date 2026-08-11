@@ -142,10 +142,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
             EnsureAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
 
-            EnsureVehicle("Car_Family", new Vector3(-7.4f, RoadSurfaceY, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ, VehicleType.Family);
-            EnsureVehicle("Car_Sport", new Vector3(1.8f, RoadSurfaceY, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.20f, ForwardLaneFarZ, VehicleType.Sport);
-            EnsureVehicle("Van_Service", new Vector3(6.8f, RoadSurfaceY, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 0.95f, ReverseLaneNearZ, VehicleType.Van);
-            EnsureVehicle("Bus_City", new Vector3(-2.3f, RoadSurfaceY, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 0.78f, ReverseLaneFarZ, VehicleType.Bus);
+            EnsureTrafficVehicles();
 
             if (visualRoot.Find("Pedestrian_A") == null)
                 CreatePedestrian("Pedestrian_A", new Vector3(-8.8f, 0.04f, InnerSidewalkCenterZ), 1, 0.72f, 0f);
@@ -197,7 +194,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             foreach (var vehicle in visualRoot.GetComponentsInChildren<Transform>(true))
             {
                 if (vehicle.parent != visualRoot) continue;
-                if (!vehicle.name.StartsWith("Car_") && !vehicle.name.StartsWith("Van_") && !vehicle.name.StartsWith("Bus_")) continue;
+                if (!vehicle.name.StartsWith("TrafficVehicle_")) continue;
 
                 if (vehicle.localScale.x < 0f)
                 {
@@ -992,47 +989,113 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void BuildTraffic()
         {
-            EnsureVehicle("Car_Family", new Vector3(-7.4f, RoadSurfaceY, ForwardLaneNearZ), new Color(0.10f, 0.34f, 0.72f), 1, 1.15f, ForwardLaneNearZ, VehicleType.Family);
-            EnsureVehicle("Car_Sport", new Vector3(1.8f, RoadSurfaceY, ForwardLaneFarZ), new Color(0.86f, 0.56f, 0.10f), 1, 1.20f, ForwardLaneFarZ, VehicleType.Sport);
-            EnsureVehicle("Van_Service", new Vector3(6.8f, RoadSurfaceY, ReverseLaneNearZ), new Color(0.72f, 0.13f, 0.13f), -1, 0.95f, ReverseLaneNearZ, VehicleType.Van);
-            EnsureVehicle("Bus_City", new Vector3(-2.3f, RoadSurfaceY, ReverseLaneFarZ), new Color(0.12f, 0.48f, 0.28f), -1, 0.78f, ReverseLaneFarZ, VehicleType.Bus);
+            EnsureTrafficVehicles();
         }
 
-        private void EnsureVehicle(string name, Vector3 position, Color bodyColor, int direction, float speed, float laneZ, VehicleType type)
+        private struct LaneDef
         {
-            var existing = visualRoot.Find(name);
-            if (existing != null)
+            public float laneZ;
+            public int direction;
+            public float speed;
+            public float startX;
+            public int initialModel;
+        }
+
+        private static readonly string[] VehicleModels =
+        {
+            "Car_1", "Car_2", "Car_3", "Car_4", "Car_5", "Car_6",
+            "Policecar", "Truck_1", "Truck_2", "Bus_City"
+        };
+
+        private static readonly float[] VehicleModelLengths =
+        {
+            2.4f, 2.4f, 2.4f, 2.4f, 2.4f, 2.4f, 2.4f, 4.5f, 4.5f, 4.5f
+        };
+
+        private static readonly LaneDef[] TrafficLanes =
+        {
+            new LaneDef { laneZ = ForwardLaneNearZ, direction = 1, speed = 1.10f, startX = -7.4f, initialModel = 0 },
+            new LaneDef { laneZ = ForwardLaneFarZ, direction = 1, speed = 1.20f, startX = 1.8f, initialModel = 6 },
+            new LaneDef { laneZ = ReverseLaneNearZ, direction = -1, speed = 1.00f, startX = 6.8f, initialModel = 7 },
+            new LaneDef { laneZ = ReverseLaneFarZ, direction = -1, speed = 0.90f, startX = -2.3f, initialModel = 9 }
+        };
+
+        private readonly int[] laneModelIndex = new int[TrafficLanes.Length];
+
+        private void EnsureTrafficVehicles()
+        {
+            if (visualRoot == null) return;
+
+            for (int i = 0; i < TrafficLanes.Length; i++)
             {
-                existing.name = name + "_Old";
-                Destroy(existing.gameObject);
-            }
+                var existing = visualRoot.Find("TrafficVehicle_" + i);
+                if (existing != null)
+                {
+                    existing.name = "TrafficVehicle_" + i + "_Old";
+                    Destroy(existing.gameObject);
+                }
 
-            CreateVehicle(name, position, bodyColor, direction, speed, laneZ, type);
+                laneModelIndex[i] = TrafficLanes[i].initialModel;
+                SpawnTrafficVehicle(i);
+            }
         }
 
-        private void CreateVehicle(string name, Vector3 position, Color bodyColor, int direction, float speed, float laneZ, VehicleType type)
+        private void SpawnTrafficVehicle(int laneIndex)
         {
-            GameObject vehicle = null;
-            var prefab = Resources.Load<GameObject>("Prefabs/Exterior/" + name);
+            LaneDef lane = TrafficLanes[laneIndex];
+            int modelIndex = laneModelIndex[laneIndex];
+
+            var root = new GameObject("TrafficVehicle_" + laneIndex);
+            root.transform.SetParent(visualRoot, false);
+            root.transform.localPosition = new Vector3(lane.startX, RoadSurfaceY, lane.laneZ);
+            root.transform.localRotation = Quaternion.Euler(0f, lane.direction < 0 ? 180f : 0f, 0f);
+
+            AttachTrafficModel(root.transform, modelIndex);
+
+            var mover = root.AddComponent<ExteriorTrafficVehicle>();
+            mover.Configure(lane.speed, lane.direction, RoadMinX, RoadMaxX, lane.laneZ, VehicleModelLengths[modelIndex]);
+            mover.OnWrap += () => SwapTrafficModel(root.transform, laneIndex);
+        }
+
+        private void AttachTrafficModel(Transform root, int modelIndex)
+        {
+            string modelName = VehicleModels[modelIndex];
+            var prefab = Resources.Load<GameObject>("Prefabs/Exterior/" + modelName);
             if (prefab != null)
             {
-                vehicle = Instantiate(prefab, visualRoot);
-                vehicle.name = name;
+                var instance = Object.Instantiate(prefab, root);
+                instance.name = modelName;
+                return;
             }
-            else
+
+            var fallback = VehicleBuilder.Build(modelName, ResolveFallbackType(modelName), new Color(0.50f, 0.50f, 0.50f), GetDecorMaterial);
+            fallback.transform.SetParent(root, false);
+            fallback.name = modelName;
+        }
+
+        private void SwapTrafficModel(Transform root, int laneIndex)
+        {
+            if (root == null) return;
+
+            for (int i = root.childCount - 1; i >= 0; i--)
+                Object.DestroyImmediate(root.GetChild(i).gameObject);
+
+            laneModelIndex[laneIndex] = (laneModelIndex[laneIndex] + 1) % VehicleModels.Length;
+            AttachTrafficModel(root, laneModelIndex[laneIndex]);
+
+            var mover = root.GetComponent<ExteriorTrafficVehicle>();
+            if (mover != null)
             {
-                vehicle = VehicleBuilder.Build(name, type, bodyColor, GetDecorMaterial);
-                vehicle.transform.SetParent(visualRoot, false);
+                mover.SetVehicleLength(VehicleModelLengths[laneModelIndex[laneIndex]]);
+                mover.RefreshWheelCache();
             }
+        }
 
-            if (vehicle == null) return;
-
-            vehicle.transform.localPosition = position;
-            vehicle.transform.localScale = Vector3.one;
-            vehicle.transform.localRotation = Quaternion.Euler(0f, direction < 0 ? 180f : 0f, 0f);
-
-            var mover = vehicle.AddComponent<ExteriorTrafficVehicle>();
-            mover.Configure(speed, direction, RoadMinX, RoadMaxX, laneZ, VehicleBuilder.GetVehicleSpec(type).vehicleLength);
+        private VehicleType ResolveFallbackType(string modelName)
+        {
+            if (modelName.StartsWith("Truck")) return VehicleType.Van;
+            if (modelName.StartsWith("Bus")) return VehicleType.Bus;
+            return VehicleType.Family;
         }
 
         private void BuildPedestrians()

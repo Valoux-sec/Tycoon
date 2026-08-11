@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -5,6 +6,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 {
     public sealed class ExteriorTrafficVehicle : MonoBehaviour
     {
+        public event Action OnWrap;
+
         private static readonly List<ExteriorTrafficVehicle> ActiveVehicles = new List<ExteriorTrafficVehicle>();
         private const float DefaultVehicleLength = 1.8f;
         private const float SafetyGap = 0.9f;
@@ -28,6 +31,17 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             maxX = Mathf.Max(configuredMinX + vehicleLength + SafetyGap, configuredMaxX);
             laneZ = configuredLaneZ;
             wheelRotationSign = -1f;
+            CacheWheelPivots();
+        }
+
+        public void SetVehicleLength(float configuredVehicleLength)
+        {
+            vehicleLength = Mathf.Max(DefaultVehicleLength, configuredVehicleLength);
+            maxX = Mathf.Max(minX + vehicleLength + SafetyGap, maxX);
+        }
+
+        public void RefreshWheelCache()
+        {
             CacheWheelPivots();
         }
 
@@ -57,11 +71,13 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             {
                 if (!CanEnterAt(minX)) return;
                 position.x = minX;
+                OnWrap?.Invoke();
             }
             else if (direction < 0 && position.x < minX)
             {
                 if (!CanEnterAt(maxX)) return;
                 position.x = maxX;
+                OnWrap?.Invoke();
             }
             position.z = laneZ;
             transform.localPosition = position;
