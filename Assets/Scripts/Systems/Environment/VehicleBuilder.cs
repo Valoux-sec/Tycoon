@@ -68,7 +68,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                         cabinPosition = new Vector3(0f, 0f, 0f),
                         cabinSize = new Vector3(2.90f, 0.32f, 0.90f),
                         wheelX = 1.15f,
-                        vehicleLength = 3.60f,
+                        vehicleLength = 4.50f,
                         windowColor = new Color(0.06f, 0.24f, 0.30f)
                     };
                 default:

@@ -11,12 +11,35 @@ public static class VehiclePrefabBaker
     private const string PrefabDir = "Assets/Resources/Prefabs/Exterior";
     private const string MaterialDir = "Assets/Materials/Exterior";
     private const string ShowcaseScenePath = "Assets/Scenes/VehicleShowcase.unity";
-    private const string BusFbxPath = "Assets/BrokenVector/LowPolyCarPack/Models/Bus.fbx";
-    private const string BusPalettePath = "Assets/BrokenVector/LowPolyCarPack/Palettes/Palette_Green.png";
-    private const float BusTargetLength = 6.2f;
+    private const string PackModelsDir = "Assets/BrokenVector/LowPolyCarPack/Models";
+    private const string PackPalettesDir = "Assets/BrokenVector/LowPolyCarPack/Palettes";
+
+    private struct FbxDef
+    {
+        public string model;
+        public string fbxPath;
+        public string palettePath;
+        public float targetLength;
+        public float headlightScale;
+        public float headlightY;
+    }
+
+    private static readonly FbxDef[] FbxDefs =
+    {
+        new FbxDef { model = "Car_1", fbxPath = PackModelsDir + "/Car 1.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
+        new FbxDef { model = "Car_2", fbxPath = PackModelsDir + "/Car 2.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
+        new FbxDef { model = "Car_3", fbxPath = PackModelsDir + "/Car 3.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
+        new FbxDef { model = "Car_4", fbxPath = PackModelsDir + "/Car 4.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
+        new FbxDef { model = "Car_5", fbxPath = PackModelsDir + "/Car 5.fbx", palettePath = PackPalettesDir + "/Palette_Silver.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
+        new FbxDef { model = "Car_6", fbxPath = PackModelsDir + "/Car 6.fbx", palettePath = PackPalettesDir + "/Palette_Purple.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
+        new FbxDef { model = "Policecar", fbxPath = PackModelsDir + "/Policecar.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
+        new FbxDef { model = "Truck_1", fbxPath = PackModelsDir + "/Truck 1.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 4.5f, headlightScale = 1.1f, headlightY = 0.55f },
+        new FbxDef { model = "Truck_2", fbxPath = PackModelsDir + "/Truck 2.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 4.5f, headlightScale = 1.1f, headlightY = 0.55f },
+        new FbxDef { model = "Bus_City", fbxPath = PackModelsDir + "/Bus.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 4.5f, headlightScale = 1.0f, headlightY = 0.50f }
+    };
 
     private static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
-    private static Material busPaletteMaterial;
+    private static readonly Dictionary<string, Material> paletteMaterials = new Dictionary<string, Material>();
 
     [MenuItem("Tools/Exterior/Générer les prefabs véhicules")]
     public static void BakeAll()
@@ -46,12 +69,10 @@ public static class VehiclePrefabBaker
         EnsureFolder(PrefabDir);
         EnsureFolder(MaterialDir);
         materials.Clear();
-        busPaletteMaterial = null;
+        paletteMaterials.Clear();
 
-        BakeVehicle("Car_Family", VehicleType.Family, new Color(0.10f, 0.34f, 0.72f));
-        BakeVehicle("Car_Sport", VehicleType.Sport, new Color(0.86f, 0.56f, 0.10f));
-        BakeVehicle("Van_Service", VehicleType.Van, new Color(0.72f, 0.13f, 0.13f));
-        BakeVehicle("Bus_City", VehicleType.Bus, new Color(0.12f, 0.48f, 0.28f));
+        foreach (var def in FbxDefs)
+            BakeVehicle(def);
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
@@ -64,51 +85,176 @@ public static class VehiclePrefabBaker
         Debug.Log("[Dbg][Bake] Prefabs véhicules générés: " + PrefabDir + " (" + ShowcaseScenePath + ")");
     }
 
-    private static void BakeVehicle(string name, VehicleType type, Color bodyColor)
+    private static void BakeVehicle(FbxDef def)
     {
-        GameObject root = type == VehicleType.Bus ? BuildBusFromFbx(name) : null;
+        GameObject root = BuildFromFbx(def);
         if (root == null)
-            root = VehicleBuilder.Build(name, type, bodyColor, GetOrCreateMaterial);
+            root = VehicleBuilder.Build(def.model, ResolveType(def.model), new Color(0.50f, 0.50f, 0.50f), GetOrCreateMaterial);
 
         root.transform.position = Vector3.zero;
         root.transform.rotation = Quaternion.identity;
 
-        EnsureAssetMaterials(root, name);
+        EnsureAssetMaterials(root, def.model);
 
-        var path = PrefabDir + "/" + name + ".prefab";
+        var path = PrefabDir + "/" + def.model + ".prefab";
         PrefabUtility.SaveAsPrefabAsset(root, path);
         UnityEngine.Object.DestroyImmediate(root);
         Debug.Log("[Dbg][Bake] " + path);
     }
 
-    private static GameObject BuildBusFromFbx(string name)
+    private static VehicleType ResolveType(string modelName)
     {
-        var model = AssetDatabase.LoadAssetAtPath<GameObject>(BusFbxPath);
+        if (modelName.StartsWith("Truck")) return VehicleType.Van;
+        if (modelName.StartsWith("Bus")) return VehicleType.Bus;
+        return VehicleType.Family;
+    }
+
+    private static GameObject BuildFromFbx(FbxDef def)
+    {
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>(def.fbxPath);
         if (model == null)
         {
-            Debug.LogWarning("[Dbg][Bake] FBX bus introuvable (" + BusFbxPath + "), fallback procédural.");
+            Debug.LogWarning("[Dbg][Bake] FBX " + def.model + " introuvable (" + def.fbxPath + "), fallback procédural.");
             return null;
         }
 
-        var root = new GameObject(name);
+        var root = new GameObject(def.model);
         root.transform.localScale = Vector3.one;
         root.transform.localRotation = Quaternion.identity;
 
-        var modelRoot = CloneFbxNode(model.transform, root.transform, "BusModel");
+        var modelRoot = CloneFbxNode(model.transform, root.transform, "VehicleModel", def.palettePath);
 
         Bounds raw = GetCombinedBounds(root);
-        float scaleFactor = raw.size.x > 0.0001f ? BusTargetLength / raw.size.x : 1f;
+        float scaleFactor = raw.size.x > 0.0001f ? def.targetLength / raw.size.x : 1f;
         modelRoot.localScale = Vector3.Scale(modelRoot.localScale, Vector3.one * scaleFactor);
 
         Bounds bounds = GetCombinedBounds(root);
         modelRoot.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
 
-        Debug.Log("[Dbg][Bake] Bus FBX converti: size=" + bounds.size + " scaleFactor=" + scaleFactor +
+        WrapVehicleWheels(modelRoot);
+        AddVehicleHeadlights(root.transform, bounds, def);
+
+        Debug.Log("[Dbg][Bake] " + def.model + " converti: size=" + bounds.size + " scaleFactor=" + scaleFactor +
             " offset=" + modelRoot.localPosition);
         return root;
     }
 
-    private static Transform CloneFbxNode(Transform source, Transform parent, string forcedName)
+    private static void WrapVehicleWheels(Transform modelRoot)
+    {
+        foreach (var wheel in modelRoot.GetComponentsInChildren<Transform>(true))
+        {
+            if (wheel == modelRoot) continue;
+            if (!wheel.name.StartsWith("Wheel")) continue;
+            if (wheel.GetComponent<MeshFilter>() == null) continue;
+
+            var renderer = wheel.GetComponent<MeshRenderer>();
+            float diameter = 0.5f;
+            if (renderer != null)
+            {
+                Vector3 s = renderer.bounds.size;
+                diameter = Mathf.Max(0.3f, Mathf.Max(s.x, Mathf.Max(s.y, s.z)));
+            }
+
+            Vector3 wheelPosition = modelRoot.InverseTransformPoint(wheel.position);
+
+            var pivot = new GameObject("WheelPivot").transform;
+            pivot.SetParent(modelRoot, false);
+            pivot.localPosition = wheelPosition;
+            pivot.localRotation = Quaternion.identity;
+            pivot.localScale = Vector3.one;
+
+            wheel.SetParent(pivot, false);
+            wheel.localPosition = Vector3.zero;
+            wheel.localRotation = Quaternion.identity;
+
+            var core = new GameObject("WheelCore").transform;
+            core.SetParent(pivot, false);
+            core.localPosition = Vector3.zero;
+            core.localRotation = Quaternion.identity;
+            core.localScale = new Vector3(diameter, diameter, diameter);
+        }
+    }
+
+    private static void AddVehicleHeadlights(Transform root, Bounds bounds, FbxDef def)
+    {
+        float frontX = bounds.max.x - 0.05f;
+        float headZ = Mathf.Max(0.10f, bounds.max.z * 0.8f);
+
+        CreateVehicleLight(root, "LightFront_Left", new Vector3(frontX, def.headlightY, -headZ), def);
+        CreateVehicleLight(root, "LightFront_Right", new Vector3(frontX, def.headlightY, headZ), def);
+    }
+
+    private static void CreateVehicleLight(Transform root, string name, Vector3 localPosition, FbxDef def)
+    {
+        var lensMaterial = GetVehicleLensMaterial(new Color(1f, 0.86f, 0.45f));
+        var housingMaterial = GetVehicleHousingMaterial();
+
+        var bulb = CreateVehicleCube(name, root, localPosition, new Vector3(0.045f, 0.11f, 0.18f) * def.headlightScale, lensMaterial);
+        CreateVehicleCube(name + "_Housing", root, localPosition + new Vector3(-0.015f, 0f, 0f), new Vector3(0.07f, 0.15f, 0.27f) * def.headlightScale, housingMaterial);
+
+        var renderer = bulb.GetComponent<MeshRenderer>();
+        if (renderer != null)
+        {
+            var material = renderer.material;
+            if (material.HasProperty("_EmissionColor"))
+            {
+                material.SetColor("_EmissionColor", Color.black);
+                material.DisableKeyword("_EMISSION");
+            }
+        }
+
+        var lightObject = new GameObject("VehicleHeadlight_" + name.Replace("LightFront_", string.Empty));
+        lightObject.transform.SetParent(bulb.transform, false);
+        var light = lightObject.AddComponent<Light>();
+        light.type = LightType.Spot;
+        light.range = 5.5f;
+        light.spotAngle = 42f;
+        light.innerSpotAngle = 24f;
+        light.intensity = 2.4f;
+        light.color = new Color(1f, 0.86f, 0.56f);
+        light.shadows = LightShadows.None;
+        light.enabled = true;
+        light.transform.localRotation = Quaternion.Euler(15f, 90f, 0f);
+    }
+
+    private static GameObject CreateVehicleCube(string cubeName, Transform parent, Vector3 localPosition, Vector3 localScale, Material material)
+    {
+        var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        cube.name = cubeName;
+        cube.transform.SetParent(parent, false);
+        cube.transform.localPosition = localPosition;
+        cube.transform.localScale = localScale;
+
+        var collider = cube.GetComponent<Collider>();
+        if (collider != null)
+            Object.DestroyImmediate(collider);
+
+        var renderer = cube.GetComponent<MeshRenderer>();
+        if (renderer != null && material != null)
+            renderer.sharedMaterial = material;
+        return cube;
+    }
+
+    private static Material GetVehicleLensMaterial(Color color)
+    {
+        var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        material.name = "Vehicle_Lens";
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+        if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.black);
+        material.enableInstancing = true;
+        return material;
+    }
+
+    private static Material GetVehicleHousingMaterial()
+    {
+        var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        material.name = "Vehicle_Housing";
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", new Color(0.06f, 0.07f, 0.08f));
+        material.enableInstancing = true;
+        return material;
+    }
+
+    private static Transform CloneFbxNode(Transform source, Transform parent, string forcedName, string palettePath)
     {
         var node = new GameObject(!string.IsNullOrEmpty(forcedName) ? forcedName : source.name).transform;
         node.SetParent(parent, false);
@@ -126,29 +272,32 @@ public static class VehiclePrefabBaker
             int sub = Mathf.Max(1, filter.sharedMesh.subMeshCount);
             var mats = new Material[sub];
             for (int i = 0; i < sub; i++)
-                mats[i] = GetBusPaletteMaterial();
+                mats[i] = GetPaletteMaterial(palettePath);
             meshRenderer.sharedMaterials = mats;
         }
 
         for (int i = 0; i < source.childCount; i++)
-            CloneFbxNode(source.GetChild(i), node, null);
+            CloneFbxNode(source.GetChild(i), node, null, palettePath);
 
         return node;
     }
 
-    private static Material GetBusPaletteMaterial()
+    private static Material GetPaletteMaterial(string palettePath)
     {
-        if (busPaletteMaterial != null) return busPaletteMaterial;
+        if (paletteMaterials.TryGetValue(palettePath, out var cached) && cached != null)
+            return cached;
 
-        var palette = AssetDatabase.LoadAssetAtPath<Texture2D>(BusPalettePath);
-        busPaletteMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        busPaletteMaterial.name = "Bus_Palette_Green";
-        if (palette != null && busPaletteMaterial.HasProperty("_BaseMap"))
-            busPaletteMaterial.SetTexture("_BaseMap", palette);
-        if (busPaletteMaterial.HasProperty("_BaseColor"))
-            busPaletteMaterial.SetColor("_BaseColor", Color.white);
-        busPaletteMaterial.enableInstancing = true;
-        return busPaletteMaterial;
+        var palette = AssetDatabase.LoadAssetAtPath<Texture2D>(palettePath);
+        var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        material.name = "Vehicle_Palette_" + System.IO.Path.GetFileNameWithoutExtension(palettePath);
+        if (palette != null && material.HasProperty("_BaseMap"))
+            material.SetTexture("_BaseMap", palette);
+        if (material.HasProperty("_BaseColor"))
+            material.SetColor("_BaseColor", Color.white);
+        material.enableInstancing = true;
+
+        paletteMaterials[palettePath] = material;
+        return material;
     }
 
     private static Bounds GetCombinedBounds(GameObject root)
@@ -216,18 +365,18 @@ public static class VehiclePrefabBaker
         var ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
         ground.name = "ShowcaseGround";
         ground.transform.position = new Vector3(0f, -0.05f, 0f);
-        ground.transform.localScale = new Vector3(24f, 0.1f, 6f);
+        ground.transform.localScale = new Vector3(52f, 0.1f, 6f);
         var groundRenderer = ground.GetComponent<MeshRenderer>();
         if (groundRenderer != null)
             groundRenderer.sharedMaterial = ModelGenerator.NewMat(new Color(0.42f, 0.46f, 0.44f), 0f);
 
-        float cursor = -6f;
-        foreach (string name in new[] { "Car_Family", "Car_Sport", "Van_Service", "Bus_City" })
+        float cursor = -22f;
+        foreach (var def in FbxDefs)
         {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabDir + "/" + name + ".prefab");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabDir + "/" + def.model + ".prefab");
             if (prefab == null)
             {
-                Debug.LogWarning("[Dbg][Bake] Prefab manquant: " + name);
+                Debug.LogWarning("[Dbg][Bake] Prefab manquant: " + def.model);
                 continue;
             }
 
@@ -241,8 +390,8 @@ public static class VehiclePrefabBaker
         var camera = Camera.main;
         if (camera != null)
         {
-            camera.transform.position = new Vector3(2f, 2.6f, -9f);
-            camera.transform.rotation = Quaternion.Euler(15f, 0f, 0f);
+            camera.transform.position = new Vector3(0f, 4.5f, -24f);
+            camera.transform.rotation = Quaternion.Euler(12f, 0f, 0f);
         }
 
         EditorSceneManager.SaveScene(scene, ShowcaseScenePath);
