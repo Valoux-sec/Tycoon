@@ -441,7 +441,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             foreach (var candidate in FindObjectsByType<Canvas>())
             {
-                if (candidate != null && candidate.renderMode != RenderMode.WorldSpace)
+                if (candidate != null && candidate.isActiveAndEnabled
+                    && candidate.renderMode != RenderMode.WorldSpace
+                    && candidate.transform.lossyScale.sqrMagnitude > 0.0001f)
                 {
                     canvas = candidate;
                     return;

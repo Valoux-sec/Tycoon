@@ -20,6 +20,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
     /// </summary>
     public class TopBarHUD : MonoBehaviour
     {
+        private static TopBarHUD instance;
         private const float TabBarHeight = 76f;
         private static readonly Color ActiveTabColor = new Color(0.18f, 0.62f, 0.82f);
         private static readonly Color InactiveTabColor = new Color(0.18f, 0.24f, 0.30f);
@@ -71,6 +72,16 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private float lastScaleFactor;
         private bool layoutInitialized;
 
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+        }
+
         private void Start()
         {
             CreateCanvas();
@@ -116,6 +127,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
             UnbindOperations();
             UnbindWeather();
+            if (instance == this) instance = null;
         }
 
         private void CreateDetailPanel()
@@ -205,15 +217,15 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void CreateCanvas()
         {
-            // Never reuse a WorldSpace canvas (e.g. the DonutProgressIndicator's canvas):
-            // parenting overlay UI into it renders the bar as a giant billboarded
-            // world-space quad (0.7 wide x height-in-units tall) at the donut's position.
-            var existing = FindObjectsByType<Canvas>();
-            foreach (var c in existing)
+            var existing = transform.Find("TopBarCanvas");
+            if (existing != null)
             {
-                if (c != null && c.renderMode != RenderMode.WorldSpace)
+                var existingCanvas = existing.GetComponent<Canvas>();
+                if (existingCanvas != null && existingCanvas.isActiveAndEnabled
+                    && existingCanvas.renderMode != RenderMode.WorldSpace
+                    && existingCanvas.transform.lossyScale.sqrMagnitude > 0.0001f)
                 {
-                    canvas = c;
+                    canvas = existingCanvas;
                     return;
                 }
             }
