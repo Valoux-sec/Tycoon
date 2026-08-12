@@ -126,14 +126,47 @@ public static class VehiclePrefabBaker
         float scaleFactor = raw.size.x > 0.0001f ? def.targetLength / raw.size.x : 1f;
         modelRoot.localScale = Vector3.Scale(modelRoot.localScale, Vector3.one * scaleFactor);
 
-        Bounds bounds = GetCombinedBounds(root);
-        modelRoot.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
-
+        AlignVehicleToWheels(modelRoot);
         WrapVehicleWheels(modelRoot);
 
+        Bounds bounds = GetCombinedBounds(root);
         Debug.Log("[Dbg][Bake] " + def.model + " converti: size=" + bounds.size + " scaleFactor=" + scaleFactor +
             " offset=" + modelRoot.localPosition);
         return root;
+    }
+
+    private static void AlignVehicleToWheels(Transform modelRoot)
+    {
+        var wheelRenderers = new List<Renderer>();
+        foreach (var wheel in modelRoot.GetComponentsInChildren<Transform>(true))
+        {
+            if (wheel == modelRoot || !wheel.name.StartsWith("Wheel")) continue;
+
+            var renderer = wheel.GetComponent<Renderer>();
+            if (renderer != null && renderer.enabled)
+                wheelRenderers.Add(renderer);
+        }
+
+        if (wheelRenderers.Count == 0)
+        {
+            Bounds bounds = GetCombinedBounds(modelRoot.gameObject);
+            modelRoot.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
+            return;
+        }
+
+        Vector3 wheelCenter = Vector3.zero;
+        float wheelBottom = float.PositiveInfinity;
+        for (int i = 0; i < wheelRenderers.Count; i++)
+        {
+            var renderer = wheelRenderers[i];
+            wheelCenter += modelRoot.InverseTransformPoint(renderer.bounds.center);
+            wheelBottom = Mathf.Min(wheelBottom, modelRoot.InverseTransformPoint(new Vector3(
+                modelRoot.position.x, renderer.bounds.min.y, modelRoot.position.z)).y);
+        }
+
+        wheelCenter /= wheelRenderers.Count;
+        Vector3 localOffset = new Vector3(-wheelCenter.x, -wheelBottom, -wheelCenter.z);
+        modelRoot.localPosition += modelRoot.localRotation * Vector3.Scale(localOffset, modelRoot.localScale);
     }
 
     private static void WrapVehicleWheels(Transform modelRoot)
@@ -147,42 +180,24 @@ public static class VehiclePrefabBaker
             wheels.Add(wheel);
         }
 
-        if (wheels.Count == 0) return;
-
-        var wheelPositions = new Vector3[wheels.Count];
-        Vector3 groupCenter = Vector3.zero;
-        for (int i = 0; i < wheels.Count; i++)
-        {
-            wheelPositions[i] = modelRoot.InverseTransformPoint(wheels[i].position);
-            groupCenter += wheelPositions[i];
-        }
-        groupCenter /= wheels.Count;
-
-        Vector3 bodyCenter = modelRoot.InverseTransformPoint(Vector3.zero);
-        Vector3 offset = bodyCenter - groupCenter;
-        offset.y = 0f;
-
         for (int i = 0; i < wheels.Count; i++)
         {
             var wheel = wheels[i];
-
             var renderer = wheel.GetComponent<MeshRenderer>();
-            float diameter = 0.5f;
-            if (renderer != null)
-            {
-                Vector3 s = renderer.bounds.size;
-                diameter = Mathf.Max(0.3f, Mathf.Max(s.x, Mathf.Max(s.y, s.z)));
-            }
+            if (renderer == null) continue;
+
+            float diameter = Mathf.Max(0.3f, Mathf.Max(renderer.bounds.size.x,
+                Mathf.Max(renderer.bounds.size.y, renderer.bounds.size.z)));
+            Vector3 center = renderer.bounds.center;
+            Quaternion rotation = wheel.rotation;
 
             var pivot = new GameObject("WheelPivot").transform;
             pivot.SetParent(modelRoot, false);
-            pivot.localPosition = wheelPositions[i] + offset;
-            pivot.localRotation = Quaternion.identity;
+            pivot.position = center;
+            pivot.rotation = rotation;
             pivot.localScale = Vector3.one;
 
-            wheel.SetParent(pivot, false);
-            wheel.localPosition = Vector3.zero;
-            wheel.localRotation = Quaternion.identity;
+            wheel.SetParent(pivot, true);
 
             var core = new GameObject("WheelCore").transform;
             core.SetParent(pivot, false);
