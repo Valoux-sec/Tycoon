@@ -52,6 +52,7 @@ namespace ElectronicsRepairTycoon.Save
         public List<string> progressionPurchasedIds = new List<string>();
         public int shopLevelIndex = 0;
         public List<string> unlockedRoomIds = new List<string>();
+        public List<RoomProgressSaveState> roomProgress = new List<RoomProgressSaveState>();
         public List<WorkbenchSaveState> workbenchLevels = new List<WorkbenchSaveState>();
         public List<string> purchasedWorkbenchIds = new List<string>(); // legacy, migrated on load
         public List<string> hiredTechnicianIds = new List<string>();
@@ -120,6 +121,13 @@ namespace ElectronicsRepairTycoon.Save
         public string text;
         public string category;
         public string deviceId;
+    }
+
+    [Serializable]
+    public class RoomProgressSaveState
+    {
+        public string roomId;
+        public List<string> purchasedItemIds = new List<string>();
     }
 
     [Serializable]

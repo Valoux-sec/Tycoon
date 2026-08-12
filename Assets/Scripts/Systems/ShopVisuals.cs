@@ -53,10 +53,11 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void UpdateWallsAndFloor(ShopLevelDef level)
         {
-            SetWallColor("Wall_Left", level.wallColor);
-            SetWallColor("Wall_Right", level.wallColor);
-            SetWallColor("Wall_Top", level.wallColor);
-            SetWallColor("Wall_Bottom", level.wallColor);
+            SetWallColor("Wall_Left", RoomModuleController.UnifiedWallColor);
+            SetWallColor("Wall_Right", RoomModuleController.UnifiedWallColor);
+            SetWallColor("Wall_Top", RoomModuleController.UnifiedWallColor);
+            SetWallColor("Wall_Bottom", RoomModuleController.UnifiedWallColor);
+            RoomModuleController.Instance?.ApplyUnifiedWallColor();
 
             var floor3d = GameObject.Find("Floor3D");
             if (floor3d != null)
@@ -85,6 +86,12 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void ApplyVisualChange(VisualChange change)
         {
+            if (!string.IsNullOrEmpty(change.targetName) && change.targetName.StartsWith("Wall_"))
+            {
+                SetWallColor(change.targetName, RoomModuleController.UnifiedWallColor);
+                return;
+            }
+
             var go = GameObject.Find(change.targetName);
             if (go == null && change.createIfMissing)
             {

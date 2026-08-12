@@ -220,6 +220,7 @@ namespace ElectronicsRepairTycoon.Systems
                 }
 
                 var material = renderer.material;
+                if (material == null) continue;
                 bool hasEmissionMap = material.HasProperty("_EmissionMap") && material.GetTexture("_EmissionMap") != null;
                 if (!hasEmissionMap)
                     material.color = lit ? new Color(1f, 0.92f, 0.62f) : new Color(1f, 0.86f, 0.45f);
@@ -233,10 +234,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (material == null || material.shader == null) return;
 
-            var keyword = new LocalKeyword(material.shader, "_EMISSION");
-            if (keyword.isValid)
-                material.SetKeyword(keyword, enabled);
-            else if (enabled)
+            if (enabled)
                 material.EnableKeyword("_EMISSION");
             else
                 material.DisableKeyword("_EMISSION");
@@ -255,6 +253,7 @@ namespace ElectronicsRepairTycoon.Systems
                 }
 
                 var material = renderer.material;
+                if (material == null) continue;
                 material.color = lit ? new Color(1f, 0.74f, 0.34f) : new Color(0.17f, 0.52f, 0.68f);
                 if (!material.HasProperty("_EmissionColor")) continue;
                 material.SetColor("_EmissionColor", lit ? new Color(1.8f, 0.85f, 0.22f, 1f) : Color.black);
@@ -274,6 +273,7 @@ namespace ElectronicsRepairTycoon.Systems
                 }
 
                 var material = renderer.material;
+                if (material == null) continue;
                 bool lit = mode != TimeOfDayMode.Day;
                 Color baseColor = lit ? new Color(1f, 0.76f, 0.30f) : new Color(0.93f, 0.78f, 0.39f);
                 material.color = baseColor;

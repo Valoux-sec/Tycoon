@@ -134,7 +134,8 @@ namespace ElectronicsRepairTycoon.Systems
             fillLight.shadows = LightShadows.None;
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.25f, 0.27f, 0.3f);
+            RenderSettings.ambientLight = new Color(0.32f, 0.35f, 0.4f);
+            RenderSettings.reflectionIntensity = 1.1f;
 
             var timeOfDay = GetComponent<TimeOfDayController>();
             if (timeOfDay == null)
@@ -239,6 +240,8 @@ namespace ElectronicsRepairTycoon.Systems
 
             PlaceDecor(CreateLamp(), new Vector3(0, 0, 3.5f));
             PlaceDecor(CreateLamp(), new Vector3(0, 0, -3.5f));
+            CreateMainCeilingLight("MainCeilingLight_A", new Vector3(0f, 2.82f, 2.1f));
+            CreateMainCeilingLight("MainCeilingLight_B", new Vector3(0f, 2.82f, -2.1f));
             PlaceDecor(CreateRug(), new Vector3(-3f, 0.015f, -2f));
 
             // --- Wall decorations ---
@@ -260,6 +263,30 @@ namespace ElectronicsRepairTycoon.Systems
         {
             obj.transform.SetParent(transform, true);
             obj.transform.position = position;
+        }
+
+        private void CreateMainCeilingLight(string name, Vector3 position)
+        {
+            var existing = transform.Find(name);
+            if (existing != null) return;
+
+            var lightObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            lightObject.name = name;
+            lightObject.transform.SetParent(transform, false);
+            lightObject.transform.position = position;
+            lightObject.transform.localScale = new Vector3(3.2f, 0.06f, 0.22f);
+            var renderer = lightObject.GetComponent<Renderer>();
+            var material = NewMat(RoomModuleController.CeilingLightColor, 0.75f);
+            if (material.HasProperty("_EmissionColor"))
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", RoomModuleController.CeilingLightEmission);
+                material.SetFloat("_EmissionIntensity", 1.5f);
+            }
+            renderer.material = material;
+            var collider = lightObject.GetComponent<Collider>();
+            if (collider != null)
+                collider.enabled = false;
         }
 
         private void PlaceBenchDecor(GameObject obj, Transform bench, Vector3 localPosition)
@@ -362,6 +389,10 @@ namespace ElectronicsRepairTycoon.Systems
             CreateWallBox("Wall_Right", new Vector3(rightWallX, wallY, roomCenterZ), new Vector3(WallThickness, WallHeight, sideLength));
             CreateWallBox("Wall_Top", new Vector3(roomCenterX, wallY, wallZ), new Vector3(roomWidth, WallHeight, WallThickness));
             CreateWallBox("Wall_Bottom", new Vector3(roomCenterX, wallY, bottomWallZ), new Vector3(roomWidth, WallHeight, WallThickness));
+            CreateWallTrim("Wall_Left");
+            CreateWallTrim("Wall_Right");
+            CreateWallTrim("Wall_Top");
+            CreateWallTrim("Wall_Bottom");
 
             float baseboardY = 0.08f;
             float baseboardThickness = WallThickness + 0.05f;
@@ -386,16 +417,43 @@ namespace ElectronicsRepairTycoon.Systems
             var renderer = wall.GetComponent<MeshRenderer>();
             if (renderer == null)
                 renderer = wall.AddComponent<MeshRenderer>();
-            if (renderer.sharedMaterial == null)
+            var wallColor = name.StartsWith("Baseboard")
+                ? RoomModuleController.UnifiedBaseboardColor
+                : RoomModuleController.UnifiedWallColor;
+            var occludable = wall.GetComponent<OccludableObject>();
+            if (occludable != null)
             {
-                var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                mat.color = name.StartsWith("Baseboard") ? new Color(0.15f, 0.15f, 0.17f) : new Color(0.27f, 0.26f, 0.25f);
-                mat.SetFloat("_Smoothness", 0.2f);
-                renderer.material = mat;
+                occludable.SetBaseColor(wallColor);
+            }
+            else
+            {
+                var material = renderer.material;
+                material.color = wallColor;
+                if (material.HasProperty("_BaseColor"))
+                    material.SetColor("_BaseColor", wallColor);
+                if (material.HasProperty("_Smoothness"))
+                    material.SetFloat("_Smoothness", name.StartsWith("Baseboard") ? 0.35f : 0.28f);
             }
 
-            if (!name.StartsWith("Baseboard") && wall.GetComponent<OccludableObject>() == null)
+            if (!name.StartsWith("Baseboard") && occludable == null)
                 wall.AddComponent<OccludableObject>();
+        }
+
+        private void CreateWallTrim(string wallName)
+        {
+            var wall = GameObject.Find(wallName);
+            if (wall == null || wall.transform.Find("WallTrim") != null) return;
+
+            var trim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            trim.name = "WallTrim";
+            trim.transform.SetParent(wall.transform, false);
+            trim.transform.localPosition = new Vector3(0f, 0.5f - 0.06f / WallHeight, 0f);
+            trim.transform.localScale = new Vector3(1.02f, 0.12f / WallHeight, 1.02f);
+            var renderer = trim.GetComponent<Renderer>();
+            renderer.material = NewMat(RoomModuleController.WallTrimColor, 0.42f);
+            var collider = trim.GetComponent<Collider>();
+            if (collider != null)
+                collider.enabled = false;
         }
 
         private void RemoveExistingMesh(string name)
@@ -1017,7 +1075,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateEditorWorkbenchSlots(Transform parent)
         {
-            string[] ids = { "bench_1", "bench_2", "bench_3", "bench_4", "bench_5", "bench_6" };
+            string[] ids = { "bench_1", "bench_2", "bench_3", "bench_4", "bench_5", "bench_6", "bench_7", "bench_8", "bench_9", "bench_10", "bench_11", "bench_12" };
             for (int i = 0; i < ids.Length; i++)
             {
                 var existing = FindWorkbench(ids[i]);
@@ -1034,6 +1092,7 @@ namespace ElectronicsRepairTycoon.Systems
                     root.transform.position = GetEditorWorkbenchPosition(i);
                 }
 
+                root.transform.position = GetEditorWorkbenchPosition(i);
                 root.transform.localScale = Vector3.one;
 
                 var marker = root.GetComponent<PersistentWorkbenchVisual>();
@@ -1057,19 +1116,33 @@ namespace ElectronicsRepairTycoon.Systems
 
         private Vector3 GetEditorWorkbenchPosition(int slotIndex)
         {
-            const float columnSpacing = WorkbenchWidth + WorkbenchClearance;
-            const float rightCenter = 17f - WorkbenchClearance - WorkbenchWidth * 0.5f;
-            int column = slotIndex % 3;
-            int row = slotIndex / 3;
-            if (slotIndex == 0)
+            var content = ProgressionContent.CreateDefault();
+            string benchId = $"bench_{slotIndex + 1}";
+            var slot = content.workbenchSlots.Find(candidate => candidate != null && candidate.id == benchId);
+            RoomDefinition room = null;
+            foreach (var candidate in content.rooms)
             {
-                float baseRightCenter = BaseRoomWidth * 0.5f - WorkbenchClearance - WorkbenchWidth * 0.5f;
-                return new Vector3(baseRightCenter - WorkbenchHorizontalOffset, 0f, WorkbenchFrontZ);
+                if (candidate == null || candidate.gameplaySlots == null) continue;
+                foreach (var roomSlot in candidate.gameplaySlots)
+                {
+                    if (roomSlot == benchId)
+                    {
+                        room = candidate;
+                        break;
+                    }
+                }
+                if (room != null) break;
             }
 
-            float x = rightCenter - (2 - column) * columnSpacing - WorkbenchHorizontalOffset;
-            float z = WorkbenchFrontZ + row * (WorkbenchDepth + WorkbenchAccessOffset + WorkbenchClearance);
-            return new Vector3(x, 0f, z);
+            Vector3 position = room != null && slot != null
+                ? room.position + slot.placementPosition
+                : new Vector3(3.5f, 0f, 0.8f);
+#if UNITY_EDITOR
+            DestroyImmediate(content);
+#else
+            Destroy(content);
+#endif
+            return position;
         }
 
         private void CreateEditorWorkshopPoints()
@@ -1115,7 +1188,7 @@ namespace ElectronicsRepairTycoon.Systems
                 }
             }
 
-            string[] benchIds = { "bench_1", "bench_2", "bench_3", "bench_4", "bench_5", "bench_6" };
+            string[] benchIds = { "bench_1", "bench_2", "bench_3", "bench_4", "bench_5", "bench_6", "bench_7", "bench_8", "bench_9", "bench_10", "bench_11", "bench_12" };
             for (int i = 0; i < benchIds.Length; i++)
             {
                 if (benchIds[i] == "bench_1" && layout.repairBenchPoint != null)
