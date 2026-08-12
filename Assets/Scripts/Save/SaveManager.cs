@@ -306,6 +306,9 @@ namespace ElectronicsRepairTycoon.Save
                     case 5:
                         MigrateToV6(data);
                         break;
+                    case 6:
+                        MigrateToV7(data);
+                        break;
                     default:
                         Debug.LogWarning($"[Dbg][Save] Version de sauvegarde inconnue ({version}), migration ignorée.");
                         return false;
@@ -360,6 +363,11 @@ namespace ElectronicsRepairTycoon.Save
         /// </summary>
         private void MigrateToV6(SaveData data)
         {
+        }
+
+        private void MigrateToV7(SaveData data)
+        {
+            data.unlockedRoomIds = data.unlockedRoomIds ?? new List<string>();
         }
 
         private bool ApplyOfflineProgress(SaveData data)

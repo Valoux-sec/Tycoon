@@ -38,10 +38,7 @@ namespace ElectronicsRepairTycoon.Systems
             var level = content.shopLevels[levelIndex];
 
             if (IsometricSetup.Instance != null)
-            {
-                IsometricSetup.Instance.ApplyRoomSize(level.buildingSize);
                 IsometricSetup.Instance.EnsureWaitingSeatCount(level.waitingSeatCount);
-            }
 
             UpdateWallsAndFloor(level);
 
@@ -97,7 +94,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (change.createIfMissing || change.newPosition != Vector3.zero)
                 go.transform.position = change.newPosition;
-            if (change.createIfMissing || change.newScale != Vector3.one)
+            if (change.createIfMissing)
                 go.transform.localScale = change.newScale;
 
             var occludable = go.GetComponent<OccludableObject>();

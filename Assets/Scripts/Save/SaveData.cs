@@ -12,7 +12,8 @@ namespace ElectronicsRepairTycoon.Save
         //  3 → 4 : review history + offline session counters
         //  4 → 5 : cashier system (hired/promoted cashier ids, cash desk level, roleTypeIndex)
         //  5 → 6 : weather mask (WeatherController)
-        public const int CurrentVersion = 6;
+        //  6 → 7 : fixed thematic shop rooms
+        public const int CurrentVersion = 7;
         public int saveVersion = CurrentVersion;
         public int weatherMask;
 
@@ -50,6 +51,7 @@ namespace ElectronicsRepairTycoon.Save
         // Progression system (ProgressionManager)
         public List<string> progressionPurchasedIds = new List<string>();
         public int shopLevelIndex = 0;
+        public List<string> unlockedRoomIds = new List<string>();
         public List<WorkbenchSaveState> workbenchLevels = new List<WorkbenchSaveState>();
         public List<string> purchasedWorkbenchIds = new List<string>(); // legacy, migrated on load
         public List<string> hiredTechnicianIds = new List<string>();

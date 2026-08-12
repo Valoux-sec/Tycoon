@@ -20,10 +20,27 @@ namespace ElectronicsRepairTycoon.Data
         public int waitingSeatCount = 3;
         public Color wallColor = new Color(0.27f, 0.26f, 0.25f);
         public Color floorColor = new Color(0.2f, 0.2f, 0.22f);
-        public Vector3 buildingSize = new Vector3(14, 3, 8);
         public Vector3 cameraPosition = new Vector3(0, 10, 0);
         public float cameraSize = 7.5f;
         public VisualChange[] visualChanges;
+    }
+
+    [Serializable]
+    public class RoomDefinition
+    {
+        public string id;
+        public string displayName;
+        public string theme;
+        public Vector3 position;
+        public Vector3 size = new Vector3(14f, 3f, 8f);
+        public int unlockShopLevel;
+        public GameObject prefab;
+        public Vector3 entryPoint;
+        public Vector3 exitPoint;
+        public string[] gameplaySlots;
+        public Color floorColor = new Color(0.2f, 0.2f, 0.22f);
+        public Color wallColor = new Color(0.27f, 0.26f, 0.25f);
+        public Color accentColor = new Color(0.2f, 0.6f, 0.8f);
     }
 
     [Serializable]
@@ -68,6 +85,7 @@ namespace ElectronicsRepairTycoon.Data
     {
         public string id;
         public Vector3 placementPosition;
+        public bool placementPositionIsLocal;
     }
 
     #endregion
@@ -322,6 +340,7 @@ namespace ElectronicsRepairTycoon.Data
     public class ProgressionContent : ScriptableObject
     {
         public List<ShopLevelDef> shopLevels = new List<ShopLevelDef>();
+        public List<RoomDefinition> rooms = new List<RoomDefinition>();
         public List<WorkbenchDef> workbenchTiers = new List<WorkbenchDef>();
         public List<WorkbenchSlotDef> workbenchSlots = new List<WorkbenchSlotDef>();
         public double newWorkbenchCost = 800;
@@ -342,6 +361,7 @@ namespace ElectronicsRepairTycoon.Data
         {
             var content = ScriptableObject.CreateInstance<ProgressionContent>();
             content.shopLevels = CreateDefaultShopLevels();
+            content.rooms = CreateDefaultRooms();
             content.workbenchTiers = CreateDefaultWorkbenchTiers();
             content.workbenchSlots = CreateDefaultWorkbenchSlots();
             content.technicianRoles = CreateDefaultTechnicianRoles();
@@ -363,13 +383,122 @@ namespace ElectronicsRepairTycoon.Data
         {
             return new List<ShopLevelDef>
             {
-                new ShopLevelDef { id = "shop_garage", name = "Garage", description = "Un petit garage au fond d'une ruelle. L'odeur de renfermé et les ampoules qui clignotent donnent le ton.", cost = 0, reputationRequired = 0, maxWorkbenches = 1, maxTechnicians = 1, maxCashiers = 1, waitingSeatCount = 3, buildingSize = new Vector3(14, 3f, 8), cameraSize = 8f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.35f, 0.3f, 0.25f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.18f, 0.18f, 0.2f) } } },
-                new ShopLevelDef { id = "shop_small_workshop", name = "Petit Atelier", description = "Un vrai local avec de la lumière. On commence à respirer.", cost = 500, reputationRequired = 5, maxWorkbenches = 2, maxTechnicians = 2, maxCashiers = 1, waitingSeatCount = 4, buildingSize = new Vector3(14, 3, 8), cameraSize = 7.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.3f, 0.35f, 0.35f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.22f, 0.22f, 0.25f) } } },
-                new ShopLevelDef { id = "shop_modern_workshop", name = "Atelier Moderne", description = "Étagères rangées, bons outils, bonne ambiance.", cost = 2000, reputationRequired = 15, maxWorkbenches = 3, maxTechnicians = 3, maxCashiers = 2, waitingSeatCount = 5, buildingSize = new Vector3(16, 3.5f, 9), cameraSize = 7f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.25f, 0.4f, 0.45f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.25f, 0.25f, 0.28f) } } },
-                new ShopLevelDef { id = "shop_big_workshop", name = "Grand Atelier", description = "On commence à avoir de la place. Plusieurs techniciens peuvent travailler en même temps.", cost = 6000, reputationRequired = 30, maxWorkbenches = 4, maxTechnicians = 5, maxCashiers = 2, waitingSeatCount = 6, buildingSize = new Vector3(18, 3.5f, 10), cameraSize = 6.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.2f, 0.45f, 0.5f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.28f, 0.28f, 0.3f) } } },
-                new ShopLevelDef { id = "shop_repair_center", name = "Centre de Réparation", description = "Un vrai centre professionnel. Les clients viennent de toute la ville.", cost = 15000, reputationRequired = 50, maxWorkbenches = 6, maxTechnicians = 8, maxCashiers = 3, waitingSeatCount = 8, buildingSize = new Vector3(20, 4, 11), cameraSize = 6f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.18f, 0.5f, 0.55f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.3f, 0.3f, 0.33f) } } },
-                new ShopLevelDef { id = "shop_national_center", name = "Centre National", description = "Plusieurs agences, des techniciens partout. On rayonne au niveau national.", cost = 40000, reputationRequired = 80, maxWorkbenches = 8, maxTechnicians = 12, maxCashiers = 3, waitingSeatCount = 10, buildingSize = new Vector3(22, 4.5f, 12), cameraSize = 5.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.15f, 0.55f, 0.6f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.33f, 0.33f, 0.35f) } } },
-                new ShopLevelDef { id = "shop_headquarters", name = "Siège Social", description = "L'empire de la réparation. Rien ne vous résiste.", cost = 100000, reputationRequired = 120, maxWorkbenches = 12, maxTechnicians = 20, maxCashiers = 4, waitingSeatCount = 12, buildingSize = new Vector3(24, 5, 14), cameraSize = 5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.12f, 0.6f, 0.65f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.35f, 0.35f, 0.38f) } } },
+                new ShopLevelDef { id = "shop_garage", name = "Garage", description = "Un petit garage au fond d'une ruelle. L'odeur de renfermé et les ampoules qui clignotent donnent le ton.", cost = 0, reputationRequired = 0, maxWorkbenches = 1, maxTechnicians = 1, maxCashiers = 1, waitingSeatCount = 3, cameraSize = 8f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.35f, 0.3f, 0.25f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.18f, 0.18f, 0.2f) } } },
+                new ShopLevelDef { id = "shop_small_workshop", name = "Petit Atelier", description = "Un vrai local avec de la lumière. On commence à respirer.", cost = 500, reputationRequired = 5, maxWorkbenches = 2, maxTechnicians = 2, maxCashiers = 1, waitingSeatCount = 4, cameraSize = 7.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.3f, 0.35f, 0.35f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.22f, 0.22f, 0.25f) } } },
+                new ShopLevelDef { id = "shop_modern_workshop", name = "Atelier Moderne", description = "Étagères rangées, bons outils, bonne ambiance.", cost = 2000, reputationRequired = 15, maxWorkbenches = 3, maxTechnicians = 3, maxCashiers = 2, waitingSeatCount = 5, cameraSize = 7f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.25f, 0.4f, 0.45f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.25f, 0.25f, 0.28f) } } },
+                new ShopLevelDef { id = "shop_big_workshop", name = "Grand Atelier", description = "On commence à avoir de la place. Plusieurs techniciens peuvent travailler en même temps.", cost = 6000, reputationRequired = 30, maxWorkbenches = 4, maxTechnicians = 5, maxCashiers = 2, waitingSeatCount = 6, cameraSize = 6.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.2f, 0.45f, 0.5f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.28f, 0.28f, 0.3f) } } },
+                new ShopLevelDef { id = "shop_repair_center", name = "Centre de Réparation", description = "Un vrai centre professionnel. Les clients viennent de toute la ville.", cost = 15000, reputationRequired = 50, maxWorkbenches = 6, maxTechnicians = 8, maxCashiers = 3, waitingSeatCount = 8, cameraSize = 6f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.18f, 0.5f, 0.55f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.3f, 0.3f, 0.33f) } } },
+                new ShopLevelDef { id = "shop_national_center", name = "Centre National", description = "Plusieurs agences, des techniciens partout. On rayonne au niveau national.", cost = 40000, reputationRequired = 80, maxWorkbenches = 8, maxTechnicians = 12, maxCashiers = 3, waitingSeatCount = 10, cameraSize = 5.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.15f, 0.55f, 0.6f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.33f, 0.33f, 0.35f) } } },
+                new ShopLevelDef { id = "shop_headquarters", name = "Siège Social", description = "L'empire de la réparation. Rien ne vous résiste.", cost = 100000, reputationRequired = 120, maxWorkbenches = 12, maxTechnicians = 20, maxCashiers = 4, waitingSeatCount = 12, cameraSize = 5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.12f, 0.6f, 0.65f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.35f, 0.35f, 0.38f) } } },
+            };
+        }
+
+        public static List<RoomDefinition> CreateDefaultRooms()
+        {
+            return new List<RoomDefinition>
+            {
+                new RoomDefinition
+                {
+                    id = "main_workshop",
+                    displayName = "Atelier principal",
+                    theme = "Réparation",
+                    position = Vector3.zero,
+                    size = new Vector3(14f, 3f, 8f),
+                    unlockShopLevel = 0,
+                    entryPoint = new Vector3(0f, 0f, -4.5f),
+                    exitPoint = new Vector3(0f, 0f, 4.5f),
+                    gameplaySlots = new[] { "bench_1" },
+                    floorColor = new Color(0.18f, 0.18f, 0.2f),
+                    wallColor = new Color(0.35f, 0.3f, 0.25f),
+                    accentColor = new Color(0.2f, 0.6f, 0.8f)
+                },
+                new RoomDefinition
+                {
+                    id = "storage",
+                    displayName = "Réserve",
+                    theme = "Stockage",
+                    position = new Vector3(14f, 0f, 0f),
+                    size = new Vector3(14f, 3f, 8f),
+                    unlockShopLevel = 1,
+                    entryPoint = new Vector3(-5.5f, 0f, 0f),
+                    exitPoint = new Vector3(-5.5f, 0f, 0f),
+                    gameplaySlots = new[] { "bench_2", "bench_3", "bench_4", "bench_5", "bench_6" },
+                    floorColor = new Color(0.24f, 0.2f, 0.16f),
+                    wallColor = new Color(0.42f, 0.32f, 0.22f),
+                    accentColor = new Color(0.85f, 0.58f, 0.25f)
+                },
+                new RoomDefinition
+                {
+                    id = "reception",
+                    displayName = "Accueil",
+                    theme = "Client",
+                    position = new Vector3(0f, 0f, 8f),
+                    size = new Vector3(14f, 3f, 8f),
+                    unlockShopLevel = 2,
+                    entryPoint = new Vector3(0f, 0f, -3.5f),
+                    exitPoint = new Vector3(0f, 0f, -3.5f),
+                    floorColor = new Color(0.2f, 0.24f, 0.28f),
+                    wallColor = new Color(0.24f, 0.4f, 0.46f),
+                    accentColor = new Color(0.25f, 0.75f, 0.85f)
+                },
+                new RoomDefinition
+                {
+                    id = "laboratory",
+                    displayName = "Laboratoire",
+                    theme = "Technologie avancée",
+                    position = new Vector3(14f, 0f, 8f),
+                    size = new Vector3(14f, 3f, 8f),
+                    unlockShopLevel = 3,
+                    entryPoint = new Vector3(-5.5f, 0f, 0f),
+                    exitPoint = new Vector3(-5.5f, 0f, 0f),
+                    gameplaySlots = new[] { "bench_7", "bench_8", "bench_9", "bench_10" },
+                    floorColor = new Color(0.16f, 0.2f, 0.24f),
+                    wallColor = new Color(0.2f, 0.38f, 0.48f),
+                    accentColor = new Color(0.3f, 0.8f, 1f)
+                },
+                new RoomDefinition
+                {
+                    id = "office",
+                    displayName = "Bureau",
+                    theme = "Administration",
+                    position = new Vector3(0f, 0f, 16f),
+                    size = new Vector3(14f, 3f, 8f),
+                    unlockShopLevel = 4,
+                    entryPoint = new Vector3(0f, 0f, -3.5f),
+                    exitPoint = new Vector3(0f, 0f, -3.5f),
+                    floorColor = new Color(0.26f, 0.22f, 0.2f),
+                    wallColor = new Color(0.38f, 0.32f, 0.3f),
+                    accentColor = new Color(0.8f, 0.6f, 0.35f)
+                },
+                new RoomDefinition
+                {
+                    id = "premium_lab",
+                    displayName = "Salle premium",
+                    theme = "Réparation haut de gamme",
+                    position = new Vector3(14f, 0f, 16f),
+                    size = new Vector3(14f, 3f, 8f),
+                    unlockShopLevel = 5,
+                    entryPoint = new Vector3(-5.5f, 0f, 0f),
+                    exitPoint = new Vector3(-5.5f, 0f, 0f),
+                    gameplaySlots = new[] { "bench_11", "bench_12" },
+                    floorColor = new Color(0.2f, 0.16f, 0.24f),
+                    wallColor = new Color(0.45f, 0.3f, 0.5f),
+                    accentColor = new Color(0.9f, 0.55f, 0.95f)
+                },
+                new RoomDefinition
+                {
+                    id = "showroom",
+                    displayName = "Salle d'exposition",
+                    theme = "Prestige",
+                    position = new Vector3(0f, 0f, 24f),
+                    size = new Vector3(14f, 3f, 8f),
+                    unlockShopLevel = 6,
+                    entryPoint = new Vector3(0f, 0f, -3.5f),
+                    exitPoint = new Vector3(0f, 0f, -3.5f),
+                    floorColor = new Color(0.24f, 0.24f, 0.28f),
+                    wallColor = new Color(0.3f, 0.36f, 0.48f),
+                    accentColor = new Color(0.95f, 0.75f, 0.3f)
+                }
             };
         }
 
@@ -390,12 +519,18 @@ namespace ElectronicsRepairTycoon.Data
         {
             return new List<WorkbenchSlotDef>
             {
-                new WorkbenchSlotDef { id = "bench_1", placementPosition = new Vector3(3.5f, 0, 0.8f) },
-                new WorkbenchSlotDef { id = "bench_2", placementPosition = new Vector3(5.5f, 0, 2.8f) },
-                new WorkbenchSlotDef { id = "bench_3", placementPosition = new Vector3(6.5f, 0, -2.5f) },
-                new WorkbenchSlotDef { id = "bench_4", placementPosition = new Vector3(5.5f, 0, 3.2f) },
-                new WorkbenchSlotDef { id = "bench_5", placementPosition = new Vector3(8f, 0, 2.8f) },
-                new WorkbenchSlotDef { id = "bench_6", placementPosition = new Vector3(8f, 0, -3.2f) },
+                new WorkbenchSlotDef { id = "bench_1", placementPosition = new Vector3(3.5f, 0, 0.8f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_2", placementPosition = new Vector3(3.5f, 0, 0.8f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_3", placementPosition = new Vector3(5.5f, 0, 2.8f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_4", placementPosition = new Vector3(5.5f, 0, -2.5f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_5", placementPosition = new Vector3(1.5f, 0, 2.8f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_6", placementPosition = new Vector3(1.5f, 0, -2.5f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_7", placementPosition = new Vector3(3.5f, 0, 0.8f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_8", placementPosition = new Vector3(5.5f, 0, 0.8f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_9", placementPosition = new Vector3(3.5f, 0, 3f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_10", placementPosition = new Vector3(5.5f, 0, 3f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_11", placementPosition = new Vector3(3.5f, 0, 0.8f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_12", placementPosition = new Vector3(5.5f, 0, 0.8f), placementPositionIsLocal = true },
             };
         }
 

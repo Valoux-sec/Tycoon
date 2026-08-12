@@ -19,6 +19,7 @@ namespace ElectronicsRepairTycoon.Managers
         // Purchased items
         private HashSet<string> purchasedIds = new HashSet<string>();
         private int currentShopLevelIndex = 0;
+        private HashSet<string> unlockedRoomIds = new HashSet<string>();
         private Dictionary<string, int> workbenchLevels = new Dictionary<string, int>();
         private List<string> hiredTechnicianIds = new List<string>();
         private List<string> promotedTechnicianIds = new List<string>();
@@ -34,6 +35,7 @@ namespace ElectronicsRepairTycoon.Managers
         private readonly List<string> contractIterationBuffer = new List<string>();
 
         public event Action OnProgressionChanged;
+        public event Action OnRoomsChanged;
         public event Action<int> OnShopLevelChanged;
         public event Action<string> OnWorkbenchPurchased;
         public event Action<string, int> OnWorkbenchUpgraded;
@@ -61,6 +63,11 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 content = ProgressionContent.CreateDefault();
             }
+            if (content.rooms == null || content.rooms.Count == 0)
+            {
+                content.rooms = ProgressionContent.CreateDefaultRooms();
+            }
+            EnsureRoomsForCurrentLevel();
             EnsureStartingWorkbench();
             if (TimeManager.Instance != null)
                 TimeManager.Instance.RegisterTickable(this);
@@ -109,6 +116,7 @@ namespace ElectronicsRepairTycoon.Managers
 
             currentShopLevelIndex++;
             purchasedIds.Add(next.id);
+            EnsureRoomsForCurrentLevel();
             OnShopLevelChanged?.Invoke(currentShopLevelIndex);
             OnProgressionChanged?.Invoke();
             Debug.Log($"Shop upgraded to: {next.name}");
@@ -118,6 +126,66 @@ namespace ElectronicsRepairTycoon.Managers
         public int GetMaxWorkbenches()
         {
             return CurrentShopLevel?.maxWorkbenches ?? 1;
+        }
+
+        public bool IsRoomUnlocked(string roomId)
+        {
+            return !string.IsNullOrEmpty(roomId) && unlockedRoomIds.Contains(roomId);
+        }
+
+        public List<string> GetUnlockedRoomIds()
+        {
+            return new List<string>(unlockedRoomIds);
+        }
+
+        public RoomDefinition GetRoomUnlockedAtShopLevel(int shopLevelIndex)
+        {
+            if (content?.rooms == null) return null;
+            return content.rooms.Find(room => room != null && room.unlockShopLevel == shopLevelIndex);
+        }
+
+        public bool IsRoomUnlockedForSlot(string slotId)
+        {
+            if (content?.rooms == null || string.IsNullOrEmpty(slotId)) return true;
+            foreach (var room in content.rooms)
+            {
+                if (room == null || room.gameplaySlots == null) continue;
+                foreach (var gameplaySlot in room.gameplaySlots)
+                {
+                    if (gameplaySlot == slotId)
+                        return IsRoomUnlocked(room.id);
+                }
+            }
+            return true;
+        }
+
+        private void RemoveInvalidUnlockedRooms()
+        {
+            if (content?.rooms == null) return;
+            var validIds = new HashSet<string>();
+            foreach (var room in content.rooms)
+            {
+                if (room != null && !string.IsNullOrEmpty(room.id) && room.unlockShopLevel <= currentShopLevelIndex)
+                    validIds.Add(room.id);
+            }
+            unlockedRoomIds.RemoveWhere(id => !validIds.Contains(id));
+        }
+
+        private void EnsureRoomsForCurrentLevel()
+        {
+            if (content?.rooms == null) return;
+
+            RemoveInvalidUnlockedRooms();
+            bool changed = false;
+            foreach (var room in content.rooms)
+            {
+                if (room == null || string.IsNullOrEmpty(room.id)) continue;
+                if (room.unlockShopLevel <= currentShopLevelIndex && unlockedRoomIds.Add(room.id))
+                    changed = true;
+            }
+
+            if (changed)
+                OnRoomsChanged?.Invoke();
         }
 
         public int GetMaxTechnicians()
@@ -192,6 +260,7 @@ namespace ElectronicsRepairTycoon.Managers
             if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetNewWorkbenchCost()) return false;
 
             var nextSlot = GetNextFreeSlot();
+            if (nextSlot != null && !IsRoomUnlockedForSlot(nextSlot.id)) return false;
             var setup = ElectronicsRepairTycoon.Systems.IsometricSetup.Instance;
             if (nextSlot != null && setup != null && !setup.TryGetWorkbenchPosition(nextSlot.id, out _))
                 return false;
@@ -1177,6 +1246,7 @@ namespace ElectronicsRepairTycoon.Managers
         {
             saveData.progressionPurchasedIds = new List<string>(purchasedIds);
             saveData.shopLevelIndex = currentShopLevelIndex;
+            saveData.unlockedRoomIds = new List<string>(unlockedRoomIds);
             saveData.workbenchLevels = workbenchLevels
                 .Select(kv => new WorkbenchSaveState { benchId = kv.Key, level = kv.Value })
                 .ToList();
@@ -1199,7 +1269,9 @@ namespace ElectronicsRepairTycoon.Managers
         public void LoadState(SaveData saveData)
         {
             purchasedIds = new HashSet<string>(saveData.progressionPurchasedIds ?? new List<string>());
-            currentShopLevelIndex = saveData.shopLevelIndex;
+            currentShopLevelIndex = Mathf.Clamp(saveData.shopLevelIndex, 0, Mathf.Max(0, (content?.shopLevels?.Count ?? 1) - 1));
+            unlockedRoomIds = new HashSet<string>(saveData.unlockedRoomIds ?? new List<string>());
+            RemoveInvalidUnlockedRooms();
             workbenchLevels = new Dictionary<string, int>();
             foreach (var ws in saveData.workbenchLevels ?? new List<WorkbenchSaveState>())
             {
@@ -1248,8 +1320,10 @@ namespace ElectronicsRepairTycoon.Managers
                     : Mathf.Max(1f, def != null ? def.timeLimitSeconds : 600f);
             }
 
+            EnsureRoomsForCurrentLevel();
             EnsureStartingWorkbench();
             OnProgressionChanged?.Invoke();
+            OnRoomsChanged?.Invoke();
         }
 
         #endregion
