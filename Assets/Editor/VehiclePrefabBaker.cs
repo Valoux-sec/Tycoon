@@ -20,22 +20,20 @@ public static class VehiclePrefabBaker
         public string fbxPath;
         public string palettePath;
         public float targetLength;
-        public float headlightScale;
-        public float headlightY;
     }
 
     private static readonly FbxDef[] FbxDefs =
     {
-        new FbxDef { model = "Car_1", fbxPath = PackModelsDir + "/Car 1.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
-        new FbxDef { model = "Car_2", fbxPath = PackModelsDir + "/Car 2.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
-        new FbxDef { model = "Car_3", fbxPath = PackModelsDir + "/Car 3.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
-        new FbxDef { model = "Car_4", fbxPath = PackModelsDir + "/Car 4.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
-        new FbxDef { model = "Car_5", fbxPath = PackModelsDir + "/Car 5.fbx", palettePath = PackPalettesDir + "/Palette_Silver.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
-        new FbxDef { model = "Car_6", fbxPath = PackModelsDir + "/Car 6.fbx", palettePath = PackPalettesDir + "/Palette_Purple.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
-        new FbxDef { model = "Policecar", fbxPath = PackModelsDir + "/Policecar.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f, headlightScale = 0.7f, headlightY = 0.30f },
-        new FbxDef { model = "Truck_1", fbxPath = PackModelsDir + "/Truck 1.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 4.5f, headlightScale = 1.1f, headlightY = 0.55f },
-        new FbxDef { model = "Truck_2", fbxPath = PackModelsDir + "/Truck 2.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 4.5f, headlightScale = 1.1f, headlightY = 0.55f },
-        new FbxDef { model = "Bus_City", fbxPath = PackModelsDir + "/Bus.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 4.5f, headlightScale = 1.0f, headlightY = 0.50f }
+        new FbxDef { model = "Car_1", fbxPath = PackModelsDir + "/Car 1.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f },
+        new FbxDef { model = "Car_2", fbxPath = PackModelsDir + "/Car 2.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 2.4f },
+        new FbxDef { model = "Car_3", fbxPath = PackModelsDir + "/Car 3.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 2.4f },
+        new FbxDef { model = "Car_4", fbxPath = PackModelsDir + "/Car 4.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 2.4f },
+        new FbxDef { model = "Car_5", fbxPath = PackModelsDir + "/Car 5.fbx", palettePath = PackPalettesDir + "/Palette_Silver.png", targetLength = 2.4f },
+        new FbxDef { model = "Car_6", fbxPath = PackModelsDir + "/Car 6.fbx", palettePath = PackPalettesDir + "/Palette_Purple.png", targetLength = 2.4f },
+        new FbxDef { model = "Policecar", fbxPath = PackModelsDir + "/Policecar.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f },
+        new FbxDef { model = "Truck_1", fbxPath = PackModelsDir + "/Truck 1.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 4.5f },
+        new FbxDef { model = "Truck_2", fbxPath = PackModelsDir + "/Truck 2.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 4.5f },
+        new FbxDef { model = "Bus_City", fbxPath = PackModelsDir + "/Bus.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 4.5f }
     };
 
     private static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
@@ -131,9 +129,7 @@ public static class VehiclePrefabBaker
         Bounds bounds = GetCombinedBounds(root);
         modelRoot.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
 
-        Bounds recentered = GetCombinedBounds(root);
         WrapVehicleWheels(modelRoot);
-        AddVehicleHeadlights(root.transform, recentered, def);
 
         Debug.Log("[Dbg][Bake] " + def.model + " converti: size=" + bounds.size + " scaleFactor=" + scaleFactor +
             " offset=" + modelRoot.localPosition);
@@ -194,85 +190,6 @@ public static class VehiclePrefabBaker
             core.localRotation = Quaternion.identity;
             core.localScale = new Vector3(diameter, diameter, diameter);
         }
-    }
-
-    private static void AddVehicleHeadlights(Transform root, Bounds bounds, FbxDef def)
-    {
-        float frontX = bounds.max.x - 0.05f;
-        float headZ = Mathf.Max(0.10f, bounds.max.z * 0.8f);
-
-        CreateVehicleLight(root, "LightFront_Left", new Vector3(frontX, def.headlightY, -headZ), def);
-        CreateVehicleLight(root, "LightFront_Right", new Vector3(frontX, def.headlightY, headZ), def);
-    }
-
-    private static void CreateVehicleLight(Transform root, string name, Vector3 localPosition, FbxDef def)
-    {
-        var lensMaterial = GetVehicleLensMaterial(new Color(1f, 0.86f, 0.45f));
-        var housingMaterial = GetVehicleHousingMaterial();
-
-        var bulb = CreateVehicleCube(name, root, localPosition, new Vector3(0.045f, 0.11f, 0.18f) * def.headlightScale, lensMaterial);
-        CreateVehicleCube(name + "_Housing", root, localPosition + new Vector3(-0.015f, 0f, 0f), new Vector3(0.07f, 0.15f, 0.27f) * def.headlightScale, housingMaterial);
-
-        var renderer = bulb.GetComponent<MeshRenderer>();
-        if (renderer != null)
-        {
-            var material = renderer.material;
-            if (material.HasProperty("_EmissionColor"))
-            {
-                material.SetColor("_EmissionColor", Color.black);
-                material.DisableKeyword("_EMISSION");
-            }
-        }
-
-        var lightObject = new GameObject("VehicleHeadlight_" + name.Replace("LightFront_", string.Empty));
-        lightObject.transform.SetParent(bulb.transform, false);
-        var light = lightObject.AddComponent<Light>();
-        light.type = LightType.Spot;
-        light.range = 5.5f;
-        light.spotAngle = 42f;
-        light.innerSpotAngle = 24f;
-        light.intensity = 2.4f;
-        light.color = new Color(1f, 0.86f, 0.56f);
-        light.shadows = LightShadows.None;
-        light.enabled = true;
-        light.transform.localRotation = Quaternion.Euler(15f, 90f, 0f);
-    }
-
-    private static GameObject CreateVehicleCube(string cubeName, Transform parent, Vector3 localPosition, Vector3 localScale, Material material)
-    {
-        var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cube.name = cubeName;
-        cube.transform.SetParent(parent, false);
-        cube.transform.localPosition = localPosition;
-        cube.transform.localScale = localScale;
-
-        var collider = cube.GetComponent<Collider>();
-        if (collider != null)
-            Object.DestroyImmediate(collider);
-
-        var renderer = cube.GetComponent<MeshRenderer>();
-        if (renderer != null && material != null)
-            renderer.sharedMaterial = material;
-        return cube;
-    }
-
-    private static Material GetVehicleLensMaterial(Color color)
-    {
-        var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        material.name = "Vehicle_Lens";
-        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-        if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.black);
-        material.enableInstancing = true;
-        return material;
-    }
-
-    private static Material GetVehicleHousingMaterial()
-    {
-        var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        material.name = "Vehicle_Housing";
-        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", new Color(0.06f, 0.07f, 0.08f));
-        material.enableInstancing = true;
-        return material;
     }
 
     private static Transform CloneFbxNode(Transform source, Transform parent, string forcedName, string palettePath)
