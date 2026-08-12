@@ -131,8 +131,9 @@ public static class VehiclePrefabBaker
         Bounds bounds = GetCombinedBounds(root);
         modelRoot.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
 
+        Bounds recentered = GetCombinedBounds(root);
         WrapVehicleWheels(modelRoot);
-        AddVehicleHeadlights(root.transform, bounds, def);
+        AddVehicleHeadlights(root.transform, recentered, def);
 
         Debug.Log("[Dbg][Bake] " + def.model + " converti: size=" + bounds.size + " scaleFactor=" + scaleFactor +
             " offset=" + modelRoot.localPosition);
