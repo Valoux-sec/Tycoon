@@ -72,6 +72,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 RegisterExistingVehicleHeadlights();
                 RegisterExistingWindowLights();
                 ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
+                LogExteriorPositions();
                 return;
             }
 
@@ -89,6 +90,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 RegisterExistingVehicleHeadlights();
                 RegisterExistingWindowLights();
                 ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
+                LogExteriorPositions();
                 return;
             }
 
@@ -108,6 +110,18 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             RegisterExistingVehicleHeadlights();
             RegisterExistingWindowLights();
             ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
+            LogExteriorPositions();
+        }
+
+        private void LogExteriorPositions()
+        {
+            if (visualRoot == null) return;
+
+            var road = visualRoot.Find("Road");
+            string roadInfo = road != null
+                ? $"world=({road.position.x:F2}, {road.position.y:F2}, {road.position.z:F2})"
+                : "road=missing";
+            Debug.Log($"[Dbg][Exterior] visualRoot world=({visualRoot.position.x:F2}, {visualRoot.position.y:F2}, {visualRoot.position.z:F2}) local=({visualRoot.localPosition.x:F2}, {visualRoot.localPosition.y:F2}, {visualRoot.localPosition.z:F2}) Road {roadInfo}");
         }
 
         private void EnsureMissingExteriorSections()
