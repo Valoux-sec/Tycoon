@@ -19,6 +19,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private int direction;
         private float wheelRotationSign = -1f;
         private float vehicleLength = DefaultVehicleLength;
+        private const float DebugPositionInterval = 1f;
+        private float debugPositionTimer;
         private readonly List<Transform> wheelPivots = new List<Transform>();
         private readonly List<float> wheelRadii = new List<float>();
 
@@ -59,6 +61,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void Update()
         {
+            debugPositionTimer += Time.deltaTime;
+            if (debugPositionTimer >= DebugPositionInterval)
+            {
+                debugPositionTimer = 0f;
+                var p = transform.localPosition;
+                var w = transform.position;
+                Vector3? center = GetVisibleCenter();
+                Vector3 size = GetVisibleSize();
+                string centerInfo = center.HasValue
+                    ? $"meshCenter=({center.Value.x:F2}, {center.Value.y:F2}, {center.Value.z:F2}) meshSize=({size.x:F2}, {size.y:F2}, {size.z:F2})"
+                    : "meshCenter=none";
+                Debug.Log($"[Dbg][Vehicle] {name} local=({p.x:F2}, {p.y:F2}, {p.z:F2}) world=({w.x:F2}, {w.y:F2}, {w.z:F2}) {centerInfo} dir={direction} laneZ={laneZ:F2} speed={speed:F2}");
+            }
+
             float movement = speed * Time.deltaTime;
             if (movement <= 0f || !HasClearanceAhead()) return;
 
@@ -70,18 +86,42 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (direction > 0 && position.x > maxX)
             {
                 if (!CanEnterAt(minX)) return;
+                Debug.Log($"[Dbg][Vehicle] {name} wrap +X pos={position.x:F2} -> minX={minX:F2}");
                 position.x = minX;
                 OnWrap?.Invoke();
             }
             else if (direction < 0 && position.x < minX)
             {
                 if (!CanEnterAt(maxX)) return;
+                Debug.Log($"[Dbg][Vehicle] {name} wrap -X pos={position.x:F2} -> maxX={maxX:F2}");
                 position.x = maxX;
                 OnWrap?.Invoke();
             }
             position.z = laneZ;
             transform.localPosition = position;
             RotateWheels(movement);
+        }
+
+        private Vector3? GetVisibleCenter()
+        {
+            var renderers = GetComponentsInChildren<MeshRenderer>();
+            if (renderers.Length == 0) return null;
+
+            var combined = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+                combined.Encapsulate(renderers[i].bounds);
+            return combined.center;
+        }
+
+        private Vector3 GetVisibleSize()
+        {
+            var renderers = GetComponentsInChildren<MeshRenderer>();
+            if (renderers.Length == 0) return Vector3.zero;
+
+            var combined = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+                combined.Encapsulate(renderers[i].bounds);
+            return combined.size;
         }
 
         private void CacheWheelPivots()
