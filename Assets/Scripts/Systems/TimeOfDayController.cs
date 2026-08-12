@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -102,10 +103,15 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (!vehicleHeadlights.Contains(headlight))
                 vehicleHeadlights.Add(headlight);
-            if (bulb != null && !vehicleHeadlightBulbs.Contains(bulb))
-                vehicleHeadlightBulbs.Add(bulb);
-
+            RegisterVehicleHeadlightBulb(bulb);
             headlight.enabled = CurrentMode != TimeOfDayMode.Day;
+        }
+
+        public void RegisterVehicleHeadlightBulb(Renderer bulb)
+        {
+            if (bulb == null) return;
+            if (!vehicleHeadlightBulbs.Contains(bulb))
+                vehicleHeadlightBulbs.Add(bulb);
             ApplyVehicleHeadlightVisual(CurrentMode);
         }
 
@@ -214,14 +220,26 @@ namespace ElectronicsRepairTycoon.Systems
                 }
 
                 var material = renderer.material;
-                material.color = lit ? new Color(1f, 0.92f, 0.62f) : new Color(1f, 0.86f, 0.45f);
+                bool hasEmissionMap = material.HasProperty("_EmissionMap") && material.GetTexture("_EmissionMap") != null;
+                if (!hasEmissionMap)
+                    material.color = lit ? new Color(1f, 0.92f, 0.62f) : new Color(1f, 0.86f, 0.45f);
                 if (!material.HasProperty("_EmissionColor")) continue;
                 material.SetColor("_EmissionColor", lit ? new Color(4.2f, 3.2f, 1.15f, 1f) : Color.black);
-                if (lit)
-                    material.EnableKeyword("_EMISSION");
-                else
-                    material.DisableKeyword("_EMISSION");
+                SetEmissionKeyword(material, lit);
             }
+        }
+
+        private static void SetEmissionKeyword(Material material, bool enabled)
+        {
+            if (material == null || material.shader == null) return;
+
+            var keyword = new LocalKeyword(material.shader, "_EMISSION");
+            if (keyword.isValid)
+                material.SetKeyword(keyword, enabled);
+            else if (enabled)
+                material.EnableKeyword("_EMISSION");
+            else
+                material.DisableKeyword("_EMISSION");
         }
 
         private void ApplyWindowVisual(TimeOfDayMode mode)
@@ -240,10 +258,7 @@ namespace ElectronicsRepairTycoon.Systems
                 material.color = lit ? new Color(1f, 0.74f, 0.34f) : new Color(0.17f, 0.52f, 0.68f);
                 if (!material.HasProperty("_EmissionColor")) continue;
                 material.SetColor("_EmissionColor", lit ? new Color(1.8f, 0.85f, 0.22f, 1f) : Color.black);
-                if (lit)
-                    material.EnableKeyword("_EMISSION");
-                else
-                    material.DisableKeyword("_EMISSION");
+                SetEmissionKeyword(material, lit);
             }
         }
 
@@ -265,10 +280,7 @@ namespace ElectronicsRepairTycoon.Systems
 
                 if (!material.HasProperty("_EmissionColor")) continue;
                 material.SetColor("_EmissionColor", lit ? new Color(2.8f, 1.45f, 0.32f, 1f) : Color.black);
-                if (lit)
-                    material.EnableKeyword("_EMISSION");
-                else
-                    material.DisableKeyword("_EMISSION");
+                SetEmissionKeyword(material, lit);
             }
         }
 

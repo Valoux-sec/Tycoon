@@ -39,6 +39,7 @@ namespace ElectronicsRepairTycoon.Systems
             InitializeData();
             SetupProgression();
             Enable3D();
+            SetupRoomModules();
             SetupExteriorVisuals();
             SetupInspection();
             SetupCashier();
@@ -64,6 +65,14 @@ namespace ElectronicsRepairTycoon.Systems
             // RunSetup covers camera, lighting, waypoint conversion and the 3D environment
             // in the correct order, and is idempotent.
             iso.RunSetup();
+        }
+
+        private void SetupRoomModules()
+        {
+            var rooms = GetComponent<RoomModuleController>();
+            if (rooms == null)
+                rooms = gameObject.AddComponent<RoomModuleController>();
+            rooms.Initialize();
         }
 
         private void SetupExteriorVisuals()

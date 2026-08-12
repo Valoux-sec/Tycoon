@@ -69,7 +69,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (setupDone) return;
             setupDone = true;
 
-            ApplyRoomSize(ProgressionManager.Instance?.CurrentShopLevel?.buildingSize ?? new Vector3(BaseRoomWidth, WallHeight, BaseRoomDepth));
+            ApplyRoomSize(new Vector3(BaseRoomWidth, WallHeight, BaseRoomDepth));
             SetupCamera();
             SetupLighting();
             ConvertTo3DPositions();
@@ -412,8 +412,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void ApplyRoomSize(Vector3 requestedSize)
         {
-            float newWidth = Mathf.Max(BaseRoomWidth, requestedSize.x);
-            float newDepth = Mathf.Max(BaseRoomDepth, requestedSize.z);
+            float newWidth = BaseRoomWidth;
+            float newDepth = BaseRoomDepth;
             bool changed = !Mathf.Approximately(roomWidth, newWidth) || !Mathf.Approximately(roomDepth, newDepth);
             roomWidth = newWidth;
             roomDepth = newDepth;
@@ -467,6 +467,10 @@ namespace ElectronicsRepairTycoon.Systems
             foreach (var bench in FindObjectsByType<Buildings.Building>(FindObjectsInactive.Include))
             {
                 if (bench == null) continue;
+                var roomWorkPoint = RoomModuleController.Instance?.GetWorkbenchWorkPoint(bench.BuildingId);
+                if (roomWorkPoint != null)
+                    continue;
+
                 Vector3 approach = bench.transform.position + new Vector3(0f, 0f, -WorkbenchAccessOffset);
                 layout.EnsureWorkbenchWorkPoint(bench.BuildingId, approach);
             }
@@ -501,6 +505,15 @@ namespace ElectronicsRepairTycoon.Systems
                 if (pm.IsWorkbenchOwned(benchId) || !IsWorkbenchPositionOccupied(resolvedPosition, benchId))
                     return resolvedPosition;
             }
+
+            if (RoomModuleController.Instance != null
+                && RoomModuleController.Instance.TryGetWorkbenchPosition(benchId, out var roomPosition)
+                && !IsWorkbenchPositionOccupied(roomPosition, benchId))
+                return roomPosition;
+
+            if (slot.placementPosition != Vector3.zero
+                && !IsWorkbenchPositionOccupied(slot.placementPosition, benchId))
+                return slot.placementPosition;
 
             int layoutCount = Mathf.Clamp(pm.GetMaxWorkbenches(), 1, slots.Count);
             int columns = Mathf.Min(GetWorkbenchColumnCount(), layoutCount);
@@ -639,15 +652,31 @@ namespace ElectronicsRepairTycoon.Systems
             return 3;
         }
 
+        private Bounds GetPresentationBounds()
+        {
+            if (RoomModuleController.Instance != null)
+                return RoomModuleController.Instance.GetUnlockedBounds();
+            return new Bounds(Vector3.zero, new Vector3(BaseRoomWidth, 0.1f, BaseRoomDepth));
+        }
+
         private Vector3 GetRoomCenter()
         {
-            return new Vector3((roomWidth - BaseRoomWidth) * 0.5f, 0f, (roomDepth - BaseRoomDepth) * 0.5f);
+            return GetPresentationBounds().center;
         }
 
         private float CalculateCameraSize()
         {
-            float expansionScale = Mathf.Max(roomWidth / BaseRoomWidth, roomDepth / BaseRoomDepth);
-            return Mathf.Max(orthoSize, orthoSize * expansionScale);
+            var bounds = GetPresentationBounds();
+            float horizontalExtent = Mathf.Max(BaseRoomWidth, bounds.size.x);
+            float depthExtent = Mathf.Max(BaseRoomDepth, bounds.size.z);
+            float extentRatio = Mathf.Max(horizontalExtent / BaseRoomWidth, depthExtent / BaseRoomDepth);
+            return Mathf.Max(orthoSize, orthoSize * extentRatio);
+        }
+
+        public void RefreshCameraForRooms()
+        {
+            if (!environmentCreated) return;
+            ApplyCameraFraming();
         }
 
         private void ApplyCameraFraming()
@@ -937,8 +966,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void CreateEditorPreview()
         {
-            roomWidth = 24f;
-            roomDepth = 14f;
+            roomWidth = BaseRoomWidth;
+            roomDepth = BaseRoomDepth;
             ConvertTo3DPositions();
             CreateFloor();
             CreateWalls();

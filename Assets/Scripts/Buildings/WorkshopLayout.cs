@@ -269,6 +269,15 @@ namespace ElectronicsRepairTycoon.Buildings
             return point;
         }
 
+        public void RegisterWorkbenchWorkPoint(string benchId, Transform point)
+        {
+            if (string.IsNullOrEmpty(benchId)) return;
+            if (point == null)
+                workbenchWorkPoints.Remove(benchId);
+            else
+                workbenchWorkPoints[benchId] = point;
+        }
+
         public Transform EnsureWorkbenchWorkPoint(string benchId, Vector3 fallbackPosition)
         {
             var existing = GetWorkbenchWorkPoint(benchId);

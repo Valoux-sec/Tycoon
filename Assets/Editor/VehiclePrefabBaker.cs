@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using ElectronicsRepairTycoon.Systems.Exterior;
 using ElectronicsRepairTycoon.Utils;
@@ -11,8 +13,8 @@ public static class VehiclePrefabBaker
     private const string PrefabDir = "Assets/Resources/Prefabs/Exterior";
     private const string MaterialDir = "Assets/Materials/Exterior";
     private const string ShowcaseScenePath = "Assets/Scenes/VehicleShowcase.unity";
-    private const string PackModelsDir = "Assets/BrokenVector/LowPolyCarPack/Models";
-    private const string PackPalettesDir = "Assets/BrokenVector/LowPolyCarPack/Palettes";
+    private const string PackModelsDir = "Assets/Models/Vehicles";
+    private const string PackPalettesDir = "Assets/Materials/Exterior/Palettes";
 
     private struct FbxDef
     {
@@ -224,8 +226,9 @@ public static class VehiclePrefabBaker
             var meshRenderer = node.gameObject.AddComponent<MeshRenderer>();
             int sub = Mathf.Max(1, filter.sharedMesh.subMeshCount);
             var mats = new Material[sub];
+            bool headlightEmission = !source.name.StartsWith("Wheel");
             for (int i = 0; i < sub; i++)
-                mats[i] = GetPaletteMaterial(palettePath);
+                mats[i] = GetPaletteMaterial(palettePath, headlightEmission);
             meshRenderer.sharedMaterials = mats;
         }
 
@@ -235,22 +238,88 @@ public static class VehiclePrefabBaker
         return node;
     }
 
-    private static Material GetPaletteMaterial(string palettePath)
+    private static Material GetPaletteMaterial(string palettePath, bool headlightEmission)
     {
-        if (paletteMaterials.TryGetValue(palettePath, out var cached) && cached != null)
+        string cacheKey = palettePath + (headlightEmission ? "|emission" : "|base");
+        if (paletteMaterials.TryGetValue(cacheKey, out var cached) && cached != null)
             return cached;
 
         var palette = AssetDatabase.LoadAssetAtPath<Texture2D>(palettePath);
         var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        material.name = "Vehicle_Palette_" + System.IO.Path.GetFileNameWithoutExtension(palettePath);
+        material.name = "Vehicle_Palette_" + System.IO.Path.GetFileNameWithoutExtension(palettePath)
+            + (headlightEmission ? "_HeadlightEmission" : string.Empty);
         if (palette != null && material.HasProperty("_BaseMap"))
             material.SetTexture("_BaseMap", palette);
+        if (headlightEmission)
+        {
+            var emissionMask = GetOrCreateEmissionMask(palettePath);
+            if (emissionMask != null && material.HasProperty("_EmissionMap"))
+                material.SetTexture("_EmissionMap", emissionMask);
+            if (material.HasProperty("_EmissionColor"))
+                material.SetColor("_EmissionColor", new Color(4.2f, 3.2f, 1.15f, 1f));
+            SetEmissionKeyword(material, true);
+        }
         if (material.HasProperty("_BaseColor"))
             material.SetColor("_BaseColor", Color.white);
         material.enableInstancing = true;
 
-        paletteMaterials[palettePath] = material;
+        paletteMaterials[cacheKey] = material;
         return material;
+    }
+
+    private static void SetEmissionKeyword(Material material, bool enabled)
+    {
+        if (material == null || material.shader == null) return;
+
+        var keyword = new LocalKeyword(material.shader, "_EMISSION");
+        if (keyword.isValid)
+            material.SetKeyword(keyword, enabled);
+        else if (enabled)
+            material.EnableKeyword("_EMISSION");
+        else
+            material.DisableKeyword("_EMISSION");
+    }
+
+    private static Texture2D GetOrCreateEmissionMask(string palettePath)
+    {
+        string paletteName = System.IO.Path.GetFileNameWithoutExtension(palettePath);
+        string maskPath = MaterialDir + "/EmissionMask_" + paletteName + ".png";
+        string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+        string paletteAbsolutePath = Path.Combine(projectRoot, palettePath.Replace('/', Path.DirectorySeparatorChar));
+        byte[] sourceBytes = File.ReadAllBytes(paletteAbsolutePath);
+        var source = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+        if (!source.LoadImage(sourceBytes, false))
+        {
+            UnityEngine.Object.DestroyImmediate(source);
+            Debug.LogWarning("[Dbg][Bake] Palette illisible pour le masque emissif: " + palettePath);
+            return null;
+        }
+
+        Color[] sourcePixels = source.GetPixels();
+        Color[] maskPixels = new Color[sourcePixels.Length];
+        Color headlightColor = new Color(248f / 255f, 240f / 255f, 153f / 255f, 1f);
+        for (int i = 0; i < sourcePixels.Length; i++)
+        {
+            Color pixel = sourcePixels[i];
+            float distance = Vector3.Distance(
+                new Vector3(pixel.r, pixel.g, pixel.b),
+                new Vector3(headlightColor.r, headlightColor.g, headlightColor.b));
+            maskPixels[i] = distance <= 0.02f ? Color.white : Color.black;
+        }
+
+        var mask = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false, true);
+        mask.filterMode = FilterMode.Point;
+        mask.wrapMode = TextureWrapMode.Clamp;
+        mask.SetPixels(maskPixels);
+        mask.Apply(false, false);
+
+        string absolutePath = Path.Combine(projectRoot, maskPath.Replace('/', Path.DirectorySeparatorChar));
+        File.WriteAllBytes(absolutePath, mask.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(source);
+        UnityEngine.Object.DestroyImmediate(mask);
+
+        AssetDatabase.ImportAsset(maskPath, ImportAssetOptions.ForceUpdate);
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(maskPath);
     }
 
     private static Bounds GetCombinedBounds(GameObject root)
@@ -277,18 +346,46 @@ public static class VehiclePrefabBaker
     {
         foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
         {
-            var materials = renderer.sharedMaterials;
-            for (int i = 0; i < materials.Length; i++)
+            var rendererMaterials = renderer.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < rendererMaterials.Length; i++)
             {
-                var material = materials[i];
-                if (material == null || AssetDatabase.Contains(material)) continue;
+                var material = rendererMaterials[i];
+                if (material == null) continue;
 
-                string safeName = renderer.name.Replace('/', '_');
-                string path = MaterialDir + "/Embedded_" + prefabName + "_" + safeName + "_" + i + ".mat";
-                AssetDatabase.DeleteAsset(path);
-                AssetDatabase.CreateAsset(material, path);
+                Material assetMaterial = material;
+                if (!AssetDatabase.Contains(material))
+                {
+                    string safeName = renderer.name.Replace('/', '_');
+                    string path = MaterialDir + "/Embedded_" + prefabName + "_" + safeName + "_" + i + ".mat";
+                    AssetDatabase.DeleteAsset(path);
+                    AssetDatabase.CreateAsset(material, path);
+                    AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                    assetMaterial = AssetDatabase.LoadAssetAtPath<Material>(path);
+                }
+
+                if (assetMaterial == null) continue;
+
+                if (assetMaterial.HasProperty("_EmissionMap") && assetMaterial.GetTexture("_EmissionMap") != null)
+                {
+                    if (assetMaterial.HasProperty("_EmissionColor"))
+                        assetMaterial.SetColor("_EmissionColor", new Color(4.2f, 3.2f, 1.15f, 1f));
+                    SetEmissionKeyword(assetMaterial, true);
+                    EditorUtility.SetDirty(assetMaterial);
+                }
+
+                if (rendererMaterials[i] != assetMaterial)
+                {
+                    rendererMaterials[i] = assetMaterial;
+                    changed = true;
+                }
             }
+
+            if (changed)
+                renderer.sharedMaterials = rendererMaterials;
         }
+
+        AssetDatabase.SaveAssets();
     }
 
     private static Material GetOrCreateMaterial(Color color)
