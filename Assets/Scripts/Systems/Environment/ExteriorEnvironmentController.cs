@@ -241,6 +241,18 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 light.enabled = timeOfDay.CurrentMode != TimeOfDayMode.Day;
                 timeOfDay.RegisterVehicleHeadlight(light, bulb);
             }
+
+            foreach (var renderer in visualRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                var material = renderer != null ? renderer.sharedMaterial : null;
+                var emissionMap = material != null && material.HasProperty("_EmissionMap")
+                    ? material.GetTexture("_EmissionMap")
+                    : null;
+                if (emissionMap == null || !emissionMap.name.StartsWith("EmissionMask_Palette_"))
+                    continue;
+
+                timeOfDay.RegisterVehicleHeadlightBulb(renderer);
+            }
         }
 
         private TimeOfDayController ResolveTimeOfDayController()

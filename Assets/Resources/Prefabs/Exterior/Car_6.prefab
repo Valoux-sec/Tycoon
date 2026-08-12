@@ -1,5 +1,38 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &56648514805073593
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7709095172395775854}
+  m_Layer: 0
+  m_Name: WheelPivot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7709095172395775854
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 56648514805073593}
+  serializedVersion: 2
+  m_LocalRotation: {x: -2.4802382e-10, y: -0, z: 5.293956e-23, w: 1}
+  m_LocalPosition: {x: -0.014015648, y: -0.0048710667, z: -0.0081761405}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 3915726396620558222}
+  - {fileID: 399749815605955278}
+  m_Father: {fileID: 915227330169608149}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &453673604057800945
 GameObject:
   m_ObjectHideFlags: 0
@@ -31,7 +64,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 7202074832447424964}
+  m_Father: {fileID: 5710977212731484760}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &757857448476871516
 MeshFilter:
@@ -66,8 +99,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 84ff5fc27339e2e448f902c814ac15c9, type: 2}
-  - {fileID: 2100000, guid: 84ff5fc27339e2e448f902c814ac15c9, type: 2}
+  - {fileID: 2100000, guid: f7bcbf39f61b460438cb2db4fa2e2938, type: 2}
+  - {fileID: 2100000, guid: f7bcbf39f61b460438cb2db4fa2e2938, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -122,7 +155,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 649692451978566484}
+  m_Father: {fileID: 7709095172395775854}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &1109409249896970251
 MeshFilter:
@@ -157,8 +190,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 84ff5fc27339e2e448f902c814ac15c9, type: 2}
-  - {fileID: 2100000, guid: 84ff5fc27339e2e448f902c814ac15c9, type: 2}
+  - {fileID: 2100000, guid: f7bcbf39f61b460438cb2db4fa2e2938, type: 2}
+  - {fileID: 2100000, guid: f7bcbf39f61b460438cb2db4fa2e2938, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -214,9 +247,9 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 384035237633280013}
-  - {fileID: 6792621058996073084}
-  - {fileID: 649692451978566484}
-  - {fileID: 7202074832447424964}
+  - {fileID: 2892798894439277282}
+  - {fileID: 7709095172395775854}
+  - {fileID: 5710977212731484760}
   m_Father: {fileID: 6809172723409113386}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &7915152319619831242
@@ -278,7 +311,7 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &2147424051560847902
+--- !u!1 &2112189006985115280
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -286,30 +319,28 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 649692451978566484}
+  - component: {fileID: 87873826632873776}
   m_Layer: 0
-  m_Name: WheelPivot
+  m_Name: WheelCore
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &649692451978566484
+--- !u!4 &87873826632873776
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2147424051560847902}
+  m_GameObject: {fileID: 2112189006985115280}
   serializedVersion: 2
-  m_LocalRotation: {x: -2.4802382e-10, y: -0, z: 5.293956e-23, w: 1}
-  m_LocalPosition: {x: -0.014015648, y: -0.0048710667, z: -0.0081761405}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 0.4065774, y: 0.4065774, z: 0.4065774}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 3915726396620558222}
-  - {fileID: 6244001421368058446}
-  m_Father: {fileID: 915227330169608149}
+  m_Children: []
+  m_Father: {fileID: 2892798894439277282}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2596548793619681542
 GameObject:
@@ -343,7 +374,7 @@ Transform:
   - {fileID: 915227330169608149}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &3540029948638388395
+--- !u!1 &3341978753921162965
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -351,7 +382,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 6244001421368058446}
+  - component: {fileID: 2226536669559615971}
   m_Layer: 0
   m_Name: WheelCore
   m_TagString: Untagged
@@ -359,22 +390,22 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &6244001421368058446
+--- !u!4 &2226536669559615971
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3540029948638388395}
+  m_GameObject: {fileID: 3341978753921162965}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.40657738, y: 0.40657738, z: 0.40657738}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 649692451978566484}
+  m_Father: {fileID: 5710977212731484760}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &3645697318310005353
+--- !u!1 &3484551166993556271
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -382,7 +413,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5740746396002451061}
+  - component: {fileID: 399749815605955278}
   m_Layer: 0
   m_Name: WheelCore
   m_TagString: Untagged
@@ -390,22 +421,22 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &5740746396002451061
+--- !u!4 &399749815605955278
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3645697318310005353}
+  m_GameObject: {fileID: 3484551166993556271}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.4065774, y: 0.4065774, z: 0.4065774}
+  m_LocalScale: {x: 0.40657738, y: 0.40657738, z: 0.40657738}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 6792621058996073084}
+  m_Father: {fileID: 7709095172395775854}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &3740320518836565729
+--- !u!1 &3632479511280090663
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -413,7 +444,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 6792621058996073084}
+  - component: {fileID: 5710977212731484760}
   m_Layer: 0
   m_Name: WheelPivot
   m_TagString: Untagged
@@ -421,21 +452,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &6792621058996073084
+--- !u!4 &5710977212731484760
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3740320518836565729}
+  m_GameObject: {fileID: 3632479511280090663}
   serializedVersion: 2
   m_LocalRotation: {x: -2.4802382e-10, y: -0, z: 5.293956e-23, w: 1}
-  m_LocalPosition: {x: 0.013529693, y: -0.0048710653, z: 0.008260769}
+  m_LocalPosition: {x: 0.013529693, y: -0.0048710667, z: -0.008169126}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 8747225519018738396}
-  - {fileID: 5740746396002451061}
+  - {fileID: 5898891549537350290}
+  - {fileID: 2226536669559615971}
   m_Father: {fileID: 915227330169608149}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4500821297911804067
@@ -469,7 +500,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 6792621058996073084}
+  m_Father: {fileID: 2892798894439277282}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &5235924888173744879
 MeshFilter:
@@ -504,8 +535,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 84ff5fc27339e2e448f902c814ac15c9, type: 2}
-  - {fileID: 2100000, guid: 84ff5fc27339e2e448f902c814ac15c9, type: 2}
+  - {fileID: 2100000, guid: f7bcbf39f61b460438cb2db4fa2e2938, type: 2}
+  - {fileID: 2100000, guid: f7bcbf39f61b460438cb2db4fa2e2938, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -529,7 +560,7 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &6704314404454527452
+--- !u!1 &5637338106881289906
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -537,7 +568,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 7202074832447424964}
+  - component: {fileID: 2892798894439277282}
   m_Layer: 0
   m_Name: WheelPivot
   m_TagString: Untagged
@@ -545,21 +576,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &7202074832447424964
+--- !u!4 &2892798894439277282
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6704314404454527452}
+  m_GameObject: {fileID: 5637338106881289906}
   serializedVersion: 2
   m_LocalRotation: {x: -2.4802382e-10, y: -0, z: 5.293956e-23, w: 1}
-  m_LocalPosition: {x: 0.013529693, y: -0.0048710667, z: -0.008169126}
+  m_LocalPosition: {x: 0.013529693, y: -0.0048710653, z: 0.008260769}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 5898891549537350290}
-  - {fileID: 5748930584589286588}
+  - {fileID: 8747225519018738396}
+  - {fileID: 87873826632873776}
   m_Father: {fileID: 915227330169608149}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &6723988040008562878
@@ -592,37 +623,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 384035237633280013}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &7520939227551967143
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 5748930584589286588}
-  m_Layer: 0
-  m_Name: WheelCore
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &5748930584589286588
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7520939227551967143}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.40657738, y: 0.40657738, z: 0.40657738}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 7202074832447424964}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7709648260164164482
 GameObject:
@@ -723,8 +723,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 84ff5fc27339e2e448f902c814ac15c9, type: 2}
-  - {fileID: 2100000, guid: 84ff5fc27339e2e448f902c814ac15c9, type: 2}
+  - {fileID: 2100000, guid: f7bcbf39f61b460438cb2db4fa2e2938, type: 2}
+  - {fileID: 2100000, guid: f7bcbf39f61b460438cb2db4fa2e2938, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
