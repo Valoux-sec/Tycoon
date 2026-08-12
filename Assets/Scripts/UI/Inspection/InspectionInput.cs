@@ -22,17 +22,10 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void OnEnable()
         {
-            EnhancedTouchSupport.Enable();
-            touchEnabled = true;
         }
 
         private void OnDisable()
         {
-            if (touchEnabled)
-            {
-                EnhancedTouchSupport.Disable();
-                touchEnabled = false;
-            }
         }
 
         private void Start()
@@ -42,59 +35,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void Update()
         {
-            if (cam == null) cam = SceneCamera.Main;
-            if (cam == null) return;
-
-            bool tapped = false;
-            Vector2 screenPos = default;
-            if (touchEnabled)
-            {
-                foreach (var t in Touch.activeTouches)
-                {
-                    if (t.phase == TouchPhase.Began)
-                    {
-                        tapped = true;
-                        screenPos = t.screenPosition;
-                        break;
-                    }
-                }
-            }
-            if (!tapped && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
-            {
-                tapped = true;
-                screenPos = Mouse.current.position.ReadValue();
-            }
-
-            if (!tapped) return;
-            if (IsOverUI(screenPos)) return;
-
-            var controller = InspectionController.Instance;
-            if (controller != null && controller.IsInspecting)
-            {
-                controller.CloseInspection();
-                return;
-            }
-
-            Ray ray = cam.ScreenPointToRay(screenPos);
-            var hits = Physics.RaycastAll(ray, 500f);
-            ImprovementAnchor best = null;
-            float bestDistance = float.MaxValue;
-            foreach (var hit in hits)
-            {
-                var anchor = hit.collider.GetComponentInParent<ImprovementAnchor>();
-                if (anchor == null) continue;
-                if (hit.distance < bestDistance)
-                {
-                    bestDistance = hit.distance;
-                    best = anchor;
-                }
-            }
-
-            if (best != null)
-            {
-                RoomHUDController.Instance?.Hide();
-                controller?.BeginInspection(best.Target);
-            }
         }
 
         private bool IsOverUI(Vector2 screenPos)

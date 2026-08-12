@@ -37,30 +37,19 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (!tapped || IsOverUi(screenPosition)) return;
             if (RoomHUDController.Instance == null) return;
-            if (InspectionController.Instance != null && InspectionController.Instance.IsInspecting) return;
 
             Ray ray = cam.ScreenPointToRay(screenPosition);
             var hits = Physics.RaycastAll(ray, 500f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
             RoomInteractionAnchor roomAnchor = null;
-            ImprovementAnchor improvementAnchor = null;
             float roomDistance = float.MaxValue;
-            float improvementDistance = float.MaxValue;
             foreach (var hit in hits)
             {
-                var candidateImprovement = hit.collider.GetComponentInParent<ImprovementAnchor>();
-                if (candidateImprovement != null && hit.distance < improvementDistance)
-                {
-                    improvementDistance = hit.distance;
-                    improvementAnchor = candidateImprovement;
-                    continue;
-                }
                 var candidateRoom = hit.collider.GetComponentInParent<RoomInteractionAnchor>();
                 if (candidateRoom == null || hit.distance >= roomDistance) continue;
                 roomDistance = hit.distance;
                 roomAnchor = candidateRoom;
             }
 
-            if (improvementAnchor != null && improvementDistance <= roomDistance) return;
             if (roomAnchor != null)
                 RoomHUDController.Instance.ShowRoom(roomAnchor.RoomId);
         }

@@ -180,8 +180,8 @@ namespace ElectronicsRepairTycoon.Systems
                 var surfaceObject = new GameObject("RoomInteractionSurface");
                 surfaceObject.transform.SetParent(root, false);
                 surface = surfaceObject.transform;
-                var surfaceCollider = surfaceObject.AddComponent<BoxCollider>();
-                surfaceCollider.isTrigger = true;
+                var createdSurfaceCollider = surfaceObject.AddComponent<BoxCollider>();
+                createdSurfaceCollider.isTrigger = true;
             }
             surface.localPosition = new Vector3(0f, 0.12f, 0f);
             surface.localRotation = Quaternion.identity;
