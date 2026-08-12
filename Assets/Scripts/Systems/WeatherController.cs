@@ -373,17 +373,15 @@ namespace ElectronicsRepairTycoon.Systems
             var iso = IsometricSetup.Instance;
             if (iso == null) return;
 
-            Vector2 room = iso.CurrentRoomSize;
-            float roomWidth = Mathf.Max(IsometricSetup.BaseRoomWidth, room.x);
-            float roomDepth = Mathf.Max(IsometricSetup.BaseRoomDepth, room.y);
-            float centerX = (roomWidth - IsometricSetup.BaseRoomWidth) * 0.5f;
-            float centerZ = (roomDepth - IsometricSetup.BaseRoomDepth) * 0.5f;
+            Bounds bounds = RoomModuleController.Instance != null
+                ? RoomModuleController.Instance.GetUnlockedBounds()
+                : new Bounds(Vector3.zero, new Vector3(IsometricSetup.BaseRoomWidth, 0.1f, IsometricSetup.BaseRoomDepth));
 
-            rainBlocker.position = new Vector3(centerX, IsometricSetup.WallHeight + 0.05f, centerZ);
+            rainBlocker.position = new Vector3(bounds.center.x, IsometricSetup.WallHeight + 0.05f, bounds.center.z);
             rainBlockerCollider.size = new Vector3(
-                roomWidth + IsometricSetup.WallThickness,
+                bounds.size.x + IsometricSetup.WallThickness,
                 0.3f,
-                roomDepth + IsometricSetup.WallThickness);
+                bounds.size.z + IsometricSetup.WallThickness);
         }
 
         private void UpdateRainTracking()

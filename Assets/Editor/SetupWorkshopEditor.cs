@@ -40,6 +40,12 @@ public class SetupWorkshopEditor
             setup = gameManager.AddComponent<IsometricSetup>();
 
         setup.CreateEditorPreview();
+
+        var roomController = gameManager.GetComponent<RoomModuleController>();
+        if (roomController == null)
+            roomController = gameManager.AddComponent<RoomModuleController>();
+        roomController.CreateEditorPreview();
+
         EditorUtility.SetDirty(gameManager);
         EditorSceneManager.MarkSceneDirty(reloadedScene);
         EditorSceneManager.SaveScene(reloadedScene);
