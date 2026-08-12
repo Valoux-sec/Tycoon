@@ -20,6 +20,7 @@ namespace ElectronicsRepairTycoon.Managers
         private HashSet<string> purchasedIds = new HashSet<string>();
         private int currentShopLevelIndex = 0;
         private HashSet<string> unlockedRoomIds = new HashSet<string>();
+        private Dictionary<string, HashSet<string>> roomPurchasedItemIds = new Dictionary<string, HashSet<string>>();
         private Dictionary<string, int> workbenchLevels = new Dictionary<string, int>();
         private List<string> hiredTechnicianIds = new List<string>();
         private List<string> promotedTechnicianIds = new List<string>();
@@ -36,6 +37,7 @@ namespace ElectronicsRepairTycoon.Managers
 
         public event Action OnProgressionChanged;
         public event Action OnRoomsChanged;
+        public event Action<string> OnRoomProgressChanged;
         public event Action<int> OnShopLevelChanged;
         public event Action<string> OnWorkbenchPurchased;
         public event Action<string, int> OnWorkbenchUpgraded;
@@ -67,6 +69,7 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 content.rooms = ProgressionContent.CreateDefaultRooms();
             }
+            content.EnsureRoomDefaults();
             EnsureRoomsForCurrentLevel();
             EnsureStartingWorkbench();
             if (TimeManager.Instance != null)
@@ -87,6 +90,13 @@ namespace ElectronicsRepairTycoon.Managers
             if (!workbenchLevels.ContainsKey(slot.id))
                 workbenchLevels[slot.id] = 0;
             purchasedIds.Add(slot.id);
+            var startingRoom = GetRoomDefinition("main_workshop");
+            if (startingRoom?.constructionItems != null)
+            {
+                var startingBenchItem = startingRoom.constructionItems.Find(item => item != null && item.id == "workbench");
+                if (startingBenchItem != null)
+                    EnsureRoomProgress("main_workshop").Add(startingBenchItem.id);
+            }
         }
 
         #region Shop Evolution
@@ -138,6 +148,152 @@ namespace ElectronicsRepairTycoon.Managers
             return new List<string>(unlockedRoomIds);
         }
 
+        public RoomDefinition GetRoomDefinition(string roomId)
+        {
+            if (content?.rooms == null || string.IsNullOrEmpty(roomId)) return null;
+            return content.rooms.Find(room => room != null && room.id == roomId);
+        }
+
+        public bool IsRoomAvailable(string roomId)
+        {
+            var room = GetRoomDefinition(roomId);
+            return room != null && currentShopLevelIndex >= room.unlockShopLevel;
+        }
+
+        public int GetRoomProgress(string roomId)
+        {
+            var room = GetRoomDefinition(roomId);
+            if (room?.constructionItems == null || !roomPurchasedItemIds.TryGetValue(roomId, out var purchased)) return 0;
+            var validIds = new HashSet<string>();
+            foreach (var item in room.constructionItems)
+                if (item != null && !string.IsNullOrEmpty(item.id)) validIds.Add(item.id);
+            int count = 0;
+            foreach (var id in purchased)
+                if (validIds.Contains(id)) count++;
+            return count;
+        }
+
+        public int GetRoomMaxProgress(string roomId)
+        {
+            var room = GetRoomDefinition(roomId);
+            return room?.constructionItems?.Count ?? 0;
+        }
+
+        public bool IsRoomComplete(string roomId)
+        {
+            int max = GetRoomMaxProgress(roomId);
+            return max > 0 && GetRoomProgress(roomId) >= max;
+        }
+
+        public RoomBuildItemDef GetNextRoomBuildItem(string roomId)
+        {
+            var room = GetRoomDefinition(roomId);
+            if (room?.constructionItems == null) return null;
+            roomPurchasedItemIds.TryGetValue(roomId, out var purchased);
+            foreach (var item in room.constructionItems)
+            {
+                if (item != null && (purchased == null || !purchased.Contains(item.id)))
+                    return item;
+            }
+            return null;
+        }
+
+        public bool IsRoomBuildItemPurchased(string roomId, string itemId)
+        {
+            return roomPurchasedItemIds.TryGetValue(roomId, out var purchased)
+                && purchased.Contains(itemId);
+        }
+
+        public List<string> GetRoomUnlockIssues(string roomId)
+        {
+            var issues = new List<string>();
+            var room = GetRoomDefinition(roomId);
+            if (room == null) return issues;
+            if (currentShopLevelIndex < room.unlockShopLevel)
+                issues.Add($"Niveau boutique {room.unlockShopLevel} requis (actuel : {currentShopLevelIndex}).");
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < room.unlockCost)
+                issues.Add($"Il manque {FormatCurrency(room.unlockCost - MoneyManager.Instance.Money)}.");
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Reputation < room.reputationRequired)
+                issues.Add($"Réputation {room.reputationRequired} requise (actuelle : {MoneyManager.Instance.Reputation:F0}).");
+            if (!string.IsNullOrEmpty(room.requiredRoomId))
+            {
+                var required = GetRoomDefinition(room.requiredRoomId);
+                int requiredProgress = GetRoomProgress(room.requiredRoomId);
+                if (!IsRoomUnlocked(room.requiredRoomId))
+                    issues.Add($"Débloquez d'abord {required?.displayName ?? room.requiredRoomId}.");
+                else if (requiredProgress < room.requiredRoomLevel)
+                    issues.Add($"{required?.displayName ?? room.requiredRoomId} doit atteindre le niveau {room.requiredRoomLevel}.");
+            }
+            if (room.requiredTrainingIds != null)
+            {
+                foreach (var trainingId in room.requiredTrainingIds)
+                {
+                    if (!string.IsNullOrEmpty(trainingId) && !completedTrainingIds.Contains(trainingId))
+                    {
+                        var training = content?.trainingCourses.Find(candidate => candidate != null && candidate.id == trainingId);
+                        issues.Add($"Formation requise : {training?.name ?? trainingId}.");
+                    }
+                }
+            }
+            return issues;
+        }
+
+        public bool CanUnlockRoom(string roomId)
+        {
+            var room = GetRoomDefinition(roomId);
+            if (room == null || IsRoomUnlocked(roomId)) return false;
+            if (GetRoomUnlockIssues(roomId).Count > 0) return false;
+            return MoneyManager.Instance != null && MoneyManager.Instance.Money >= room.unlockCost;
+        }
+
+        public bool UnlockRoom(string roomId)
+        {
+            var room = GetRoomDefinition(roomId);
+            if (room == null || IsRoomUnlocked(roomId) || !CanUnlockRoom(roomId)) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(room.unlockCost)) return false;
+            unlockedRoomIds.Add(roomId);
+            EnsureRoomProgress(roomId);
+            OnRoomsChanged?.Invoke();
+            OnProgressionChanged?.Invoke();
+            FindAnyObjectByType<SaveManager>()?.SaveGame();
+            return true;
+        }
+
+        public bool CanPurchaseRoomBuildItem(string roomId)
+        {
+            if (!IsRoomUnlocked(roomId)) return false;
+            var item = GetNextRoomBuildItem(roomId);
+            return item != null && MoneyManager.Instance != null && MoneyManager.Instance.Money >= item.cost;
+        }
+
+        public bool PurchaseRoomBuildItem(string roomId)
+        {
+            if (!CanPurchaseRoomBuildItem(roomId)) return false;
+            var item = GetNextRoomBuildItem(roomId);
+            if (item == null || !MoneyManager.Instance.TrySpendMoney(item.cost)) return false;
+            EnsureRoomProgress(roomId).Add(item.id);
+            purchasedIds.Add($"room:{roomId}:{item.id}");
+            OnRoomProgressChanged?.Invoke(roomId);
+            OnProgressionChanged?.Invoke();
+            FindAnyObjectByType<SaveManager>()?.SaveGame();
+            return true;
+        }
+
+        private HashSet<string> EnsureRoomProgress(string roomId)
+        {
+            if (!roomPurchasedItemIds.TryGetValue(roomId, out var purchased))
+            {
+                purchased = new HashSet<string>();
+                roomPurchasedItemIds[roomId] = purchased;
+            }
+            return purchased;
+        }
+
+        private static string FormatCurrency(double value)
+        {
+            return string.Format(System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), "{0:N0} €", Math.Max(0d, value));
+        }
+
         public RoomDefinition GetRoomUnlockedAtShopLevel(int shopLevelIndex)
         {
             if (content?.rooms == null) return null;
@@ -165,7 +321,7 @@ namespace ElectronicsRepairTycoon.Managers
             var validIds = new HashSet<string>();
             foreach (var room in content.rooms)
             {
-                if (room != null && !string.IsNullOrEmpty(room.id) && room.unlockShopLevel <= currentShopLevelIndex)
+                if (room != null && !string.IsNullOrEmpty(room.id))
                     validIds.Add(room.id);
             }
             unlockedRoomIds.RemoveWhere(id => !validIds.Contains(id));
@@ -174,18 +330,9 @@ namespace ElectronicsRepairTycoon.Managers
         private void EnsureRoomsForCurrentLevel()
         {
             if (content?.rooms == null) return;
-
             RemoveInvalidUnlockedRooms();
-            bool changed = false;
-            foreach (var room in content.rooms)
-            {
-                if (room == null || string.IsNullOrEmpty(room.id)) continue;
-                if (room.unlockShopLevel <= currentShopLevelIndex && unlockedRoomIds.Add(room.id))
-                    changed = true;
-            }
-
-            if (changed)
-                OnRoomsChanged?.Invoke();
+            if (content.rooms.Exists(room => room != null && room.id == "main_workshop"))
+                unlockedRoomIds.Add("main_workshop");
         }
 
         public int GetMaxTechnicians()
@@ -1247,6 +1394,13 @@ namespace ElectronicsRepairTycoon.Managers
             saveData.progressionPurchasedIds = new List<string>(purchasedIds);
             saveData.shopLevelIndex = currentShopLevelIndex;
             saveData.unlockedRoomIds = new List<string>(unlockedRoomIds);
+            saveData.roomProgress = roomPurchasedItemIds
+                .Select(kv => new RoomProgressSaveState
+                {
+                    roomId = kv.Key,
+                    purchasedItemIds = new List<string>(kv.Value)
+                })
+                .ToList();
             saveData.workbenchLevels = workbenchLevels
                 .Select(kv => new WorkbenchSaveState { benchId = kv.Key, level = kv.Value })
                 .ToList();
@@ -1270,8 +1424,15 @@ namespace ElectronicsRepairTycoon.Managers
         {
             purchasedIds = new HashSet<string>(saveData.progressionPurchasedIds ?? new List<string>());
             currentShopLevelIndex = Mathf.Clamp(saveData.shopLevelIndex, 0, Mathf.Max(0, (content?.shopLevels?.Count ?? 1) - 1));
+            content?.EnsureRoomDefaults();
             unlockedRoomIds = new HashSet<string>(saveData.unlockedRoomIds ?? new List<string>());
             RemoveInvalidUnlockedRooms();
+            roomPurchasedItemIds = new Dictionary<string, HashSet<string>>();
+            foreach (var roomState in saveData.roomProgress ?? new List<RoomProgressSaveState>())
+            {
+                if (roomState == null || string.IsNullOrEmpty(roomState.roomId)) continue;
+                roomPurchasedItemIds[roomState.roomId] = new HashSet<string>(roomState.purchasedItemIds ?? new List<string>());
+            }
             workbenchLevels = new Dictionary<string, int>();
             foreach (var ws in saveData.workbenchLevels ?? new List<WorkbenchSaveState>())
             {
@@ -1323,6 +1484,8 @@ namespace ElectronicsRepairTycoon.Managers
             EnsureRoomsForCurrentLevel();
             EnsureStartingWorkbench();
             OnProgressionChanged?.Invoke();
+            foreach (var roomId in roomPurchasedItemIds.Keys)
+                OnRoomProgressChanged?.Invoke(roomId);
             OnRoomsChanged?.Invoke();
         }
 

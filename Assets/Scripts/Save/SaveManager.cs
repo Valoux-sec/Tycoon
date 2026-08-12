@@ -368,6 +368,7 @@ namespace ElectronicsRepairTycoon.Save
         private void MigrateToV7(SaveData data)
         {
             data.unlockedRoomIds = data.unlockedRoomIds ?? new List<string>();
+            data.roomProgress = data.roomProgress ?? new List<RoomProgressSaveState>();
         }
 
         private bool ApplyOfflineProgress(SaveData data)

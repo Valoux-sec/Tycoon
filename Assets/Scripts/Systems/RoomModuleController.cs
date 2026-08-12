@@ -3,6 +3,7 @@ using UnityEngine;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Buildings;
+using ElectronicsRepairTycoon.Utils;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -13,7 +14,17 @@ namespace ElectronicsRepairTycoon.Systems
         private const float DoorWidth = 2.2f;
         private const float WallThickness = 0.3f;
         private const float WallHeight = 3f;
+        private const float BaseboardHeight = 0.15f;
+        private const float BaseboardThickness = 0.35f;
+        private const float WallTrimHeight = 0.12f;
         private const string RoomsRootName = "ShopRooms";
+
+        public static readonly Color UnifiedWallColor = new Color(0.52f, 0.58f, 0.64f, 1f);
+        public static readonly Color UnifiedBaseboardColor = new Color(0.07f, 0.1f, 0.13f, 1f);
+        public static readonly Color WallTrimColor = new Color(0.72f, 0.78f, 0.83f, 1f);
+        public static readonly Color CeilingLightColor = new Color(0.95f, 0.84f, 0.62f, 1f);
+        public static readonly Color CeilingLightEmission = new Color(1f, 0.62f, 0.22f, 1f);
+
         private readonly Dictionary<string, Transform> roomRoots = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Transform> workbenchSlotPoints = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Transform> workbenchWorkPoints = new Dictionary<string, Transform>();
@@ -37,6 +48,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (progression != null)
             {
                 progression.OnRoomsChanged -= ApplyRooms;
+                progression.OnRoomProgressChanged -= ApplyRoomBuilds;
                 progression.OnShopLevelChanged -= OnShopLevelChanged;
             }
             if (Instance == this)
@@ -51,6 +63,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (progression != null)
             {
                 progression.OnRoomsChanged += ApplyRooms;
+                progression.OnRoomProgressChanged += ApplyRoomBuilds;
                 progression.OnShopLevelChanged += OnShopLevelChanged;
             }
             ApplyRooms();
@@ -88,7 +101,7 @@ namespace ElectronicsRepairTycoon.Systems
                 activeIds.Add(definition.id);
 
                 var root = EnsureRoomRoot(definition);
-                root.gameObject.SetActive(unlocked);
+                root.gameObject.SetActive(true);
                 var module = root.GetComponent<RoomModule>();
                 if (module == null)
                     module = root.gameObject.AddComponent<RoomModule>();
@@ -101,9 +114,20 @@ namespace ElectronicsRepairTycoon.Systems
                     EnsureRoomPoint(root, "RoomExitPoint", definition.exitPoint);
                 }
                 else if (unlocked)
+                {
+                    RemoveRoomPreview(root);
                     EnsureRoomGeometry(root, definition);
+                }
+                else
+                {
+                    SetRoomBuildContentActive(root, false);
+                    EnsureRoomPreview(root, definition);
+                }
 
+                EnsureRoomInteractionSurface(root, definition);
                 EnsureWorkbenchSlotPoints(root, definition);
+                if (unlocked)
+                    ApplyRoomBuilds(definition.id);
             }
 
             var staleIds = new List<string>();
@@ -121,7 +145,183 @@ namespace ElectronicsRepairTycoon.Systems
 
             BindPersistentWorkbenchVisuals();
             RefreshMainBoundaryVisibility();
+            ApplyUnifiedWallColor();
             IsometricSetup.Instance?.RefreshCameraForRooms();
+        }
+
+        private void SetRoomBuildContentActive(Transform root, bool active)
+        {
+            if (root == null) return;
+            var geometry = root.Find("RoomGeometry");
+            if (geometry != null) geometry.gameObject.SetActive(active);
+            var prefab = root.Find("RoomPrefab");
+            if (prefab != null) prefab.gameObject.SetActive(active);
+            var contents = root.Find("RoomContents");
+            if (contents != null) contents.gameObject.SetActive(active);
+        }
+
+        private void RemoveRoomPreview(Transform root)
+        {
+            var preview = root != null ? root.Find("RoomPreview") : null;
+            if (preview != null)
+                Destroy(preview.gameObject);
+        }
+
+        private void EnsureRoomInteractionSurface(Transform root, RoomDefinition definition)
+        {
+            if (root == null || definition == null) return;
+            var anchor = root.GetComponent<RoomInteractionAnchor>();
+            if (anchor == null) anchor = root.gameObject.AddComponent<RoomInteractionAnchor>();
+            anchor.SetRoomId(definition.id);
+
+            var surface = root.Find("RoomInteractionSurface");
+            if (surface == null)
+            {
+                var surfaceObject = new GameObject("RoomInteractionSurface");
+                surfaceObject.transform.SetParent(root, false);
+                surface = surfaceObject.transform;
+                var surfaceCollider = surfaceObject.AddComponent<BoxCollider>();
+                surfaceCollider.isTrigger = true;
+            }
+            surface.localPosition = new Vector3(0f, 0.12f, 0f);
+            surface.localRotation = Quaternion.identity;
+            surface.localScale = Vector3.one;
+            var surfaceCollider = surface.GetComponent<BoxCollider>();
+            surfaceCollider.center = Vector3.zero;
+            surfaceCollider.size = new Vector3(definition.size.x, 0.2f, definition.size.z);
+        }
+
+        private void EnsureRoomPreview(Transform root, RoomDefinition definition)
+        {
+            if (root == null || definition == null) return;
+            var preview = root.Find("RoomPreview");
+            if (preview == null)
+            {
+                var previewObject = new GameObject("RoomPreview");
+                previewObject.transform.SetParent(root, false);
+                preview = previewObject.transform;
+                CreatePreviewPiece(preview, "PreviewFloor", new Vector3(0f, 0.01f, 0f), new Vector3(definition.size.x, 0.04f, definition.size.z), definition.accentColor);
+                float halfWidth = definition.size.x * 0.5f;
+                float halfDepth = definition.size.z * 0.5f;
+                CreatePreviewPiece(preview, "PreviewNorth", new Vector3(0f, 0.04f, halfDepth), new Vector3(definition.size.x, 0.08f, 0.08f), definition.accentColor);
+                CreatePreviewPiece(preview, "PreviewSouth", new Vector3(0f, 0.04f, -halfDepth), new Vector3(definition.size.x, 0.08f, 0.08f), definition.accentColor);
+                CreatePreviewPiece(preview, "PreviewEast", new Vector3(halfWidth, 0.04f, 0f), new Vector3(0.08f, 0.08f, definition.size.z), definition.accentColor);
+                CreatePreviewPiece(preview, "PreviewWest", new Vector3(-halfWidth, 0.04f, 0f), new Vector3(0.08f, 0.08f, definition.size.z), definition.accentColor);
+            }
+            preview.gameObject.SetActive(true);
+        }
+
+        private void CreatePreviewPiece(Transform parent, string name, Vector3 position, Vector3 scale, Color color)
+        {
+            var piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            piece.name = name;
+            piece.transform.SetParent(parent, false);
+            piece.transform.localPosition = position;
+            piece.transform.localScale = scale;
+            SetMaterial(piece.GetComponent<Renderer>(), color, 0.45f);
+            var collider = piece.GetComponent<Collider>();
+            if (collider != null) collider.enabled = false;
+        }
+
+        public void ApplyRoomBuilds(string roomId)
+        {
+            var room = roomDefinitions.Find(candidate => candidate != null && candidate.id == roomId);
+            if (room == null || progression == null || !progression.IsRoomUnlocked(roomId)) return;
+            if (!roomRoots.TryGetValue(roomId, out var root) || root == null) return;
+
+            var contents = root.Find("RoomContents");
+            if (contents == null)
+            {
+                var contentsObject = new GameObject("RoomContents");
+                contentsObject.transform.SetParent(root, false);
+                contents = contentsObject.transform;
+            }
+            contents.gameObject.SetActive(true);
+
+            foreach (var item in room.constructionItems)
+            {
+                if (item == null || !progression.IsRoomBuildItemPurchased(roomId, item.id)) continue;
+                string objectName = $"RoomBuild_{roomId}_{item.id}";
+                if (roomId == "main_workshop" && item.id == "workbench")
+                {
+                    var legacyDuplicate = contents.Find(objectName);
+                    if (legacyDuplicate != null)
+                        Destroy(legacyDuplicate.gameObject);
+                    continue;
+                }
+                if (contents.Find(objectName) != null) continue;
+                CreateRoomBuildVisual(contents, objectName, item);
+            }
+        }
+
+        private void CreateRoomBuildVisual(Transform parent, string name, RoomBuildItemDef item)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = item.localPosition;
+            root.transform.localRotation = Quaternion.identity;
+            root.transform.localScale = item.localScale;
+            string type = (item.visualPrefabType ?? string.Empty).ToLowerInvariant();
+            GameObject model;
+            if (type.Contains("bench")) model = ModelGenerator.CreateDetailedBench(root);
+            else if (type.Contains("chair")) model = ModelGenerator.CreateChair(1f);
+            else if (type.Contains("plant")) model = ModelGenerator.CreatePlant(0.8f);
+            else if (type.Contains("monitor")) model = ModelGenerator.CreateMonitor();
+            else if (type.Contains("box")) model = ModelGenerator.CreateBox();
+            else if (type.Contains("shelf") || type.Contains("cabinet")) model = CreateRoomCabinet(item.color);
+            else if (type.Contains("light")) model = CreateRoomLight(item.color);
+            else model = CreateRoomFurniture(item.color);
+            model.transform.SetParent(root.transform, false);
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one;
+            DisableChildColliders(model);
+        }
+
+        private GameObject CreateRoomFurniture(Color color)
+        {
+            var root = new GameObject("FurnitureModel");
+            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.transform.SetParent(root.transform, false);
+            cube.transform.localPosition = new Vector3(0f, 0.35f, 0f);
+            cube.transform.localScale = new Vector3(1.4f, 0.7f, 0.8f);
+            SetMaterial(cube.GetComponent<Renderer>(), color, 0.35f);
+            DisableChildColliders(root);
+            return root;
+        }
+
+        private GameObject CreateRoomCabinet(Color color)
+        {
+            var root = CreateRoomFurniture(color);
+            var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            top.transform.SetParent(root.transform, false);
+            top.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+            top.transform.localScale = new Vector3(1.5f, 0.08f, 0.88f);
+            SetMaterial(top.GetComponent<Renderer>(), WallTrimColor, 0.4f);
+            DisableChildColliders(root);
+            return root;
+        }
+
+        private GameObject CreateRoomLight(Color color)
+        {
+            var root = new GameObject("LightModel");
+            var light = root.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 4f;
+            light.intensity = 1.2f;
+            light.color = color;
+            var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bulb.transform.SetParent(root.transform, false);
+            bulb.transform.localScale = Vector3.one * 0.12f;
+            SetMaterial(bulb.GetComponent<Renderer>(), color, 0.8f);
+            DisableChildColliders(root);
+            return root;
+        }
+
+        private static void DisableChildColliders(GameObject root)
+        {
+            foreach (var collider in root.GetComponentsInChildren<Collider>(true))
+                collider.enabled = false;
         }
 
         private Transform EnsureRoomRoot(RoomDefinition definition)
@@ -191,6 +391,7 @@ namespace ElectronicsRepairTycoon.Systems
                     prefabInstance.transform.localRotation = Quaternion.identity;
                     prefabInstance.transform.localScale = Vector3.one;
                 }
+                root.Find("RoomPrefab")?.gameObject.SetActive(true);
                 EnsureRoomPoint(root, "RoomEntryPoint", definition.entryPoint);
                 EnsureRoomPoint(root, "RoomExitPoint", definition.exitPoint);
                 return;
@@ -204,6 +405,7 @@ namespace ElectronicsRepairTycoon.Systems
                 geometry = geometryObject.transform;
             }
 
+            geometry.gameObject.SetActive(true);
             var oldWalls = geometry.Find("Walls");
             if (oldWalls != null)
             {
@@ -249,13 +451,17 @@ namespace ElectronicsRepairTycoon.Systems
             CreateWall(parent, "RightWall", new Vector3(halfWidth + WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), rightOpen, true, definition);
             CreateWall(parent, "BottomWall", new Vector3(0f, WallHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), bottomOpen, false, definition);
             CreateWall(parent, "TopWall", new Vector3(0f, WallHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), topOpen, false, definition);
+            CreateBaseboard(parent, "LeftBaseboard", new Vector3(-halfWidth - WallThickness * 0.5f, BaseboardHeight * 0.5f, 0f), new Vector3(BaseboardThickness, BaseboardHeight, definition.size.z + WallThickness * 2f), leftOpen, true);
+            CreateBaseboard(parent, "RightBaseboard", new Vector3(halfWidth + WallThickness * 0.5f, BaseboardHeight * 0.5f, 0f), new Vector3(BaseboardThickness, BaseboardHeight, definition.size.z + WallThickness * 2f), rightOpen, true);
+            CreateBaseboard(parent, "BottomBaseboard", new Vector3(0f, BaseboardHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), bottomOpen, false);
+            CreateBaseboard(parent, "TopBaseboard", new Vector3(0f, BaseboardHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), topOpen, false);
         }
 
         private void CreateWall(Transform parent, string name, Vector3 center, Vector3 fullScale, bool opening, bool vertical, RoomDefinition definition)
         {
             if (!opening)
             {
-                CreateWallSegment(parent, name, center, fullScale, definition.wallColor);
+                CreateWallSegment(parent, name, center, fullScale);
                 return;
             }
 
@@ -277,20 +483,70 @@ namespace ElectronicsRepairTycoon.Systems
                 second.x += offset;
                 segmentScale = new Vector3(segmentLength, fullScale.y, fullScale.z);
             }
-            CreateWallSegment(parent, name + "_A", first, segmentScale, definition.wallColor);
-            CreateWallSegment(parent, name + "_B", second, segmentScale, definition.wallColor);
+            CreateWallSegment(parent, name + "_A", first, segmentScale);
+            CreateWallSegment(parent, name + "_B", second, segmentScale);
         }
 
-        private void CreateWallSegment(Transform parent, string name, Vector3 position, Vector3 scale, Color color)
+        private void CreateWallSegment(Transform parent, string name, Vector3 position, Vector3 scale)
         {
             var wallObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wallObject.name = name;
             wallObject.transform.SetParent(parent, false);
             wallObject.transform.localPosition = position;
             wallObject.transform.localScale = scale;
-            SetMaterial(wallObject.GetComponent<Renderer>(), color, 0.2f);
+            SetMaterial(wallObject.GetComponent<Renderer>(), UnifiedWallColor, 0.28f);
             if (wallObject.GetComponent<OccludableObject>() == null)
                 wallObject.AddComponent<OccludableObject>();
+
+            var trim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            trim.name = name + "_Trim";
+            trim.transform.SetParent(parent, false);
+            trim.transform.localPosition = position + Vector3.up * (scale.y * 0.5f - WallTrimHeight * 0.5f);
+            trim.transform.localScale = new Vector3(scale.x + 0.02f, WallTrimHeight, scale.z + 0.02f);
+            SetMaterial(trim.GetComponent<Renderer>(), WallTrimColor, 0.42f);
+            var trimCollider = trim.GetComponent<Collider>();
+            if (trimCollider != null)
+                trimCollider.enabled = false;
+        }
+
+        private void CreateBaseboard(Transform parent, string name, Vector3 center, Vector3 fullScale, bool opening, bool vertical)
+        {
+            if (!opening)
+            {
+                CreateBaseboardSegment(parent, name, center, fullScale);
+                return;
+            }
+
+            float length = vertical ? fullScale.z : fullScale.x;
+            float segmentLength = Mathf.Max(0.1f, (length - DoorWidth) * 0.5f);
+            float offset = (DoorWidth + segmentLength) * 0.5f;
+            Vector3 first = center;
+            Vector3 second = center;
+            Vector3 segmentScale;
+            if (vertical)
+            {
+                first.z -= offset;
+                second.z += offset;
+                segmentScale = new Vector3(fullScale.x, fullScale.y, segmentLength);
+            }
+            else
+            {
+                first.x -= offset;
+                second.x += offset;
+                segmentScale = new Vector3(segmentLength, fullScale.y, fullScale.z);
+            }
+            CreateBaseboardSegment(parent, name + "_A", first, segmentScale);
+            CreateBaseboardSegment(parent, name + "_B", second, segmentScale);
+        }
+
+        private void CreateBaseboardSegment(Transform parent, string name, Vector3 position, Vector3 scale)
+        {
+            var baseboard = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            baseboard.name = name;
+            baseboard.transform.SetParent(parent, false);
+            baseboard.transform.localPosition = position;
+            baseboard.transform.localScale = scale;
+            SetMaterial(baseboard.GetComponent<Renderer>(), UnifiedBaseboardColor, 0.35f);
         }
 
         private void CreateThemeDecor(Transform geometry, RoomDefinition definition)
@@ -303,6 +559,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
             decor = new GameObject("ThemeDecor").transform;
             decor.SetParent(geometry, false);
+            CreateCeilingLight(decor, definition);
 
             float halfWidth = definition.size.x * 0.5f;
             float halfDepth = definition.size.z * 0.5f;
@@ -363,6 +620,26 @@ namespace ElectronicsRepairTycoon.Systems
             return point;
         }
 
+        private void CreateCeilingLight(Transform parent, RoomDefinition definition)
+        {
+            var fixture = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            fixture.name = "CeilingLightStrip";
+            fixture.transform.SetParent(parent, false);
+            fixture.transform.localPosition = new Vector3(0f, definition.size.y - 0.18f, 0f);
+            fixture.transform.localScale = new Vector3(3.2f, 0.06f, 0.22f);
+            SetMaterial(fixture.GetComponent<Renderer>(), CeilingLightColor, 0.75f);
+            var renderer = fixture.GetComponent<Renderer>();
+            if (renderer != null && renderer.material.HasProperty("_EmissionColor"))
+            {
+                renderer.material.EnableKeyword("_EMISSION");
+                renderer.material.SetColor("_EmissionColor", CeilingLightEmission);
+                renderer.material.SetFloat("_EmissionIntensity", 1.5f);
+            }
+            var collider = fixture.GetComponent<Collider>();
+            if (collider != null)
+                collider.enabled = false;
+        }
+
         private void CreateProp(Transform parent, string name, Vector3 position, Vector3 scale, Color color)
         {
             var prop = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -371,9 +648,12 @@ namespace ElectronicsRepairTycoon.Systems
             prop.transform.localPosition = position;
             prop.transform.localScale = scale;
             SetMaterial(prop.GetComponent<Renderer>(), color, 0.35f);
+            var collider = prop.GetComponent<Collider>();
+            if (collider != null)
+                collider.enabled = false;
         }
 
-        private void EnsureWorkbenchSlotPoints(Transform roomRoot, RoomDefinition definition)
+        private void EnsureWorkbenchSlotPoints(Transform roomRoot, RoomDefinition definition, bool preserveExisting = true)
         {
             if (roomRoot == null || definition == null || definition.gameplaySlots == null)
                 return;
@@ -385,8 +665,8 @@ namespace ElectronicsRepairTycoon.Systems
                 if (slot == null) continue;
 
                 Vector3 localPosition = GetSlotLocalPosition(roomRoot, slot);
-                var slotPoint = EnsureRoomPoint(roomRoot, $"WorkbenchSlot_{slotId}", localPosition, true);
-                var workPoint = EnsureRoomPoint(roomRoot, $"BenchWorkPoint_{slotId}", localPosition + new Vector3(0f, 0f, -0.9f), true);
+                var slotPoint = EnsureRoomPoint(roomRoot, $"WorkbenchSlot_{slotId}", localPosition, preserveExisting);
+                var workPoint = EnsureRoomPoint(roomRoot, $"BenchWorkPoint_{slotId}", localPosition + new Vector3(0f, 0f, -0.9f), preserveExisting);
                 workbenchSlotPoints[slotId] = slotPoint;
                 workbenchWorkPoints[slotId] = workPoint;
 
@@ -463,6 +743,10 @@ namespace ElectronicsRepairTycoon.Systems
                     continue;
                 if (!visual.transform.IsChildOf(targetRoot))
                     visual.transform.SetParent(targetRoot, true);
+                bool unlocked = targetDefinition.id == "main_workshop"
+                    || progression == null
+                    || progression.IsRoomUnlocked(targetDefinition.id);
+                visual.gameObject.SetActive(unlocked);
             }
         }
 
@@ -483,16 +767,75 @@ namespace ElectronicsRepairTycoon.Systems
                 wall.SetActive(active);
         }
 
+        public void ApplyUnifiedWallColor()
+        {
+            foreach (var root in roomRoots.Values)
+            {
+                if (root == null) continue;
+                foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderer == null || renderer.transform.name.Contains("Baseboard") || renderer.transform.name.Contains("Trim"))
+                        continue;
+                    if (!renderer.transform.name.Contains("Wall"))
+                        continue;
+
+                    var occludable = renderer.GetComponentInParent<OccludableObject>();
+                    if (occludable != null)
+                        occludable.SetBaseColor(UnifiedWallColor);
+                    else
+                        SetMaterialColor(renderer, UnifiedWallColor);
+                }
+            }
+        }
+
+        private void SetMaterialColor(Renderer renderer, Color color)
+        {
+            if (renderer == null) return;
+            var material = renderer.material;
+            if (material == null) return;
+            material.color = color;
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
+        }
+
         private void SetMaterial(Renderer renderer, Color color, float smoothness)
         {
             if (renderer == null) return;
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");
-            var material = new Material(shader);
+            var material = renderer.material;
+            if (material == null || material.shader != shader)
+            {
+                material = new Material(shader);
+                renderer.material = material;
+            }
             material.color = color;
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
             renderer.material = material;
+        }
+
+        private void RemoveLegacyWorkbenchPointsForEditor()
+        {
+            var layout = WorkshopLayout.Instance;
+            if (layout == null) return;
+
+            var points = layout.GetComponentsInChildren<Transform>(true);
+            foreach (var point in points)
+            {
+                if (point == null || point == layout.transform) continue;
+                if (!point.name.StartsWith("BenchWorkPoint_") && !point.name.StartsWith("BenchWaypoint_")) continue;
+                if (point == layout.repairBenchPoint) continue;
+
+                string prefix = point.name.StartsWith("BenchWorkPoint_") ? "BenchWorkPoint_" : "BenchWaypoint_";
+                layout.RegisterWorkbenchWorkPoint(point.name.Substring(prefix.Length), null);
+#if UNITY_EDITOR
+                DestroyImmediate(point.gameObject);
+#else
+                Destroy(point.gameObject);
+#endif
+            }
         }
 
         public Bounds GetUnlockedBounds()
@@ -501,7 +844,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (roomDefinitions == null) return bounds;
             foreach (var room in roomDefinitions)
             {
-                if (room == null || !IsRoomDefinitionUnlocked(room)) continue;
+                if (room == null) continue;
                 Vector3 size = room.size;
                 size.y = Mathf.Max(0.1f, size.y);
                 bounds.Encapsulate(new Bounds(room.position, size));
@@ -518,6 +861,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var previewContent = ProgressionContent.CreateDefault();
             progression = null;
+            RemoveLegacyWorkbenchPointsForEditor();
             roomDefinitions = previewContent.rooms;
             workbenchSlots = previewContent.workbenchSlots;
             foreach (var slotId in workbenchWorkPoints.Keys)
@@ -541,10 +885,11 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 else
                     EnsureRoomGeometry(root, definition);
-                EnsureWorkbenchSlotPoints(root, definition);
+                EnsureWorkbenchSlotPoints(root, definition, false);
             }
             BindPersistentWorkbenchVisuals();
             RefreshMainBoundaryVisibility();
+            ApplyUnifiedWallColor();
         }
     }
 }
