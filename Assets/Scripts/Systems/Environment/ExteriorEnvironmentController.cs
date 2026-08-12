@@ -13,16 +13,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private const float RoadMinX = -19.5f;
         private const float RoadMaxX = 19.5f;
         private const float CrossingCenterX = 8f;
-        private const float RoadCenterZ = -7.70f;
-        private const float RoadDepth = 5.50f;
+        private const float RoadCenterZ = -8.45f;
+        private const float RoadDepth = 7.00f;
         private const float InnerRoadEdgeZ = -4.95f;
-        private const float OuterRoadEdgeZ = -10.45f;
+        private const float OuterRoadEdgeZ = -11.95f;
         private const float InnerSidewalkCenterZ = -4.25f;
-        private const float OuterSidewalkCenterZ = -11.16f;
-        private const float ForwardLaneNearZ = -5.45f;
-        private const float ForwardLaneFarZ = -6.95f;
-        private const float ReverseLaneNearZ = -8.45f;
-        private const float ReverseLaneFarZ = -9.95f;
+        private const float OuterSidewalkCenterZ = -12.66f;
+        private const float OuterDecorZ = -13.75f;
+        private const float AnnexCenterZ = -14.20f;
+        private const float ExteriorGroundCenterZ = -9.40f;
+        private const float ExteriorGroundDepth = 16.00f;
+        private const float ForwardLaneNearZ = -5.65f;
+        private const float ForwardLaneFarZ = -7.35f;
+        private const float ReverseLaneNearZ = -9.55f;
+        private const float ReverseLaneFarZ = -11.25f;
         private const float RoadSurfaceY = 0.025f;
         private const float SidewalkSurfaceY = 0.08f;
         private const float BikeWheelLiftY = 0.06f;
@@ -129,7 +133,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (visualRoot == null) return;
 
             if (visualRoot.Find("ExteriorGround") == null)
-                CreateCube("ExteriorGround", new Vector3(0f, -0.12f, -8.55f), new Vector3(ExteriorWidth, 0.12f, 12.00f), new Color(0.30f, 0.38f, 0.34f));
+                CreateCube("ExteriorGround", new Vector3(0f, -0.12f, ExteriorGroundCenterZ), new Vector3(ExteriorWidth, 0.12f, ExteriorGroundDepth), new Color(0.30f, 0.38f, 0.34f));
             if (visualRoot.Find("Road") == null)
                 CreateCube("Road", new Vector3(0f, 0.005f, RoadCenterZ), new Vector3(ExteriorWidth, 0.04f, RoadDepth), new Color(0.075f, 0.09f, 0.11f));
             if (visualRoot.Find("InnerSidewalk") == null)
@@ -153,8 +157,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             if (visualRoot == null) return;
 
-            EnsureAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
-            EnsureAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
+            EnsureAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, AnnexCenterZ), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
+            EnsureAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, AnnexCenterZ), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
 
             EnsureTrafficVehicles();
 
@@ -283,7 +287,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void BuildGroundAndRoad()
         {
-            CreateCube("ExteriorGround", new Vector3(0f, -0.12f, -8.55f), new Vector3(ExteriorWidth, 0.12f, 12.00f), new Color(0.30f, 0.38f, 0.34f));
+            CreateCube("ExteriorGround", new Vector3(0f, -0.12f, ExteriorGroundCenterZ), new Vector3(ExteriorWidth, 0.12f, ExteriorGroundDepth), new Color(0.30f, 0.38f, 0.34f));
             CreateCube("Road", new Vector3(0f, 0.005f, RoadCenterZ), new Vector3(ExteriorWidth, 0.04f, RoadDepth), new Color(0.075f, 0.09f, 0.11f));
             CreateCube("InnerSidewalk", new Vector3(0f, 0.04f, InnerSidewalkCenterZ), new Vector3(ExteriorWidth, 0.08f, 1.40f), new Color(0.62f, 0.63f, 0.60f));
             CreateCube("OuterSidewalk", new Vector3(0f, 0.04f, OuterSidewalkCenterZ), new Vector3(ExteriorWidth, 0.08f, 1.40f), new Color(0.56f, 0.58f, 0.56f));
@@ -298,20 +302,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateRoadMarking("CenterLine_G", 16.0f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
 
             var laneMarkMaterial = GetDecorMaterial(new Color(0.82f, 0.84f, 0.80f));
-            CreateRoadMarking("LaneDivider_Forward_A", -5.2f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_B", 0f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_C", 5.2f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_D", -10.4f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_E", 10.4f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_F", -16.0f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_G", 16.0f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_B", 0f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_A", -5.2f, -6.50f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_B", 0f, -6.50f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_C", 5.2f, -6.50f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_D", -10.4f, -6.50f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_E", 10.4f, -6.50f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_F", -16.0f, -6.50f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_G", 16.0f, -6.50f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_A", -5.2f, -10.40f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_B", 0f, -10.40f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_C", 5.2f, -10.40f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_D", -10.4f, -10.40f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_E", 10.4f, -10.40f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_F", -16.0f, -10.40f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_G", 16.0f, -10.40f, laneMarkMaterial, 3.6f, 0.035f);
 
             var edgeMaterial = GetDecorMaterial(new Color(0.72f, 0.74f, 0.70f));
             CreateRoadMarking("RoadEdge_Inner", 0f, InnerRoadEdgeZ, edgeMaterial, 22f, 0.045f);
@@ -335,10 +339,15 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (visualRoot == null) return;
 
             SetWidth("ExteriorGround", ExteriorWidth);
-            SetDepth("ExteriorGround", 12.00f);
+            SetDepth("ExteriorGround", ExteriorGroundDepth);
+            SetLocalPosition("ExteriorGround", new Vector3(0f, -0.12f, ExteriorGroundCenterZ));
             SetWidth("Road", ExteriorWidth);
+            SetDepth("Road", RoadDepth);
+            SetLocalPosition("Road", new Vector3(0f, 0.005f, RoadCenterZ));
             SetWidth("InnerSidewalk", ExteriorWidth);
+            SetLocalPosition("InnerSidewalk", new Vector3(0f, 0.04f, InnerSidewalkCenterZ));
             SetWidth("OuterSidewalk", ExteriorWidth);
+            SetLocalPosition("OuterSidewalk", new Vector3(0f, 0.04f, OuterSidewalkCenterZ));
             SetWidth("RoadEdge_Inner", ExteriorWidth);
             SetWidth("RoadEdge_Outer", ExteriorWidth);
 
@@ -352,20 +361,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureRoadMarking("CenterLine_G", 16.0f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
 
             var laneMaterial = ModelGenerator.NewMat(new Color(0.82f, 0.84f, 0.80f), 0f);
-            EnsureRoadMarking("LaneDivider_Forward_A", -5.2f, -6.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_B", 0f, -6.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_C", 5.2f, -6.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_D", -10.4f, -6.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_E", 10.4f, -6.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_F", -16.0f, -6.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_G", 16.0f, -6.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_B", 0f, -9.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.20f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_A", -5.2f, -6.50f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_B", 0f, -6.50f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_C", 5.2f, -6.50f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_D", -10.4f, -6.50f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_E", 10.4f, -6.50f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_F", -16.0f, -6.50f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_G", 16.0f, -6.50f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_A", -5.2f, -10.40f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_B", 0f, -10.40f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_C", 5.2f, -10.40f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_D", -10.4f, -10.40f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_E", 10.4f, -10.40f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_F", -16.0f, -10.40f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_G", 16.0f, -10.40f, laneMaterial, 3.6f, 0.035f);
             var edgeMaterial = GetDecorMaterial(new Color(0.72f, 0.74f, 0.70f));
             EnsureRoadMarking("RoadEdge_Inner", 0f, InnerRoadEdgeZ, edgeMaterial, ExteriorWidth, 0.045f);
             EnsureRoadMarking("RoadEdge_Outer", 0f, OuterRoadEdgeZ, edgeMaterial, ExteriorWidth, 0.045f);
@@ -443,18 +452,18 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureTycoonStreetPresentation();
             // Les arbres sont plantÃ©s hors de l'empreinte des bÃ¢timents annexes
             // (x -17.65..-13.15 et 13.15..17.65) pour que leurs couronnes ne chevauchent jamais les faÃ§ades.
-            EnsureTree("DecorTree_Left", new Vector3(-11.4f, 0f, -12.20f), new Color(0.18f, 0.42f, 0.22f));
-            EnsureTree("DecorTree_Right", new Vector3(11.4f, 0f, -12.20f), new Color(0.22f, 0.48f, 0.24f));
-            EnsureTree("DecorTree_OuterLeft", new Vector3(-4.8f, 0f, -12.25f), new Color(0.24f, 0.50f, 0.27f));
-            EnsureTree("DecorTree_OuterRight", new Vector3(4.8f, 0f, -12.25f), new Color(0.16f, 0.38f, 0.20f));
-            EnsureTree("DecorTree_FarLeft", new Vector3(-19.0f, 0f, -12.20f), new Color(0.20f, 0.44f, 0.23f));
-            EnsureTree("DecorTree_FarRight", new Vector3(19.0f, 0f, -12.20f), new Color(0.17f, 0.40f, 0.21f));
-            EnsureBush("DecorBush_CenterL", new Vector3(-2.6f, 0f, -12.30f), new Color(0.20f, 0.46f, 0.24f));
-            EnsureBush("DecorBush_CenterR", new Vector3(2.6f, 0f, -12.30f), new Color(0.24f, 0.52f, 0.26f));
-            EnsureBush("DecorBush_MidL", new Vector3(-8.0f, 0f, -12.40f), new Color(0.17f, 0.40f, 0.22f));
-            EnsureBush("DecorBush_MidR", new Vector3(8.0f, 0f, -12.40f), new Color(0.22f, 0.48f, 0.25f));
-            EnsureBush("DecorBush_AnnexL", new Vector3(-13.6f, 0f, -12.35f), new Color(0.19f, 0.44f, 0.23f));
-            EnsureBush("DecorBush_AnnexR", new Vector3(13.6f, 0f, -12.35f), new Color(0.21f, 0.47f, 0.24f));
+            EnsureTree("DecorTree_Left", new Vector3(-11.4f, 0f, OuterDecorZ), new Color(0.18f, 0.42f, 0.22f));
+            EnsureTree("DecorTree_Right", new Vector3(11.4f, 0f, OuterDecorZ), new Color(0.22f, 0.48f, 0.24f));
+            EnsureTree("DecorTree_OuterLeft", new Vector3(-4.8f, 0f, OuterDecorZ), new Color(0.24f, 0.50f, 0.27f));
+            EnsureTree("DecorTree_OuterRight", new Vector3(4.8f, 0f, OuterDecorZ), new Color(0.16f, 0.38f, 0.20f));
+            EnsureTree("DecorTree_FarLeft", new Vector3(-19.0f, 0f, OuterDecorZ), new Color(0.20f, 0.44f, 0.23f));
+            EnsureTree("DecorTree_FarRight", new Vector3(19.0f, 0f, OuterDecorZ), new Color(0.17f, 0.40f, 0.21f));
+            EnsureBush("DecorBush_CenterL", new Vector3(-2.6f, 0f, OuterDecorZ), new Color(0.20f, 0.46f, 0.24f));
+            EnsureBush("DecorBush_CenterR", new Vector3(2.6f, 0f, OuterDecorZ), new Color(0.24f, 0.52f, 0.26f));
+            EnsureBush("DecorBush_MidL", new Vector3(-8.0f, 0f, OuterDecorZ), new Color(0.17f, 0.40f, 0.22f));
+            EnsureBush("DecorBush_MidR", new Vector3(8.0f, 0f, OuterDecorZ), new Color(0.22f, 0.48f, 0.25f));
+            EnsureBush("DecorBush_AnnexL", new Vector3(-13.6f, 0f, OuterDecorZ), new Color(0.19f, 0.44f, 0.23f));
+            EnsureBush("DecorBush_AnnexR", new Vector3(13.6f, 0f, OuterDecorZ), new Color(0.21f, 0.47f, 0.24f));
             EnsureParkingMarkings();
             EnsureTrafficLights();
             EnsureBusStop();
@@ -488,8 +497,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             EnsureDecorCube("TycoonCurb_Inner", new Vector3(0f, 0.13f, -4.93f), new Vector3(ExteriorWidth, 0.12f, 0.16f), new Color(0.48f, 0.51f, 0.50f));
             EnsureDecorCube("TycoonCurb_Outer", new Vector3(0f, 0.13f, -3.56f), new Vector3(ExteriorWidth, 0.12f, 0.16f), new Color(0.53f, 0.55f, 0.52f));
-            EnsureDecorCube("TycoonCurb_OuterRoad", new Vector3(0f, 0.13f, -10.52f), new Vector3(ExteriorWidth, 0.12f, 0.16f), new Color(0.48f, 0.51f, 0.50f));
-            EnsureDecorCube("TycoonCurb_OuterBack", new Vector3(0f, 0.13f, -11.88f), new Vector3(ExteriorWidth, 0.12f, 0.16f), new Color(0.53f, 0.55f, 0.52f));
+            EnsureDecorCube("TycoonCurb_OuterRoad", new Vector3(0f, 0.13f, OuterRoadEdgeZ + 0.08f), new Vector3(ExteriorWidth, 0.12f, 0.16f), new Color(0.48f, 0.51f, 0.50f));
+            EnsureDecorCube("TycoonCurb_OuterBack", new Vector3(0f, 0.13f, OuterSidewalkCenterZ - 0.68f), new Vector3(ExteriorWidth, 0.12f, 0.16f), new Color(0.53f, 0.55f, 0.52f));
         }
 
         private void EnsureShopFrontLandmark()
@@ -604,13 +613,19 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (inner == null)
                 CreateTrafficLight("TrafficLight_Inner", new Vector3(CrossingCenterX - 2.35f, 0f, InnerSidewalkCenterZ - 0.18f), 90f);
             else
+            {
+                inner.localPosition = new Vector3(CrossingCenterX - 2.35f, 0f, InnerSidewalkCenterZ - 0.18f);
                 inner.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            }
 
             var outer = visualRoot.Find("TrafficLight_Outer");
             if (outer == null)
                 CreateTrafficLight("TrafficLight_Outer", new Vector3(CrossingCenterX + 2.35f, 0f, OuterSidewalkCenterZ + 0.12f), -90f);
             else
+            {
+                outer.localPosition = new Vector3(CrossingCenterX + 2.35f, 0f, OuterSidewalkCenterZ + 0.12f);
                 outer.localRotation = Quaternion.Euler(0f, -90f, 0f);
+            }
 
             if (trafficLightPhase < 0)
                 trafficLightPhase = 0;
@@ -674,19 +689,30 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 return;
             }
 
+            stop.localPosition = new Vector3(-9.2f, 0f, OuterSidewalkCenterZ);
             if (stop.Find("BenchSeat") == null)
                 CreateBusStopDetails(stop);
         }
 
         private void EnsureStreetAccessories()
         {
-            if (visualRoot.Find("StreetBin_Left") == null)
+            var leftBin = visualRoot.Find("StreetBin_Left");
+            if (leftBin == null)
                 CreateStreetBin("StreetBin_Left", new Vector3(-15.4f, 0f, OuterSidewalkCenterZ));
-            if (visualRoot.Find("StreetBin_Right") == null)
+            else
+                leftBin.localPosition = new Vector3(-15.4f, 0f, OuterSidewalkCenterZ);
+
+            var rightBin = visualRoot.Find("StreetBin_Right");
+            if (rightBin == null)
                 CreateStreetBin("StreetBin_Right", new Vector3(15.4f, 0f, OuterSidewalkCenterZ));
+            else
+                rightBin.localPosition = new Vector3(15.4f, 0f, OuterSidewalkCenterZ);
             EnsureBikeRack();
-            if (visualRoot.Find("StreetSign") == null)
+            var streetSign = visualRoot.Find("StreetSign");
+            if (streetSign == null)
                 CreateStreetSign();
+            else
+                streetSign.localPosition = new Vector3(9.5f, 0f, OuterSidewalkCenterZ);
             EnsureMailbox();
             RemoveParkBench();
         }
@@ -868,7 +894,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             var stop = new GameObject("BusStop");
             stop.transform.SetParent(visualRoot, false);
-            stop.transform.localPosition = new Vector3(-9.2f, 0f, -11.20f);
+            stop.transform.localPosition = new Vector3(-9.2f, 0f, OuterSidewalkCenterZ);
             var frameColor = new Color(0.12f, 0.16f, 0.20f);
             var glassColor = new Color(0.24f, 0.52f, 0.62f);
             CreateCube("BackPanel", stop.transform, new Vector3(0f, 1.15f, 0.20f), new Vector3(2.70f, 1.80f, 0.08f), glassColor);
@@ -891,7 +917,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             var sign = new GameObject("StreetSign");
             sign.transform.SetParent(visualRoot, false);
-            sign.transform.localPosition = new Vector3(9.5f, 0f, -11.18f);
+            sign.transform.localPosition = new Vector3(9.5f, 0f, OuterSidewalkCenterZ);
             var poleColor = new Color(0.16f, 0.18f, 0.20f);
             CreateCube("Pole", sign.transform, new Vector3(0f, 0.78f, 0f), new Vector3(0.08f, 1.55f, 0.08f), poleColor);
             CreateCube("Panel", sign.transform, new Vector3(0f, 1.58f, 0f), new Vector3(0.72f, 0.42f, 0.08f), new Color(0.20f, 0.48f, 0.62f));
@@ -908,10 +934,18 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             target.localScale = scale;
         }
 
+        private void SetLocalPosition(string name, Vector3 position)
+        {
+            var target = visualRoot.Find(name);
+            if (target == null) return;
+
+            target.localPosition = position;
+        }
+
         private void BuildAnnexBuildings()
         {
-            CreateAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, -12.80f), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
-            CreateAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, -12.80f), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
+            CreateAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, AnnexCenterZ), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
+            CreateAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, AnnexCenterZ), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
         }
 
         private void EnsureAnnexBuilding(string name, Vector3 position, Color facadeColor, Color accentColor, Color trimColor)
@@ -1097,6 +1131,13 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 return;
             }
 
+            var pivots = new List<Transform>();
+            foreach (var child in model.GetComponentsInChildren<Transform>(true))
+            {
+                if (child.name == "WheelPivot")
+                    pivots.Add(child);
+            }
+
             Bounds bounds = GetCombinedBounds(model);
             if (bounds.size.sqrMagnitude <= 0.0001f)
             {
@@ -1104,12 +1145,29 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 return;
             }
 
-            Vector3 centerLocal = root.InverseTransformPoint(bounds.center);
-            Vector3 minLocal = root.InverseTransformPoint(bounds.min);
-            model.localPosition += new Vector3(-centerLocal.x, -minLocal.y, -centerLocal.z);
+            Vector3 localOffset;
+            if (pivots.Count > 0)
+            {
+                Vector3 wheelCenter = Vector3.zero;
+                for (int i = 0; i < pivots.Count; i++)
+                    wheelCenter += root.InverseTransformPoint(pivots[i].position);
+                wheelCenter /= pivots.Count;
 
-            Debug.Log("[Dbg][Exterior] " + instance.name + " realign: bounds=" + bounds.size
-                + " center=" + bounds.center + " -> model local=" + model.localPosition);
+                float wheelBottom = root.InverseTransformPoint(new Vector3(
+                    root.position.x, bounds.min.y, root.position.z)).y;
+                localOffset = new Vector3(-wheelCenter.x, -wheelBottom, -wheelCenter.z);
+            }
+            else
+            {
+                Vector3 centerLocal = root.InverseTransformPoint(bounds.center);
+                float minLocalY = root.InverseTransformPoint(new Vector3(
+                    root.position.x, bounds.min.y, root.position.z)).y;
+                localOffset = new Vector3(-centerLocal.x, -minLocalY, -centerLocal.z);
+            }
+
+            model.localPosition += localOffset;
+            Debug.Log("[Dbg][Exterior] " + instance.name + " realign roues: bounds=" + bounds.size
+                + " pivots=" + pivots.Count + " -> model local=" + model.localPosition);
         }
 
         private static Bounds GetCombinedBounds(Transform root)
