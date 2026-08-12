@@ -231,41 +231,18 @@ namespace ElectronicsRepairTycoon.Buildings
             if (string.IsNullOrEmpty(benchId)) return null;
             if (workbenchWorkPoints.TryGetValue(benchId, out var cachedPoint))
             {
-                if (cachedPoint != null) return cachedPoint;
+                if (cachedPoint != null && cachedPoint.gameObject.activeInHierarchy)
+                    return cachedPoint;
                 workbenchWorkPoints.Remove(benchId);
             }
 
-            string pointName = $"BenchWorkPoint_{benchId}";
-            var point = transform.Find(pointName);
-            if (point == null)
-            {
-                foreach (var candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include))
-                {
-                    if (candidate != null && candidate.name == pointName)
-                    {
-                        point = candidate;
-                        break;
-                    }
-                }
-            }
-
-            if (point == null)
-            {
-                string legacyName = $"BenchWaypoint_{benchId}";
-                foreach (var candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include))
-                {
-                    if (candidate != null && candidate.name == legacyName)
-                    {
-                        point = candidate;
-                        break;
-                    }
-                }
-            }
-
+            var point = transform.Find($"BenchWorkPoint_{benchId}");
             if (point == null && benchId == "bench_1")
                 point = repairBenchPoint;
-            if (point != null)
+            if (point != null && point.gameObject.activeInHierarchy)
                 workbenchWorkPoints[benchId] = point;
+            else
+                point = null;
             return point;
         }
 
