@@ -28,6 +28,7 @@ namespace ElectronicsRepairTycoon.Systems
         private readonly Dictionary<string, Transform> roomRoots = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Transform> workbenchSlotPoints = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Transform> workbenchWorkPoints = new Dictionary<string, Transform>();
+        private readonly Dictionary<Renderer, Material> generatedMaterials = new Dictionary<Renderer, Material>();
         private ProgressionManager progression;
         private List<RoomDefinition> roomDefinitions = new List<RoomDefinition>();
         private List<WorkbenchSlotDef> workbenchSlots = new List<WorkbenchSlotDef>();
@@ -51,6 +52,7 @@ namespace ElectronicsRepairTycoon.Systems
                 progression.OnRoomProgressChanged -= ApplyRoomBuilds;
                 progression.OnShopLevelChanged -= OnShopLevelChanged;
             }
+            ReleaseAllGeneratedMaterials();
             if (Instance == this)
                 Instance = null;
         }
@@ -104,10 +106,18 @@ namespace ElectronicsRepairTycoon.Systems
                 root.gameObject.SetActive(true);
                 var module = root.GetComponent<RoomModule>();
                 if (module == null)
+                {
                     module = root.gameObject.AddComponent<RoomModule>();
+                    module.MarkRuntimeGenerated();
+                }
                 module.Configure(definition.id, definition.theme, definition.size, definition.unlockShopLevel, unlocked);
 
-                if (definition.id == "main_workshop")
+                if (module.IsSceneAuthoritative)
+                {
+                    RemoveRoomPreview(root);
+                    ApplySceneRoomReferences(module, definition);
+                }
+                else if (definition.id == "main_workshop")
                 {
                     BindMainRoom(root);
                     EnsureRoomPoint(root, "RoomEntryPoint", definition.entryPoint);
@@ -126,6 +136,8 @@ namespace ElectronicsRepairTycoon.Systems
 
                 EnsureRoomInteractionSurface(root, definition);
                 EnsureWorkbenchSlotPoints(root, definition);
+                EnsureConstructionSlots(root, definition);
+                EnsureFallbackRoomPoints(root, definition);
                 if (unlocked)
                     ApplyRoomBuilds(definition.id);
             }
@@ -139,7 +151,7 @@ namespace ElectronicsRepairTycoon.Systems
             foreach (var id in staleIds)
             {
                 if (roomRoots.TryGetValue(id, out var root) && root != null)
-                    Destroy(root.gameObject);
+                    DestroyGeneratedObject(root.gameObject);
                 roomRoots.Remove(id);
             }
 
@@ -160,11 +172,64 @@ namespace ElectronicsRepairTycoon.Systems
             if (contents != null) contents.gameObject.SetActive(active);
         }
 
+        private void ApplySceneRoomReferences(RoomModule module, RoomDefinition definition)
+        {
+            if (module == null || definition == null) return;
+            var layout = WorkshopLayout.Instance;
+            if (layout == null || definition.id != "main_workshop") return;
+
+            if (module.Entrance != null) layout.entrancePoint = module.Entrance;
+            if (module.Exit != null)
+            {
+                layout.exitPoint = module.Exit;
+                layout.clientExitPoint = module.Exit;
+            }
+        }
+
+        private void DestroyGeneratedObject(GameObject target)
+        {
+            if (target == null) return;
+            ReleaseGeneratedMaterialsUnder(target.transform);
+            DestroyForCurrentMode(target);
+        }
+
+        private void ReleaseGeneratedMaterialsUnder(Transform root)
+        {
+            if (root == null) return;
+            var materials = new HashSet<Material>();
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer == null || !generatedMaterials.TryGetValue(renderer, out var material)) continue;
+                generatedMaterials.Remove(renderer);
+                if (material != null) materials.Add(material);
+            }
+
+            foreach (var material in materials)
+                DestroyForCurrentMode(material);
+        }
+
+        private void ReleaseAllGeneratedMaterials()
+        {
+            var materials = new HashSet<Material>(generatedMaterials.Values);
+            generatedMaterials.Clear();
+            foreach (var material in materials)
+                DestroyForCurrentMode(material);
+        }
+
+        private static void DestroyForCurrentMode(Object target)
+        {
+            if (target == null) return;
+            if (Application.isPlaying)
+                Object.Destroy(target);
+            else
+                Object.DestroyImmediate(target);
+        }
+
         private void RemoveRoomPreview(Transform root)
         {
             var preview = root != null ? root.Find("RoomPreview") : null;
             if (preview != null)
-                Destroy(preview.gameObject);
+                DestroyGeneratedObject(preview.gameObject);
         }
 
         private void EnsureRoomInteractionSurface(Transform root, RoomDefinition definition)
@@ -174,21 +239,40 @@ namespace ElectronicsRepairTycoon.Systems
             if (anchor == null) anchor = root.gameObject.AddComponent<RoomInteractionAnchor>();
             anchor.SetRoomId(definition.id);
 
-            var surface = root.Find("RoomInteractionSurface");
+            var module = root.GetComponent<RoomModule>();
+            module?.ResolveSceneReferences();
+            if (module != null && module.InteractionZone != null)
+            {
+                if (string.Equals(module.InteractionZone.name, "RoomInteractionSurface", System.StringComparison.OrdinalIgnoreCase))
+                    module.InteractionZone.gameObject.name = "InteractionZone";
+                return;
+            }
+
+            var surface = root.Find("InteractionZone");
+            if (surface == null)
+                surface = root.Find("RoomInteractionSurface");
             if (surface == null)
             {
-                var surfaceObject = new GameObject("RoomInteractionSurface");
+                var surfaceObject = new GameObject("InteractionZone");
                 surfaceObject.transform.SetParent(root, false);
                 surface = surfaceObject.transform;
-                var surfaceCollider = surfaceObject.AddComponent<BoxCollider>();
-                surfaceCollider.isTrigger = true;
+                var createdSurfaceCollider = surfaceObject.AddComponent<BoxCollider>();
+                createdSurfaceCollider.isTrigger = true;
+            }
+            else if (string.Equals(surface.name, "RoomInteractionSurface", System.StringComparison.OrdinalIgnoreCase))
+            {
+                surface.name = "InteractionZone";
             }
             surface.localPosition = new Vector3(0f, 0.12f, 0f);
             surface.localRotation = Quaternion.identity;
             surface.localScale = Vector3.one;
             var surfaceCollider = surface.GetComponent<BoxCollider>();
+            if (surfaceCollider == null)
+                surfaceCollider = surface.gameObject.AddComponent<BoxCollider>();
+            surfaceCollider.isTrigger = true;
             surfaceCollider.center = Vector3.zero;
             surfaceCollider.size = new Vector3(definition.size.x, 0.2f, definition.size.z);
+            module.ResolveSceneReferences();
         }
 
         private void EnsureRoomPreview(Transform root, RoomDefinition definition)
@@ -244,23 +328,38 @@ namespace ElectronicsRepairTycoon.Systems
                 string objectName = $"RoomBuild_{roomId}_{item.id}";
                 if (roomId == "main_workshop" && item.id == "workbench")
                 {
-                    var legacyDuplicate = contents.Find(objectName);
+                    var legacyDuplicate = FindDescendant(root, objectName);
                     if (legacyDuplicate != null)
-                        Destroy(legacyDuplicate.gameObject);
+                        DestroyGeneratedObject(legacyDuplicate.gameObject);
                     continue;
                 }
-                if (contents.Find(objectName) != null) continue;
-                CreateRoomBuildVisual(contents, objectName, item);
+                if (FindDescendant(root, objectName) != null) continue;
+                CreateRoomBuildVisual(root, contents, objectName, item);
             }
         }
 
-        private void CreateRoomBuildVisual(Transform parent, string name, RoomBuildItemDef item)
+        private void CreateRoomBuildVisual(Transform roomRoot, Transform contents, string name, RoomBuildItemDef item)
         {
+            var module = roomRoot != null ? roomRoot.GetComponent<RoomModule>() : null;
+            module?.ResolveSceneReferences();
+            Transform constructionSlot = null;
+            if (module != null)
+                module.TryGetConstructionSlot(item.id, out constructionSlot);
+
             var root = new GameObject(name);
-            root.transform.SetParent(parent, false);
-            root.transform.localPosition = item.localPosition;
-            root.transform.localRotation = Quaternion.identity;
-            root.transform.localScale = item.localScale;
+            root.transform.SetParent(constructionSlot != null ? constructionSlot : contents, false);
+            if (constructionSlot != null)
+            {
+                root.transform.localPosition = Vector3.zero;
+                root.transform.localRotation = Quaternion.identity;
+                root.transform.localScale = item.localScale;
+            }
+            else
+            {
+                root.transform.localPosition = item.localPosition;
+                root.transform.localRotation = Quaternion.identity;
+                root.transform.localScale = item.localScale;
+            }
             string type = (item.visualPrefabType ?? string.Empty).ToLowerInvariant();
             GameObject model;
             if (type.Contains("bench")) model = ModelGenerator.CreateDetailedBench(root);
@@ -328,10 +427,24 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (roomRoots.TryGetValue(definition.id, out var cached) && cached != null)
             {
-                cached.localPosition = definition.position;
-                cached.localRotation = Quaternion.identity;
-                cached.localScale = Vector3.one;
+                var cachedModule = cached.GetComponent<RoomModule>();
+                if (cachedModule == null || !cachedModule.IsSceneAuthoritative)
+                {
+                    cached.localPosition = definition.position;
+                    cached.localRotation = Quaternion.identity;
+                    cached.localScale = Vector3.one;
+                }
                 return cached;
+            }
+
+            foreach (var sceneModule in FindObjectsByType<RoomModule>(FindObjectsInactive.Include))
+            {
+                if (sceneModule == null || !sceneModule.IsSceneAuthoritative) continue;
+                if (sceneModule.RoomId == definition.id || sceneModule.name == $"Room_{definition.id}")
+                {
+                    roomRoots[definition.id] = sceneModule.transform;
+                    return sceneModule.transform;
+                }
             }
 
             var roomsRoot = transform.Find(RoomsRootName);
@@ -353,12 +466,22 @@ namespace ElectronicsRepairTycoon.Systems
                 var roomObject = new GameObject($"Room_{definition.id}");
                 roomObject.transform.SetParent(roomsRoot, false);
                 roomRoot = roomObject.transform;
-                roomRoot.gameObject.AddComponent<RoomModule>();
+                var runtimeModule = roomRoot.gameObject.AddComponent<RoomModule>();
+                runtimeModule.MarkRuntimeGenerated();
             }
 
-            roomRoot.localPosition = definition.position;
-            roomRoot.localRotation = Quaternion.identity;
-            roomRoot.localScale = Vector3.one;
+            var module = roomRoot.GetComponent<RoomModule>();
+            if (module == null)
+            {
+                module = roomRoot.gameObject.AddComponent<RoomModule>();
+                module.MarkRuntimeGenerated();
+            }
+            if (!module.IsSceneAuthoritative)
+            {
+                roomRoot.localPosition = definition.position;
+                roomRoot.localRotation = Quaternion.identity;
+                roomRoot.localScale = Vector3.one;
+            }
             roomRoots[definition.id] = roomRoot;
             return roomRoot;
         }
@@ -410,7 +533,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (oldWalls != null)
             {
                 oldWalls.gameObject.SetActive(false);
-                Destroy(oldWalls.gameObject);
+                DestroyGeneratedObject(oldWalls.gameObject);
             }
             var walls = new GameObject("Walls").transform;
             walls.SetParent(geometry, false);
@@ -555,7 +678,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (decor != null)
             {
                 decor.gameObject.SetActive(false);
-                Destroy(decor.gameObject);
+                DestroyGeneratedObject(decor.gameObject);
             }
             decor = new GameObject("ThemeDecor").transform;
             decor.SetParent(geometry, false);
@@ -595,6 +718,50 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
+        private void EnsureFallbackRoomPoints(Transform roomRoot, RoomDefinition definition)
+        {
+            if (roomRoot == null || definition == null) return;
+            var module = roomRoot.GetComponent<RoomModule>();
+            if (module == null || module.IsSceneAuthoritative) return;
+
+            module.ResolveSceneReferences();
+            if (module.Entrance == null)
+                EnsureRoomPoint(roomRoot, "RoomEntryPoint", definition.entryPoint, true);
+            if (module.Exit == null)
+                EnsureRoomPoint(roomRoot, "RoomExitPoint", definition.exitPoint, true);
+            if (module.CameraFocus == null)
+                EnsureRoomPoint(roomRoot, "CameraFocus", Vector3.zero, true);
+            module.ResolveSceneReferences();
+        }
+
+        private void EnsureConstructionSlots(Transform roomRoot, RoomDefinition definition)
+        {
+            if (roomRoot == null || definition?.constructionItems == null) return;
+            var module = roomRoot.GetComponent<RoomModule>();
+            if (module == null) return;
+            module.ResolveSceneReferences();
+
+            var slotsRoot = module.ConstructionSlots;
+            if (slotsRoot == null)
+            {
+                var slotsObject = new GameObject("ConstructionSlots");
+                slotsObject.transform.SetParent(roomRoot, false);
+                slotsRoot = slotsObject.transform;
+                module.ResolveSceneReferences();
+            }
+
+            foreach (var item in definition.constructionItems)
+            {
+                if (item == null || string.IsNullOrEmpty(item.id)) continue;
+                if (FindDescendant(slotsRoot, $"Slot_{item.id}") != null) continue;
+                var slotObject = new GameObject($"Slot_{item.id}");
+                slotObject.transform.SetParent(slotsRoot, false);
+                slotObject.transform.localPosition = item.localPosition;
+                slotObject.transform.localRotation = Quaternion.identity;
+                slotObject.transform.localScale = Vector3.one;
+            }
+        }
+
         private Vector3 GetSlotLocalPosition(Transform roomRoot, WorkbenchSlotDef slot)
         {
             if (slot == null) return Vector3.zero;
@@ -629,12 +796,7 @@ namespace ElectronicsRepairTycoon.Systems
             fixture.transform.localScale = new Vector3(3.2f, 0.06f, 0.22f);
             SetMaterial(fixture.GetComponent<Renderer>(), CeilingLightColor, 0.75f);
             var renderer = fixture.GetComponent<Renderer>();
-            if (renderer != null && renderer.material.HasProperty("_EmissionColor"))
-            {
-                renderer.material.EnableKeyword("_EMISSION");
-                renderer.material.SetColor("_EmissionColor", CeilingLightEmission);
-                renderer.material.SetFloat("_EmissionIntensity", 1.5f);
-            }
+            ConfigureEmission(renderer, CeilingLightEmission, 1.5f);
             var collider = fixture.GetComponent<Collider>();
             if (collider != null)
                 collider.enabled = false;
@@ -664,9 +826,17 @@ namespace ElectronicsRepairTycoon.Systems
                 var slot = workbenchSlots.Find(candidate => candidate != null && candidate.id == slotId);
                 if (slot == null) continue;
 
+                var module = roomRoot.GetComponent<RoomModule>();
+                module?.ResolveSceneReferences();
+                Transform slotPoint = null;
+                Transform workPoint = null;
+                bool hasSceneSlot = module != null && module.TryGetWorkbenchSlot(slotId, out slotPoint);
+                bool hasSceneWorkPoint = module != null && module.TryGetWorkbenchWorkPoint(slotId, out workPoint);
                 Vector3 localPosition = GetSlotLocalPosition(roomRoot, slot);
-                var slotPoint = EnsureRoomPoint(roomRoot, $"WorkbenchSlot_{slotId}", localPosition, preserveExisting);
-                var workPoint = EnsureRoomPoint(roomRoot, $"BenchWorkPoint_{slotId}", localPosition + new Vector3(0f, 0f, -0.9f), preserveExisting);
+                if (!hasSceneSlot)
+                    slotPoint = EnsureRoomPoint(roomRoot, $"WorkbenchSlot_{slotId}", localPosition, preserveExisting);
+                if (!hasSceneWorkPoint)
+                    workPoint = EnsureRoomPoint(roomRoot, $"BenchWorkPoint_{slotId}", localPosition + new Vector3(0f, 0f, -0.9f), preserveExisting);
                 workbenchSlotPoints[slotId] = slotPoint;
                 workbenchWorkPoints[slotId] = workPoint;
 
@@ -701,14 +871,14 @@ namespace ElectronicsRepairTycoon.Systems
         private bool HasUnlockedNeighbour(RoomDefinition definition, Vector3 direction)
         {
             if (roomDefinitions == null) return false;
-            Vector3 expected = definition.position + new Vector3(
+            Vector3 expected = GetRoomWorldPosition(definition) + new Vector3(
                 direction.x * definition.size.x,
                 0f,
                 direction.z * definition.size.z);
             foreach (var candidate in roomDefinitions)
             {
                 if (candidate == null || candidate.id == definition.id || !IsRoomDefinitionUnlocked(candidate)) continue;
-                if ((candidate.position - expected).sqrMagnitude < 0.01f)
+                if ((GetRoomWorldPosition(candidate) - expected).sqrMagnitude < 0.01f)
                     return true;
             }
             return false;
@@ -788,14 +958,53 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
+        private void ConfigureEmission(Renderer renderer, Color emissionColor, float intensity)
+        {
+            if (renderer == null) return;
+            var material = renderer.sharedMaterial;
+            if (material == null || !material.HasProperty("_EmissionColor")) return;
+
+            if (!Application.isPlaying)
+            {
+                material = EnsureGeneratedMaterial(renderer, material.shader);
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", emissionColor);
+                if (material.HasProperty("_EmissionIntensity"))
+                    material.SetFloat("_EmissionIntensity", intensity);
+                return;
+            }
+
+            if (!generatedMaterials.TryGetValue(renderer, out var generatedMaterial) || generatedMaterial != material)
+                material = EnsureGeneratedMaterial(renderer, material.shader);
+            material.EnableKeyword("_EMISSION");
+            var propertyBlock = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(propertyBlock);
+            propertyBlock.SetColor("_EmissionColor", emissionColor);
+            if (material.HasProperty("_EmissionIntensity"))
+                propertyBlock.SetFloat("_EmissionIntensity", intensity);
+            renderer.SetPropertyBlock(propertyBlock);
+        }
+
         private void SetMaterialColor(Renderer renderer, Color color)
         {
             if (renderer == null) return;
-            var material = renderer.material;
-            if (material == null) return;
-            material.color = color;
-            if (material.HasProperty("_BaseColor"))
-                material.SetColor("_BaseColor", color);
+            var sourceMaterial = renderer.sharedMaterial;
+            if (sourceMaterial == null) return;
+
+            if (!Application.isPlaying)
+            {
+                var material = EnsureGeneratedMaterial(renderer, sourceMaterial.shader);
+                ApplyMaterialProperties(material, color, null);
+                return;
+            }
+
+            var propertyBlock = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(propertyBlock);
+            if (sourceMaterial.HasProperty("_BaseColor"))
+                propertyBlock.SetColor("_BaseColor", color);
+            if (sourceMaterial.HasProperty("_Color"))
+                propertyBlock.SetColor("_Color", color);
+            renderer.SetPropertyBlock(propertyBlock);
         }
 
         private void SetMaterial(Renderer renderer, Color color, float smoothness)
@@ -803,17 +1012,56 @@ namespace ElectronicsRepairTycoon.Systems
             if (renderer == null) return;
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");
-            var material = renderer.material;
-            if (material == null || material.shader != shader)
+            var material = renderer.sharedMaterial;
+
+            if (!Application.isPlaying)
             {
-                material = new Material(shader);
-                renderer.material = material;
+                material = EnsureGeneratedMaterial(renderer, shader);
+                ApplyMaterialProperties(material, color, smoothness);
+                return;
             }
+
+            if (material == null || material.shader != shader)
+                material = EnsureGeneratedMaterial(renderer, shader);
+
+            var propertyBlock = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(propertyBlock);
+            if (material.HasProperty("_BaseColor")) propertyBlock.SetColor("_BaseColor", color);
+            if (material.HasProperty("_Color")) propertyBlock.SetColor("_Color", color);
+            if (material.HasProperty("_Smoothness")) propertyBlock.SetFloat("_Smoothness", smoothness);
+            if (material.HasProperty("_Metallic")) propertyBlock.SetFloat("_Metallic", 0f);
+            renderer.SetPropertyBlock(propertyBlock);
+        }
+
+        private Material EnsureGeneratedMaterial(Renderer renderer, Shader shader)
+        {
+            var material = renderer.sharedMaterial;
+            if (generatedMaterials.TryGetValue(renderer, out var generatedMaterial)
+                && generatedMaterial != null
+                && material == generatedMaterial)
+                return generatedMaterial;
+
+            if (material == null || (shader != null && material.shader != shader))
+                material = new Material(shader);
+            else
+                material = new Material(material);
+
+            material.name = renderer.gameObject.name + "_GeneratedMaterial";
+            renderer.sharedMaterial = material;
+            generatedMaterials[renderer] = material;
+            return material;
+        }
+
+        private static void ApplyMaterialProperties(Material material, Color color, float? smoothness)
+        {
+            if (material == null) return;
             material.color = color;
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
-            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
-            renderer.material = material;
+            if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+            if (smoothness.HasValue && material.HasProperty("_Smoothness"))
+                material.SetFloat("_Smoothness", smoothness.Value);
+            if (smoothness.HasValue && material.HasProperty("_Metallic"))
+                material.SetFloat("_Metallic", 0f);
         }
 
         private void RemoveLegacyWorkbenchPointsForEditor()
@@ -840,16 +1088,53 @@ namespace ElectronicsRepairTycoon.Systems
 
         public Bounds GetUnlockedBounds()
         {
-            Bounds bounds = new Bounds(Vector3.zero, new Vector3(IsometricSetup.BaseRoomWidth, 0.1f, IsometricSetup.BaseRoomDepth));
+            Bounds bounds = new Bounds();
+            bool hasBounds = false;
             if (roomDefinitions == null) return bounds;
             foreach (var room in roomDefinitions)
             {
-                if (room == null) continue;
+                if (room == null || !IsRoomDefinitionUnlocked(room)) continue;
                 Vector3 size = room.size;
                 size.y = Mathf.Max(0.1f, size.y);
-                bounds.Encapsulate(new Bounds(room.position, size));
+                var roomBounds = new Bounds(GetRoomWorldPosition(room), size);
+                if (!hasBounds)
+                {
+                    bounds = roomBounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(roomBounds);
+                }
             }
-            return bounds;
+            return hasBounds
+                ? bounds
+                : new Bounds(Vector3.zero, new Vector3(IsometricSetup.BaseRoomWidth, 0.1f, IsometricSetup.BaseRoomDepth));
+        }
+
+        public Transform GetRoomCameraFocus(string roomId)
+        {
+            if (string.IsNullOrEmpty(roomId) || !roomRoots.TryGetValue(roomId, out var root) || root == null)
+                return null;
+            return root.GetComponent<RoomModule>()?.CameraFocus;
+        }
+
+        private Vector3 GetRoomWorldPosition(RoomDefinition definition)
+        {
+            if (definition != null && roomRoots.TryGetValue(definition.id, out var root) && root != null)
+                return root.position;
+            return definition != null ? transform.TransformPoint(definition.position) : transform.position;
+        }
+
+        private static Transform FindDescendant(Transform parent, string objectName)
+        {
+            if (parent == null || string.IsNullOrEmpty(objectName)) return null;
+            foreach (var candidate in parent.GetComponentsInChildren<Transform>(true))
+            {
+                if (candidate != parent && string.Equals(candidate.name, objectName, System.StringComparison.OrdinalIgnoreCase))
+                    return candidate;
+            }
+            return null;
         }
 
         public bool IsRoomUnlockedForSlot(string slotId)
@@ -877,6 +1162,10 @@ namespace ElectronicsRepairTycoon.Systems
                 if (module == null)
                     module = root.gameObject.AddComponent<RoomModule>();
                 module.Configure(definition.id, definition.theme, definition.size, definition.unlockShopLevel, true);
+                if (module.CameraFocus == null)
+                    EnsureRoomPoint(root, "CameraFocus", Vector3.zero, true);
+                module.ResolveSceneReferences();
+                module.MarkSceneAuthoritative();
                 if (definition.id == "main_workshop")
                 {
                     BindMainRoom(root);
@@ -885,7 +1174,9 @@ namespace ElectronicsRepairTycoon.Systems
                 }
                 else
                     EnsureRoomGeometry(root, definition);
+                EnsureRoomInteractionSurface(root, definition);
                 EnsureWorkbenchSlotPoints(root, definition, false);
+                EnsureConstructionSlots(root, definition);
             }
             BindPersistentWorkbenchVisuals();
             RefreshMainBoundaryVisibility();
