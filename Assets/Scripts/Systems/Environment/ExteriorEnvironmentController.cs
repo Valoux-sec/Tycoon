@@ -19,10 +19,10 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private const float OuterRoadEdgeZ = -10.45f;
         private const float InnerSidewalkCenterZ = -4.25f;
         private const float OuterSidewalkCenterZ = -11.16f;
-        private const float ForwardLaneNearZ = -5.75f;
+        private const float ForwardLaneNearZ = -5.45f;
         private const float ForwardLaneFarZ = -6.95f;
         private const float ReverseLaneNearZ = -8.45f;
-        private const float ReverseLaneFarZ = -9.65f;
+        private const float ReverseLaneFarZ = -9.95f;
         private const float RoadSurfaceY = 0.025f;
         private const float SidewalkSurfaceY = 0.08f;
         private const float BikeWheelLiftY = 0.06f;
@@ -72,6 +72,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 RegisterExistingVehicleHeadlights();
                 RegisterExistingWindowLights();
                 ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
+                LogExteriorPositions();
                 return;
             }
 
@@ -89,6 +90,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 RegisterExistingVehicleHeadlights();
                 RegisterExistingWindowLights();
                 ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
+                LogExteriorPositions();
                 return;
             }
 
@@ -108,6 +110,18 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             RegisterExistingVehicleHeadlights();
             RegisterExistingWindowLights();
             ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
+            LogExteriorPositions();
+        }
+
+        private void LogExteriorPositions()
+        {
+            if (visualRoot == null) return;
+
+            var road = visualRoot.Find("Road");
+            string roadInfo = road != null
+                ? $"world=({road.position.x:F2}, {road.position.y:F2}, {road.position.z:F2})"
+                : "road=missing";
+            Debug.Log($"[Dbg][Exterior] visualRoot world=({visualRoot.position.x:F2}, {visualRoot.position.y:F2}, {visualRoot.position.z:F2}) local=({visualRoot.localPosition.x:F2}, {visualRoot.localPosition.y:F2}, {visualRoot.localPosition.z:F2}) Road {roadInfo}");
         }
 
         private void EnsureMissingExteriorSections()
@@ -284,20 +298,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateRoadMarking("CenterLine_G", 16.0f, RoadCenterZ, centerMarkMaterial, 3.6f, 0.055f);
 
             var laneMarkMaterial = GetDecorMaterial(new Color(0.82f, 0.84f, 0.80f));
-            CreateRoadMarking("LaneDivider_Forward_A", -5.2f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_B", 0f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_C", 5.2f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_D", -10.4f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_E", 10.4f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_F", -16.0f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Forward_G", 16.0f, -6.35f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_B", 0f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
-            CreateRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.05f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_A", -5.2f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_B", 0f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_C", 5.2f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_D", -10.4f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_E", 10.4f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_F", -16.0f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Forward_G", 16.0f, -6.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_B", 0f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
+            CreateRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.20f, laneMarkMaterial, 3.6f, 0.035f);
 
             var edgeMaterial = GetDecorMaterial(new Color(0.72f, 0.74f, 0.70f));
             CreateRoadMarking("RoadEdge_Inner", 0f, InnerRoadEdgeZ, edgeMaterial, 22f, 0.045f);
@@ -338,20 +352,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureRoadMarking("CenterLine_G", 16.0f, RoadCenterZ, centerMaterial, 3.6f, 0.055f);
 
             var laneMaterial = ModelGenerator.NewMat(new Color(0.82f, 0.84f, 0.80f), 0f);
-            EnsureRoadMarking("LaneDivider_Forward_A", -5.2f, -6.35f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_B", 0f, -6.35f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_C", 5.2f, -6.35f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_D", -10.4f, -6.35f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_E", 10.4f, -6.35f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_F", -16.0f, -6.35f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Forward_G", 16.0f, -6.35f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.05f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_B", 0f, -9.05f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.05f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.05f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.05f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.05f, laneMaterial, 3.6f, 0.035f);
-            EnsureRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.05f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_A", -5.2f, -6.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_B", 0f, -6.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_C", 5.2f, -6.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_D", -10.4f, -6.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_E", 10.4f, -6.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_F", -16.0f, -6.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Forward_G", 16.0f, -6.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_A", -5.2f, -9.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_B", 0f, -9.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_C", 5.2f, -9.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_D", -10.4f, -9.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_E", 10.4f, -9.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_F", -16.0f, -9.20f, laneMaterial, 3.6f, 0.035f);
+            EnsureRoadMarking("LaneDivider_Reverse_G", 16.0f, -9.20f, laneMaterial, 3.6f, 0.035f);
             var edgeMaterial = GetDecorMaterial(new Color(0.72f, 0.74f, 0.70f));
             EnsureRoadMarking("RoadEdge_Inner", 0f, InnerRoadEdgeZ, edgeMaterial, ExteriorWidth, 0.045f);
             EnsureRoadMarking("RoadEdge_Outer", 0f, OuterRoadEdgeZ, edgeMaterial, ExteriorWidth, 0.045f);
@@ -1065,12 +1079,54 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             {
                 var instance = Object.Instantiate(prefab, root);
                 instance.name = modelName;
+                RealignVehicleModel(root, instance.transform);
                 return;
             }
 
             var fallback = VehicleBuilder.Build(modelName, ResolveFallbackType(modelName), new Color(0.50f, 0.50f, 0.50f), GetDecorMaterial);
             fallback.transform.SetParent(root, false);
             fallback.name = modelName;
+        }
+
+        private void RealignVehicleModel(Transform root, Transform instance)
+        {
+            var model = instance.Find("VehicleModel");
+            if (model == null || model.childCount == 0)
+            {
+                Debug.Log("[Dbg][Exterior] " + instance.name + ": pas de VehicleModel, realign ignoré");
+                return;
+            }
+
+            Bounds bounds = GetCombinedBounds(model);
+            if (bounds.size.sqrMagnitude <= 0.0001f)
+            {
+                Debug.LogWarning("[Dbg][Exterior] " + instance.name + ": bounds vides, realign ignoré");
+                return;
+            }
+
+            Vector3 centerLocal = root.InverseTransformPoint(bounds.center);
+            Vector3 minLocal = root.InverseTransformPoint(bounds.min);
+            model.localPosition += new Vector3(-centerLocal.x, -minLocal.y, -centerLocal.z);
+
+            Debug.Log("[Dbg][Exterior] " + instance.name + " realign: bounds=" + bounds.size
+                + " center=" + bounds.center + " -> model local=" + model.localPosition);
+        }
+
+        private static Bounds GetCombinedBounds(Transform root)
+        {
+            var renderers = root.GetComponentsInChildren<MeshRenderer>(true);
+            Bounds bounds = new Bounds(root.position, Vector3.zero);
+            bool hasAny = false;
+            foreach (var r in renderers)
+            {
+                if (hasAny) bounds.Encapsulate(r.bounds);
+                else
+                {
+                    bounds = r.bounds;
+                    hasAny = true;
+                }
+            }
+            return bounds;
         }
 
         private void SwapTrafficModel(Transform root, int laneIndex)
