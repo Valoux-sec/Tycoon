@@ -40,6 +40,7 @@ namespace ElectronicsRepairTycoon.Systems
             SetupProgression();
             Enable3D();
             SetupRoomModules();
+            SetupRoomProgressionUI();
             SetupExteriorVisuals();
             SetupInspection();
             SetupCashier();
@@ -73,6 +74,17 @@ namespace ElectronicsRepairTycoon.Systems
             if (rooms == null)
                 rooms = gameObject.AddComponent<RoomModuleController>();
             rooms.Initialize();
+        }
+
+        private void SetupRoomProgressionUI()
+        {
+            if (FindAnyObjectByType<RoomHUDController>() == null)
+            {
+                var roomUi = new GameObject("RoomProgressionUI");
+                roomUi.transform.SetParent(transform);
+                roomUi.AddComponent<RoomHUDController>();
+                roomUi.AddComponent<RoomInteractionController>();
+            }
         }
 
         private void SetupExteriorVisuals()

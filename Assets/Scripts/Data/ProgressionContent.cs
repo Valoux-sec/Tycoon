@@ -18,7 +18,7 @@ namespace ElectronicsRepairTycoon.Data
         public int maxTechnicians;
         public int maxCashiers;
         public int waitingSeatCount = 3;
-        public Color wallColor = new Color(0.27f, 0.26f, 0.25f);
+        public Color wallColor = new Color(0.52f, 0.58f, 0.64f, 1f);
         public Color floorColor = new Color(0.2f, 0.2f, 0.22f);
         public Vector3 cameraPosition = new Vector3(0, 10, 0);
         public float cameraSize = 7.5f;
@@ -26,20 +26,41 @@ namespace ElectronicsRepairTycoon.Data
     }
 
     [Serializable]
+    public class RoomBuildItemDef
+    {
+        public string id;
+        public string displayName;
+        public string description;
+        public double cost;
+        public string effect;
+        public string visualPrefabType;
+        public Vector3 localPosition;
+        public Vector3 localScale = Vector3.one;
+        public Color color = Color.white;
+    }
+
+    [Serializable]
     public class RoomDefinition
     {
         public string id;
         public string displayName;
+        public string description;
         public string theme;
         public Vector3 position;
         public Vector3 size = new Vector3(14f, 3f, 8f);
         public int unlockShopLevel;
+        public double unlockCost;
+        public int reputationRequired;
+        public string requiredRoomId;
+        public int requiredRoomLevel;
+        public string[] requiredTrainingIds;
         public GameObject prefab;
         public Vector3 entryPoint;
         public Vector3 exitPoint;
         public string[] gameplaySlots;
+        public List<RoomBuildItemDef> constructionItems = new List<RoomBuildItemDef>();
         public Color floorColor = new Color(0.2f, 0.2f, 0.22f);
-        public Color wallColor = new Color(0.27f, 0.26f, 0.25f);
+        public Color wallColor = new Color(0.52f, 0.58f, 0.64f, 1f);
         public Color accentColor = new Color(0.2f, 0.6f, 0.8f);
     }
 
@@ -357,6 +378,16 @@ namespace ElectronicsRepairTycoon.Data
         public List<AutomationDef> automationUpgrades = new List<AutomationDef>();
         public List<ResearchDef> researchProjects = new List<ResearchDef>();
 
+        public void EnsureRoomDefaults()
+        {
+            if (rooms == null) rooms = new List<RoomDefinition>();
+            foreach (var room in rooms)
+            {
+                if (room == null || (room.constructionItems != null && room.constructionItems.Count > 0)) continue;
+                room.constructionItems = CreateDefaultRoomBuildItems(room.id);
+            }
+        }
+
         public static ProgressionContent CreateDefault()
         {
             var content = ScriptableObject.CreateInstance<ProgressionContent>();
@@ -383,13 +414,13 @@ namespace ElectronicsRepairTycoon.Data
         {
             return new List<ShopLevelDef>
             {
-                new ShopLevelDef { id = "shop_garage", name = "Garage", description = "Un petit garage au fond d'une ruelle. L'odeur de renfermé et les ampoules qui clignotent donnent le ton.", cost = 0, reputationRequired = 0, maxWorkbenches = 1, maxTechnicians = 1, maxCashiers = 1, waitingSeatCount = 3, cameraSize = 8f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.35f, 0.3f, 0.25f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.18f, 0.18f, 0.2f) } } },
-                new ShopLevelDef { id = "shop_small_workshop", name = "Petit Atelier", description = "Un vrai local avec de la lumière. On commence à respirer.", cost = 500, reputationRequired = 5, maxWorkbenches = 2, maxTechnicians = 2, maxCashiers = 1, waitingSeatCount = 4, cameraSize = 7.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.3f, 0.35f, 0.35f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.22f, 0.22f, 0.25f) } } },
-                new ShopLevelDef { id = "shop_modern_workshop", name = "Atelier Moderne", description = "Étagères rangées, bons outils, bonne ambiance.", cost = 2000, reputationRequired = 15, maxWorkbenches = 3, maxTechnicians = 3, maxCashiers = 2, waitingSeatCount = 5, cameraSize = 7f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.25f, 0.4f, 0.45f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.25f, 0.25f, 0.28f) } } },
-                new ShopLevelDef { id = "shop_big_workshop", name = "Grand Atelier", description = "On commence à avoir de la place. Plusieurs techniciens peuvent travailler en même temps.", cost = 6000, reputationRequired = 30, maxWorkbenches = 4, maxTechnicians = 5, maxCashiers = 2, waitingSeatCount = 6, cameraSize = 6.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.2f, 0.45f, 0.5f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.28f, 0.28f, 0.3f) } } },
-                new ShopLevelDef { id = "shop_repair_center", name = "Centre de Réparation", description = "Un vrai centre professionnel. Les clients viennent de toute la ville.", cost = 15000, reputationRequired = 50, maxWorkbenches = 6, maxTechnicians = 8, maxCashiers = 3, waitingSeatCount = 8, cameraSize = 6f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.18f, 0.5f, 0.55f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.3f, 0.3f, 0.33f) } } },
-                new ShopLevelDef { id = "shop_national_center", name = "Centre National", description = "Plusieurs agences, des techniciens partout. On rayonne au niveau national.", cost = 40000, reputationRequired = 80, maxWorkbenches = 8, maxTechnicians = 12, maxCashiers = 3, waitingSeatCount = 10, cameraSize = 5.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.15f, 0.55f, 0.6f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.33f, 0.33f, 0.35f) } } },
-                new ShopLevelDef { id = "shop_headquarters", name = "Siège Social", description = "L'empire de la réparation. Rien ne vous résiste.", cost = 100000, reputationRequired = 120, maxWorkbenches = 12, maxTechnicians = 20, maxCashiers = 4, waitingSeatCount = 12, cameraSize = 5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.12f, 0.6f, 0.65f) }, new VisualChange { targetName = "Floor3D", newColor = new Color(0.35f, 0.35f, 0.38f) } } },
+                new ShopLevelDef { id = "shop_garage", name = "Garage", description = "Un petit garage au fond d'une ruelle. L'odeur de renfermé et les ampoules qui clignotent donnent le ton.", cost = 0, reputationRequired = 0, maxWorkbenches = 1, maxTechnicians = 1, maxCashiers = 1, waitingSeatCount = 3, cameraSize = 8f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.52f, 0.58f, 0.64f, 1f) } } },
+                new ShopLevelDef { id = "shop_small_workshop", name = "Petit Atelier", description = "Un vrai local avec de la lumière. On commence à respirer.", cost = 500, reputationRequired = 5, maxWorkbenches = 2, maxTechnicians = 2, maxCashiers = 1, waitingSeatCount = 4, cameraSize = 7.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.52f, 0.58f, 0.64f, 1f) } } },
+                new ShopLevelDef { id = "shop_modern_workshop", name = "Atelier Moderne", description = "Étagères rangées, bons outils, bonne ambiance.", cost = 2000, reputationRequired = 15, maxWorkbenches = 3, maxTechnicians = 3, maxCashiers = 2, waitingSeatCount = 5, cameraSize = 7f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.52f, 0.58f, 0.64f, 1f) } } },
+                new ShopLevelDef { id = "shop_big_workshop", name = "Grand Atelier", description = "On commence à avoir de la place. Plusieurs techniciens peuvent travailler en même temps.", cost = 6000, reputationRequired = 30, maxWorkbenches = 4, maxTechnicians = 5, maxCashiers = 2, waitingSeatCount = 6, cameraSize = 6.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.52f, 0.58f, 0.64f, 1f) } } },
+                new ShopLevelDef { id = "shop_repair_center", name = "Centre de Réparation", description = "Un vrai centre professionnel. Les clients viennent de toute la ville.", cost = 15000, reputationRequired = 50, maxWorkbenches = 6, maxTechnicians = 8, maxCashiers = 3, waitingSeatCount = 8, cameraSize = 6f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.52f, 0.58f, 0.64f, 1f) } } },
+                new ShopLevelDef { id = "shop_national_center", name = "Centre National", description = "Plusieurs agences, des techniciens partout. On rayonne au niveau national.", cost = 40000, reputationRequired = 80, maxWorkbenches = 8, maxTechnicians = 12, maxCashiers = 3, waitingSeatCount = 10, cameraSize = 5.5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.52f, 0.58f, 0.64f, 1f) } } },
+                new ShopLevelDef { id = "shop_headquarters", name = "Siège Social", description = "L'empire de la réparation. Rien ne vous résiste.", cost = 100000, reputationRequired = 120, maxWorkbenches = 12, maxTechnicians = 20, maxCashiers = 4, waitingSeatCount = 12, cameraSize = 5f, visualChanges = new[] { new VisualChange { targetName = "Wall_Left", newColor = new Color(0.52f, 0.58f, 0.64f, 1f) } } },
             };
         }
 
@@ -401,6 +432,7 @@ namespace ElectronicsRepairTycoon.Data
                 {
                     id = "main_workshop",
                     displayName = "Atelier principal",
+                    description = "La pièce de départ où les appareils sont réparés.",
                     theme = "Réparation",
                     position = Vector3.zero,
                     size = new Vector3(14f, 3f, 8f),
@@ -408,98 +440,196 @@ namespace ElectronicsRepairTycoon.Data
                     entryPoint = new Vector3(0f, 0f, -4.5f),
                     exitPoint = new Vector3(0f, 0f, 4.5f),
                     gameplaySlots = new[] { "bench_1" },
+                    constructionItems = CreateDefaultRoomBuildItems("main_workshop"),
                     floorColor = new Color(0.18f, 0.18f, 0.2f),
-                    wallColor = new Color(0.35f, 0.3f, 0.25f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.2f, 0.6f, 0.8f)
                 },
                 new RoomDefinition
                 {
                     id = "storage",
                     displayName = "Réserve",
+                    description = "Un espace de stockage pour les composants et les pièces détachées.",
                     theme = "Stockage",
                     position = new Vector3(14f, 0f, 0f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 1,
+                    unlockCost = 1200,
+                    reputationRequired = 12,
                     entryPoint = new Vector3(-5.5f, 0f, 0f),
                     exitPoint = new Vector3(-5.5f, 0f, 0f),
                     gameplaySlots = new[] { "bench_2", "bench_3", "bench_4", "bench_5", "bench_6" },
+                    constructionItems = CreateDefaultRoomBuildItems("storage"),
                     floorColor = new Color(0.24f, 0.2f, 0.16f),
-                    wallColor = new Color(0.42f, 0.32f, 0.22f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.85f, 0.58f, 0.25f)
                 },
                 new RoomDefinition
                 {
                     id = "reception",
                     displayName = "Accueil",
+                    description = "La zone où les clients sont accueillis et attendent leur appareil.",
                     theme = "Client",
                     position = new Vector3(0f, 0f, 8f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 2,
+                    unlockCost = 2200,
+                    reputationRequired = 20,
+                    requiredRoomId = "storage",
+                    requiredRoomLevel = 2,
                     entryPoint = new Vector3(0f, 0f, -3.5f),
                     exitPoint = new Vector3(0f, 0f, -3.5f),
+                    constructionItems = CreateDefaultRoomBuildItems("reception"),
                     floorColor = new Color(0.2f, 0.24f, 0.28f),
-                    wallColor = new Color(0.24f, 0.4f, 0.46f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.25f, 0.75f, 0.85f)
                 },
                 new RoomDefinition
                 {
                     id = "laboratory",
                     displayName = "Laboratoire",
+                    description = "Une salle spécialisée pour les diagnostics avancés.",
                     theme = "Technologie avancée",
                     position = new Vector3(14f, 0f, 8f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 3,
+                    unlockCost = 6000,
+                    reputationRequired = 35,
+                    requiredRoomId = "storage",
+                    requiredRoomLevel = 3,
+                    requiredTrainingIds = new[] { "training_diagnostic" },
                     entryPoint = new Vector3(-5.5f, 0f, 0f),
                     exitPoint = new Vector3(-5.5f, 0f, 0f),
                     gameplaySlots = new[] { "bench_7", "bench_8", "bench_9", "bench_10" },
+                    constructionItems = CreateDefaultRoomBuildItems("laboratory"),
                     floorColor = new Color(0.16f, 0.2f, 0.24f),
-                    wallColor = new Color(0.2f, 0.38f, 0.48f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.3f, 0.8f, 1f)
                 },
                 new RoomDefinition
                 {
                     id = "office",
                     displayName = "Bureau",
+                    description = "Un bureau pour gérer l'activité et les contrats du magasin.",
                     theme = "Administration",
                     position = new Vector3(0f, 0f, 16f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 4,
+                    unlockCost = 9000,
+                    reputationRequired = 50,
+                    requiredRoomId = "reception",
+                    requiredRoomLevel = 3,
                     entryPoint = new Vector3(0f, 0f, -3.5f),
                     exitPoint = new Vector3(0f, 0f, -3.5f),
+                    constructionItems = CreateDefaultRoomBuildItems("office"),
                     floorColor = new Color(0.26f, 0.22f, 0.2f),
-                    wallColor = new Color(0.38f, 0.32f, 0.3f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.8f, 0.6f, 0.35f)
                 },
                 new RoomDefinition
                 {
                     id = "premium_lab",
                     displayName = "Salle premium",
+                    description = "Un espace haut de gamme pour les réparations les plus exigeantes.",
                     theme = "Réparation haut de gamme",
                     position = new Vector3(14f, 0f, 16f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 5,
+                    unlockCost = 14000,
+                    reputationRequired = 75,
+                    requiredRoomId = "laboratory",
+                    requiredRoomLevel = 3,
                     entryPoint = new Vector3(-5.5f, 0f, 0f),
                     exitPoint = new Vector3(-5.5f, 0f, 0f),
                     gameplaySlots = new[] { "bench_11", "bench_12" },
+                    constructionItems = CreateDefaultRoomBuildItems("premium_lab"),
                     floorColor = new Color(0.2f, 0.16f, 0.24f),
-                    wallColor = new Color(0.45f, 0.3f, 0.5f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.9f, 0.55f, 0.95f)
                 },
                 new RoomDefinition
                 {
                     id = "showroom",
                     displayName = "Salle d'exposition",
+                    description = "Une vitrine prestigieuse pour présenter les meilleurs résultats du magasin.",
                     theme = "Prestige",
                     position = new Vector3(0f, 0f, 24f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 6,
+                    unlockCost = 20000,
+                    reputationRequired = 100,
+                    requiredRoomId = "office",
+                    requiredRoomLevel = 3,
                     entryPoint = new Vector3(0f, 0f, -3.5f),
                     exitPoint = new Vector3(0f, 0f, -3.5f),
+                    constructionItems = CreateDefaultRoomBuildItems("showroom"),
                     floorColor = new Color(0.24f, 0.24f, 0.28f),
-                    wallColor = new Color(0.3f, 0.36f, 0.48f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.95f, 0.75f, 0.3f)
                 }
             };
+        }
+
+        private static List<RoomBuildItemDef> CreateDefaultRoomBuildItems(string roomId)
+        {
+            switch (roomId)
+            {
+                case "storage":
+                    return new List<RoomBuildItemDef>
+                    {
+                        new RoomBuildItemDef { id = "storage_shelves", displayName = "Étagères de stockage", description = "Range les pièces détachées et augmente la capacité de réserve.", cost = 450, effect = "+10 capacité de composants", visualPrefabType = "shelf", localPosition = new Vector3(-4f, 0f, 0f), localScale = new Vector3(1.2f, 1.2f, 1.2f), color = new Color(0.8f, 0.52f, 0.2f) },
+                        new RoomBuildItemDef { id = "storage_boxes", displayName = "Cartons de composants", description = "Un premier stock de pièces détachées.", cost = 300, effect = "+5 capacité de composants", visualPrefabType = "box", localPosition = new Vector3(-1.8f, 0f, -2f), localScale = Vector3.one, color = new Color(0.64f, 0.42f, 0.2f) },
+                        new RoomBuildItemDef { id = "storage_worktable", displayName = "Table de préparation", description = "Prépare les commandes plus efficacement.", cost = 900, effect = "+5 % efficacité logistique", visualPrefabType = "table", localPosition = new Vector3(2f, 0f, 1.8f), localScale = Vector3.one, color = new Color(0.35f, 0.4f, 0.48f) },
+                        new RoomBuildItemDef { id = "storage_inventory", displayName = "Armoire d'inventaire", description = "Centralise le suivi des composants.", cost = 1600, effect = "+10 capacité de composants", visualPrefabType = "cabinet", localPosition = new Vector3(4.5f, 0f, -1.8f), localScale = Vector3.one, color = new Color(0.25f, 0.35f, 0.45f) }
+                    };
+                case "reception":
+                    return new List<RoomBuildItemDef>
+                    {
+                        new RoomBuildItemDef { id = "reception_counter", displayName = "Comptoir d'accueil", description = "Le point central de la prise en charge client.", cost = 1000, effect = "+1 poste d'accueil", visualPrefabType = "counter", localPosition = new Vector3(0f, 0f, 1.5f), localScale = new Vector3(1.4f, 1f, 1f), color = new Color(0.18f, 0.42f, 0.58f) },
+                        new RoomBuildItemDef { id = "reception_seats", displayName = "Zone d'attente", description = "Des sièges confortables pour les clients.", cost = 650, effect = "+2 places d'attente", visualPrefabType = "chair", localPosition = new Vector3(-2.2f, 0f, -1.6f), localScale = Vector3.one, color = new Color(0.3f, 0.35f, 0.42f) },
+                        new RoomBuildItemDef { id = "reception_register", displayName = "Caisse", description = "Accélère la gestion des paiements.", cost = 1200, effect = "+10 % vitesse de réception", visualPrefabType = "monitor", localPosition = new Vector3(2.2f, 0f, 1.1f), localScale = Vector3.one, color = new Color(0.15f, 0.7f, 0.65f) },
+                        new RoomBuildItemDef { id = "reception_decor", displayName = "Décoration d'accueil", description = "Une ambiance plus chaleureuse pour les clients.", cost = 500, effect = "+2 réputation", visualPrefabType = "plant", localPosition = new Vector3(5f, 0f, -2.4f), localScale = Vector3.one, color = new Color(0.2f, 0.65f, 0.3f) }
+                    };
+                case "laboratory":
+                    return new List<RoomBuildItemDef>
+                    {
+                        new RoomBuildItemDef { id = "lab_diagnostic", displayName = "Poste de diagnostic", description = "Analyse les appareils complexes.", cost = 2200, effect = "+15 % qualité de réparation", visualPrefabType = "machine", localPosition = new Vector3(-2.5f, 0f, 0f), localScale = new Vector3(1.2f, 1.2f, 1.2f), color = new Color(0.18f, 0.58f, 0.82f) },
+                        new RoomBuildItemDef { id = "lab_oscilloscope", displayName = "Oscilloscope", description = "Permet de détecter les signaux défaillants.", cost = 1800, effect = "+10 % vitesse de diagnostic", visualPrefabType = "monitor", localPosition = new Vector3(1f, 0f, 1.5f), localScale = Vector3.one, color = new Color(0.2f, 0.75f, 0.95f) },
+                        new RoomBuildItemDef { id = "lab_cleanroom", displayName = "Zone propre", description = "Un espace protégé pour les réparations sensibles.", cost = 3500, effect = "+10 % qualité de réparation", visualPrefabType = "table", localPosition = new Vector3(3.8f, 0f, -1.5f), localScale = Vector3.one, color = new Color(0.6f, 0.72f, 0.82f) }
+                    };
+                case "office":
+                    return new List<RoomBuildItemDef>
+                    {
+                        new RoomBuildItemDef { id = "office_desk", displayName = "Bureau administratif", description = "Un espace dédié à la gestion du magasin.", cost = 1200, effect = "+5 % revenus des contrats", visualPrefabType = "table", localPosition = new Vector3(0f, 0f, 0f), localScale = new Vector3(1.2f, 1.2f, 1.2f), color = new Color(0.5f, 0.3f, 0.18f) },
+                        new RoomBuildItemDef { id = "office_computer", displayName = "Ordinateur de gestion", description = "Centralise les rapports et les objectifs.", cost = 1800, effect = "+5 % XP", visualPrefabType = "monitor", localPosition = new Vector3(0f, 0f, 1f), localScale = Vector3.one, color = new Color(0.15f, 0.55f, 0.82f) },
+                        new RoomBuildItemDef { id = "office_decor", displayName = "Décoration administrative", description = "Donne du prestige au bureau.", cost = 800, effect = "+3 réputation", visualPrefabType = "plant", localPosition = new Vector3(4.5f, 0f, -2.4f), localScale = Vector3.one, color = new Color(0.2f, 0.65f, 0.3f) }
+                    };
+                case "premium_lab":
+                    return new List<RoomBuildItemDef>
+                    {
+                        new RoomBuildItemDef { id = "premium_bench", displayName = "Établi premium", description = "Une station haut de gamme pour les appareils délicats.", cost = 5000, effect = "+20 % qualité de réparation", visualPrefabType = "bench", localPosition = new Vector3(0f, 0f, 0f), localScale = Vector3.one, color = new Color(0.72f, 0.42f, 0.85f) },
+                        new RoomBuildItemDef { id = "premium_microscope", displayName = "Microscope professionnel", description = "Travaille sur les composants les plus fins.", cost = 4200, effect = "+15 % précision", visualPrefabType = "monitor", localPosition = new Vector3(2.5f, 0f, 1.5f), localScale = Vector3.one, color = new Color(0.72f, 0.52f, 0.95f) },
+                        new RoomBuildItemDef { id = "premium_decor", displayName = "Finition premium", description = "Une présentation à la hauteur des clients exigeants.", cost = 2500, effect = "+5 réputation", visualPrefabType = "plant", localPosition = new Vector3(-4.5f, 0f, -2.4f), localScale = Vector3.one, color = new Color(0.7f, 0.32f, 0.85f) }
+                    };
+                case "showroom":
+                    return new List<RoomBuildItemDef>
+                    {
+                        new RoomBuildItemDef { id = "showcase_pedestal", displayName = "Présentoir principal", description = "Expose les meilleures réparations du magasin.", cost = 3000, effect = "+5 réputation", visualPrefabType = "table", localPosition = new Vector3(0f, 0f, 0f), localScale = new Vector3(1.3f, 1.3f, 1.3f), color = new Color(0.75f, 0.55f, 0.18f) },
+                        new RoomBuildItemDef { id = "showcase_lighting", displayName = "Éclairage d'exposition", description = "Met en valeur les appareils réparés.", cost = 2200, effect = "+5 % satisfaction", visualPrefabType = "light", localPosition = new Vector3(0f, 0f, 2f), localScale = Vector3.one, color = new Color(1f, 0.78f, 0.35f) },
+                        new RoomBuildItemDef { id = "showcase_plants", displayName = "Décoration prestige", description = "Une finition élégante pour la vitrine.", cost = 1800, effect = "+8 réputation", visualPrefabType = "plant", localPosition = new Vector3(4.5f, 0f, -2.4f), localScale = Vector3.one, color = new Color(0.25f, 0.7f, 0.38f) }
+                    };
+                default:
+                    return new List<RoomBuildItemDef>
+                    {
+                        new RoomBuildItemDef { id = "workbench", displayName = "Établi de réparation", description = "Le premier poste de travail de l'atelier.", cost = 0, effect = "+1 poste de réparation", visualPrefabType = "bench", localPosition = new Vector3(3.5f, 0f, 0.8f), localScale = Vector3.one, color = new Color(0.35f, 0.42f, 0.5f) },
+                        new RoomBuildItemDef { id = "chair", displayName = "Chaise technicien", description = "Un siège confortable pour travailler efficacement.", cost = 250, effect = "+2 % vitesse de réparation", visualPrefabType = "chair", localPosition = new Vector3(3.5f, 0f, -0.9f), localScale = Vector3.one, color = new Color(0.3f, 0.34f, 0.4f) },
+                        new RoomBuildItemDef { id = "tool_cabinet", displayName = "Armoire à outils", description = "Les outils restent rangés et accessibles.", cost = 600, effect = "+5 % qualité", visualPrefabType = "cabinet", localPosition = new Vector3(-4.5f, 0f, 2.5f), localScale = Vector3.one, color = new Color(0.25f, 0.35f, 0.45f) },
+                        new RoomBuildItemDef { id = "computer", displayName = "Ordinateur de diagnostic", description = "Aide à identifier les pannes plus rapidement.", cost = 900, effect = "+5 % vitesse de diagnostic", visualPrefabType = "monitor", localPosition = new Vector3(-2.5f, 0f, 2.5f), localScale = Vector3.one, color = new Color(0.12f, 0.5f, 0.82f) },
+                        new RoomBuildItemDef { id = "machine", displayName = "Machine de diagnostic", description = "Un équipement avancé pour les réparations complexes.", cost = 2500, effect = "+15 % efficacité", visualPrefabType = "machine", localPosition = new Vector3(0f, 0f, 2.5f), localScale = Vector3.one, color = new Color(0.18f, 0.58f, 0.82f) },
+                        new RoomBuildItemDef { id = "shelf", displayName = "Étagère", description = "Stocke les composants du quotidien.", cost = 450, effect = "+5 capacité", visualPrefabType = "shelf", localPosition = new Vector3(5f, 0f, 2.7f), localScale = Vector3.one, color = new Color(0.72f, 0.48f, 0.22f) },
+                        new RoomBuildItemDef { id = "plant", displayName = "Décoration végétale", description = "Un atelier plus agréable pour tous.", cost = 300, effect = "+1 réputation", visualPrefabType = "plant", localPosition = new Vector3(-5.2f, 0f, -2.5f), localScale = Vector3.one, color = new Color(0.2f, 0.65f, 0.3f) }
+                    };
+            }
         }
 
         private static List<WorkbenchDef> CreateDefaultWorkbenchTiers()

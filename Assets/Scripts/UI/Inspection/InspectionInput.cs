@@ -22,11 +22,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void OnEnable()
         {
-            if (Touchscreen.current != null)
-            {
-                EnhancedTouchSupport.Enable();
-                touchEnabled = true;
-            }
+            EnhancedTouchSupport.Enable();
+            touchEnabled = true;
         }
 
         private void OnDisable()
@@ -62,7 +59,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                     }
                 }
             }
-            else if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            if (!tapped && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
             {
                 tapped = true;
                 screenPos = Mouse.current.position.ReadValue();
@@ -94,7 +91,10 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
 
             if (best != null)
+            {
+                RoomHUDController.Instance?.Hide();
                 controller?.BeginInspection(best.Target);
+            }
         }
 
         private bool IsOverUI(Vector2 screenPos)

@@ -1047,11 +1047,11 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             bool canUpgrade = pm.CanUpgradeShop();
             var room = pm.GetRoomUnlockedAtShopLevel(pm.CurrentShopLevelIndex + 1);
             string label = room != null
-                ? $"Débloquer {room.displayName} · {room.theme}"
+                ? $"{next.name} · débloque {room.displayName}"
                 : $"{next.name} · {next.maxWorkbenches} établis · {next.maxTechnicians} techs";
             string price = $"Rép. {next.reputationRequired} | {FormatMoney(next.cost)}";
             var row = CreateActionRow("Shop_Next", label, price, false, canUpgrade,
-                "Débloquer", () => pm.UpgradeShop(), menuRows.Count);
+                "AMÉLIORER", () => pm.UpgradeShop(), menuRows.Count);
             menuRows.Add(row);
         }
 
