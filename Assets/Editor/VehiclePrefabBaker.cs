@@ -94,7 +94,7 @@ public static class VehiclePrefabBaker
         root.transform.position = Vector3.zero;
         root.transform.rotation = Quaternion.identity;
 
-        EnsureAssetMaterials(root, def.model);
+        EnsureAssetMaterials(root, def.model, def.palettePath);
 
         var path = PrefabDir + "/" + def.model + ".prefab";
         PrefabUtility.SaveAsPrefabAsset(root, path);
@@ -130,11 +130,41 @@ public static class VehiclePrefabBaker
 
         AlignVehicleToWheels(modelRoot);
         WrapVehicleWheels(modelRoot);
+        AttachHeadlightsToFbxVehicle(root, def);
 
         Bounds bounds = GetCombinedBounds(root);
         Debug.Log("[Dbg][Bake] " + def.model + " converti: size=" + bounds.size + " scaleFactor=" + scaleFactor +
             " offset=" + modelRoot.localPosition);
         return root;
+    }
+
+    private static void AttachHeadlightsToFbxVehicle(GameObject root, FbxDef def)
+    {
+        Bounds bounds = GetCombinedBounds(root);
+        float frontX = bounds.max.x - 0.05f;
+        float headlightY = Mathf.Max(bounds.min.y + 0.10f, bounds.min.y + bounds.size.y * 0.35f);
+        float sideOffset = bounds.size.z * 0.32f;
+
+        CreateFbxHeadlight(root.transform, "VehicleHeadlight_Left", new Vector3(frontX, headlightY, -sideOffset));
+        CreateFbxHeadlight(root.transform, "VehicleHeadlight_Right", new Vector3(frontX, headlightY, sideOffset));
+    }
+
+    private static void CreateFbxHeadlight(Transform parent, string name, Vector3 localPosition)
+    {
+        var lightObj = new GameObject(name);
+        lightObj.transform.SetParent(parent, false);
+        lightObj.transform.localPosition = localPosition;
+        lightObj.transform.localRotation = Quaternion.Euler(10f, 90f, 0f);
+
+        var light = lightObj.AddComponent<Light>();
+        light.type = LightType.Spot;
+        light.range = 8.0f;
+        light.spotAngle = 48f;
+        light.innerSpotAngle = 28f;
+        light.intensity = 2.8f;
+        light.color = new Color(1f, 0.90f, 0.65f);
+        light.shadows = LightShadows.None;
+        light.enabled = true;
     }
 
     private static void AlignVehicleToWheels(Transform modelRoot)
@@ -271,13 +301,40 @@ public static class VehiclePrefabBaker
     {
         if (material == null || material.shader == null) return;
 
-        var keyword = new LocalKeyword(material.shader, "_EMISSION");
-        if (keyword.isValid)
-            material.SetKeyword(keyword, enabled);
-        else if (enabled)
+        if (enabled)
             material.EnableKeyword("_EMISSION");
         else
             material.DisableKeyword("_EMISSION");
+
+        var keyword = new LocalKeyword(material.shader, "_EMISSION");
+        if (keyword.isValid)
+            material.SetKeyword(keyword, enabled);
+
+        if (AssetDatabase.Contains(material))
+        {
+            var so = new SerializedObject(material);
+            var validKwProp = so.FindProperty("m_ValidKeywords");
+            if (validKwProp != null && validKwProp.isArray)
+            {
+                bool found = false;
+                for (int i = 0; i < validKwProp.arraySize; i++)
+                {
+                    if (validKwProp.GetArrayElementAtIndex(i).stringValue == "_EMISSION")
+                    {
+                        found = true;
+                        if (!enabled) validKwProp.DeleteArrayElementAtIndex(i);
+                        break;
+                    }
+                }
+                if (enabled && !found)
+                {
+                    int index = validKwProp.arraySize;
+                    validKwProp.arraySize = index + 1;
+                    validKwProp.GetArrayElementAtIndex(index).stringValue = "_EMISSION";
+                }
+                so.ApplyModifiedProperties();
+            }
+        }
     }
 
     private static Texture2D GetOrCreateEmissionMask(string palettePath)
@@ -342,37 +399,47 @@ public static class VehiclePrefabBaker
         return combined;
     }
 
-    private static void EnsureAssetMaterials(GameObject root, string prefabName)
+    private static void EnsureAssetMaterials(GameObject root, string prefabName, string palettePath)
     {
+        var emissionMask = GetOrCreateEmissionMask(palettePath);
+        var palette = AssetDatabase.LoadAssetAtPath<Texture2D>(palettePath);
+
         foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
         {
             var rendererMaterials = renderer.sharedMaterials;
             bool changed = false;
             for (int i = 0; i < rendererMaterials.Length; i++)
             {
-                var material = rendererMaterials[i];
-                if (material == null) continue;
+                string safeName = renderer.name.Replace('/', '_');
+                string path = MaterialDir + "/Embedded_" + prefabName + "_" + safeName + "_" + i + ".mat";
 
-                Material assetMaterial = material;
-                if (!AssetDatabase.Contains(material))
+                bool isWheel = renderer.name.StartsWith("Wheel") || renderer.name.StartsWith("WheelPivot");
+                bool isHeadlightMat = !isWheel && emissionMask != null;
+
+                Material assetMaterial = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (assetMaterial == null)
                 {
-                    string safeName = renderer.name.Replace('/', '_');
-                    string path = MaterialDir + "/Embedded_" + prefabName + "_" + safeName + "_" + i + ".mat";
-                    AssetDatabase.DeleteAsset(path);
-                    AssetDatabase.CreateAsset(material, path);
-                    AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-                    assetMaterial = AssetDatabase.LoadAssetAtPath<Material>(path);
+                    assetMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                    assetMaterial.name = Path.GetFileNameWithoutExtension(path);
+                    AssetDatabase.CreateAsset(assetMaterial, path);
                 }
 
-                if (assetMaterial == null) continue;
+                if (palette != null && assetMaterial.HasProperty("_BaseMap"))
+                    assetMaterial.SetTexture("_BaseMap", palette);
+                if (assetMaterial.HasProperty("_BaseColor"))
+                    assetMaterial.SetColor("_BaseColor", Color.white);
+                assetMaterial.enableInstancing = true;
 
-                if (assetMaterial.HasProperty("_EmissionMap") && assetMaterial.GetTexture("_EmissionMap") != null)
+                if (isHeadlightMat)
                 {
+                    if (assetMaterial.HasProperty("_EmissionMap"))
+                        assetMaterial.SetTexture("_EmissionMap", emissionMask);
                     if (assetMaterial.HasProperty("_EmissionColor"))
-                        assetMaterial.SetColor("_EmissionColor", new Color(4.2f, 3.2f, 1.15f, 1f));
+                        assetMaterial.SetColor("_EmissionColor", new Color(6.0f, 5.0f, 2.0f, 1f));
                     SetEmissionKeyword(assetMaterial, true);
-                    EditorUtility.SetDirty(assetMaterial);
                 }
+
+                EditorUtility.SetDirty(assetMaterial);
 
                 if (rendererMaterials[i] != assetMaterial)
                 {
