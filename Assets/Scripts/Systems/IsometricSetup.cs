@@ -182,9 +182,41 @@ namespace ElectronicsRepairTycoon.Systems
             MoveObject("Rug", new Vector3(-1, 0.02f, -2), new Vector3(3, 0.04f, 2));
         }
 
+        private GameObject FindCanonicalWorkshopObject(string name)
+        {
+            if (name == "Floor")
+            {
+                var environment = GameObject.Find("WorkshopEnvironment");
+                var floor = environment != null ? environment.transform.Find(name) : null;
+                return floor != null ? floor.gameObject : null;
+            }
+
+            if (name.StartsWith("Seat_") && int.TryParse(name.Substring("Seat_".Length), out var seatNumber))
+            {
+                var layout = FindAnyObjectByType<WorkshopLayout>();
+                int seatIndex = seatNumber - 1;
+                if (layout?.waitingSeats != null
+                    && seatIndex >= 0
+                    && seatIndex < layout.waitingSeats.Length
+                    && layout.waitingSeats[seatIndex] != null)
+                {
+                    return layout.waitingSeats[seatIndex].gameObject;
+                }
+            }
+
+            if (name.StartsWith("Seat_"))
+            {
+                var environment = GameObject.Find("WorkshopEnvironment");
+                var seat = environment != null ? environment.transform.Find(name) : null;
+                return seat != null ? seat.gameObject : null;
+            }
+
+            return GameObject.Find(name);
+        }
+
         private void MoveObject(string name, Vector3 position, Vector3 scale)
         {
-            var go = GameObject.Find(name);
+            var go = FindCanonicalWorkshopObject(name);
             if (go == null) return;
             if (go.GetComponent<PersistentWorkshopObject>() == null)
             {
@@ -1005,7 +1037,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             for (int i = 1; i <= 3; i++)
             {
-                var go = GameObject.Find($"Seat_{i}");
+                var go = FindCanonicalWorkshopObject($"Seat_{i}");
                 if (go == null || go.transform.Find("Chair3D") != null) continue;
                 var seat = ModelGenerator.CreateChair(0.5f);
                 seat.transform.SetParent(go.transform);

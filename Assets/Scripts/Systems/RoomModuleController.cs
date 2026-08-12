@@ -90,6 +90,7 @@ namespace ElectronicsRepairTycoon.Systems
             var rooms = progression.content.rooms;
             roomDefinitions = rooms;
             workbenchSlots = progression.content.workbenchSlots ?? new List<WorkbenchSlotDef>();
+            RemoveLegacyWorkbenchPoints();
             foreach (var slotId in workbenchWorkPoints.Keys)
                 WorkshopLayout.Instance?.RegisterWorkbenchWorkPoint(slotId, null);
             workbenchSlotPoints.Clear();
@@ -115,6 +116,7 @@ namespace ElectronicsRepairTycoon.Systems
                 if (module.IsSceneAuthoritative)
                 {
                     RemoveRoomPreview(root);
+                    CleanupSceneGeometryDuplicates(module);
                     ApplySceneRoomReferences(module, definition);
                 }
                 else if (definition.id == "main_workshop")
@@ -184,6 +186,59 @@ namespace ElectronicsRepairTycoon.Systems
                 layout.exitPoint = module.Exit;
                 layout.clientExitPoint = module.Exit;
             }
+        }
+
+        private void CleanupSceneGeometryDuplicates(RoomModule module)
+        {
+            if (module == null) return;
+
+            var geometry = module.transform.Find("RoomGeometry");
+            if (geometry != null)
+            {
+                KeepFirstChildNamed(geometry, "Walls");
+                KeepFirstChildNamed(geometry, "ThemeDecor");
+            }
+
+            if (module.RoomId != "main_workshop") return;
+            KeepFirstChildNamed(module.transform, "Wall_Right");
+            KeepFirstChildNamed(module.transform, "Wall_Top");
+        }
+
+        private void KeepFirstChildNamed(Transform parent, string childName)
+        {
+            if (parent == null || string.IsNullOrEmpty(childName)) return;
+
+            Transform kept = null;
+            Transform inactiveCandidate = null;
+            var duplicates = new List<GameObject>();
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var child = parent.GetChild(i);
+                if (child == null || child.name != childName) continue;
+                if (child.gameObject.activeSelf && kept == null)
+                {
+                    kept = child;
+                    continue;
+                }
+                if (inactiveCandidate == null)
+                {
+                    inactiveCandidate = child;
+                    continue;
+                }
+                duplicates.Add(child.gameObject);
+            }
+
+            if (kept == null)
+            {
+                kept = inactiveCandidate;
+                inactiveCandidate = null;
+            }
+
+            if (inactiveCandidate != null)
+                duplicates.Add(inactiveCandidate.gameObject);
+
+            foreach (var duplicate in duplicates)
+                DestroyGeneratedObject(duplicate);
         }
 
         private void DestroyGeneratedObject(GameObject target)
@@ -529,12 +584,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             geometry.gameObject.SetActive(true);
-            var oldWalls = geometry.Find("Walls");
-            if (oldWalls != null)
-            {
-                oldWalls.gameObject.SetActive(false);
-                DestroyGeneratedObject(oldWalls.gameObject);
-            }
+            DestroyAllChildrenNamed(geometry, "Walls");
             var walls = new GameObject("Walls").transform;
             walls.SetParent(geometry, false);
 
@@ -674,13 +724,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateThemeDecor(Transform geometry, RoomDefinition definition)
         {
-            var decor = geometry.Find("ThemeDecor");
-            if (decor != null)
-            {
-                decor.gameObject.SetActive(false);
-                DestroyGeneratedObject(decor.gameObject);
-            }
-            decor = new GameObject("ThemeDecor").transform;
+            DestroyAllChildrenNamed(geometry, "ThemeDecor");
+            var decor = new GameObject("ThemeDecor").transform;
             decor.SetParent(geometry, false);
             CreateCeilingLight(decor, definition);
 
@@ -1064,9 +1109,11 @@ namespace ElectronicsRepairTycoon.Systems
                 material.SetFloat("_Metallic", 0f);
         }
 
-        private void RemoveLegacyWorkbenchPointsForEditor()
+        private void RemoveLegacyWorkbenchPoints()
         {
-            var layout = WorkshopLayout.Instance;
+            var layout = WorkshopLayout.Instance != null
+                ? WorkshopLayout.Instance
+                : FindAnyObjectByType<WorkshopLayout>();
             if (layout == null) return;
 
             var points = layout.GetComponentsInChildren<Transform>(true);
@@ -1078,12 +1125,25 @@ namespace ElectronicsRepairTycoon.Systems
 
                 string prefix = point.name.StartsWith("BenchWorkPoint_") ? "BenchWorkPoint_" : "BenchWaypoint_";
                 layout.RegisterWorkbenchWorkPoint(point.name.Substring(prefix.Length), null);
-#if UNITY_EDITOR
-                DestroyImmediate(point.gameObject);
-#else
-                Destroy(point.gameObject);
-#endif
+                point.gameObject.SetActive(false);
+                DestroyForCurrentMode(point.gameObject);
             }
+        }
+
+        private void DestroyAllChildrenNamed(Transform parent, string childName)
+        {
+            if (parent == null || string.IsNullOrEmpty(childName)) return;
+
+            var targets = new List<GameObject>();
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var child = parent.GetChild(i);
+                if (child != null && child.name == childName)
+                    targets.Add(child.gameObject);
+            }
+
+            foreach (var target in targets)
+                DestroyGeneratedObject(target);
         }
 
         public Bounds GetUnlockedBounds()
@@ -1146,7 +1206,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var previewContent = ProgressionContent.CreateDefault();
             progression = null;
-            RemoveLegacyWorkbenchPointsForEditor();
+            RemoveLegacyWorkbenchPoints();
             roomDefinitions = previewContent.rooms;
             workbenchSlots = previewContent.workbenchSlots;
             foreach (var slotId in workbenchWorkPoints.Keys)
