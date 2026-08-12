@@ -42,7 +42,7 @@ namespace ElectronicsRepairTycoon.Systems
             SetupRoomModules();
             SetupRoomProgressionUI();
             SetupExteriorVisuals();
-            SetupInspection();
+            SetupTopBarHUD();
             SetupCashier();
             SetupWeather();
             SetupFeedback();
@@ -95,9 +95,12 @@ namespace ElectronicsRepairTycoon.Systems
             exterior.EnsureBuilt();
         }
 
-        private void SetupInspection()
+        private void SetupTopBarHUD()
         {
-            InspectionController.EnsureCreated();
+            if (FindAnyObjectByType<TopBarHUD>() != null) return;
+            var hudGo = new GameObject("TopBarHUD");
+            hudGo.transform.SetParent(transform);
+            hudGo.AddComponent<TopBarHUD>();
         }
 
         private void SetupProgression()

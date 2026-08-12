@@ -115,7 +115,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             var existing = FindObjectsByType<Canvas>();
             foreach (var c in existing)
             {
-                if (c != null && c.renderMode != RenderMode.WorldSpace)
+                if (c != null && c.isActiveAndEnabled && c.renderMode != RenderMode.WorldSpace
+                    && c.transform.lossyScale.sqrMagnitude > 0.0001f)
                 {
                     canvas = c;
                     return;

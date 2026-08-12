@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using ElectronicsRepairTycoon.Buildings;
@@ -43,6 +44,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private bool environmentCreated = false;
         private bool setupDone = false;
+        private readonly Dictionary<Renderer, Material> generatedEditorMaterials = new Dictionary<Renderer, Material>();
 
         private void Awake()
         {
@@ -51,6 +53,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void OnDestroy()
         {
+            generatedEditorMaterials.Clear();
             if (Instance == this)
                 Instance = null;
         }
@@ -283,7 +286,7 @@ namespace ElectronicsRepairTycoon.Systems
                 material.SetColor("_EmissionColor", RoomModuleController.CeilingLightEmission);
                 material.SetFloat("_EmissionIntensity", 1.5f);
             }
-            renderer.material = material;
+            renderer.sharedMaterial = material;
             var collider = lightObject.GetComponent<Collider>();
             if (collider != null)
                 collider.enabled = false;
@@ -354,7 +357,7 @@ namespace ElectronicsRepairTycoon.Systems
                 var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 mat.color = new Color(0.2f, 0.2f, 0.22f);
                 mat.SetFloat("_Smoothness", 0.3f);
-                floorRenderer.material = mat;
+                floorRenderer.sharedMaterial = mat;
             }
 
             var grid = GameObject.Find("FloorGrid");
@@ -370,7 +373,7 @@ namespace ElectronicsRepairTycoon.Systems
                 var gridMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 gridMat.color = new Color(0.15f, 0.15f, 0.17f);
                 gridMat.mainTextureScale = new Vector2(roomWidth, roomDepth);
-                gridRenderer.material = gridMat;
+                gridRenderer.sharedMaterial = gridMat;
             }
         }
 
@@ -427,16 +430,53 @@ namespace ElectronicsRepairTycoon.Systems
             }
             else
             {
-                var material = renderer.material;
-                material.color = wallColor;
-                if (material.HasProperty("_BaseColor"))
-                    material.SetColor("_BaseColor", wallColor);
-                if (material.HasProperty("_Smoothness"))
-                    material.SetFloat("_Smoothness", name.StartsWith("Baseboard") ? 0.35f : 0.28f);
+                ApplyRendererMaterialOverrides(renderer, wallColor, name.StartsWith("Baseboard") ? 0.35f : 0.28f);
             }
 
             if (!name.StartsWith("Baseboard") && occludable == null)
                 wall.AddComponent<OccludableObject>();
+        }
+
+        private void ApplyRendererMaterialOverrides(Renderer renderer, Color color, float smoothness)
+        {
+            if (renderer == null) return;
+            var sourceMaterial = renderer.sharedMaterial;
+            if (sourceMaterial == null) return;
+
+            if (!Application.isPlaying)
+            {
+                string generatedName = renderer.gameObject.name + "_GeneratedMaterial";
+                if (!generatedEditorMaterials.TryGetValue(renderer, out var material)
+                    || material == null
+                    || sourceMaterial != material)
+                {
+                    material = sourceMaterial.name == generatedName
+                        ? sourceMaterial
+                        : new Material(sourceMaterial);
+                    material.name = generatedName;
+                    renderer.sharedMaterial = material;
+                    generatedEditorMaterials[renderer] = material;
+                }
+
+                material.color = color;
+                if (material.HasProperty("_BaseColor"))
+                    material.SetColor("_BaseColor", color);
+                if (material.HasProperty("_Color"))
+                    material.SetColor("_Color", color);
+                if (material.HasProperty("_Smoothness"))
+                    material.SetFloat("_Smoothness", smoothness);
+                return;
+            }
+
+            var propertyBlock = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(propertyBlock);
+            if (sourceMaterial.HasProperty("_BaseColor"))
+                propertyBlock.SetColor("_BaseColor", color);
+            if (sourceMaterial.HasProperty("_Color"))
+                propertyBlock.SetColor("_Color", color);
+            if (sourceMaterial.HasProperty("_Smoothness"))
+                propertyBlock.SetFloat("_Smoothness", smoothness);
+            renderer.SetPropertyBlock(propertyBlock);
         }
 
         private void CreateWallTrim(string wallName)
@@ -450,10 +490,19 @@ namespace ElectronicsRepairTycoon.Systems
             trim.transform.localPosition = new Vector3(0f, 0.5f - 0.06f / WallHeight, 0f);
             trim.transform.localScale = new Vector3(1.02f, 0.12f / WallHeight, 1.02f);
             var renderer = trim.GetComponent<Renderer>();
-            renderer.material = NewMat(RoomModuleController.WallTrimColor, 0.42f);
+            renderer.sharedMaterial = NewMat(RoomModuleController.WallTrimColor, 0.42f);
             var collider = trim.GetComponent<Collider>();
             if (collider != null)
                 collider.enabled = false;
+        }
+
+        private static void DestroyForCurrentMode(Object target)
+        {
+            if (target == null) return;
+            if (Application.isPlaying)
+                Object.Destroy(target);
+            else
+                Object.DestroyImmediate(target);
         }
 
         private void RemoveExistingMesh(string name)
@@ -461,11 +510,11 @@ namespace ElectronicsRepairTycoon.Systems
             var go = GameObject.Find(name);
             if (go == null) return;
             var mr = go.GetComponent<MeshRenderer>();
-            if (mr != null) Destroy(mr);
+            if (mr != null) DestroyForCurrentMode(mr);
             var mf = go.GetComponent<MeshFilter>();
-            if (mf != null) Destroy(mf);
+            if (mf != null) DestroyForCurrentMode(mf);
             var collider = go.GetComponent<Collider>();
-            if (collider != null) Destroy(collider);
+            if (collider != null) DestroyForCurrentMode(collider);
         }
 
         public void ApplyRoomSize(Vector3 requestedSize)
@@ -765,8 +814,9 @@ namespace ElectronicsRepairTycoon.Systems
                 grid.transform.position = GetRoomCenter() + Vector3.up * 0.01f;
                 grid.transform.localScale = new Vector3(roomWidth, roomDepth, 1f);
                 var renderer = grid.GetComponent<MeshRenderer>();
-                if (renderer != null && renderer.material != null)
-                    renderer.material.mainTextureScale = new Vector2(roomWidth, roomDepth);
+                var material = renderer != null ? renderer.sharedMaterial : null;
+                if (material != null)
+                    material.mainTextureScale = new Vector2(roomWidth, roomDepth);
             }
         }
 
@@ -858,14 +908,14 @@ namespace ElectronicsRepairTycoon.Systems
             top.transform.SetParent(counter.transform);
             top.transform.localPosition = new Vector3(0, 0.35f, 0);
             top.transform.localScale = new Vector3(2.3f, 0.08f, 0.9f);
-            top.GetComponent<MeshRenderer>().material = woodMat;
+            top.GetComponent<MeshRenderer>().sharedMaterial = woodMat;
 
             // Front panel
             var front = GameObject.CreatePrimitive(PrimitiveType.Cube);
             front.transform.SetParent(counter.transform);
             front.transform.localPosition = new Vector3(0, 0.18f, 0.4f);
             front.transform.localScale = new Vector3(2.1f, 0.28f, 0.05f);
-            front.GetComponent<MeshRenderer>().material = darkWood;
+            front.GetComponent<MeshRenderer>().sharedMaterial = darkWood;
 
             // Side panels
             for (int s = -1; s <= 1; s += 2)
@@ -874,7 +924,7 @@ namespace ElectronicsRepairTycoon.Systems
                 side.transform.SetParent(counter.transform);
                 side.transform.localPosition = new Vector3(s * 1.1f, 0.18f, 0);
                 side.transform.localScale = new Vector3(0.06f, 0.28f, 0.8f);
-                side.GetComponent<MeshRenderer>().material = darkWood;
+                side.GetComponent<MeshRenderer>().sharedMaterial = darkWood;
             }
 
             // Back panel
@@ -882,21 +932,21 @@ namespace ElectronicsRepairTycoon.Systems
             back.transform.SetParent(counter.transform);
             back.transform.localPosition = new Vector3(0, 0.18f, -0.4f);
             back.transform.localScale = new Vector3(2.1f, 0.28f, 0.05f);
-            back.GetComponent<MeshRenderer>().material = darkWood;
+            back.GetComponent<MeshRenderer>().sharedMaterial = darkWood;
 
             // Shelf under counter
             var shelf = GameObject.CreatePrimitive(PrimitiveType.Cube);
             shelf.transform.SetParent(counter.transform);
             shelf.transform.localPosition = new Vector3(0, 0.12f, 0);
             shelf.transform.localScale = new Vector3(2.05f, 0.03f, 0.7f);
-            shelf.GetComponent<MeshRenderer>().material = NewMat(new Color(0.5f, 0.35f, 0.22f), 0.4f);
+            shelf.            GetComponent<MeshRenderer>().sharedMaterial = NewMat(new Color(0.5f, 0.35f, 0.22f), 0.4f);
 
             // Handle on front
             var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             handle.transform.SetParent(counter.transform);
             handle.transform.localPosition = new Vector3(0, 0.22f, 0.43f);
             handle.transform.localScale = new Vector3(0.25f, 0.01f, 0.25f);
-            handle.GetComponent<MeshRenderer>().material = metalMat;
+            handle.GetComponent<MeshRenderer>().sharedMaterial = metalMat;
         }
 
         private void CreateRegister()
@@ -915,14 +965,14 @@ namespace ElectronicsRepairTycoon.Systems
             reg.transform.SetParent(registerRoot.transform);
             reg.transform.localPosition = new Vector3(0, 0.2f, 0);
             reg.transform.localScale = new Vector3(0.7f, 0.4f, 0.6f);
-            reg.GetComponent<MeshRenderer>().material = NewMat(new Color(0.18f, 0.18f, 0.2f), 0.5f);
+            reg.            GetComponent<MeshRenderer>().sharedMaterial = NewMat(new Color(0.18f, 0.18f, 0.2f), 0.5f);
 
             // Screen
             var screen = GameObject.CreatePrimitive(PrimitiveType.Cube);
             screen.transform.SetParent(registerRoot.transform);
             screen.transform.localPosition = new Vector3(0, 0.4f, -0.25f);
             screen.transform.localScale = new Vector3(0.4f, 0.22f, 0.04f);
-            screen.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.5f, 0.9f), 0.8f);
+            screen.            GetComponent<MeshRenderer>().sharedMaterial = NewMat(new Color(0.2f, 0.5f, 0.9f), 0.8f);
 
             // Keypad buttons (3x4 grid of small colored cubes)
             var btnColors = new[] {
@@ -939,7 +989,7 @@ namespace ElectronicsRepairTycoon.Systems
                     key.transform.SetParent(registerRoot.transform);
                     key.transform.localPosition = new Vector3((c-1)*0.12f, 0.35f - r*0.07f, 0.28f);
                     key.transform.localScale = new Vector3(0.08f, 0.04f, 0.04f);
-                    key.GetComponent<MeshRenderer>().material = NewMat(btnColors[r*3+c], 0.3f);
+                    key.            GetComponent<MeshRenderer>().sharedMaterial = NewMat(btnColors[r*3+c], 0.3f);
                 }
             }
 
@@ -948,7 +998,7 @@ namespace ElectronicsRepairTycoon.Systems
             slot.transform.SetParent(registerRoot.transform);
             slot.transform.localPosition = new Vector3(0, 0.25f, 0.3f);
             slot.transform.localScale = new Vector3(0.5f, 0.02f, 0.02f);
-            slot.GetComponent<MeshRenderer>().material = NewMat(new Color(0.05f, 0.05f, 0.06f), 0.8f);
+            slot.            GetComponent<MeshRenderer>().sharedMaterial = NewMat(new Color(0.05f, 0.05f, 0.06f), 0.8f);
         }
 
         private void CreateSeats()
