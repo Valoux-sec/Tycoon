@@ -35,23 +35,36 @@ namespace ElectronicsRepairTycoon.Systems
                 screenPosition = Mouse.current.position.ReadValue();
             }
 
-            if (!tapped || IsOverUi(screenPosition)) return;
-            if (RoomHUDController.Instance == null) return;
+            if (!tapped) return;
+
+            var roomHud = RoomHUDController.Instance;
+            if (roomHud != null && roomHud.IsVisible)
+            {
+                if (!roomHud.IsPointerOverHud(screenPosition))
+                    roomHud.Hide();
+                return;
+            }
+
+            if (IsOverUi(screenPosition) || roomHud == null) return;
 
             Ray ray = cam.ScreenPointToRay(screenPosition);
             var hits = Physics.RaycastAll(ray, 500f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-            RoomInteractionAnchor roomAnchor = null;
+            string roomId = null;
             float roomDistance = float.MaxValue;
             foreach (var hit in hits)
             {
-                var candidateRoom = hit.collider.GetComponentInParent<RoomInteractionAnchor>();
-                if (candidateRoom == null || hit.distance >= roomDistance) continue;
+                var candidateAnchor = hit.collider.GetComponentInParent<RoomInteractionAnchor>();
+                var candidateModule = hit.collider.GetComponentInParent<RoomModule>();
+                string candidateRoomId = candidateAnchor != null && !string.IsNullOrEmpty(candidateAnchor.RoomId)
+                    ? candidateAnchor.RoomId
+                    : candidateModule != null ? candidateModule.RoomId : null;
+                if (string.IsNullOrEmpty(candidateRoomId) || hit.distance >= roomDistance) continue;
                 roomDistance = hit.distance;
-                roomAnchor = candidateRoom;
+                roomId = candidateRoomId;
             }
 
-            if (roomAnchor != null)
-                RoomHUDController.Instance.ShowRoom(roomAnchor.RoomId);
+            if (!string.IsNullOrEmpty(roomId))
+                RoomHUDController.Instance.ShowRoom(roomId);
         }
 
         private bool IsOverUi(Vector2 screenPosition)

@@ -588,7 +588,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                     RefreshShopRows(pm, money);
                     break;
                 case MenuTab.Workbenches:
-                    RefreshWorkbenchRows(pm, money);
+                    RefreshRoomTabNotice(pm);
                     break;
                 case MenuTab.Employees:
                     RefreshEmployeeRows(pm, money);
@@ -1052,6 +1052,21 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             string price = $"Rép. {next.reputationRequired} | {FormatMoney(next.cost)}";
             var row = CreateActionRow("Shop_Next", label, price, false, canUpgrade,
                 "AMÉLIORER", () => pm.UpgradeShop(), menuRows.Count);
+            menuRows.Add(row);
+        }
+
+        private void RefreshRoomTabNotice(ProgressionManager pm)
+        {
+            var row = CreateActionRow(
+                "RoomManagementNotice",
+                "Améliorations des pièces",
+                "Sélectionnez une pièce dans le monde",
+                true,
+                false,
+                "OUVRIR",
+                null,
+                menuRows.Count,
+                "Touchez une pièce");
             menuRows.Add(row);
         }
 
