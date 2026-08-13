@@ -626,31 +626,37 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (definition.id == "parking_part_1" || definition.id == "parking_part_2")
             {
-                CreateProp(geometry, "ParkingLine_Left", new Vector3(-1.82f, 0.015f, 0f),
-                    new Vector3(0.06f, 0.025f, 4.55f), Color.white);
-                CreateProp(geometry, "ParkingLine_Right", new Vector3(1.82f, 0.015f, 0f),
-                    new Vector3(0.06f, 0.025f, 4.55f), Color.white);
-                CreateProp(geometry, "ParkingStop", new Vector3(0f, 0.025f, 2.12f),
-                    new Vector3(3.65f, 0.04f, 0.08f), definition.accentColor);
-                CreateProp(geometry, "ParkingSignPost", new Vector3(-1.35f, 0.55f, 1.8f),
+                CreateProp(geometry, "ParkingLine_A", new Vector3(-6.6f, 0.015f, 0f),
+                    new Vector3(0.06f, 0.025f, 7.5f), Color.white);
+                CreateProp(geometry, "ParkingLine_B", new Vector3(-3.3f, 0.015f, 0f),
+                    new Vector3(0.06f, 0.025f, 7.5f), Color.white);
+                CreateProp(geometry, "ParkingLine_C", new Vector3(0f, 0.015f, 0f),
+                    new Vector3(0.06f, 0.025f, 7.5f), Color.white);
+                CreateProp(geometry, "ParkingLine_D", new Vector3(3.3f, 0.015f, 0f),
+                    new Vector3(0.06f, 0.025f, 7.5f), Color.white);
+                CreateProp(geometry, "ParkingLine_E", new Vector3(6.6f, 0.015f, 0f),
+                    new Vector3(0.06f, 0.025f, 7.5f), Color.white);
+                CreateProp(geometry, "ParkingStop", new Vector3(0f, 0.025f, 3.3f),
+                    new Vector3(13.2f, 0.04f, 0.08f), definition.accentColor);
+                CreateProp(geometry, "ParkingSignPost", new Vector3(-5f, 0.55f, 2.8f),
                     new Vector3(0.08f, 1.1f, 0.08f), new Color(0.18f, 0.2f, 0.22f));
-                CreateProp(geometry, "ParkingSign", new Vector3(-1.35f, 1.15f, 1.8f),
+                CreateProp(geometry, "ParkingSign", new Vector3(-5f, 1.15f, 2.8f),
                     new Vector3(0.65f, 0.42f, 0.08f), definition.accentColor);
                 return;
             }
 
-            CreateProp(geometry, "DeliveryDock", new Vector3(0f, 0.14f, 1.65f),
-                new Vector3(6.8f, 0.28f, 0.55f), new Color(0.25f, 0.28f, 0.32f));
-            CreateProp(geometry, "DeliveryStripe_Left", new Vector3(-3.25f, 0.02f, -0.2f),
-                new Vector3(0.08f, 0.03f, 3.5f), definition.accentColor);
-            CreateProp(geometry, "DeliveryStripe_Right", new Vector3(3.25f, 0.02f, -0.2f),
-                new Vector3(0.08f, 0.03f, 3.5f), definition.accentColor);
-            CreateProp(geometry, "DeliveryStripe_Back", new Vector3(0f, 0.02f, -1.95f),
-                new Vector3(6.5f, 0.03f, 0.08f), definition.accentColor);
-            CreateProp(geometry, "DeliverySignPost", new Vector3(2.7f, 0.65f, 1.15f),
+            CreateProp(geometry, "DeliveryDock", new Vector3(0f, 0.14f, 2.5f),
+                new Vector3(12.5f, 0.28f, 0.8f), new Color(0.25f, 0.28f, 0.32f));
+            CreateProp(geometry, "DeliveryStripe_Left", new Vector3(-6.2f, 0.02f, -0.4f),
+                new Vector3(0.1f, 0.03f, 5.5f), definition.accentColor);
+            CreateProp(geometry, "DeliveryStripe_Right", new Vector3(6.2f, 0.02f, -0.4f),
+                new Vector3(0.1f, 0.03f, 5.5f), definition.accentColor);
+            CreateProp(geometry, "DeliveryStripe_Back", new Vector3(0f, 0.02f, -3.2f),
+                new Vector3(12.4f, 0.03f, 0.1f), definition.accentColor);
+            CreateProp(geometry, "DeliverySignPost", new Vector3(5.5f, 0.65f, 2f),
                 new Vector3(0.08f, 1.3f, 0.08f), new Color(0.18f, 0.2f, 0.22f));
-            CreateProp(geometry, "DeliverySign", new Vector3(2.7f, 1.35f, 1.15f),
-                new Vector3(1.15f, 0.5f, 0.08f), definition.accentColor);
+            CreateProp(geometry, "DeliverySign", new Vector3(5.5f, 1.35f, 2f),
+                new Vector3(1.5f, 0.55f, 0.08f), definition.accentColor);
         }
 
         private void CreateFloor(Transform parent, RoomDefinition definition)

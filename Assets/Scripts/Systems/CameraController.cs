@@ -18,7 +18,7 @@ namespace ElectronicsRepairTycoon.Systems
         [Header("Zoom")]
         [SerializeField] private float zoomSpeed = 1f;
         [SerializeField] private float wheelZoomPerNotch = 6f;
-        [SerializeField] private float minSize = 3f;
+        [SerializeField] private float minSize = 9f;
         [SerializeField] private float maxSize = 20f;
 
         [Header("Drag")]
@@ -303,7 +303,7 @@ namespace ElectronicsRepairTycoon.Systems
             Vector3 euler = transform.rotation.eulerAngles;
             float height = Mathf.Max(0.001f, transform.position.y);
             targetCameraPos = FramePosition(focus, euler.x, euler.y, height);
-            targetOrthoSize = Mathf.Clamp(orthoSize, minSize, maxSize);
+            targetOrthoSize = Mathf.Clamp(Mathf.Max(9.5f, orthoSize), minSize, maxSize);
             dragVelocity = Vector3.zero;
         }
     }
