@@ -171,12 +171,13 @@ public static class VehiclePrefabBaker
 
         var light = lightObj.AddComponent<Light>();
         light.type = LightType.Spot;
-        light.range = 8.0f;
-        light.spotAngle = 48f;
-        light.innerSpotAngle = 28f;
-        light.intensity = 2.8f;
+        light.range = 13.0f;
+        light.spotAngle = 60f;
+        light.innerSpotAngle = 34f;
+        light.intensity = 4.5f;
         light.color = new Color(1f, 0.90f, 0.65f);
         light.shadows = LightShadows.None;
+        light.forceVisible = true;
         light.enabled = true;
     }
 

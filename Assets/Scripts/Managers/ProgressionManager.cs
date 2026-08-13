@@ -221,7 +221,7 @@ namespace ElectronicsRepairTycoon.Managers
                 int requiredProgress = GetRoomProgress(room.requiredRoomId);
                 if (!IsRoomUnlocked(room.requiredRoomId))
                     issues.Add($"Débloquez d'abord {required?.displayName ?? room.requiredRoomId}.");
-                else if (requiredProgress < room.requiredRoomLevel)
+                else if (room.requiredRoomLevel > 0 && requiredProgress < room.requiredRoomLevel)
                     issues.Add($"{required?.displayName ?? room.requiredRoomId} doit atteindre le niveau {room.requiredRoomLevel}.");
             }
             if (room.requiredTrainingIds != null)

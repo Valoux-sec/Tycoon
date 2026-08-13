@@ -173,7 +173,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 double missingMoney = Mathf.Max(0f, (float)(room.unlockCost - currentMoney));
                 priceText.text = $"Coût : {FormatReal(room.unlockCost)} - Argent : {FormatReal(currentMoney)}"
                     + (missingMoney > 0d ? $"\nIl manque : {FormatReal(missingMoney)}" : string.Empty);
-                effectText.text = "La pièce apparaîtra ensuite comme un espace vide à construire.";
+                effectText.text = room.isExteriorModule
+                    ? "La zone extérieure sera aménagée immédiatement après son déblocage."
+                    : "La pièce apparaîtra ensuite comme un espace vide à construire.";
                 actionLabel.text = pm.CanUnlockRoom(room.id) ? "DÉBLOQUER" : "VERROUILLÉ";
                 actionButton.interactable = pm.CanUnlockRoom(room.id);
                 return;
@@ -181,7 +183,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
             int progress = pm.GetRoomProgress(room.id);
             int maximum = pm.GetRoomMaxProgress(room.id);
-            progressText.text = $"Progression : {BuildProgressBar(progress, maximum)}  {progress} / {maximum}";
+            progressText.text = room.isExteriorModule
+                ? "Zone extérieure active"
+                : $"Progression : {BuildProgressBar(progress, maximum)}  {progress} / {maximum}";
             statusText.text = "PIÈCE SÉLECTIONNÉE";
             conditionsText.text = string.Empty;
             improvementsScroll.gameObject.SetActive(true);
@@ -294,7 +298,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 nextHeaderText.text = "TOUTES LES AMÉLIORATIONS SONT CONSTRUITES";
                 itemText.text = room.description ?? string.Empty;
                 priceText.text = string.Empty;
-                effectText.text = "Cette pièce est entièrement construite.";
+                effectText.text = room.isExteriorModule
+                    ? "Cette zone extérieure est active."
+                    : "Cette pièce est entièrement construite.";
                 conditionsText.text = string.Empty;
                 actionLabel.text = "TERMINÉ";
                 actionButton.interactable = false;
@@ -346,10 +352,12 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             {
                 var requiredRoom = pm.GetRoomDefinition(room.requiredRoomId);
                 bool dependencyMet = pm.IsRoomUnlocked(room.requiredRoomId)
-                    && pm.GetRoomProgress(room.requiredRoomId) >= room.requiredRoomLevel;
+                    && (room.requiredRoomLevel <= 0 || pm.GetRoomProgress(room.requiredRoomId) >= room.requiredRoomLevel);
                 lines.Add(dependencyMet
                     ? "OK - Prérequis de pièce remplis"
-                    : $"X - Développer {requiredRoom?.displayName ?? room.requiredRoomId} (niveau {room.requiredRoomLevel})");
+                    : room.requiredRoomLevel > 0
+                        ? $"X - Développer {requiredRoom?.displayName ?? room.requiredRoomId} (niveau {room.requiredRoomLevel})"
+                        : $"X - Débloquer {requiredRoom?.displayName ?? room.requiredRoomId}");
             }
             if (room.requiredTrainingIds != null)
             {

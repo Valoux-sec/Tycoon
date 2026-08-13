@@ -122,7 +122,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 158053388172474747}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1057635016134867566
+--- !u!1 &969819110528067850
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -130,30 +130,28 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 3415787664584484630}
+  - component: {fileID: 7841823166684029184}
   m_Layer: 0
-  m_Name: WheelPivot
+  m_Name: WheelCore
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &3415787664584484630
+--- !u!4 &7841823166684029184
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1057635016134867566}
+  m_GameObject: {fileID: 969819110528067850}
   serializedVersion: 2
-  m_LocalRotation: {x: -2.4802382e-10, y: -0, z: 5.5511204e-17, w: 1}
-  m_LocalPosition: {x: 0.013498551, y: -0.0043933247, z: 0.007833508}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 0.38252828, y: 0.38252828, z: 0.38252828}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 3730275621134897124}
-  - {fileID: 2663027583711636069}
-  m_Father: {fileID: 5961751927278279964}
+  m_Children: []
+  m_Father: {fileID: 7005009933994349542}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1965566898634107195
 GameObject:
@@ -186,7 +184,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 6977401465960566005}
+  m_Father: {fileID: 8605983238430477988}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &6209368674328503270
 MeshFilter:
@@ -246,6 +244,37 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &1999122905238268326
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5061631413767440633}
+  m_Layer: 0
+  m_Name: WheelCore
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5061631413767440633
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1999122905238268326}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 0.38252828, y: 0.38252828, z: 0.38252828}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8605983238430477988}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2170954071057118574
 GameObject:
   m_ObjectHideFlags: 0
@@ -279,37 +308,6 @@ Transform:
   - {fileID: 175430490721048560}
   m_Father: {fileID: 5961751927278279964}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &2602798949483328526
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 8109363311182527799}
-  m_Layer: 0
-  m_Name: WheelCore
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &8109363311182527799
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2602798949483328526}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.38252828, y: 0.38252828, z: 0.38252828}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 6977401465960566005}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &3497697008754241294
 GameObject:
   m_ObjectHideFlags: 0
@@ -341,7 +339,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 8308955409320938985}
+  m_Father: {fileID: 7005009933994349542}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &3271457983674650953
 MeshFilter:
@@ -401,7 +399,7 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &3830426979176700171
+--- !u!1 &3565753979889167190
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -409,7 +407,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1051475259989233363}
+  - component: {fileID: 6550622677377062547}
   m_Layer: 0
   m_Name: WheelCore
   m_TagString: Untagged
@@ -417,22 +415,22 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &1051475259989233363
+--- !u!4 &6550622677377062547
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3830426979176700171}
+  m_GameObject: {fileID: 3565753979889167190}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.38252828, y: 0.38252828, z: 0.38252828}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 8308955409320938985}
+  m_Father: {fileID: 616332720449167472}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &5584016411701785199
+--- !u!1 &3675115834005692172
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -440,7 +438,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 8308955409320938985}
+  - component: {fileID: 7005009933994349542}
   m_Layer: 0
   m_Name: WheelPivot
   m_TagString: Untagged
@@ -448,13 +446,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &8308955409320938985
+--- !u!4 &7005009933994349542
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5584016411701785199}
+  m_GameObject: {fileID: 3675115834005692172}
   serializedVersion: 2
   m_LocalRotation: {x: -2.4802382e-10, y: -0, z: 5.5511204e-17, w: 1}
   m_LocalPosition: {x: -0.014583589, y: -0.0043933257, z: -0.007833499}
@@ -462,7 +460,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7650394333225017816}
-  - {fileID: 1051475259989233363}
+  - {fileID: 7841823166684029184}
   m_Father: {fileID: 5961751927278279964}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &6041816168238643045
@@ -496,7 +494,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 3415787664584484630}
+  m_Father: {fileID: 616332720449167472}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &8500679131330085668
 MeshFilter:
@@ -588,7 +586,7 @@ Transform:
   - {fileID: 5961751927278279964}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &7078427578637225602
+--- !u!1 &7510601975687712716
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -596,38 +594,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 2663027583711636069}
-  m_Layer: 0
-  m_Name: WheelCore
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &2663027583711636069
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7078427578637225602}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.38252828, y: 0.38252828, z: 0.38252828}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 3415787664584484630}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &7481408969572384289
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 6977401465960566005}
+  - component: {fileID: 616332720449167472}
   m_Layer: 0
   m_Name: WheelPivot
   m_TagString: Untagged
@@ -635,21 +602,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &6977401465960566005
+--- !u!4 &616332720449167472
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7481408969572384289}
+  m_GameObject: {fileID: 7510601975687712716}
   serializedVersion: 2
   m_LocalRotation: {x: -2.4802382e-10, y: -0, z: 5.5511204e-17, w: 1}
-  m_LocalPosition: {x: -0.014583589, y: -0.0043933247, z: 0.007833511}
+  m_LocalPosition: {x: 0.013498551, y: -0.0043933247, z: 0.007833508}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 7136231289758023566}
-  - {fileID: 8109363311182527799}
+  - {fileID: 3730275621134897124}
+  - {fileID: 6550622677377062547}
   m_Father: {fileID: 5961751927278279964}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8315309401516040144
@@ -695,10 +662,10 @@ Light:
   serializedVersion: 13
   m_Type: 0
   m_Color: {r: 1, g: 0.9, b: 0.65, a: 1}
-  m_Intensity: 2.8
-  m_Range: 8
-  m_SpotAngle: 48
-  m_InnerSpotAngle: 28
+  m_Intensity: 4.5
+  m_Range: 13
+  m_SpotAngle: 60
+  m_InnerSpotAngle: 34
   m_CookieSize2D: {x: 0.5, y: 0.5}
   m_Shadows:
     m_Type: 0
@@ -743,7 +710,7 @@ Light:
   m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
   m_UseBoundingSphereOverride: 0
   m_UseViewFrustumForShadowCasterCull: 1
-  m_ForceVisible: 0
+  m_ForceVisible: 1
   m_ShapeRadius: 0.025
   m_ShadowAngle: 0
   m_LightUnit: 1
@@ -792,10 +759,10 @@ Light:
   serializedVersion: 13
   m_Type: 0
   m_Color: {r: 1, g: 0.9, b: 0.65, a: 1}
-  m_Intensity: 2.8
-  m_Range: 8
-  m_SpotAngle: 48
-  m_InnerSpotAngle: 28
+  m_Intensity: 4.5
+  m_Range: 13
+  m_SpotAngle: 60
+  m_InnerSpotAngle: 34
   m_CookieSize2D: {x: 0.5, y: 0.5}
   m_Shadows:
     m_Type: 0
@@ -840,7 +807,7 @@ Light:
   m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
   m_UseBoundingSphereOverride: 0
   m_UseViewFrustumForShadowCasterCull: 1
-  m_ForceVisible: 0
+  m_ForceVisible: 1
   m_ShapeRadius: 0.025
   m_ShadowAngle: 0
   m_LightUnit: 1
@@ -878,9 +845,9 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 158053388172474747}
-  - {fileID: 8308955409320938985}
-  - {fileID: 6977401465960566005}
-  - {fileID: 3415787664584484630}
+  - {fileID: 7005009933994349542}
+  - {fileID: 8605983238430477988}
+  - {fileID: 616332720449167472}
   - {fileID: 7728001866457690454}
   - {fileID: 1264825038097776833}
   m_Father: {fileID: 7468374284538065145}
@@ -944,3 +911,36 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &8617692476096608038
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8605983238430477988}
+  m_Layer: 0
+  m_Name: WheelPivot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8605983238430477988
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8617692476096608038}
+  serializedVersion: 2
+  m_LocalRotation: {x: -2.4802382e-10, y: -0, z: 5.5511204e-17, w: 1}
+  m_LocalPosition: {x: -0.014583589, y: -0.0043933247, z: 0.007833511}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 7136231289758023566}
+  - {fileID: 5061631413767440633}
+  m_Father: {fileID: 5961751927278279964}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

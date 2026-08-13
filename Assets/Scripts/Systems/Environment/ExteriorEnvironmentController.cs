@@ -36,6 +36,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private readonly Dictionary<Color, Material> decorMaterials = new Dictionary<Color, Material>();
         private float trafficLightTimer;
         private int trafficLightPhase = -1;
+        private float headlightLogTimer;
+        private readonly Dictionary<string, bool> loggedHeadlightState = new Dictionary<string, bool>();
 
         private void OnDestroy()
         {
@@ -52,12 +54,51 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             if (visualRoot == null) return;
 
+            headlightLogTimer += Time.deltaTime;
+            if (headlightLogTimer >= 1f)
+            {
+                headlightLogTimer = 0f;
+                LogHeadlightVisibility();
+            }
+
             trafficLightTimer += Time.deltaTime;
             int phase = Mathf.FloorToInt(trafficLightTimer / 4f) % 3;
             if (phase == trafficLightPhase) return;
 
             trafficLightPhase = phase;
             ApplyTrafficLightPhase(phase);
+        }
+
+        private void LogHeadlightVisibility()
+        {
+            if (visualRoot == null) return;
+            var cam = SceneCamera.Main;
+            if (cam == null) return;
+
+            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            foreach (var vehicle in visualRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (vehicle.parent != visualRoot) continue;
+                if (!vehicle.name.StartsWith("TrafficVehicle_")) continue;
+
+                bool vehicleInFrustum = GeometryUtility.TestPlanesAABB(planes, new Bounds(
+                    vehicle.position, Vector3.one * 4f));
+
+                foreach (var light in vehicle.GetComponentsInChildren<Light>(true))
+                {
+                    if (!light.name.StartsWith("VehicleHeadlight_")) continue;
+
+                    bool state = light.enabled && vehicleInFrustum;
+                    string key = vehicle.name + "/" + light.name;
+                    if (loggedHeadlightState.TryGetValue(key, out bool last) && last == state)
+                        continue;
+
+                    loggedHeadlightState[key] = state;
+                    Debug.Log("[Dbg][Light] " + key + " car=" + vehicle.position.ToString("F1")
+                        + " enabled=" + light.enabled + " carInFrustum=" + vehicleInFrustum + " -> "
+                        + (state ? "CONE VISIBLE" : "cone hors-champ"));
+                }
+            }
         }
 
         public void EnsureBuilt()
@@ -239,7 +280,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                     ? light.transform.parent.GetComponent<Renderer>()
                     : null;
 
-                light.enabled = timeOfDay.CurrentMode != TimeOfDayMode.Day;
                 timeOfDay.RegisterVehicleHeadlight(light, bulb);
             }
 

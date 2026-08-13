@@ -46,6 +46,7 @@ namespace ElectronicsRepairTycoon.Data
         public string displayName;
         public string description;
         public string theme;
+        public bool isExteriorModule;
         public Vector3 position;
         public Vector3 size = new Vector3(14f, 3f, 8f);
         public int unlockShopLevel;
@@ -566,6 +567,65 @@ namespace ElectronicsRepairTycoon.Data
                     floorColor = new Color(0.24f, 0.24f, 0.28f),
                     wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.95f, 0.75f, 0.3f)
+                },
+                new RoomDefinition
+                {
+                    id = "parking_part_1",
+                    displayName = "Parking — partie 1",
+                    description = "Le premier emplacement de stationnement devant l'atelier.",
+                    theme = "Parking",
+                    isExteriorModule = true,
+                    position = new Vector3(-9f, 0f, -16f),
+                    size = new Vector3(4f, 0.8f, 5f),
+                    unlockShopLevel = 1,
+                    unlockCost = 1200,
+                    reputationRequired = 10,
+                    entryPoint = Vector3.zero,
+                    exitPoint = Vector3.zero,
+                    constructionItems = CreateDefaultRoomBuildItems("parking_part_1"),
+                    floorColor = new Color(0.12f, 0.14f, 0.16f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
+                    accentColor = new Color(0.25f, 0.7f, 0.9f)
+                },
+                new RoomDefinition
+                {
+                    id = "parking_part_2",
+                    displayName = "Parking — partie 2",
+                    description = "Le second emplacement complète le parking de l'atelier.",
+                    theme = "Parking",
+                    isExteriorModule = true,
+                    position = new Vector3(-5f, 0f, -16f),
+                    size = new Vector3(4f, 0.8f, 5f),
+                    unlockShopLevel = 2,
+                    unlockCost = 1800,
+                    reputationRequired = 20,
+                    requiredRoomId = "parking_part_1",
+                    requiredRoomLevel = 0,
+                    entryPoint = Vector3.zero,
+                    exitPoint = Vector3.zero,
+                    constructionItems = CreateDefaultRoomBuildItems("parking_part_2"),
+                    floorColor = new Color(0.12f, 0.14f, 0.16f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
+                    accentColor = new Color(0.25f, 0.7f, 0.9f)
+                },
+                new RoomDefinition
+                {
+                    id = "delivery_zone",
+                    displayName = "Zone de livraison",
+                    description = "Un espace extérieur réservé à la réception des composants et des colis.",
+                    theme = "Livraison",
+                    isExteriorModule = true,
+                    position = new Vector3(-15f, 0f, -16f),
+                    size = new Vector3(8f, 0.8f, 5f),
+                    unlockShopLevel = 2,
+                    unlockCost = 2500,
+                    reputationRequired = 25,
+                    entryPoint = Vector3.zero,
+                    exitPoint = Vector3.zero,
+                    constructionItems = CreateDefaultRoomBuildItems("delivery_zone"),
+                    floorColor = new Color(0.16f, 0.18f, 0.2f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
+                    accentColor = new Color(0.95f, 0.62f, 0.18f)
                 }
             };
         }
@@ -574,6 +634,10 @@ namespace ElectronicsRepairTycoon.Data
         {
             switch (roomId)
             {
+                case "parking_part_1":
+                case "parking_part_2":
+                case "delivery_zone":
+                    return new List<RoomBuildItemDef>();
                 case "storage":
                     return new List<RoomBuildItemDef>
                     {
