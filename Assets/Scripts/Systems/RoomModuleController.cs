@@ -24,6 +24,7 @@ namespace ElectronicsRepairTycoon.Systems
         public static readonly Color WallTrimColor = new Color(0.72f, 0.78f, 0.83f, 1f);
         public static readonly Color CeilingLightColor = new Color(0.95f, 0.84f, 0.62f, 1f);
         public static readonly Color CeilingLightEmission = new Color(1f, 0.62f, 0.22f, 1f);
+        public static readonly Color AsphaltColor = new Color(0.18f, 0.2f, 0.22f, 1f);
 
         private readonly Dictionary<string, Transform> roomRoots = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Transform> workbenchSlotPoints = new Dictionary<string, Transform>();
@@ -626,18 +627,18 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (definition.id == "parking_part_1" || definition.id == "parking_part_2")
             {
-                CreateProp(geometry, "ParkingLine_A", new Vector3(-6.6f, 0.015f, 0f),
+                PlaceRoadPackTile(geometry, "Parkinglot Center 1", "ParkingTile_A", new Vector3(-3.75f, 0.01f, 0f));
+                PlaceRoadPackTile(geometry, "Parkinglot Center 2", "ParkingTile_B", new Vector3(3.75f, 0.01f, 0f));
+                CreateProp(geometry, "ParkingLine_A", new Vector3(-6.6f, 0.025f, 0f),
                     new Vector3(0.06f, 0.025f, 7.5f), Color.white);
-                CreateProp(geometry, "ParkingLine_B", new Vector3(-3.3f, 0.015f, 0f),
+                CreateProp(geometry, "ParkingLine_B", new Vector3(-3.3f, 0.025f, 0f),
                     new Vector3(0.06f, 0.025f, 7.5f), Color.white);
-                CreateProp(geometry, "ParkingLine_C", new Vector3(0f, 0.015f, 0f),
+                CreateProp(geometry, "ParkingLine_C", new Vector3(0f, 0.025f, 0f),
                     new Vector3(0.06f, 0.025f, 7.5f), Color.white);
-                CreateProp(geometry, "ParkingLine_D", new Vector3(3.3f, 0.015f, 0f),
+                CreateProp(geometry, "ParkingLine_D", new Vector3(3.3f, 0.025f, 0f),
                     new Vector3(0.06f, 0.025f, 7.5f), Color.white);
-                CreateProp(geometry, "ParkingLine_E", new Vector3(6.6f, 0.015f, 0f),
+                CreateProp(geometry, "ParkingLine_E", new Vector3(6.6f, 0.025f, 0f),
                     new Vector3(0.06f, 0.025f, 7.5f), Color.white);
-                CreateProp(geometry, "ParkingStop", new Vector3(0f, 0.025f, 3.3f),
-                    new Vector3(13.2f, 0.04f, 0.08f), definition.accentColor);
                 CreateProp(geometry, "ParkingSignPost", new Vector3(-5f, 0.55f, 2.8f),
                     new Vector3(0.08f, 1.1f, 0.08f), new Color(0.18f, 0.2f, 0.22f));
                 CreateProp(geometry, "ParkingSign", new Vector3(-5f, 1.15f, 2.8f),
@@ -645,6 +646,8 @@ namespace ElectronicsRepairTycoon.Systems
                 return;
             }
 
+            PlaceRoadPackTile(geometry, "Road Straight 1", "DeliveryRoad_A", new Vector3(-1.25f, 0.01f, 0f), 90f);
+            PlaceRoadPackTile(geometry, "Road Straight 1", "DeliveryRoad_B", new Vector3(1.25f, 0.01f, 0f), 90f);
             CreateProp(geometry, "DeliveryDock", new Vector3(0f, 0.14f, 2.5f),
                 new Vector3(12.5f, 0.28f, 0.8f), new Color(0.25f, 0.28f, 0.32f));
             CreateProp(geometry, "DeliveryStripe_Left", new Vector3(-6.2f, 0.02f, -0.4f),
@@ -657,6 +660,42 @@ namespace ElectronicsRepairTycoon.Systems
                 new Vector3(0.08f, 1.3f, 0.08f), new Color(0.18f, 0.2f, 0.22f));
             CreateProp(geometry, "DeliverySign", new Vector3(5.5f, 1.35f, 2f),
                 new Vector3(1.5f, 0.55f, 0.08f), definition.accentColor);
+        }
+
+        private GameObject PlaceRoadPackTile(Transform parent, string resourceName, string instanceName, Vector3 center, float yawDegrees = 0f)
+        {
+            var prefab = Resources.Load<GameObject>("Prefabs/Exterior/" + resourceName);
+            if (prefab == null)
+            {
+                Debug.LogWarning($"[Dbg][Room] Tuile introuvable dans Resources : {resourceName}");
+                return null;
+            }
+
+            var pivot = new GameObject(instanceName);
+            pivot.transform.SetParent(parent, false);
+            pivot.transform.localPosition = center;
+            pivot.transform.localRotation = Quaternion.Euler(0f, yawDegrees, 0f);
+
+            var tile = Instantiate(prefab, pivot.transform);
+            tile.name = "Tile";
+
+            var meshFilter = tile.GetComponentInChildren<MeshFilter>();
+            if (meshFilter != null && meshFilter.sharedMesh != null)
+            {
+                var meshCenter = meshFilter.sharedMesh.bounds.center;
+                var localCenter = meshFilter.transform.localPosition +
+                    Vector3.Scale(meshCenter, meshFilter.transform.localScale);
+                tile.transform.localPosition = new Vector3(-localCenter.x, 0f, -localCenter.z);
+            }
+
+            foreach (var collider in tile.GetComponentsInChildren<Collider>())
+                collider.enabled = false;
+
+            var tileRenderer = tile.GetComponentInChildren<Renderer>();
+            if (tileRenderer != null)
+                SetMaterial(tileRenderer, AsphaltColor, 0.15f);
+
+            return pivot;
         }
 
         private void CreateFloor(Transform parent, RoomDefinition definition)
