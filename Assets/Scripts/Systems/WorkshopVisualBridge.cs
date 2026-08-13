@@ -51,6 +51,7 @@ namespace ElectronicsRepairTycoon.Systems
             // Perform initial synchronization
             SyncClientsWithManager();
             SyncTechniciansWithManager();
+            SyncCashiersWithManager();
         }
 
         /// <summary>

@@ -27,9 +27,10 @@ namespace ElectronicsRepairTycoon.Systems
         [SerializeField, Range(0f, 1f)] private float minAlpha = 0.15f;
 
         private Camera targetCamera;
-        private List<Transform> targets = new List<Transform>();
-        private List<OccludableObject> allOccludables = new List<OccludableObject>();
+        private readonly List<Transform> targets = new List<Transform>();
+        private readonly List<OccludableObject> allOccludables = new List<OccludableObject>();
         private HashSet<OccludableObject> activeOccluders = new HashSet<OccludableObject>();
+        private HashSet<OccludableObject> nextOccluders = new HashSet<OccludableObject>();
         private float timer;
         private float refreshOccludablesTimer;
 
@@ -105,7 +106,7 @@ namespace ElectronicsRepairTycoon.Systems
                 return;
             }
 
-            var newOccluders = new HashSet<OccludableObject>();
+            nextOccluders.Clear();
 
             foreach (var target in targets)
             {
@@ -116,23 +117,23 @@ namespace ElectronicsRepairTycoon.Systems
                 foreach (var occludable in allOccludables)
                 {
                     if (occludable == null) continue;
-                    if (newOccluders.Contains(occludable)) continue;
+                    if (nextOccluders.Contains(occludable)) continue;
 
                     if (occludable.CheckOccludesTarget(targetWorldPos, targetCamera))
-                        newOccluders.Add(occludable);
+                        nextOccluders.Add(occludable);
                 }
             }
 
             foreach (var occ in activeOccluders)
             {
-                if (occ != null && !newOccluders.Contains(occ))
+                if (occ != null && !nextOccluders.Contains(occ))
                 {
                     occ.SetTargetAlpha(1f);
                     Debug.Log($"[Dbg][Occ] {occ.name} -> opaque");
                 }
             }
 
-            foreach (var occ in newOccluders)
+            foreach (var occ in nextOccluders)
             {
                 if (occ != null && !activeOccluders.Contains(occ))
                 {
@@ -141,7 +142,10 @@ namespace ElectronicsRepairTycoon.Systems
                 }
             }
 
-            activeOccluders = newOccluders;
+            var previousOccluders = activeOccluders;
+            activeOccluders = nextOccluders;
+            nextOccluders = previousOccluders;
+            nextOccluders.Clear();
         }
 
         private Camera ResolveTargetCamera()
@@ -171,6 +175,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             activeOccluders.Clear();
+            nextOccluders.Clear();
         }
     }
 }

@@ -15,7 +15,6 @@ namespace ElectronicsRepairTycoon.Buildings
     public class Building : MonoBehaviour, ITickable, ISaveable
     {
         [Header("Data & Configuration")]
-        [SerializeField] private BuildingData buildingData;
         [SerializeField] private string buildingId = "bench_main";
 
         [Header("Runtime State")]
@@ -25,6 +24,8 @@ namespace ElectronicsRepairTycoon.Buildings
         private RepairJob completedJob = null;
         private string assignedEmployeeId = null;
         private WorkbenchDef workbenchTier = null;
+        private float cachedSpeedModifier = 1f;
+        private bool speedModifierDirty = true;
 
         // True while the assigned technician is physically standing at the bench. The
         // repair timer only progresses while he is present, so a repair never starts
@@ -45,14 +46,13 @@ namespace ElectronicsRepairTycoon.Buildings
         public static event Action<Building> OnAnyRepairCompleted;
         public static event Action<Building> OnAnyRepairStarted;
 
-        public BuildingData Data => buildingData;
         public bool IsUnlocked => isUnlocked;
         public RepairJob ActiveJob => activeJob;
         public RepairJob CompletedJob => completedJob;
         public double LastCompletedPayout { get; private set; }
         public RepairJob PendingQuote => activeJob;
         public string AssignedEmployeeId => assignedEmployeeId;
-        public string BuildingId => buildingData != null ? buildingData.id : buildingId;
+        public string BuildingId => buildingId;
 
         /// <summary>Overrides the serialized buildingId at runtime (used when created procedurally).</summary>
         public void SetBuildingId(string id) { buildingId = id; }
@@ -89,6 +89,10 @@ namespace ElectronicsRepairTycoon.Buildings
                 ProgressionManager.Instance.OnWorkbenchUpgraded += OnWorkbenchUpgraded;
                 ProgressionManager.Instance.OnProgressionChanged += OnProgressionChanged;
             }
+            if (UpgradeManager.Instance != null)
+            {
+                UpgradeManager.Instance.OnUpgradesChanged += OnUpgradesChanged;
+            }
         }
 
         private void OnDestroy()
@@ -103,6 +107,10 @@ namespace ElectronicsRepairTycoon.Buildings
                 ProgressionManager.Instance.OnWorkbenchUpgraded -= OnWorkbenchUpgraded;
                 ProgressionManager.Instance.OnProgressionChanged -= OnProgressionChanged;
             }
+            if (UpgradeManager.Instance != null)
+            {
+                UpgradeManager.Instance.OnUpgradesChanged -= OnUpgradesChanged;
+            }
         }
 
         private void OnWorkbenchUpgraded(string benchId, int level)
@@ -115,6 +123,11 @@ namespace ElectronicsRepairTycoon.Buildings
             RefreshWorkbenchTier();
         }
 
+        private void OnUpgradesChanged()
+        {
+            speedModifierDirty = true;
+        }
+
         /// <summary>
         /// Re-resolves the bench tier (upgrade ladder level) from ProgressionManager.
         /// Called on Start, after save load, and whenever the bench is upgraded.
@@ -123,6 +136,7 @@ namespace ElectronicsRepairTycoon.Buildings
         {
             if (ProgressionManager.Instance != null)
                 workbenchTier = ProgressionManager.Instance.GetWorkbenchTier(BuildingId);
+            speedModifierDirty = true;
         }
 
         /// <summary>
@@ -153,36 +167,10 @@ namespace ElectronicsRepairTycoon.Buildings
                 return;
             }
 
-            // Calculate total speed multiplier
-            float totalSpeedModifier = 1.0f;
+            if (speedModifierDirty)
+                RefreshSpeedModifier();
 
-            // 1. Upgrade bonuses
-            if (UpgradeManager.Instance != null)
-            {
-                totalSpeedModifier += UpgradeManager.Instance.GetTotalSpeedBonus();
-            }
-
-            // 2. Assigned employee bonuses
-            if (EmployeeManager.Instance != null && !string.IsNullOrEmpty(assignedEmployeeId))
-            {
-                var emp = EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId);
-                if (emp != null)
-                {
-                    totalSpeedModifier += (emp.speedMultiplier - 1.0f);
-                }
-            }
-
-            // 3. Workbench tier bonus (upgraded benches repair faster)
-            if (workbenchTier != null)
-            {
-                totalSpeedModifier += (workbenchTier.speedMultiplier - 1.0f);
-            }
-
-            // Clamp speed so a negative or zero multiplier cannot halt or reverse progress.
-            totalSpeedModifier = Mathf.Max(0.1f, totalSpeedModifier);
-
-            // Progress the job
-            activeJob.remainingRepairTime -= deltaTime * totalSpeedModifier;
+            activeJob.remainingRepairTime -= deltaTime * cachedSpeedModifier;
             OnRepairProgressChanged?.Invoke(activeJob.baseRepairTime - activeJob.remainingRepairTime, activeJob.baseRepairTime);
 
             if (activeJob.remainingRepairTime <= 0)
@@ -388,7 +376,9 @@ namespace ElectronicsRepairTycoon.Buildings
         /// </summary>
         public void SetAssignedEmployee(string employeeId)
         {
+            if (assignedEmployeeId == employeeId) return;
             assignedEmployeeId = employeeId;
+            speedModifierDirty = true;
             OnWorkstationStateChanged?.Invoke(this);
         }
 
@@ -501,7 +491,28 @@ namespace ElectronicsRepairTycoon.Buildings
             completedJob = null;
             assignedEmployeeId = null;
             isUnlocked = true;
+            speedModifierDirty = true;
             OnWorkstationStateChanged?.Invoke(this);
+        }
+
+        private void RefreshSpeedModifier()
+        {
+            float totalSpeedModifier = 1f;
+            if (UpgradeManager.Instance != null)
+                totalSpeedModifier += UpgradeManager.Instance.GetTotalSpeedBonus();
+
+            if (EmployeeManager.Instance != null && !string.IsNullOrEmpty(assignedEmployeeId))
+            {
+                var employee = EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId);
+                if (employee != null)
+                    totalSpeedModifier += employee.speedMultiplier - 1f;
+            }
+
+            if (workbenchTier != null)
+                totalSpeedModifier += workbenchTier.speedMultiplier - 1f;
+
+            cachedSpeedModifier = Mathf.Max(0.1f, totalSpeedModifier);
+            speedModifierDirty = false;
         }
 
         #region Save/Load System (ISaveable)

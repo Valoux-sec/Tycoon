@@ -48,6 +48,9 @@ namespace ElectronicsRepairTycoon.Systems
 
         private readonly List<IntakeProcess> activeIntakes = new List<IntakeProcess>();
         private readonly List<CheckoutProcess> activeCheckouts = new List<CheckoutProcess>();
+        private readonly List<EmployeeData> idleEmployeeBuffer = new List<EmployeeData>();
+        private readonly List<Customer> intakeCandidateBuffer = new List<Customer>();
+        private readonly List<Customer> checkoutCandidateBuffer = new List<Customer>();
         private float phoneTimer = 0f;
 
         // Shared placeholder for the free-agent technician (avoids per-tick allocation).
@@ -201,11 +204,13 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (CustomerManager.Instance == null || EmployeeManager.Instance == null) return;
 
-            var idleEmployees = GetIdleIntakeEmployees();
-            if (idleEmployees.Count == 0) return;
+            idleEmployeeBuffer.Clear();
+            FillIdleIntakeEmployees(idleEmployeeBuffer);
+            if (idleEmployeeBuffer.Count == 0) return;
 
-            var candidates = GetIntakeCandidates();
-            if (candidates.Count == 0) return;
+            intakeCandidateBuffer.Clear();
+            FillIntakeCandidates(intakeCandidateBuffer);
+            if (intakeCandidateBuffer.Count == 0) return;
 
             // Cashiers only start an intake while a waiting seat is free (or a staffed
             // bench is idle as a stall breaker). Technicians doing their own intake are
@@ -219,19 +224,18 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             int assigned = 0;
-            foreach (var employee in idleEmployees)
+            foreach (var employee in idleEmployeeBuffer)
             {
-                if (assigned >= candidates.Count) break;
-                var candidate = candidates[assigned];
+                if (assigned >= intakeCandidateBuffer.Count) break;
+                var candidate = intakeCandidateBuffer[assigned];
                 assigned++;
                 if (candidate == null) continue;
                 StartIntake(employee, candidate);
             }
         }
 
-        private List<Customer> GetIntakeCandidates()
+        private void FillIntakeCandidates(List<Customer> result)
         {
-            var result = new List<Customer>();
             foreach (var cust in CustomerManager.Instance.GetActiveCustomers())
             {
                 if (cust == null || cust.isInIntake || cust.isIntakeComplete || cust.isCheckoutPending) continue;
@@ -239,7 +243,6 @@ namespace ElectronicsRepairTycoon.Systems
                 if (!ClientVisual.CustomersAtCounter.Contains(cust.id)) continue;
                 result.Add(cust);
             }
-            return result;
         }
 
         private void StartIntake(EmployeeData employee, Customer customer)
@@ -284,17 +287,19 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (CustomerManager.Instance == null || EmployeeManager.Instance == null) return;
 
-            var idleEmployees = GetIdleIntakeEmployees();
-            if (idleEmployees.Count == 0) return;
+            idleEmployeeBuffer.Clear();
+            FillIdleIntakeEmployees(idleEmployeeBuffer);
+            if (idleEmployeeBuffer.Count == 0) return;
 
-            var candidates = GetCheckoutCandidates();
-            if (candidates.Count == 0) return;
+            checkoutCandidateBuffer.Clear();
+            FillCheckoutCandidates(checkoutCandidateBuffer);
+            if (checkoutCandidateBuffer.Count == 0) return;
 
             int assigned = 0;
-            foreach (var employee in idleEmployees)
+            foreach (var employee in idleEmployeeBuffer)
             {
-                if (assigned >= candidates.Count) break;
-                var candidate = candidates[assigned];
+                if (assigned >= checkoutCandidateBuffer.Count) break;
+                var candidate = checkoutCandidateBuffer[assigned];
                 assigned++;
                 if (candidate == null) continue;
 
@@ -304,9 +309,8 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
-        private List<Customer> GetCheckoutCandidates()
+        private void FillCheckoutCandidates(List<Customer> result)
         {
-            var result = new List<Customer>();
             foreach (var cust in CustomerManager.Instance.GetActiveCustomers())
             {
                 if (cust == null || !cust.isCheckoutPending) continue;
@@ -314,7 +318,6 @@ namespace ElectronicsRepairTycoon.Systems
                 if (activeCheckouts.Exists(c => c.customerId == cust.id)) continue;
                 result.Add(cust);
             }
-            return result;
         }
 
         private void StartCheckout(EmployeeData employee, Customer customer, Building bench)
@@ -361,10 +364,9 @@ namespace ElectronicsRepairTycoon.Systems
         /// at least one exists, otherwise technicians whose assigned bench is idle. When
         /// nobody is hired at all, the free-agent placeholder tech runs the shop.
         /// </summary>
-        private List<EmployeeData> GetIdleIntakeEmployees()
+        private void FillIdleIntakeEmployees(List<EmployeeData> result)
         {
-            var result = new List<EmployeeData>();
-            if (EmployeeManager.Instance == null) return result;
+            if (EmployeeManager.Instance == null) return;
 
             if (IsIntakeRequired())
             {
@@ -374,7 +376,7 @@ namespace ElectronicsRepairTycoon.Systems
                     if (IsEmployeeBusy(emp.id)) continue;
                     result.Add(emp);
                 }
-                return result;
+                return;
             }
 
             var hired = EmployeeManager.Instance.GetHiredEmployees();
@@ -396,7 +398,7 @@ namespace ElectronicsRepairTycoon.Systems
                     if (!IsEmployeeBusy("free_agent"))
                         result.Add(cachedFreeAgent);
                 }
-                return result;
+                return;
             }
 
             foreach (var emp in hired)
@@ -409,20 +411,17 @@ namespace ElectronicsRepairTycoon.Systems
                 if (bench == null || !bench.IsUnlocked || bench.ActiveJob != null) continue;
                 result.Add(emp);
             }
-            return result;
         }
 
-        private List<EmployeeData> GetIdleCashiers()
+        private bool HasIdleCashier()
         {
-            var result = new List<EmployeeData>();
-            if (EmployeeManager.Instance == null) return result;
+            if (EmployeeManager.Instance == null) return false;
             foreach (var emp in EmployeeManager.Instance.GetHiredEmployees())
             {
                 if (emp == null || emp.roleType != EmployeeRoleType.Cashier) continue;
-                if (IsEmployeeBusy(emp.id)) continue;
-                result.Add(emp);
+                if (!IsEmployeeBusy(emp.id)) return true;
             }
-            return result;
+            return false;
         }
 
         /// <summary>
@@ -503,7 +502,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             // A phone call only brings a new customer when an idle cashier answers it.
             // CustomerManager applies the shared arrival cooldown as a second guard.
-            if (GetIdleCashiers().Count > 0)
+            if (HasIdleCashier())
             {
                 bool spawned = CustomerManager.Instance != null && CustomerManager.Instance.TrySpawnCustomer();
                 if (spawned)

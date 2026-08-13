@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -13,6 +14,7 @@ public static class VehiclePrefabBaker
     private const string PrefabDir = "Assets/Resources/Prefabs/Exterior";
     private const string MaterialDir = "Assets/Materials/Exterior";
     private const string ShowcaseScenePath = "Assets/Scenes/VehicleShowcase.unity";
+    private const string LayoutFile = "Assets/Resources/VehicleShowcaseLayout.json";
     private const string PackModelsDir = "Assets/Models/Vehicles";
     private const string PackPalettesDir = "Assets/Materials/Exterior/Palettes";
 
@@ -22,20 +24,23 @@ public static class VehiclePrefabBaker
         public string fbxPath;
         public string palettePath;
         public float targetLength;
+        public float headlightLocalX;
+        public float headlightLocalY;
+        public float headlightLocalZ;
     }
 
     private static readonly FbxDef[] FbxDefs =
     {
-        new FbxDef { model = "Car_1", fbxPath = PackModelsDir + "/Car 1.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f },
-        new FbxDef { model = "Car_2", fbxPath = PackModelsDir + "/Car 2.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 2.4f },
-        new FbxDef { model = "Car_3", fbxPath = PackModelsDir + "/Car 3.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 2.4f },
-        new FbxDef { model = "Car_4", fbxPath = PackModelsDir + "/Car 4.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 2.4f },
-        new FbxDef { model = "Car_5", fbxPath = PackModelsDir + "/Car 5.fbx", palettePath = PackPalettesDir + "/Palette_Silver.png", targetLength = 2.4f },
-        new FbxDef { model = "Car_6", fbxPath = PackModelsDir + "/Car 6.fbx", palettePath = PackPalettesDir + "/Palette_Purple.png", targetLength = 2.4f },
-        new FbxDef { model = "Policecar", fbxPath = PackModelsDir + "/Policecar.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f },
-        new FbxDef { model = "Truck_1", fbxPath = PackModelsDir + "/Truck 1.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 4.5f },
-        new FbxDef { model = "Truck_2", fbxPath = PackModelsDir + "/Truck 2.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 4.5f },
-        new FbxDef { model = "Bus_City", fbxPath = PackModelsDir + "/Bus.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 4.5f }
+        new FbxDef { model = "Car_1", fbxPath = PackModelsDir + "/Car 1.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f, headlightLocalX = 0.01965f, headlightLocalY = 0.00197f, headlightLocalZ = 0.00596f },
+        new FbxDef { model = "Car_2", fbxPath = PackModelsDir + "/Car 2.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 2.4f, headlightLocalX = 0.02519f, headlightLocalY = 0.00463f, headlightLocalZ = 0.00570f },
+        new FbxDef { model = "Car_3", fbxPath = PackModelsDir + "/Car 3.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 2.4f, headlightLocalX = 0.02190f, headlightLocalY = -0.00262f, headlightLocalZ = 0.00588f },
+        new FbxDef { model = "Car_4", fbxPath = PackModelsDir + "/Car 4.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 2.4f, headlightLocalX = 0.02297f, headlightLocalY = -0.00128f, headlightLocalZ = 0.00612f },
+        new FbxDef { model = "Car_5", fbxPath = PackModelsDir + "/Car 5.fbx", palettePath = PackPalettesDir + "/Palette_Silver.png", targetLength = 2.4f, headlightLocalX = 0.02401f, headlightLocalY = -0.00115f, headlightLocalZ = 0.00520f },
+        new FbxDef { model = "Car_6", fbxPath = PackModelsDir + "/Car 6.fbx", palettePath = PackPalettesDir + "/Palette_Purple.png", targetLength = 2.4f, headlightLocalX = 0.02194f, headlightLocalY = -0.00219f, headlightLocalZ = 0.00595f },
+        new FbxDef { model = "Policecar", fbxPath = PackModelsDir + "/Policecar.fbx", palettePath = PackPalettesDir + "/Palette_Blue.png", targetLength = 2.4f, headlightLocalX = 0.02043f, headlightLocalY = -0.00087f, headlightLocalZ = 0.00523f },
+        new FbxDef { model = "Truck_1", fbxPath = PackModelsDir + "/Truck 1.fbx", palettePath = PackPalettesDir + "/Palette_Red.png", targetLength = 4.5f, headlightLocalX = 0.04051f, headlightLocalY = -0.01195f, headlightLocalZ = 0.00952f },
+        new FbxDef { model = "Truck_2", fbxPath = PackModelsDir + "/Truck 2.fbx", palettePath = PackPalettesDir + "/Palette_Yellow.png", targetLength = 4.5f, headlightLocalX = 0.04186f, headlightLocalY = -0.00940f, headlightLocalZ = 0.00923f },
+        new FbxDef { model = "Bus_City", fbxPath = PackModelsDir + "/Bus.fbx", palettePath = PackPalettesDir + "/Palette_Green.png", targetLength = 4.5f, headlightLocalX = 0.05807f, headlightLocalY = -0.00750f, headlightLocalZ = 0.00803f }
     };
 
     private static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
@@ -130,7 +135,7 @@ public static class VehiclePrefabBaker
 
         AlignVehicleToWheels(modelRoot);
         WrapVehicleWheels(modelRoot);
-        AttachHeadlightsToFbxVehicle(root, def);
+        AttachHeadlightsToFbxVehicle(modelRoot, def);
 
         Bounds bounds = GetCombinedBounds(root);
         Debug.Log("[Dbg][Bake] " + def.model + " converti: size=" + bounds.size + " scaleFactor=" + scaleFactor +
@@ -138,32 +143,41 @@ public static class VehiclePrefabBaker
         return root;
     }
 
-    private static void AttachHeadlightsToFbxVehicle(GameObject root, FbxDef def)
+    private static void AttachHeadlightsToFbxVehicle(Transform modelRoot, FbxDef def)
     {
-        Bounds bounds = GetCombinedBounds(root);
-        float frontX = bounds.max.x - 0.05f;
-        float headlightY = Mathf.Max(bounds.min.y + 0.10f, bounds.min.y + bounds.size.y * 0.35f);
-        float sideOffset = bounds.size.z * 0.32f;
+        float sx = modelRoot.localScale.x;
+        float headlightScale = 1f / sx;
 
-        CreateFbxHeadlight(root.transform, "VehicleHeadlight_Left", new Vector3(frontX, headlightY, -sideOffset));
-        CreateFbxHeadlight(root.transform, "VehicleHeadlight_Right", new Vector3(frontX, headlightY, sideOffset));
+        Bounds bounds = GetCombinedBounds(modelRoot.gameObject);
+        float fallbackX = (bounds.max.x - 0.05f) / sx;
+        float fallbackY = Mathf.Max(bounds.min.y + 0.10f, bounds.min.y + bounds.size.y * 0.35f) / sx;
+        float fallbackZ = bounds.size.z * 0.32f / sx;
+
+        float lx = def.headlightLocalX != 0f ? def.headlightLocalX : fallbackX;
+        float ly = def.headlightLocalY != 0f ? def.headlightLocalY : fallbackY;
+        float lz = def.headlightLocalZ != 0f ? def.headlightLocalZ : fallbackZ;
+
+        CreateFbxHeadlight(modelRoot, "VehicleHeadlight_Left", new Vector3(lx, ly, -lz), headlightScale);
+        CreateFbxHeadlight(modelRoot, "VehicleHeadlight_Right", new Vector3(lx, ly, lz), headlightScale);
     }
 
-    private static void CreateFbxHeadlight(Transform parent, string name, Vector3 localPosition)
+    private static void CreateFbxHeadlight(Transform parent, string name, Vector3 localPosition, float localScale)
     {
         var lightObj = new GameObject(name);
         lightObj.transform.SetParent(parent, false);
         lightObj.transform.localPosition = localPosition;
         lightObj.transform.localRotation = Quaternion.Euler(10f, 90f, 0f);
+        lightObj.transform.localScale = Vector3.one * localScale;
 
         var light = lightObj.AddComponent<Light>();
         light.type = LightType.Spot;
-        light.range = 8.0f;
-        light.spotAngle = 48f;
-        light.innerSpotAngle = 28f;
-        light.intensity = 2.8f;
+        light.range = 13.0f;
+        light.spotAngle = 60f;
+        light.innerSpotAngle = 34f;
+        light.intensity = 4.5f;
         light.color = new Color(1f, 0.90f, 0.65f);
         light.shadows = LightShadows.None;
+        light.forceVisible = true;
         light.enabled = true;
     }
 
@@ -191,14 +205,12 @@ public static class VehiclePrefabBaker
         for (int i = 0; i < wheelRenderers.Count; i++)
         {
             var renderer = wheelRenderers[i];
-            wheelCenter += modelRoot.InverseTransformPoint(renderer.bounds.center);
-            wheelBottom = Mathf.Min(wheelBottom, modelRoot.InverseTransformPoint(new Vector3(
-                modelRoot.position.x, renderer.bounds.min.y, modelRoot.position.z)).y);
+            wheelCenter += renderer.bounds.center;
+            wheelBottom = Mathf.Min(wheelBottom, renderer.bounds.min.y);
         }
 
         wheelCenter /= wheelRenderers.Count;
-        Vector3 localOffset = new Vector3(-wheelCenter.x, -wheelBottom, -wheelCenter.z);
-        modelRoot.localPosition += modelRoot.localRotation * Vector3.Scale(localOffset, modelRoot.localScale);
+        modelRoot.localPosition = new Vector3(-wheelCenter.x, -wheelBottom, -wheelCenter.z);
     }
 
     private static void WrapVehicleWheels(Transform modelRoot)
@@ -522,7 +534,138 @@ public static class VehiclePrefabBaker
             camera.transform.rotation = Quaternion.Euler(12f, 0f, 0f);
         }
 
+        if (File.Exists(LayoutFile))
+        {
+            var layoutData = JsonUtility.FromJson<VehicleLayoutData>(File.ReadAllText(LayoutFile));
+            ApplyShowcaseLayout(layoutData);
+        }
+
         EditorSceneManager.SaveScene(scene, ShowcaseScenePath);
+    }
+
+    [MenuItem("Tools/Exterior/Enregistrer la mise en page (showcase)")]
+    public static void SaveShowcaseLayout()
+    {
+        var data = CaptureShowcaseLayout();
+        if (data.vehicles.Count == 0)
+        {
+            Debug.LogWarning("[Dbg][Bake] Aucun v\u00e9hicule du pool trouv\u00e9 dans la sc\u00e8ne active.");
+            return;
+        }
+
+        EnsureFolder("Assets/Resources");
+        File.WriteAllText(LayoutFile, JsonUtility.ToJson(data, true));
+        AssetDatabase.Refresh();
+        Debug.Log("[Dbg][Bake] Mise en page showcase enregistr\u00e9e (" + data.vehicles.Count
+            + " v\u00e9hicules) -> " + LayoutFile);
+    }
+
+    [MenuItem("Tools/Exterior/Restaurer la mise en page (showcase)")]
+    public static void RestoreShowcaseLayout()
+    {
+        if (!File.Exists(LayoutFile))
+        {
+            Debug.LogWarning("[Dbg][Bake] Aucune mise en page enregistr\u00e9e (" + LayoutFile + ").");
+            return;
+        }
+
+        var data = JsonUtility.FromJson<VehicleLayoutData>(File.ReadAllText(LayoutFile));
+        int count = ApplyShowcaseLayout(data);
+        if (count > 0)
+            EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+        Debug.Log("[Dbg][Bake] Mise en page restaur\u00e9e sur " + count + " v\u00e9hicules.");
+    }
+
+    private static VehicleLayoutData CaptureShowcaseLayout()
+    {
+        var data = new VehicleLayoutData();
+        foreach (var root in EditorSceneManager.GetActiveScene().GetRootGameObjects())
+        {
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+            {
+                string prefabPath = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(child.gameObject);
+                string model = GetPoolModel(prefabPath);
+                if (model == null || data.vehicles.Exists(e => e.model == model)) continue;
+
+                var instanceRoot = PrefabUtility.GetOutermostPrefabInstanceRoot(child.gameObject);
+                if (instanceRoot == null) continue;
+                if (child.gameObject != instanceRoot) continue;
+
+                Vector3 p = instanceRoot.transform.position;
+                var entry = new VehicleLayoutEntry { model = model, x = p.x, y = p.y, z = p.z };
+                var modelRoot = instanceRoot.transform.Find("VehicleModel");
+                entry.left = CaptureHeadlightLayout(modelRoot, "VehicleHeadlight_Left");
+                entry.right = CaptureHeadlightLayout(modelRoot, "VehicleHeadlight_Right");
+                data.vehicles.Add(entry);
+            }
+        }
+        return data;
+    }
+
+    private static VehicleHeadlightLayout CaptureHeadlightLayout(Transform modelRoot, string name)
+    {
+        if (modelRoot == null) return null;
+        var hl = modelRoot.Find(name);
+        if (hl == null) return null;
+        Vector3 p = hl.localPosition;
+        Vector3 r = hl.localEulerAngles;
+        return new VehicleHeadlightLayout
+        {
+            px = p.x, py = p.y, pz = p.z,
+            rx = r.x, ry = r.y, rz = r.z,
+            scale = hl.localScale.x
+        };
+    }
+
+    private static int ApplyShowcaseLayout(VehicleLayoutData data)
+    {
+        int applied = 0;
+        foreach (var root in EditorSceneManager.GetActiveScene().GetRootGameObjects())
+        {
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+            {
+                string prefabPath = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(child.gameObject);
+                string model = GetPoolModel(prefabPath);
+                if (model == null) continue;
+
+                var entry = data.vehicles.Find(e => e.model == model);
+                if (entry == null) continue;
+
+                var instanceRoot = PrefabUtility.GetOutermostPrefabInstanceRoot(child.gameObject);
+                if (instanceRoot == null) continue;
+                if (child.gameObject != instanceRoot) continue;
+
+                instanceRoot.transform.position = new Vector3(entry.x, entry.y, entry.z);
+                ApplyHeadlightLayoutToInstance(instanceRoot.transform, "VehicleHeadlight_Left", entry.left);
+                ApplyHeadlightLayoutToInstance(instanceRoot.transform, "VehicleHeadlight_Right", entry.right);
+                EditorUtility.SetDirty(instanceRoot);
+                applied++;
+            }
+        }
+        return applied;
+    }
+
+    private static void ApplyHeadlightLayoutToInstance(Transform instanceRoot, string name, VehicleHeadlightLayout layout)
+    {
+        if (instanceRoot == null || layout == null) return;
+        var model = instanceRoot.Find("VehicleModel");
+        var hl = model != null ? model.Find(name) : null;
+        if (hl == null) return;
+        hl.localPosition = new Vector3(layout.px, layout.py, layout.pz);
+        hl.localEulerAngles = new Vector3(layout.rx, layout.ry, layout.rz);
+        hl.localScale = Vector3.one * layout.scale;
+        EditorUtility.SetDirty(hl);
+    }
+
+    private static string GetPoolModel(string prefabPath)
+    {
+        if (string.IsNullOrEmpty(prefabPath)) return null;
+        foreach (var def in FbxDefs)
+        {
+            if (prefabPath == PrefabDir + "/" + def.model + ".prefab")
+                return def.model;
+        }
+        return null;
     }
 
     private static void EnsureFolder(string path)

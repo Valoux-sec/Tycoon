@@ -40,8 +40,6 @@ namespace ElectronicsRepairTycoon.Systems
 
         private Vector3 targetCameraPos; // Target position for smooth interpolation
         private float targetOrthoSize;   // Target orthographic size for smooth zoom
-        private bool interactionLocked;  // While true, pan/zoom/drag are disabled (inspection mode)
-
         private PointerEventData cachedPointerData;
         private List<RaycastResult> cachedRaycastResults;
 
@@ -78,16 +76,13 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (cam == null || !cam.orthographic) return;
 
-            if (!interactionLocked)
+            if (touchEnabled && Touch.activeTouches.Count > 0)
+                HandleTouch();
+            else if (mouse != null)
             {
-                if (touchEnabled && Touch.activeTouches.Count > 0)
-                    HandleTouch();
-                else if (mouse != null)
-                {
-                    HandleZoom();
-                    HandleDrag();
-                    HandleEdgeScroll();
-                }
+                HandleZoom();
+                HandleDrag();
+                HandleEdgeScroll();
             }
 
             transform.position = Vector3.SmoothDamp(transform.position, targetCameraPos, ref dragVelocity, dragSmoothTime);
@@ -297,16 +292,6 @@ namespace ElectronicsRepairTycoon.Systems
             Vector3 forward = Quaternion.Euler(tiltAngle, yawAngle, 0) * Vector3.forward;
             float drop = Mathf.Max(0.001f, -forward.y);
             return focus - forward * (height / drop);
-        }
-
-        /// <summary>
-        /// While locked, the camera ignores all pan/zoom/drag input. Used by the
-        /// inspection mode so the view stays framed on the improvement being previewed.
-        /// </summary>
-        public void SetInteractionLocked(bool locked)
-        {
-            interactionLocked = locked;
-            if (locked) isDragging = false;
         }
 
         /// <summary>
