@@ -441,7 +441,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             float panelWidth = Mathf.Min(760f, Mathf.Max(320f, canvasWidth - 32f - leftInset - rightInset));
 
             panelRect.anchoredPosition = new Vector2((leftInset - rightInset) * 0.5f, 24f + bottomInset);
-            panelRect.sizeDelta = new Vector2(panelWidth, 820f);
+            panelRect.sizeDelta = new Vector2(panelWidth, 700f);
             layoutInitialized = true;
         }
 
@@ -474,33 +474,33 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             panelRect.anchorMin = new Vector2(0.5f, 0f);
             panelRect.anchorMax = new Vector2(0.5f, 0f);
             panelRect.pivot = new Vector2(0.5f, 0f);
-            panelRect.sizeDelta = new Vector2(760f, 820f);
+            panelRect.sizeDelta = new Vector2(760f, 700f);
             panelRect.anchoredPosition = new Vector2(0f, 24f);
             panel.GetComponent<Image>().color = new Color(0.035f, 0.055f, 0.08f, 0.98f);
 
-            titleText = MakeLabel("Title", new Vector2(30f, 365f), new Vector2(560f, 42f), 28f, TextAlignmentOptions.Left);
-            themeText = MakeLabel("Theme", new Vector2(30f, 330f), new Vector2(560f, 26f), 13f, TextAlignmentOptions.Left);
+            titleText = MakeLabel("Title", new Vector2(-140f, 291f), new Vector2(420f, 44f), 28f, TextAlignmentOptions.Left);
+            themeText = MakeLabel("Theme", new Vector2(-140f, 253f), new Vector2(420f, 22f), 13f, TextAlignmentOptions.Left);
             themeText.color = new Color(0.35f, 0.72f, 0.9f);
-            statusText = MakeLabel("Status", new Vector2(30f, 294f), new Vector2(680f, 32f), 19f, TextAlignmentOptions.Left);
+            statusText = MakeLabel("Status", new Vector2(0f, 221f), new Vector2(700f, 28f), 19f, TextAlignmentOptions.Left);
             statusText.color = new Color(0.4f, 0.95f, 0.65f);
-            progressText = MakeLabel("Progress", new Vector2(30f, 258f), new Vector2(680f, 32f), 15f, TextAlignmentOptions.Left);
+            progressText = MakeLabel("Progress", new Vector2(0f, 191f), new Vector2(700f, 26f), 15f, TextAlignmentOptions.Left);
 
             CreateImprovementScroll();
 
-            nextHeaderText = MakeLabel("NextHeader", new Vector2(30f, -92f), new Vector2(680f, 26f), 13f, TextAlignmentOptions.Left);
+            nextHeaderText = MakeLabel("NextHeader", new Vector2(0f, -43f), new Vector2(700f, 22f), 13f, TextAlignmentOptions.Left);
             nextHeaderText.color = new Color(0.65f, 0.72f, 0.78f);
-            itemText = MakeLabel("Item", new Vector2(30f, -130f), new Vector2(680f, 48f), 18f, TextAlignmentOptions.Left);
-            priceText = MakeLabel("Price", new Vector2(30f, -178f), new Vector2(330f, 32f), 16f, TextAlignmentOptions.Left);
-            effectText = MakeLabel("Effect", new Vector2(370f, -178f), new Vector2(340f, 32f), 13f, TextAlignmentOptions.Right);
+            itemText = MakeLabel("Item", new Vector2(0f, -81f), new Vector2(700f, 44f), 18f, TextAlignmentOptions.Left);
+            priceText = MakeLabel("Price", new Vector2(-175f, -127f), new Vector2(350f, 28f), 16f, TextAlignmentOptions.Left);
+            effectText = MakeLabel("Effect", new Vector2(175f, -127f), new Vector2(350f, 28f), 13f, TextAlignmentOptions.Right);
             effectText.color = new Color(0.45f, 0.95f, 0.65f);
-            conditionsText = MakeLabel("Conditions", new Vector2(30f, -228f), new Vector2(680f, 72f), 13f, TextAlignmentOptions.Left);
-            feedbackText = MakeLabel("Feedback", new Vector2(30f, -285f), new Vector2(500f, 28f), 13f, TextAlignmentOptions.Left);
+            conditionsText = MakeLabel("Conditions", new Vector2(0f, -175f), new Vector2(700f, 60f), 13f, TextAlignmentOptions.Left);
+            feedbackText = MakeLabel("Feedback", new Vector2(0f, -213f), new Vector2(700f, 24f), 13f, TextAlignmentOptions.Left);
             feedbackText.color = new Color(1f, 0.75f, 0.35f);
 
-            actionButton = MakeButton("Action", new Vector2(30f, -350f), new Vector2(500f, 58f), new Color(0.12f, 0.6f, 0.35f), OnActionClicked);
+            actionButton = MakeButton("Action", new Vector2(0f, -285f), new Vector2(500f, 56f), new Color(0.12f, 0.6f, 0.35f), OnActionClicked);
             actionLabel = actionButton.GetComponentInChildren<TextMeshProUGUI>();
             actionLabel.fontSize = 18f;
-            MakeButton("Close", new Vector2(550f, 365f), new Vector2(160f, 40f), new Color(0.25f, 0.3f, 0.36f), OnCloseClicked).GetComponentInChildren<TextMeshProUGUI>().text = "FERMER";
+            MakeButton("Close", new Vector2(275f, 291f), new Vector2(150f, 40f), new Color(0.25f, 0.3f, 0.36f), OnCloseClicked).GetComponentInChildren<TextMeshProUGUI>().text = "FERMER";
         }
 
         private void CreateImprovementScroll()
@@ -511,8 +511,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             scrollRect.anchorMin = new Vector2(0.5f, 0.5f);
             scrollRect.anchorMax = new Vector2(0.5f, 0.5f);
             scrollRect.pivot = new Vector2(0.5f, 0.5f);
-            scrollRect.anchoredPosition = new Vector2(0f, 82f);
-            scrollRect.sizeDelta = new Vector2(700f, 250f);
+            scrollRect.anchoredPosition = new Vector2(0f, 71f);
+            scrollRect.sizeDelta = new Vector2(700f, 190f);
 
             var viewportObject = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
             viewportObject.transform.SetParent(scrollObject.transform, false);
@@ -562,6 +562,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             label.alignment = alignment;
             label.color = Color.white;
             label.textWrappingMode = TextWrappingModes.Normal;
+            label.raycastTarget = false;
             return label;
         }
 
@@ -580,6 +581,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             label.alignment = alignment;
             label.color = Color.white;
             label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.raycastTarget = false;
             return label;
         }
 
