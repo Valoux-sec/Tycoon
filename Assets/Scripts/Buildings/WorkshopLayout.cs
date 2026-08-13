@@ -27,9 +27,9 @@ namespace ElectronicsRepairTycoon.Buildings
         public Transform[] queuePositions;
 
         // Track which seat indices are currently occupied
-        private HashSet<int> occupiedSeats = new HashSet<int>();
-        private HashSet<int> occupiedQueue = new HashSet<int>();
-        private Dictionary<string, Transform> workbenchWorkPoints = new Dictionary<string, Transform>();
+        private readonly HashSet<int> occupiedSeats = new HashSet<int>();
+        private readonly HashSet<int> occupiedQueue = new HashSet<int>();
+        private readonly Dictionary<string, Transform> workbenchWorkPoints = new Dictionary<string, Transform>();
 
         private bool queueInitialized;
 
@@ -41,6 +41,12 @@ namespace ElectronicsRepairTycoon.Buildings
                 return;
             }
             Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+                Instance = null;
         }
 
         private void Update()

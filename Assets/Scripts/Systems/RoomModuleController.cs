@@ -46,15 +46,18 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void OnDestroy()
         {
-            if (progression != null)
-            {
-                progression.OnRoomsChanged -= ApplyRooms;
-                progression.OnRoomProgressChanged -= ApplyRoomBuilds;
-                progression.OnShopLevelChanged -= OnShopLevelChanged;
-            }
+            UnsubscribeProgression();
             ReleaseAllGeneratedMaterials();
             if (Instance == this)
                 Instance = null;
+        }
+
+        private void UnsubscribeProgression()
+        {
+            if (progression == null) return;
+            progression.OnRoomsChanged -= ApplyRooms;
+            progression.OnRoomProgressChanged -= ApplyRoomBuilds;
+            progression.OnShopLevelChanged -= OnShopLevelChanged;
         }
 
         public void Initialize()
@@ -620,17 +623,17 @@ namespace ElectronicsRepairTycoon.Systems
             bool bottomOpen = HasUnlockedNeighbour(definition, Vector3.back);
             bool topOpen = HasUnlockedNeighbour(definition, Vector3.forward);
 
-            CreateWall(parent, "LeftWall", new Vector3(-halfWidth - WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), leftOpen, true, definition);
-            CreateWall(parent, "RightWall", new Vector3(halfWidth + WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), rightOpen, true, definition);
-            CreateWall(parent, "BottomWall", new Vector3(0f, WallHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), bottomOpen, false, definition);
-            CreateWall(parent, "TopWall", new Vector3(0f, WallHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), topOpen, false, definition);
+            CreateWall(parent, "LeftWall", new Vector3(-halfWidth - WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), leftOpen, true);
+            CreateWall(parent, "RightWall", new Vector3(halfWidth + WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), rightOpen, true);
+            CreateWall(parent, "BottomWall", new Vector3(0f, WallHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), bottomOpen, false);
+            CreateWall(parent, "TopWall", new Vector3(0f, WallHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), topOpen, false);
             CreateBaseboard(parent, "LeftBaseboard", new Vector3(-halfWidth - WallThickness * 0.5f, BaseboardHeight * 0.5f, 0f), new Vector3(BaseboardThickness, BaseboardHeight, definition.size.z + WallThickness * 2f), leftOpen, true);
             CreateBaseboard(parent, "RightBaseboard", new Vector3(halfWidth + WallThickness * 0.5f, BaseboardHeight * 0.5f, 0f), new Vector3(BaseboardThickness, BaseboardHeight, definition.size.z + WallThickness * 2f), rightOpen, true);
             CreateBaseboard(parent, "BottomBaseboard", new Vector3(0f, BaseboardHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), bottomOpen, false);
             CreateBaseboard(parent, "TopBaseboard", new Vector3(0f, BaseboardHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), topOpen, false);
         }
 
-        private void CreateWall(Transform parent, string name, Vector3 center, Vector3 fullScale, bool opening, bool vertical, RoomDefinition definition)
+        private void CreateWall(Transform parent, string name, Vector3 center, Vector3 fullScale, bool opening, bool vertical)
         {
             if (!opening)
             {
@@ -1205,6 +1208,7 @@ namespace ElectronicsRepairTycoon.Systems
         public void CreateEditorPreview()
         {
             var previewContent = ProgressionContent.CreateDefault();
+            UnsubscribeProgression();
             progression = null;
             RemoveLegacyWorkbenchPoints();
             roomDefinitions = previewContent.rooms;

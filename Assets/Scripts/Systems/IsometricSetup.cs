@@ -34,13 +34,8 @@ namespace ElectronicsRepairTycoon.Systems
         private const float WorkbenchAccessOffset = 0.9f;
         private const float WorkbenchHorizontalOffset = 0.5f;
 
-        private float roomWidth = BaseRoomWidth;
-        private float roomDepth = BaseRoomDepth;
-
-        public Vector2 CurrentRoomSize => new Vector2(roomWidth, roomDepth);
-
-        private float RightInteriorX => roomWidth - BaseRoomWidth * 0.5f;
-        private float BackInteriorZ => roomDepth - BaseRoomDepth * 0.5f;
+        private float RightInteriorX => BaseRoomWidth * 0.5f;
+        private float BackInteriorZ => BaseRoomDepth * 0.5f;
 
         private bool environmentCreated = false;
         private bool setupDone = false;
@@ -48,6 +43,11 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void Awake()
         {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
             Instance = this;
         }
 
@@ -72,7 +72,6 @@ namespace ElectronicsRepairTycoon.Systems
             if (setupDone) return;
             setupDone = true;
 
-            ApplyRoomSize(new Vector3(BaseRoomWidth, WallHeight, BaseRoomDepth));
             SetupCamera();
             SetupLighting();
             ConvertTo3DPositions();
@@ -160,14 +159,14 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void ConvertTo3DPositions()
         {
-            MoveObject("Floor", Vector3.zero, new Vector3(roomWidth, 1f, roomDepth));
-            MoveObject("LeftWall", new Vector3(-BaseRoomWidth * 0.5f - WallThickness * 0.5f, WallHeight * 0.5f, 0), new Vector3(WallThickness, WallHeight, roomDepth + WallThickness * 2f));
-            MoveObject("RightWall", new Vector3(roomWidth - BaseRoomWidth * 0.5f + WallThickness * 0.5f, WallHeight * 0.5f, 0), new Vector3(WallThickness, WallHeight, roomDepth + WallThickness * 2f));
-            MoveObject("TopWall", new Vector3((roomWidth - BaseRoomWidth) * 0.5f, WallHeight * 0.5f, roomDepth - BaseRoomDepth * 0.5f + WallThickness * 0.5f), new Vector3(roomWidth, WallHeight, WallThickness));
-            MoveObject("BottomWall", new Vector3((roomWidth - BaseRoomWidth) * 0.5f, WallHeight * 0.5f, -BaseRoomDepth * 0.5f - WallThickness * 0.5f), new Vector3(roomWidth, WallHeight, WallThickness));
+            MoveObject("Floor", Vector3.zero, new Vector3(BaseRoomWidth, 1f, BaseRoomDepth));
+            MoveObject("LeftWall", new Vector3(-BaseRoomWidth * 0.5f - WallThickness * 0.5f, WallHeight * 0.5f, 0), new Vector3(WallThickness, WallHeight, BaseRoomDepth + WallThickness * 2f));
+            MoveObject("RightWall", new Vector3(BaseRoomWidth * 0.5f + WallThickness * 0.5f, WallHeight * 0.5f, 0), new Vector3(WallThickness, WallHeight, BaseRoomDepth + WallThickness * 2f));
+            MoveObject("TopWall", new Vector3(0f, WallHeight * 0.5f, BaseRoomDepth * 0.5f + WallThickness * 0.5f), new Vector3(BaseRoomWidth, WallHeight, WallThickness));
+            MoveObject("BottomWall", new Vector3(0f, WallHeight * 0.5f, -BaseRoomDepth * 0.5f - WallThickness * 0.5f), new Vector3(BaseRoomWidth, WallHeight, WallThickness));
 
             MoveObject("EntranceDoor", new Vector3(0, 1.1f, -BaseRoomDepth * 0.5f - WallThickness * 0.5f), new Vector3(1.2f, 2.2f, 0.12f));
-            MoveObject("ExitDoor", new Vector3((roomWidth - BaseRoomWidth) * 0.5f, 1.1f, roomDepth - BaseRoomDepth * 0.5f + WallThickness * 0.5f), new Vector3(1.2f, 2.2f, 0.12f));
+            MoveObject("ExitDoor", new Vector3(0f, 1.1f, BaseRoomDepth * 0.5f + WallThickness * 0.5f), new Vector3(1.2f, 2.2f, 0.12f));
 
             MoveObject("CounterDesk", new Vector3(-3, 0, 1), Vector3.one);
             MoveObject("CashRegister", new Vector3(-3, 0.39f, 1.15f), Vector3.one);
@@ -347,7 +346,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             SetDefaultWorkshopPoint(layout.entrancePoint, new Vector3(0f, 0f, -BaseRoomDepth * 0.5f - 0.5f));
             SetDefaultWorkshopPoint(layout.counterPoint, new Vector3(-3f, 0f, 0.2f));
-            SetDefaultWorkshopPoint(layout.exitPoint, new Vector3((roomWidth - BaseRoomWidth) * 0.5f, 0f, roomDepth - BaseRoomDepth * 0.5f + 0.5f));
+            SetDefaultWorkshopPoint(layout.exitPoint, new Vector3(0f, 0f, BaseRoomDepth * 0.5f + 0.5f));
             SetDefaultWorkshopPoint(layout.repairBenchPoint, GetWorkbenchPosition("bench_1") + new Vector3(0f, 0f, -WorkbenchAccessOffset));
 
             if (layout.waitingSeats != null && layout.waitingSeats.Length >= 3)
@@ -382,7 +381,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             floor.transform.position = GetRoomCenter() + Vector3.down * 0.05f;
-            floor.transform.localScale = new Vector3(roomWidth, 0.1f, roomDepth);
+            floor.transform.localScale = new Vector3(BaseRoomWidth, 0.1f, BaseRoomDepth);
             var floorRenderer = floor.GetComponent<MeshRenderer>();
             if (floorRenderer.sharedMaterial == null)
             {
@@ -397,14 +396,14 @@ namespace ElectronicsRepairTycoon.Systems
                 grid = GameObject.CreatePrimitive(PrimitiveType.Quad);
             grid.name = "FloorGrid";
             grid.transform.position = GetRoomCenter() + Vector3.up * 0.01f;
-            grid.transform.localScale = new Vector3(roomWidth, roomDepth, 1);
+            grid.transform.localScale = new Vector3(BaseRoomWidth, BaseRoomDepth, 1);
             grid.transform.rotation = Quaternion.Euler(90, 0, 0);
             var gridRenderer = grid.GetComponent<MeshRenderer>();
             if (gridRenderer.sharedMaterial == null)
             {
                 var gridMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 gridMat.color = new Color(0.15f, 0.15f, 0.17f);
-                gridMat.mainTextureScale = new Vector2(roomWidth, roomDepth);
+                gridMat.mainTextureScale = new Vector2(BaseRoomWidth, BaseRoomDepth);
                 gridRenderer.sharedMaterial = gridMat;
             }
         }
@@ -413,17 +412,17 @@ namespace ElectronicsRepairTycoon.Systems
         {
             float wallY = WallHeight * 0.5f;
             float leftWallX = -BaseRoomWidth * 0.5f - WallThickness * 0.5f;
-            float rightWallX = roomWidth - BaseRoomWidth * 0.5f + WallThickness * 0.5f;
-            float wallZ = roomDepth - BaseRoomDepth * 0.5f + WallThickness * 0.5f;
+            float rightWallX = BaseRoomWidth * 0.5f + WallThickness * 0.5f;
+            float wallZ = BaseRoomDepth * 0.5f + WallThickness * 0.5f;
             float bottomWallZ = -BaseRoomDepth * 0.5f - WallThickness * 0.5f;
-            float sideLength = roomDepth + WallThickness * 2f;
-            float roomCenterX = (roomWidth - BaseRoomWidth) * 0.5f;
+            float sideLength = BaseRoomDepth + WallThickness * 2f;
+            float roomCenterX = 0f;
 
-            float roomCenterZ = (roomDepth - BaseRoomDepth) * 0.5f;
+            float roomCenterZ = 0f;
             CreateWallBox("Wall_Left", new Vector3(leftWallX, wallY, roomCenterZ), new Vector3(WallThickness, WallHeight, sideLength));
             CreateWallBox("Wall_Right", new Vector3(rightWallX, wallY, roomCenterZ), new Vector3(WallThickness, WallHeight, sideLength));
-            CreateWallBox("Wall_Top", new Vector3(roomCenterX, wallY, wallZ), new Vector3(roomWidth, WallHeight, WallThickness));
-            CreateWallBox("Wall_Bottom", new Vector3(roomCenterX, wallY, bottomWallZ), new Vector3(roomWidth, WallHeight, WallThickness));
+            CreateWallBox("Wall_Top", new Vector3(roomCenterX, wallY, wallZ), new Vector3(BaseRoomWidth, WallHeight, WallThickness));
+            CreateWallBox("Wall_Bottom", new Vector3(roomCenterX, wallY, bottomWallZ), new Vector3(BaseRoomWidth, WallHeight, WallThickness));
             CreateWallTrim("Wall_Left");
             CreateWallTrim("Wall_Right");
             CreateWallTrim("Wall_Top");
@@ -433,8 +432,8 @@ namespace ElectronicsRepairTycoon.Systems
             float baseboardThickness = WallThickness + 0.05f;
             CreateWallBox("Baseboard_Left", new Vector3(leftWallX, baseboardY, roomCenterZ), new Vector3(baseboardThickness, 0.15f, sideLength + 0.1f));
             CreateWallBox("Baseboard_Right", new Vector3(rightWallX, baseboardY, roomCenterZ), new Vector3(baseboardThickness, 0.15f, sideLength + 0.1f));
-            CreateWallBox("Baseboard_Top", new Vector3(roomCenterX, baseboardY, wallZ), new Vector3(roomWidth + 0.1f, 0.15f, baseboardThickness));
-            CreateWallBox("Baseboard_Bottom", new Vector3(roomCenterX, baseboardY, bottomWallZ), new Vector3(roomWidth + 0.1f, 0.15f, baseboardThickness));
+            CreateWallBox("Baseboard_Top", new Vector3(roomCenterX, baseboardY, wallZ), new Vector3(BaseRoomWidth + 0.1f, 0.15f, baseboardThickness));
+            CreateWallBox("Baseboard_Bottom", new Vector3(roomCenterX, baseboardY, bottomWallZ), new Vector3(BaseRoomWidth + 0.1f, 0.15f, baseboardThickness));
         }
 
         private void CreateWallBox(string name, Vector3 pos, Vector3 scale)
@@ -547,32 +546,6 @@ namespace ElectronicsRepairTycoon.Systems
             if (mf != null) DestroyForCurrentMode(mf);
             var collider = go.GetComponent<Collider>();
             if (collider != null) DestroyForCurrentMode(collider);
-        }
-
-        public void ApplyRoomSize(Vector3 requestedSize)
-        {
-            float newWidth = BaseRoomWidth;
-            float newDepth = BaseRoomDepth;
-            bool changed = !Mathf.Approximately(roomWidth, newWidth) || !Mathf.Approximately(roomDepth, newDepth);
-            roomWidth = newWidth;
-            roomDepth = newDepth;
-
-            if (!changed) return;
-
-            if (!environmentCreated)
-            {
-                ConvertTo3DPositions();
-                return;
-            }
-
-            UpdateFloorGeometry();
-            CreateWalls();
-            UpdateRoomBoundaryWaypoints();
-            ApplyCameraFraming();
-
-            var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
-            if (bridge != null)
-                bridge.ResyncAll();
         }
 
         public bool TryGetWorkbenchPosition(string benchId, out Vector3 position)
@@ -765,30 +738,12 @@ namespace ElectronicsRepairTycoon.Systems
             if (persistentVisual != null)
                 return persistentVisual.transform;
             var bench = FindWorkbench(benchId);
-            if (bench != null)
-                return bench.transform;
-            return null;
-        }
-
-        /// <summary>
-        /// Position of the VISIBLE bench (the child BenchModel), which is the ground truth the
-        /// player sees. Falls back to the container root when no model exists, then to the grid.
-        /// </summary>
-        public Vector3 ResolveWorkbenchVisualPosition(string benchId)
-        {
-            var tracked = ResolveWorkbenchTransform(benchId);
-            if (tracked == null)
-                return GetWorkbenchPosition(benchId);
-            var model = tracked.Find("BenchModel");
-            if (model != null)
-                return model.position;
-            return tracked.position;
+            return bench != null ? bench.transform : null;
         }
 
         private int GetWorkbenchColumnCount()
         {
-            if (roomWidth < 22f) return 2;
-            return 3;
+            return 2;
         }
 
         private Bounds GetPresentationBounds()
@@ -829,34 +784,6 @@ namespace ElectronicsRepairTycoon.Systems
             var controller = cam.GetComponent<CameraController>();
             if (controller != null)
                 controller.FocusOn(GetRoomCenter(), CalculateCameraSize());
-        }
-
-        private void UpdateFloorGeometry()
-        {
-            var floor = GameObject.Find("Floor3D");
-            if (floor != null)
-            {
-                floor.transform.position = GetRoomCenter() + Vector3.down * 0.05f;
-                floor.transform.localScale = new Vector3(roomWidth, 0.1f, roomDepth);
-            }
-
-            var grid = GameObject.Find("FloorGrid");
-            if (grid != null)
-            {
-                grid.transform.position = GetRoomCenter() + Vector3.up * 0.01f;
-                grid.transform.localScale = new Vector3(roomWidth, roomDepth, 1f);
-                var renderer = grid.GetComponent<MeshRenderer>();
-                var material = renderer != null ? renderer.sharedMaterial : null;
-                if (material != null)
-                    material.mainTextureScale = new Vector2(roomWidth, roomDepth);
-            }
-        }
-
-        private void UpdateRoomBoundaryWaypoints()
-        {
-            var layout = WorkshopLayout.Instance;
-            if (layout == null) return;
-
         }
 
         private void CreateFurniture()
@@ -1106,8 +1033,6 @@ namespace ElectronicsRepairTycoon.Systems
 
         public void CreateEditorPreview()
         {
-            roomWidth = BaseRoomWidth;
-            roomDepth = BaseRoomDepth;
             ConvertTo3DPositions();
             CreateFloor();
             CreateWalls();
@@ -1115,13 +1040,19 @@ namespace ElectronicsRepairTycoon.Systems
 
             var environment = GameObject.Find("WorkshopEnvironment");
             if (environment == null) environment = gameObject;
-            CreateEditorWorkbenchSlots(environment.transform);
-            CreateEditorWorkshopPoints();
+            var content = ProgressionContent.CreateDefault();
+            CreateEditorWorkbenchSlots(environment.transform, content);
+            CreateEditorWorkshopPoints(content);
             CreateCounter();
             CreateRegister();
             CreateSeats();
-            CreateEditorFunctionalVisuals(environment.transform);
+            CreateEditorFunctionalVisuals(environment.transform, content);
             MarkPersistentSceneObjects();
+#if UNITY_EDITOR
+            DestroyImmediate(content);
+#else
+            Destroy(content);
+#endif
         }
 
         private void MarkPersistentSceneObjects()
@@ -1155,7 +1086,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
-        private void CreateEditorWorkbenchSlots(Transform parent)
+        private void CreateEditorWorkbenchSlots(Transform parent, ProgressionContent content)
         {
             string[] ids = { "bench_1", "bench_2", "bench_3", "bench_4", "bench_5", "bench_6", "bench_7", "bench_8", "bench_9", "bench_10", "bench_11", "bench_12" };
             for (int i = 0; i < ids.Length; i++)
@@ -1171,10 +1102,10 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     root = new GameObject($"Workbench_{ids[i]}");
                     root.transform.SetParent(parent, true);
-                    root.transform.position = GetEditorWorkbenchPosition(i);
+                    root.transform.position = GetEditorWorkbenchPosition(i, content);
                 }
 
-                root.transform.position = GetEditorWorkbenchPosition(i);
+                root.transform.position = GetEditorWorkbenchPosition(i, content);
                 root.transform.localScale = Vector3.one;
 
                 var marker = root.GetComponent<PersistentWorkbenchVisual>();
@@ -1190,15 +1121,13 @@ namespace ElectronicsRepairTycoon.Systems
                     icon.transform.localPosition = new Vector3(0, 0.45f, 0);
                 }
 
-                var content = ProgressionContent.CreateDefault();
-                if (content.workbenchTiers.Count > 0)
+                if (content != null && content.workbenchTiers.Count > 0)
                     ModelGenerator.ApplyBenchTierColor(root, content.workbenchTiers[content.workbenchTiers.Count - 1].tierColor);
             }
         }
 
-        private Vector3 GetEditorWorkbenchPosition(int slotIndex)
+        private Vector3 GetEditorWorkbenchPosition(int slotIndex, ProgressionContent content)
         {
-            var content = ProgressionContent.CreateDefault();
             string benchId = $"bench_{slotIndex + 1}";
             var slot = content.workbenchSlots.Find(candidate => candidate != null && candidate.id == benchId);
             RoomDefinition room = null;
@@ -1216,18 +1145,12 @@ namespace ElectronicsRepairTycoon.Systems
                 if (room != null) break;
             }
 
-            Vector3 position = room != null && slot != null
+            return room != null && slot != null
                 ? room.position + slot.placementPosition
                 : new Vector3(3.5f, 0f, 0.8f);
-#if UNITY_EDITOR
-            DestroyImmediate(content);
-#else
-            Destroy(content);
-#endif
-            return position;
         }
 
-        private void CreateEditorWorkshopPoints()
+        private void CreateEditorWorkshopPoints(ProgressionContent content)
         {
             var layout = FindAnyObjectByType<WorkshopLayout>();
             if (layout == null) return;
@@ -1239,7 +1162,7 @@ namespace ElectronicsRepairTycoon.Systems
             InitializeEditorPoint(layout.entrancePoint, "ClientEntrancePoint", new Vector3(0f, 0f, -4.5f));
             InitializeEditorPoint(layout.counterPoint, "CounterPoint", new Vector3(-3f, 0f, 0.2f));
             InitializeEditorPoint(layout.exitPoint, "ClientExitLegacyPoint", new Vector3(0f, 0f, 10.5f));
-            InitializeEditorPoint(layout.repairBenchPoint, "BenchWorkPoint_bench_1", GetEditorWorkbenchPosition(0) + new Vector3(0f, 0f, -WorkbenchAccessOffset));
+            InitializeEditorPoint(layout.repairBenchPoint, "BenchWorkPoint_bench_1", GetEditorWorkbenchPosition(0, content) + new Vector3(0f, 0f, -WorkbenchAccessOffset));
 
             if (layout.waitingSeats != null)
             {
@@ -1276,7 +1199,7 @@ namespace ElectronicsRepairTycoon.Systems
                 if (benchIds[i] == "bench_1" && layout.repairBenchPoint != null)
                     continue;
 
-                Vector3 workPosition = GetEditorWorkbenchPosition(i) + new Vector3(0f, 0f, -WorkbenchAccessOffset);
+                Vector3 workPosition = GetEditorWorkbenchPosition(i, content) + new Vector3(0f, 0f, -WorkbenchAccessOffset);
                 EnsureEditorPoint(layout.transform, $"BenchWorkPoint_{benchIds[i]}", workPosition);
             }
         }
@@ -1313,7 +1236,7 @@ namespace ElectronicsRepairTycoon.Systems
             AddPointMarker(point, pointId);
         }
 
-        private void CreateEditorFunctionalVisuals(Transform parent)
+        private void CreateEditorFunctionalVisuals(Transform parent, ProgressionContent content)
         {
             var visuals = parent.Find("WorkshopFunctionalVisuals");
             if (visuals == null)
@@ -1323,7 +1246,6 @@ namespace ElectronicsRepairTycoon.Systems
                 visuals = go.transform;
             }
 
-            var content = ProgressionContent.CreateDefault();
             foreach (var machine in content.machines)
             {
                 if (FindPersistentVisual($"Machine_{machine.id}") == null)

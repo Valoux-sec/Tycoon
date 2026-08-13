@@ -20,7 +20,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private const float InnerSidewalkCenterZ = -4.25f;
         private const float OuterSidewalkCenterZ = -12.66f;
         private const float OuterDecorZ = -13.75f;
-        private const float AnnexCenterZ = -14.20f;
         private const float ExteriorGroundCenterZ = -9.40f;
         private const float ExteriorGroundDepth = 16.00f;
         private const float ForwardLaneNearZ = -5.65f;
@@ -104,7 +103,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
 
             BuildGroundAndRoad();
-            BuildAnnexBuildings();
             BuildStreetFurniture();
             BuildTraffic();
             BuildPedestrians();
@@ -157,9 +155,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             if (visualRoot == null) return;
 
-            EnsureAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, AnnexCenterZ), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
-            EnsureAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, AnnexCenterZ), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
-
+            RemoveRemovedExteriorContent();
             EnsureTrafficVehicles();
 
             if (visualRoot.Find("Pedestrian_A") == null)
@@ -467,8 +463,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private void BuildAdditionalStreetDecor()
         {
             EnsureTycoonStreetPresentation();
-            // Les arbres sont plantÃ©s hors de l'empreinte des bÃ¢timents annexes
-            // (x -17.65..-13.15 et 13.15..17.65) pour que leurs couronnes ne chevauchent jamais les faÃ§ades.
             EnsureTree("DecorTree_Left", new Vector3(-11.4f, 0f, OuterDecorZ), new Color(0.18f, 0.42f, 0.22f));
             EnsureTree("DecorTree_Right", new Vector3(11.4f, 0f, OuterDecorZ), new Color(0.22f, 0.48f, 0.24f));
             EnsureTree("DecorTree_OuterLeft", new Vector3(-4.8f, 0f, OuterDecorZ), new Color(0.24f, 0.50f, 0.27f));
@@ -479,11 +473,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             EnsureBush("DecorBush_CenterR", new Vector3(2.6f, 0f, OuterDecorZ), new Color(0.24f, 0.52f, 0.26f));
             EnsureBush("DecorBush_MidL", new Vector3(-8.0f, 0f, OuterDecorZ), new Color(0.17f, 0.40f, 0.22f));
             EnsureBush("DecorBush_MidR", new Vector3(8.0f, 0f, OuterDecorZ), new Color(0.22f, 0.48f, 0.25f));
-            EnsureBush("DecorBush_AnnexL", new Vector3(-13.6f, 0f, OuterDecorZ), new Color(0.19f, 0.44f, 0.23f));
-            EnsureBush("DecorBush_AnnexR", new Vector3(13.6f, 0f, OuterDecorZ), new Color(0.21f, 0.47f, 0.24f));
             EnsureParkingMarkings();
             EnsureTrafficLights();
-            EnsureBusStop();
             EnsureStreetAccessories();
         }
 
@@ -697,20 +688,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateCube("Green", signal.transform, new Vector3(0f, 1.93f, -0.12f), new Vector3(0.14f, 0.14f, 0.035f), new Color(0.12f, 0.78f, 0.28f));
         }
 
-        private void EnsureBusStop()
-        {
-            var stop = visualRoot.Find("BusStop");
-            if (stop == null)
-            {
-                CreateBusStop();
-                return;
-            }
-
-            stop.localPosition = new Vector3(-9.2f, 0f, OuterSidewalkCenterZ);
-            if (stop.Find("BenchSeat") == null)
-                CreateBusStopDetails(stop);
-        }
-
         private void EnsureStreetAccessories()
         {
             var leftBin = visualRoot.Find("StreetBin_Left");
@@ -761,6 +738,15 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateCube("Slot", mailbox.transform, new Vector3(0f, 0.92f, 0.13f), new Vector3(0.18f, 0.045f, 0.015f), dark);
             CreateCube("Dome", mailbox.transform, new Vector3(0f, 0.99f, 0f), new Vector3(0.34f, 0.05f, 0.26f), yellow);
             CreateCube("DomeTop", mailbox.transform, new Vector3(0f, 1.04f, 0f), new Vector3(0.22f, 0.06f, 0.18f), dark);
+        }
+
+        private void RemoveRemovedExteriorContent()
+        {
+            DestroyExteriorObject("Annex_Cafe");
+            DestroyExteriorObject("Annex_Bookshop");
+            DestroyExteriorObject("BusStop");
+            DestroyExteriorObject("DecorBush_AnnexL");
+            DestroyExteriorObject("DecorBush_AnnexR");
         }
 
         private void RemoveParkBench()
@@ -907,29 +893,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             CreateCube("BushTip", bush, new Vector3(0.14f, 0.56f, -0.06f), new Vector3(0.34f, 0.20f, 0.28f), Color.Lerp(highlight, Color.white, 0.10f));
         }
 
-        private void CreateBusStop()
-        {
-            var stop = new GameObject("BusStop");
-            stop.transform.SetParent(visualRoot, false);
-            stop.transform.localPosition = new Vector3(-9.2f, 0f, OuterSidewalkCenterZ);
-            var frameColor = new Color(0.12f, 0.16f, 0.20f);
-            var glassColor = new Color(0.24f, 0.52f, 0.62f);
-            CreateCube("BackPanel", stop.transform, new Vector3(0f, 1.15f, 0.20f), new Vector3(2.70f, 1.80f, 0.08f), glassColor);
-            CreateCube("Roof", stop.transform, new Vector3(0f, 2.12f, 0f), new Vector3(2.95f, 0.12f, 0.72f), frameColor);
-            for (int side = -1; side <= 1; side += 2)
-                CreateCube("Post_" + side, stop.transform, new Vector3(side * 1.25f, 1.05f, 0f), new Vector3(0.10f, 2.05f, 0.10f), frameColor);
-            CreateCube("StopPanel", stop.transform, new Vector3(0f, 1.82f, 0.28f), new Vector3(0.46f, 0.42f, 0.05f), new Color(0.92f, 0.72f, 0.22f));
-            CreateBusStopDetails(stop.transform);
-        }
-
-        private void CreateBusStopDetails(Transform stop)
-        {
-            CreateCube("BenchSeat", stop, new Vector3(0f, 0.45f, 0.12f), new Vector3(1.80f, 0.08f, 0.38f), new Color(0.42f, 0.24f, 0.12f));
-            CreateCube("BenchBack", stop, new Vector3(0f, 0.78f, 0.26f), new Vector3(1.80f, 0.58f, 0.08f), new Color(0.30f, 0.18f, 0.10f));
-            CreateCube("Timetable", stop, new Vector3(-0.92f, 1.22f, 0.27f), new Vector3(0.34f, 0.72f, 0.05f), new Color(0.92f, 0.86f, 0.66f));
-            CreateCube("StopBin", stop, new Vector3(1.10f, 0.38f, 0.08f), new Vector3(0.28f, 0.76f, 0.28f), new Color(0.14f, 0.17f, 0.18f));
-        }
-
         private void CreateStreetSign()
         {
             var sign = new GameObject("StreetSign");
@@ -957,69 +920,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (target == null) return;
 
             target.localPosition = position;
-        }
-
-        private void BuildAnnexBuildings()
-        {
-            CreateAnnexBuilding("Annex_Cafe", new Vector3(-15.4f, 0f, AnnexCenterZ), new Color(0.62f, 0.24f, 0.18f), new Color(0.95f, 0.68f, 0.28f), new Color(0.16f, 0.10f, 0.08f));
-            CreateAnnexBuilding("Annex_Bookshop", new Vector3(15.3f, 0f, AnnexCenterZ), new Color(0.18f, 0.34f, 0.52f), new Color(0.86f, 0.78f, 0.48f), new Color(0.08f, 0.12f, 0.18f));
-        }
-
-        private void EnsureAnnexBuilding(string name, Vector3 position, Color facadeColor, Color accentColor, Color trimColor)
-        {
-            var annex = visualRoot.Find(name);
-            if (annex == null)
-            {
-                CreateAnnexBuilding(name, position, facadeColor, accentColor, trimColor);
-                return;
-            }
-
-            annex.localPosition = position;
-        }
-
-        private void CreateAnnexBuilding(string name, Vector3 position, Color facadeColor, Color accentColor, Color trimColor)
-        {
-            var building = new GameObject(name);
-            building.transform.SetParent(visualRoot, false);
-            building.transform.localPosition = position;
-
-            CreateCube("Foundation", building.transform, new Vector3(0f, 0.16f, 0f), new Vector3(4.5f, 0.32f, 1.65f), trimColor);
-            CreateCube("Facade", building.transform, new Vector3(0f, 1.45f, 0f), new Vector3(4.2f, 2.55f, 1.45f), facadeColor);
-            CreateCube("FacadeBand", building.transform, new Vector3(0f, 2.30f, 0.73f), new Vector3(4.25f, 0.14f, 0.06f), accentColor);
-            CreateCube("Roof", building.transform, new Vector3(0f, 2.85f, 0f), new Vector3(4.55f, 0.26f, 1.72f), trimColor);
-            CreateCube("RoofCap", building.transform, new Vector3(0f, 3.03f, 0f), new Vector3(4.25f, 0.10f, 1.50f), accentColor);
-            CreateCube("Sign", building.transform, new Vector3(0f, 2.48f, 0.77f), new Vector3(2.00f, 0.42f, 0.08f), accentColor);
-            CreateCube("SignTrim", building.transform, new Vector3(0f, 2.48f, 0.82f), new Vector3(2.16f, 0.07f, 0.03f), trimColor);
-            CreateCube("Door", building.transform, new Vector3(0f, 0.90f, 0.74f), new Vector3(0.72f, 1.48f, 0.08f), trimColor);
-            CreateCube("DoorGlass", building.transform, new Vector3(0f, 1.15f, 0.79f), new Vector3(0.48f, 0.72f, 0.025f), new Color(0.20f, 0.55f, 0.64f));
-            CreateCube("DoorHandle", building.transform, new Vector3(0.23f, 0.86f, 0.84f), new Vector3(0.05f, 0.10f, 0.025f), accentColor);
-
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float x = side * 1.28f;
-                CreateCube("EmissiveWindow_" + side, building.transform, new Vector3(x, 1.55f, 0.74f), new Vector3(0.90f, 0.76f, 0.07f), new Color(0.17f, 0.52f, 0.68f));
-                CreateCube("WindowTop_" + side, building.transform, new Vector3(x, 1.98f, 0.80f), new Vector3(1.02f, 0.07f, 0.03f), accentColor);
-                CreateCube("WindowBottom_" + side, building.transform, new Vector3(x, 1.12f, 0.80f), new Vector3(1.02f, 0.07f, 0.03f), accentColor);
-                CreateCube("WindowVertical_" + side, building.transform, new Vector3(x, 1.55f, 0.80f), new Vector3(0.06f, 0.82f, 0.03f), accentColor);
-                CreateCube("WindowMullion_" + side, building.transform, new Vector3(x, 1.55f, 0.80f), new Vector3(0.82f, 0.05f, 0.03f), accentColor);
-            }
-
-            CreateCube("Awning", building.transform, new Vector3(0f, 1.02f, 0.98f), new Vector3(4.35f, 0.12f, 0.48f), accentColor);
-            CreateCube("AwningTrim", building.transform, new Vector3(0f, 0.94f, 1.20f), new Vector3(4.25f, 0.10f, 0.05f), trimColor);
-            for (int side = -1; side <= 1; side += 2)
-                CreateCube("AwningPost_" + side, building.transform, new Vector3(side * 1.90f, 0.58f, 1.12f), new Vector3(0.08f, 0.80f, 0.08f), trimColor);
-
-            for (int side = -1; side <= 1; side += 2)
-            {
-                CreateCube("Planter_" + side, building.transform, new Vector3(side * 1.74f, 0.40f, 0.98f), new Vector3(0.58f, 0.28f, 0.32f), trimColor);
-                CreateCube("Plant_" + side, building.transform, new Vector3(side * 1.74f, 0.75f, 0.98f), new Vector3(0.28f, 0.52f, 0.24f), new Color(0.20f, 0.56f, 0.27f));
-            }
-
-            CreateCube("Fascia", building.transform, new Vector3(0f, 2.74f, 0.73f), new Vector3(4.30f, 0.12f, 0.05f), accentColor);
-            CreateCube("Chimney", building.transform, new Vector3(-1.35f, 3.18f, -0.30f), new Vector3(0.46f, 0.56f, 0.46f), trimColor);
-            CreateCube("ChimneyCap", building.transform, new Vector3(-1.35f, 3.50f, -0.30f), new Vector3(0.56f, 0.08f, 0.56f), accentColor);
-            CreateCube("AcUnit", building.transform, new Vector3(1.35f, 3.24f, -0.30f), new Vector3(0.62f, 0.28f, 0.50f), new Color(0.42f, 0.44f, 0.43f));
-            CreateCube("AcUnitFan", building.transform, new Vector3(1.35f, 3.24f, -0.065f), new Vector3(0.34f, 0.12f, 0.03f), new Color(0.20f, 0.22f, 0.22f));
         }
 
         private void BuildStreetFurniture()
@@ -1134,6 +1034,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 var instance = Object.Instantiate(prefab, root);
                 instance.name = modelName;
                 RealignVehicleModel(root, instance.transform);
+                ApplyVehicleHeadlightsFromLayout(instance.transform, modelName);
                 return;
             }
 
@@ -1188,6 +1089,59 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             model.localPosition += localOffset;
             Debug.Log("[Dbg][Exterior] " + instance.name + " realign roues: bounds=" + bounds.size
                 + " pivots=" + pivots.Count + " -> model local=" + model.localPosition);
+        }
+
+        private static VehicleLayoutData cachedVehicleLayout;
+
+        private static VehicleLayoutData GetVehicleLayoutData()
+        {
+            if (cachedVehicleLayout != null) return cachedVehicleLayout;
+            var asset = Resources.Load<TextAsset>("VehicleShowcaseLayout");
+            if (asset == null)
+            {
+                cachedVehicleLayout = new VehicleLayoutData();
+                return cachedVehicleLayout;
+            }
+
+            try
+            {
+                cachedVehicleLayout = JsonUtility.FromJson<VehicleLayoutData>(asset.text);
+            }
+            catch
+            {
+                cachedVehicleLayout = new VehicleLayoutData();
+            }
+            return cachedVehicleLayout;
+        }
+
+        private void ApplyVehicleHeadlightsFromLayout(Transform instance, string modelName)
+        {
+            var layout = GetVehicleLayoutData();
+            if (layout == null || layout.vehicles == null) return;
+
+            VehicleLayoutEntry entry = null;
+            foreach (var e in layout.vehicles)
+            {
+                if (e != null && e.model == modelName)
+                {
+                    entry = e;
+                    break;
+                }
+            }
+            if (entry == null) return;
+
+            var model = instance.Find("VehicleModel");
+            if (model == null) return;
+            ApplyHeadlightTransform(model.Find("VehicleHeadlight_Left"), entry.left);
+            ApplyHeadlightTransform(model.Find("VehicleHeadlight_Right"), entry.right);
+        }
+
+        private static void ApplyHeadlightTransform(Transform hl, VehicleHeadlightLayout layout)
+        {
+            if (hl == null || layout == null) return;
+            hl.localPosition = new Vector3(layout.px, layout.py, layout.pz);
+            hl.localEulerAngles = new Vector3(layout.rx, layout.ry, layout.rz);
+            hl.localScale = Vector3.one * layout.scale;
         }
 
         private static Bounds GetCombinedBounds(Transform root)
