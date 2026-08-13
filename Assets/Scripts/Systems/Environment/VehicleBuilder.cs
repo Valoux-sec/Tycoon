@@ -299,7 +299,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var bulb = CreateCube(name, vehicle, localPosition, lensScale, lensColor, mat);
             var bulbRenderer = bulb.GetComponent<MeshRenderer>();
             if (bulbRenderer != null)
-                SetLightMaterial(bulbRenderer, lensColor, front ? Color.black : new Color(0.18f, 0.015f, 0.01f));
+                SetLightMaterial(bulbRenderer, lensColor, front ? new Color(4.2f, 3.2f, 1.15f, 1f) : new Color(1.8f, 0.15f, 0.10f, 1f));
 
             CreateCube(name + "_Housing", vehicle, localPosition + new Vector3(front ? -0.015f : 0.015f, 0f, 0f),
                 front ? new Vector3(0.07f, 0.15f, 0.27f) : new Vector3(0.055f, 0.13f, 0.24f),
@@ -571,8 +571,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 var material = renderer.material;
                 if (material.HasProperty("_EmissionColor"))
                 {
-                    material.SetColor("_EmissionColor", Color.black);
-                    material.DisableKeyword("_EMISSION");
+                    material.SetColor("_EmissionColor", new Color(4.2f, 3.2f, 1.15f, 1f));
+                    material.EnableKeyword("_EMISSION");
                 }
             }
 
