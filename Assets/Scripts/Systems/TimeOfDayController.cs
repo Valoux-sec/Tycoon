@@ -210,6 +210,7 @@ namespace ElectronicsRepairTycoon.Systems
         private void ApplyVehicleHeadlightVisual(TimeOfDayMode mode)
         {
             bool lit = mode != TimeOfDayMode.Day;
+            Color emissionColor = lit ? new Color(6.0f, 5.0f, 2.0f, 1f) : Color.black;
             for (int i = vehicleHeadlightBulbs.Count - 1; i >= 0; i--)
             {
                 var renderer = vehicleHeadlightBulbs[i];
@@ -219,14 +220,19 @@ namespace ElectronicsRepairTycoon.Systems
                     continue;
                 }
 
-                var material = renderer.material;
-                if (material == null) continue;
-                bool hasEmissionMap = material.HasProperty("_EmissionMap") && material.GetTexture("_EmissionMap") != null;
-                if (!hasEmissionMap)
-                    material.color = lit ? new Color(1f, 0.92f, 0.62f) : new Color(1f, 0.86f, 0.45f);
-                if (!material.HasProperty("_EmissionColor")) continue;
-                material.SetColor("_EmissionColor", lit ? new Color(4.2f, 3.2f, 1.15f, 1f) : Color.black);
-                SetEmissionKeyword(material, lit);
+                var materials = Application.isPlaying ? renderer.materials : renderer.sharedMaterials;
+                if (materials == null) continue;
+
+                foreach (var material in materials)
+                {
+                    if (material == null) continue;
+                    bool hasEmissionMap = material.HasProperty("_EmissionMap") && material.GetTexture("_EmissionMap") != null;
+                    if (!hasEmissionMap)
+                        material.color = lit ? new Color(1f, 0.92f, 0.62f) : new Color(1f, 0.86f, 0.45f);
+                    if (!material.HasProperty("_EmissionColor")) continue;
+                    material.SetColor("_EmissionColor", emissionColor);
+                    SetEmissionKeyword(material, lit);
+                }
             }
         }
 
@@ -238,6 +244,10 @@ namespace ElectronicsRepairTycoon.Systems
                 material.EnableKeyword("_EMISSION");
             else
                 material.DisableKeyword("_EMISSION");
+
+            var localKw = new LocalKeyword(material.shader, "_EMISSION");
+            if (localKw.isValid)
+                material.SetKeyword(localKw, enabled);
         }
 
         private void ApplyWindowVisual(TimeOfDayMode mode)
@@ -252,7 +262,7 @@ namespace ElectronicsRepairTycoon.Systems
                     continue;
                 }
 
-                var material = renderer.material;
+                var material = Application.isPlaying ? renderer.material : renderer.sharedMaterial;
                 if (material == null) continue;
                 material.color = lit ? new Color(1f, 0.74f, 0.34f) : new Color(0.17f, 0.52f, 0.68f);
                 if (!material.HasProperty("_EmissionColor")) continue;
@@ -272,7 +282,7 @@ namespace ElectronicsRepairTycoon.Systems
                     continue;
                 }
 
-                var material = renderer.material;
+                var material = Application.isPlaying ? renderer.material : renderer.sharedMaterial;
                 if (material == null) continue;
                 bool lit = mode != TimeOfDayMode.Day;
                 Color baseColor = lit ? new Color(1f, 0.76f, 0.30f) : new Color(0.93f, 0.78f, 0.39f);

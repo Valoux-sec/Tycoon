@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using ElectronicsRepairTycoon.Utils;
@@ -226,23 +226,28 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void RegisterExistingVehicleHeadlights()
         {
-            var timeOfDay = ResolveTimeOfDayController();
-            if (timeOfDay == null || visualRoot == null) return;
+            if (visualRoot == null) return;
+            RegisterVehicleHeadlightsForObject(visualRoot.gameObject);
+        }
 
-            foreach (var light in visualRoot.GetComponentsInChildren<Light>(true))
+        public void RegisterVehicleHeadlightsForObject(GameObject vehicleRoot)
+        {
+            var timeOfDay = ResolveTimeOfDayController();
+            if (timeOfDay == null || vehicleRoot == null) return;
+
+            foreach (var light in vehicleRoot.GetComponentsInChildren<Light>(true))
             {
                 if (!light.name.StartsWith("VehicleHeadlight_")) continue;
 
                 var bulb = light.transform.parent != null
                     ? light.transform.parent.GetComponent<Renderer>()
                     : null;
-                if (bulb == null) continue;
 
                 light.enabled = timeOfDay.CurrentMode != TimeOfDayMode.Day;
                 timeOfDay.RegisterVehicleHeadlight(light, bulb);
             }
 
-            foreach (var renderer in visualRoot.GetComponentsInChildren<Renderer>(true))
+            foreach (var renderer in vehicleRoot.GetComponentsInChildren<Renderer>(true))
             {
                 var material = renderer != null ? renderer.sharedMaterial : null;
                 var emissionMap = material != null && material.HasProperty("_EmissionMap")
@@ -1115,6 +1120,9 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var mover = root.AddComponent<ExteriorTrafficVehicle>();
             mover.Configure(lane.speed, lane.direction, RoadMinX, RoadMaxX, lane.laneZ, VehicleModelLengths[modelIndex]);
             mover.OnWrap += () => SwapTrafficModel(root.transform, laneIndex);
+
+            RegisterVehicleHeadlightsForObject(root);
+            ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
         }
 
         private void AttachTrafficModel(Transform root, int modelIndex)
@@ -1215,6 +1223,9 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 mover.SetVehicleLength(VehicleModelLengths[laneModelIndex[laneIndex]]);
                 mover.RefreshWheelCache();
             }
+
+            RegisterVehicleHeadlightsForObject(root.gameObject);
+            ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
         }
 
         private VehicleType ResolveFallbackType(string modelName)
