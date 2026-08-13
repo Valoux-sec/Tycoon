@@ -33,14 +33,22 @@ namespace ElectronicsRepairTycoon.Systems
         /// </summary>
         public void RegisterBench(Building bench)
         {
-            if (bench == null || registeredBenches.Contains(bench)) return;
-            registeredBenches.Add(bench);
-            bench.OnRepairCompleted += OnRepairComplete;
+            if (bench == null) return;
+            if (registeredBenches.Add(bench))
+                bench.OnRepairCompleted += OnRepairComplete;
 
-            var fx = new GameObject($"FX_{bench.name}");
-            fx.transform.SetParent(bench.transform);
-            fx.transform.localPosition = new Vector3(0, 0.5f, 0);
-            var handler = fx.AddComponent<BenchFX>();
+            var fx = bench.transform.Find($"FX_{bench.name}");
+            if (fx == null)
+            {
+                var fxObject = new GameObject($"FX_{bench.name}");
+                fxObject.transform.SetParent(bench.transform);
+                fxObject.transform.localPosition = new Vector3(0f, 0.5f, 0f);
+                fx = fxObject.transform;
+            }
+
+            var handler = fx.GetComponent<BenchFX>();
+            if (handler == null)
+                handler = fx.gameObject.AddComponent<BenchFX>();
             handler.bench = bench;
         }
 
@@ -95,7 +103,10 @@ namespace ElectronicsRepairTycoon.Systems
                 var star = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 star.transform.position = position + Random.insideUnitSphere * 0.3f;
                 star.transform.localScale = Vector3.one * 0.05f;
-                star.GetComponent<MeshRenderer>().material = GetStarMaterial();
+                var starCollider = star.GetComponent<Collider>();
+                if (starCollider != null)
+                    starCollider.enabled = false;
+                star.GetComponent<MeshRenderer>().sharedMaterial = GetStarMaterial();
                 Destroy(star, 1f);
             }
         }
@@ -152,7 +163,10 @@ namespace ElectronicsRepairTycoon.Systems
                 Random.Range(-0.1f, 0.1f)
             );
             spark.transform.localScale = Vector3.one * 0.03f;
-            spark.GetComponent<MeshRenderer>().material = GetSparkMaterial();
+            var sparkCollider = spark.GetComponent<Collider>();
+            if (sparkCollider != null)
+                sparkCollider.enabled = false;
+            spark.GetComponent<MeshRenderer>().sharedMaterial = GetSparkMaterial();
             Destroy(spark, 0.4f);
         }
     }

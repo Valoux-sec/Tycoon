@@ -46,15 +46,18 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void OnDestroy()
         {
-            if (progression != null)
-            {
-                progression.OnRoomsChanged -= ApplyRooms;
-                progression.OnRoomProgressChanged -= ApplyRoomBuilds;
-                progression.OnShopLevelChanged -= OnShopLevelChanged;
-            }
+            UnsubscribeProgression();
             ReleaseAllGeneratedMaterials();
             if (Instance == this)
                 Instance = null;
+        }
+
+        private void UnsubscribeProgression()
+        {
+            if (progression == null) return;
+            progression.OnRoomsChanged -= ApplyRooms;
+            progression.OnRoomProgressChanged -= ApplyRoomBuilds;
+            progression.OnShopLevelChanged -= OnShopLevelChanged;
         }
 
         public void Initialize()
@@ -172,6 +175,8 @@ namespace ElectronicsRepairTycoon.Systems
             if (prefab != null) prefab.gameObject.SetActive(active);
             var contents = root.Find("RoomContents");
             if (contents != null) contents.gameObject.SetActive(active);
+            var outdoorGeometry = root.Find("OutdoorGeometry");
+            if (outdoorGeometry != null) outdoorGeometry.gameObject.SetActive(active);
         }
 
         private void ApplySceneRoomReferences(RoomModule module, RoomDefinition definition)
@@ -559,6 +564,14 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void EnsureRoomGeometry(Transform root, RoomDefinition definition)
         {
+            if (definition.isExteriorModule)
+            {
+                EnsureExteriorModuleGeometry(root, definition);
+                EnsureRoomPoint(root, "RoomEntryPoint", definition.entryPoint);
+                EnsureRoomPoint(root, "RoomExitPoint", definition.exitPoint);
+                return;
+            }
+
             if (definition.prefab != null)
             {
                 if (root.Find("RoomPrefab") == null)
@@ -595,6 +608,51 @@ namespace ElectronicsRepairTycoon.Systems
             EnsureRoomPoint(root, "RoomExitPoint", definition.exitPoint);
         }
 
+        private void EnsureExteriorModuleGeometry(Transform root, RoomDefinition definition)
+        {
+            var geometry = root.Find("OutdoorGeometry");
+            if (geometry != null)
+            {
+                geometry.gameObject.SetActive(true);
+                return;
+            }
+
+            var geometryObject = new GameObject("OutdoorGeometry");
+            geometryObject.transform.SetParent(root, false);
+            geometry = geometryObject.transform;
+
+            CreateProp(geometry, "OutdoorSurface", new Vector3(0f, -0.05f, 0f),
+                new Vector3(definition.size.x, 0.1f, definition.size.z), definition.floorColor);
+
+            if (definition.id == "parking_part_1" || definition.id == "parking_part_2")
+            {
+                CreateProp(geometry, "ParkingLine_Left", new Vector3(-1.82f, 0.015f, 0f),
+                    new Vector3(0.06f, 0.025f, 4.55f), Color.white);
+                CreateProp(geometry, "ParkingLine_Right", new Vector3(1.82f, 0.015f, 0f),
+                    new Vector3(0.06f, 0.025f, 4.55f), Color.white);
+                CreateProp(geometry, "ParkingStop", new Vector3(0f, 0.025f, 2.12f),
+                    new Vector3(3.65f, 0.04f, 0.08f), definition.accentColor);
+                CreateProp(geometry, "ParkingSignPost", new Vector3(-1.35f, 0.55f, 1.8f),
+                    new Vector3(0.08f, 1.1f, 0.08f), new Color(0.18f, 0.2f, 0.22f));
+                CreateProp(geometry, "ParkingSign", new Vector3(-1.35f, 1.15f, 1.8f),
+                    new Vector3(0.65f, 0.42f, 0.08f), definition.accentColor);
+                return;
+            }
+
+            CreateProp(geometry, "DeliveryDock", new Vector3(0f, 0.14f, 1.65f),
+                new Vector3(6.8f, 0.28f, 0.55f), new Color(0.25f, 0.28f, 0.32f));
+            CreateProp(geometry, "DeliveryStripe_Left", new Vector3(-3.25f, 0.02f, -0.2f),
+                new Vector3(0.08f, 0.03f, 3.5f), definition.accentColor);
+            CreateProp(geometry, "DeliveryStripe_Right", new Vector3(3.25f, 0.02f, -0.2f),
+                new Vector3(0.08f, 0.03f, 3.5f), definition.accentColor);
+            CreateProp(geometry, "DeliveryStripe_Back", new Vector3(0f, 0.02f, -1.95f),
+                new Vector3(6.5f, 0.03f, 0.08f), definition.accentColor);
+            CreateProp(geometry, "DeliverySignPost", new Vector3(2.7f, 0.65f, 1.15f),
+                new Vector3(0.08f, 1.3f, 0.08f), new Color(0.18f, 0.2f, 0.22f));
+            CreateProp(geometry, "DeliverySign", new Vector3(2.7f, 1.35f, 1.15f),
+                new Vector3(1.15f, 0.5f, 0.08f), definition.accentColor);
+        }
+
         private void CreateFloor(Transform parent, RoomDefinition definition)
         {
             var floor = parent.Find("Floor");
@@ -620,17 +678,17 @@ namespace ElectronicsRepairTycoon.Systems
             bool bottomOpen = HasUnlockedNeighbour(definition, Vector3.back);
             bool topOpen = HasUnlockedNeighbour(definition, Vector3.forward);
 
-            CreateWall(parent, "LeftWall", new Vector3(-halfWidth - WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), leftOpen, true, definition);
-            CreateWall(parent, "RightWall", new Vector3(halfWidth + WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), rightOpen, true, definition);
-            CreateWall(parent, "BottomWall", new Vector3(0f, WallHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), bottomOpen, false, definition);
-            CreateWall(parent, "TopWall", new Vector3(0f, WallHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), topOpen, false, definition);
+            CreateWall(parent, "LeftWall", new Vector3(-halfWidth - WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), leftOpen, true);
+            CreateWall(parent, "RightWall", new Vector3(halfWidth + WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), rightOpen, true);
+            CreateWall(parent, "BottomWall", new Vector3(0f, WallHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), bottomOpen, false);
+            CreateWall(parent, "TopWall", new Vector3(0f, WallHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), topOpen, false);
             CreateBaseboard(parent, "LeftBaseboard", new Vector3(-halfWidth - WallThickness * 0.5f, BaseboardHeight * 0.5f, 0f), new Vector3(BaseboardThickness, BaseboardHeight, definition.size.z + WallThickness * 2f), leftOpen, true);
             CreateBaseboard(parent, "RightBaseboard", new Vector3(halfWidth + WallThickness * 0.5f, BaseboardHeight * 0.5f, 0f), new Vector3(BaseboardThickness, BaseboardHeight, definition.size.z + WallThickness * 2f), rightOpen, true);
             CreateBaseboard(parent, "BottomBaseboard", new Vector3(0f, BaseboardHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), bottomOpen, false);
             CreateBaseboard(parent, "TopBaseboard", new Vector3(0f, BaseboardHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), topOpen, false);
         }
 
-        private void CreateWall(Transform parent, string name, Vector3 center, Vector3 fullScale, bool opening, bool vertical, RoomDefinition definition)
+        private void CreateWall(Transform parent, string name, Vector3 center, Vector3 fullScale, bool opening, bool vertical)
         {
             if (!opening)
             {
@@ -1153,7 +1211,12 @@ namespace ElectronicsRepairTycoon.Systems
             if (roomDefinitions == null) return bounds;
             foreach (var room in roomDefinitions)
             {
-                if (room == null || !IsRoomDefinitionUnlocked(room)) continue;
+                if (room == null) continue;
+                bool unlocked = IsRoomDefinitionUnlocked(room);
+                bool exteriorPreviewAvailable = room.isExteriorModule
+                    && progression != null
+                    && progression.IsRoomAvailable(room.id);
+                if (!unlocked && !exteriorPreviewAvailable) continue;
                 Vector3 size = room.size;
                 size.y = Mathf.Max(0.1f, size.y);
                 var roomBounds = new Bounds(GetRoomWorldPosition(room), size);
@@ -1205,6 +1268,7 @@ namespace ElectronicsRepairTycoon.Systems
         public void CreateEditorPreview()
         {
             var previewContent = ProgressionContent.CreateDefault();
+            UnsubscribeProgression();
             progression = null;
             RemoveLegacyWorkbenchPoints();
             roomDefinitions = previewContent.rooms;

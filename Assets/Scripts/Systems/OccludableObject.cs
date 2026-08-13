@@ -136,31 +136,27 @@ namespace ElectronicsRepairTycoon.Systems
         {
             var c = bounds.center;
             var e = bounds.extents;
-            Vector3[] corners = new Vector3[8];
-            corners[0] = c + new Vector3(-e.x, -e.y, -e.z);
-            corners[1] = c + new Vector3(e.x, -e.y, -e.z);
-            corners[2] = c + new Vector3(-e.x, e.y, -e.z);
-            corners[3] = c + new Vector3(e.x, e.y, -e.z);
-            corners[4] = c + new Vector3(-e.x, -e.y, e.z);
-            corners[5] = c + new Vector3(e.x, -e.y, e.z);
-            corners[6] = c + new Vector3(-e.x, e.y, e.z);
-            corners[7] = c + new Vector3(e.x, e.y, e.z);
-
             float minX = float.MaxValue;
             float minY = float.MaxValue;
             float maxX = float.MinValue;
             float maxY = float.MinValue;
             bool anyInFront = false;
 
-            for (int i = 0; i < corners.Length; i++)
+            for (int x = -1; x <= 1; x += 2)
             {
-                Vector3 screenPoint = camera.WorldToScreenPoint(corners[i]);
-                if (screenPoint.z < 0f) continue;
-                anyInFront = true;
-                minX = Mathf.Min(minX, screenPoint.x);
-                minY = Mathf.Min(minY, screenPoint.y);
-                maxX = Mathf.Max(maxX, screenPoint.x);
-                maxY = Mathf.Max(maxY, screenPoint.y);
+                for (int y = -1; y <= 1; y += 2)
+                {
+                    for (int z = -1; z <= 1; z += 2)
+                    {
+                        Vector3 screenPoint = camera.WorldToScreenPoint(c + new Vector3(e.x * x, e.y * y, e.z * z));
+                        if (screenPoint.z < 0f) continue;
+                        anyInFront = true;
+                        minX = Mathf.Min(minX, screenPoint.x);
+                        minY = Mathf.Min(minY, screenPoint.y);
+                        maxX = Mathf.Max(maxX, screenPoint.x);
+                        maxY = Mathf.Max(maxY, screenPoint.y);
+                    }
+                }
             }
 
             return anyInFront

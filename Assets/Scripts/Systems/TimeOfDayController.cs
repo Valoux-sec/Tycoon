@@ -21,6 +21,11 @@ namespace ElectronicsRepairTycoon.Systems
         private readonly List<Light> vehicleHeadlights = new List<Light>();
         private readonly List<Renderer> vehicleHeadlightBulbs = new List<Renderer>();
         private readonly List<Renderer> windowLights = new List<Renderer>();
+        private const float VehicleHeadlightRange = 7f;
+        private const float VehicleHeadlightSpotAngle = 50f;
+        private const float VehicleHeadlightInnerSpotAngle = 30f;
+        private const float VehicleHeadlightIntensity = 2.4f;
+
         private Light mainLight;
         private Light fillLight;
 
@@ -101,10 +106,26 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (headlight == null) return;
 
+            headlight.type = LightType.Spot;
+            headlight.range = VehicleHeadlightRange;
+            headlight.spotAngle = VehicleHeadlightSpotAngle;
+            headlight.innerSpotAngle = VehicleHeadlightInnerSpotAngle;
+            headlight.intensity = VehicleHeadlightIntensity;
+            headlight.shadows = LightShadows.None;
+            headlight.renderMode = LightRenderMode.ForcePixel;
+
             if (!vehicleHeadlights.Contains(headlight))
                 vehicleHeadlights.Add(headlight);
             RegisterVehicleHeadlightBulb(bulb);
-            headlight.enabled = CurrentMode != TimeOfDayMode.Day;
+            SetHeadlightState(headlight, CurrentMode != TimeOfDayMode.Day);
+        }
+
+        private void SetHeadlightState(Light headlight, bool enabled)
+        {
+            if (headlight == null || headlight.enabled == enabled) return;
+            headlight.enabled = enabled;
+            Debug.Log("[Dbg][Light] " + headlight.gameObject.name + " -> "
+                + (enabled ? "ON" : "OFF") + " (mode " + CurrentMode + ")");
         }
 
         public void RegisterVehicleHeadlightBulb(Renderer bulb)
@@ -182,7 +203,7 @@ namespace ElectronicsRepairTycoon.Systems
                 if (vehicleHeadlights[i] == null)
                     vehicleHeadlights.RemoveAt(i);
                 else
-                    vehicleHeadlights[i].enabled = CurrentMode != TimeOfDayMode.Day;
+                    SetHeadlightState(vehicleHeadlights[i], CurrentMode != TimeOfDayMode.Day);
             }
 
             ApplyBulbVisual(CurrentMode);

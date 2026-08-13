@@ -92,6 +92,7 @@ namespace ElectronicsRepairTycoon.Systems
             var exterior = GetComponent<ElectronicsRepairTycoon.Systems.Exterior.ExteriorEnvironmentController>();
             if (exterior == null)
                 exterior = gameObject.AddComponent<ElectronicsRepairTycoon.Systems.Exterior.ExteriorEnvironmentController>();
+
             exterior.EnsureBuilt();
         }
 

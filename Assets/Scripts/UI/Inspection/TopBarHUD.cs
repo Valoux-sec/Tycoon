@@ -1116,30 +1116,28 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                             continue;
                         }
 
-                        var upTarget = InspectionTarget.ForUpgrade(pm, slot.id, slot);
-                        if (upTarget == null) continue;
+                        var nextTier = pm.GetNextWorkbenchTier(slot.id);
+                        if (nextTier == null) continue;
                         rows.Add((
-                            $"Upgrade_{upTarget.benchId}",
-                            $"Améliorer {upTarget.benchId} → {upTarget.tier.name}",
-                            FormatMoney(upTarget.cost),
+                            $"Upgrade_{slot.id}",
+                            $"Améliorer {slot.id} → {nextTier.name}",
+                            FormatMoney(nextTier.cost),
                             false,
-                            money >= upTarget.cost,
+                            money >= nextTier.cost,
                             "Améliorer",
                             "Bloqué",
-                            () => pm.UpgradeWorkbench(upTarget.benchId)));
+                            () => pm.UpgradeWorkbench(slot.id)));
                         continue;
                     }
 
                     if (nextFreeSlot == null || slot.id != nextFreeSlot.id) continue;
-                    var buyTarget = InspectionTarget.ForPurchase(pm, slot);
-                    if (buyTarget == null) continue;
-
+                    double purchaseCost = pm.GetNewWorkbenchCost();
                     var purchaseRow = (
                         "Buy_Workbench",
                         "Nouvel établi basique",
-                        FormatMoney(buyTarget.cost),
+                        FormatMoney(purchaseCost),
                         capacityReached,
-                        money >= buyTarget.cost,
+                        money >= purchaseCost,
                         "Acheter",
                         "Bloqué",
                         capacityReached ? null : (UnityEngine.Events.UnityAction)(() => pm.PurchaseWorkbench()));
