@@ -291,10 +291,20 @@ public static class VehiclePrefabBaker
         }
         if (material.HasProperty("_BaseColor"))
             material.SetColor("_BaseColor", Color.white);
+        MakeMatte(material);
         material.enableInstancing = true;
 
         paletteMaterials[cacheKey] = material;
         return material;
+    }
+
+    private static void MakeMatte(Material material)
+    {
+        if (material == null) return;
+        if (material.HasProperty("_Smoothness"))
+            material.SetFloat("_Smoothness", 0f);
+        if (material.HasProperty("_Metallic"))
+            material.SetFloat("_Metallic", 0f);
     }
 
     private static void SetEmissionKeyword(Material material, bool enabled)
@@ -428,6 +438,7 @@ public static class VehiclePrefabBaker
                     assetMaterial.SetTexture("_BaseMap", palette);
                 if (assetMaterial.HasProperty("_BaseColor"))
                     assetMaterial.SetColor("_BaseColor", Color.white);
+                MakeMatte(assetMaterial);
                 assetMaterial.enableInstancing = true;
 
                 if (isHeadlightMat)
