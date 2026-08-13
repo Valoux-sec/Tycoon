@@ -1060,11 +1060,22 @@ namespace ElectronicsRepairTycoon.Utils
             edge.GetComponent<MeshRenderer>().material = material;
         }
 
+        private static readonly System.Collections.Generic.Dictionary<(Color, float), Material> materialCache = new System.Collections.Generic.Dictionary<(Color, float), Material>();
+        private static Shader urpLitShader;
+
         public static Material NewMat(Color color, float smoothness)
         {
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            var key = (color, smoothness);
+            if (materialCache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            if (urpLitShader == null)
+                urpLitShader = Shader.Find("Universal Render Pipeline/Lit");
+
+            var mat = new Material(urpLitShader);
             mat.color = color;
             mat.SetFloat("_Smoothness", smoothness);
+            materialCache[key] = mat;
             return mat;
         }
 
