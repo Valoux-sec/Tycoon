@@ -11,6 +11,8 @@ namespace ElectronicsRepairTycoon.Systems
     {
         public static RoomModuleController Instance { get; private set; }
 
+        public static bool AddOnlyBake;
+
         private const float DoorWidth = 2.2f;
         private const float WallThickness = 0.3f;
         private const float WallHeight = 3f;
@@ -609,7 +611,8 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             geometry.gameObject.SetActive(true);
-            DestroyAllChildrenNamed(geometry, "Walls");
+            if (!AddOnlyBake)
+                DestroyAllChildrenNamed(geometry, "Walls");
 
             CreateFloor(geometry, definition);
             CreateWalls(GetOrCreateWallsRoot(), definition);
@@ -734,7 +737,8 @@ namespace ElectronicsRepairTycoon.Systems
             bool bottomOpen = HasUnlockedNeighbour(definition, Vector3.back);
             bool topOpen = HasUnlockedNeighbour(definition, Vector3.forward);
 
-            DestroyRoomWalls(parent, prefix);
+            if (!AddOnlyBake)
+                DestroyRoomWalls(parent, prefix);
 
             // Murs latéraux : ne débordent que vers un bord libre. Vers une pièce voisine,
             // le mur s'arrête à la limite (pas de chevauchement = pas de double mur).
@@ -779,9 +783,16 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!opening)
             {
+                // Réconciliation ciblée : si l'ancien mur était une porte (_A/_B), on
+                // retire les segments et on crée le mur plein — sans reset complet.
+                DestroyWallSegmentAndTrim(parent, name + "_A");
+                DestroyWallSegmentAndTrim(parent, name + "_B");
                 CreateWallSegment(parent, name, center, fullScale);
                 return;
             }
+
+            // Inverse : un ancien mur plein devient une porte.
+            DestroyWallSegmentAndTrim(parent, name);
 
             float length = vertical ? fullScale.z : fullScale.x;
             float segmentLength = Mathf.Max(0.1f, (length - DoorWidth) * 0.5f);
@@ -833,9 +844,13 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!opening)
             {
+                DestroyWallSegmentAndTrim(parent, name + "_A");
+                DestroyWallSegmentAndTrim(parent, name + "_B");
                 CreateBaseboardSegment(parent, name, center, fullScale);
                 return;
             }
+
+            DestroyWallSegmentAndTrim(parent, name);
 
             float length = vertical ? fullScale.z : fullScale.x;
             float segmentLength = Mathf.Max(0.1f, (length - DoorWidth) * 0.5f);
@@ -869,6 +884,17 @@ namespace ElectronicsRepairTycoon.Systems
             baseboard.transform.localPosition = position;
             baseboard.transform.localScale = scale;
             SetMaterial(baseboard.GetComponent<Renderer>(), UnifiedBaseboardColor, 0.35f);
+        }
+
+        private void DestroyWallSegmentAndTrim(Transform parent, string name)
+        {
+            if (parent == null || string.IsNullOrEmpty(name)) return;
+            var wall = parent.Find(name);
+            if (wall != null)
+                DestroyGeneratedObject(wall.gameObject);
+            var trim = parent.Find(name + "_Trim");
+            if (trim != null)
+                DestroyGeneratedObject(trim.gameObject);
         }
 
         private void CreateThemeDecor(Transform geometry, RoomDefinition definition)
@@ -1060,7 +1086,7 @@ namespace ElectronicsRepairTycoon.Systems
                 direction.z * definition.size.z);
             foreach (var candidate in roomDefinitions)
             {
-                if (candidate == null || candidate.id == definition.id || !IsRoomDefinitionUnlocked(candidate)) continue;
+                if (candidate == null || candidate.id == definition.id || candidate.isExteriorModule || !IsRoomDefinitionUnlocked(candidate)) continue;
                 if ((GetRoomWorldPosition(candidate) - expected).sqrMagnitude < 0.01f)
                     return true;
             }
@@ -1541,8 +1567,11 @@ namespace ElectronicsRepairTycoon.Systems
             var previewContent = ProgressionContent.CreateDefault();
             UnsubscribeProgression();
             progression = null;
-            RemoveLegacyWorkbenchPoints();
-            DestroyLegacyUnprefixedWalls();
+            if (!AddOnlyBake)
+            {
+                RemoveLegacyWorkbenchPoints();
+                DestroyLegacyUnprefixedWalls();
+            }
             roomDefinitions = previewContent.rooms;
             workbenchSlots = previewContent.workbenchSlots;
             foreach (var slotId in workbenchWorkPoints.Keys)
@@ -1554,9 +1583,12 @@ namespace ElectronicsRepairTycoon.Systems
             {
                 if (definition == null || string.IsNullOrEmpty(definition.id)) continue;
                 var root = EnsureRoomRoot(definition);
-                root.localPosition = definition.position;
-                root.localRotation = Quaternion.identity;
-                root.localScale = Vector3.one;
+                if (!AddOnlyBake)
+                {
+                    root.localPosition = definition.position;
+                    root.localRotation = Quaternion.identity;
+                    root.localScale = Vector3.one;
+                }
             }
             foreach (var definition in roomDefinitions)
             {

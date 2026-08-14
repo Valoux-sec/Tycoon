@@ -14,7 +14,7 @@ public static class FinalSceneBaker
     private const string SourceScenePath = "Assets/Scenes/Main.unity";
     private const string FinalScenePath = "Assets/Scenes/Final.unity";
 
-    [MenuItem("Tools/Final Scene/Générer la scène Final")]
+    [MenuItem("Tools/Final Scene/Générer la scène Final (ajout seul)")]
     public static void GenerateFinalScene()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -25,7 +25,7 @@ public static class FinalSceneBaker
             return;
         }
 
-        RunFinalBake();
+        RunFinalBake(addOnly: true);
     }
 
     private static void RunWhenEditMode(PlayModeStateChange state)
@@ -35,11 +35,12 @@ public static class FinalSceneBaker
         GenerateFinalScene();
     }
 
-    public static void RunFinalBake()
+    public static void RunFinalBake(bool addOnly = false)
     {
         // Régénération incrémentale : on repart de la scène Final existante (si elle a
         // déjà été générée) pour conserver les éditions manuelles. Supprime Final.unity
         // pour repartir d'un bake propre depuis Main.unity.
+        // addOnly = true -> ne crée QUE ce qui manque, sans détruire/repositionner l'existant.
         bool fromFinal = System.IO.File.Exists(FinalScenePath);
         string basePath = fromFinal ? FinalScenePath : SourceScenePath;
 
@@ -61,6 +62,8 @@ public static class FinalSceneBaker
         var setup = gameManager.GetComponent<IsometricSetup>();
         if (setup == null)
             setup = gameManager.AddComponent<IsometricSetup>();
+        IsometricSetup.AddOnlyBake = addOnly;
+        RoomModuleController.AddOnlyBake = addOnly;
         setup.CreateEditorPreview();
 
         var roomController = gameManager.GetComponent<RoomModuleController>();
@@ -74,6 +77,9 @@ public static class FinalSceneBaker
         if (exterior == null)
             exterior = gameManager.AddComponent<ExteriorEnvironmentController>();
         exterior.CreateEditorPreview();
+
+        IsometricSetup.AddOnlyBake = false;
+        RoomModuleController.AddOnlyBake = false;
 
         AssetDatabase.SaveAssets();
         EditorUtility.SetDirty(gameManager);
@@ -138,7 +144,8 @@ public static class FinalSceneBaker
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, FinalScenePath);
-        Debug.Log("[Dbg][Bake] Scène Final sauvegardée : " + FinalScenePath);
+        EditorSceneManager.SaveScene(scene, SourceScenePath, true);
+        Debug.Log("[Dbg][Bake] Scène Final sauvegardée et synchronisée vers Main.unity.");
     }
 
     [MenuItem("Tools/Final Scene/Réinitialiser (bake propre)")]
@@ -158,7 +165,7 @@ public static class FinalSceneBaker
             Debug.Log("[Dbg][Bake] Scène Final supprimée, re-bake propre depuis Main.unity.");
         }
 
-        RunFinalBake();
+        RunFinalBake(addOnly: false);
     }
 
     private static void SetBuildScene(string scenePath)

@@ -14,6 +14,8 @@ namespace ElectronicsRepairTycoon.Systems
     {
         public static IsometricSetup Instance { get; private set; }
 
+        public static bool AddOnlyBake;
+
         [Header("Camera")]
         [SerializeField] private float orthoSize = 10.5f;
         [SerializeField] private float tiltAngle = 35f;
@@ -498,7 +500,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateWallBox(string name, Vector3 pos, Vector3 scale)
         {
-            DestroyDuplicateNamedObjects(name);
+            if (!AddOnlyBake)
+                DestroyDuplicateNamedObjects(name);
             var wall = FindByNameIncludingInactive(name);
             if (wall == null)
             {
