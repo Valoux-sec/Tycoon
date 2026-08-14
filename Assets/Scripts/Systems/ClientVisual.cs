@@ -15,10 +15,9 @@ namespace ElectronicsRepairTycoon.Systems
         Leaving
     }
 
-    public class ClientVisual : MonoBehaviour
+    public class ClientVisual : CharacterVisualBase
     {
         [Header("State & Config")]
-        [SerializeField] private float speed = 3.0f;
         [SerializeField] private float fadeOutDuration = 0.5f;
         [SerializeField] private float patienceThreshold = 0.3f;
         [SerializeField] private float seatApproachDistance = 0.55f;
@@ -29,7 +28,6 @@ namespace ElectronicsRepairTycoon.Systems
         private Vector3 targetDestination;
         private bool isDestroying = false;
         private bool hasArrived; // prevents OnArrivedAtDestination re-entry
-        private CharacterAnimator3D animator;
         private Renderer[] childRenderers;
         private Transform occupiedSeat; // which seat the client is sitting on
         private Transform pendingSeat; // seat being walked to, sat on upon arrival
@@ -37,8 +35,6 @@ namespace ElectronicsRepairTycoon.Systems
         private bool isQueued; // true when waiting in queue (not at counter yet)
         private bool headingToCheckout; // walking to the counter to pay for a finished repair
 
-        public string CustomerId => customerId;
-        public ClientVisualState CurrentState => currentState;
         public bool IsQueued => isQueued;
 
         // Tracks customers that have arrived at the counter/waiting area and are ready for service.
@@ -49,13 +45,9 @@ namespace ElectronicsRepairTycoon.Systems
             CustomersAtCounter.Clear();
         }
 
-        public void SetAnimator(CharacterAnimator3D a)
-        {
-            animator = a;
-        }
-
         private void Awake()
         {
+            speed = 3.0f;
             childRenderers = GetComponentsInChildren<Renderer>(true);
         }
 
@@ -68,7 +60,7 @@ namespace ElectronicsRepairTycoon.Systems
             Debug.Log($"[Dbg][Client] {customerId} Initialize() at {spawnPos}");
 
             if (animator == null)
-                animator = GetComponentInChildren<CharacterAnimator3D>();
+                ResolveAnimator();
 
             if (WorkshopLayout.Instance == null) return;
 
@@ -111,21 +103,11 @@ namespace ElectronicsRepairTycoon.Systems
 
             int staffedBenches = 0;
             int busyStaffedBenches = 0;
-            var hiredEmployees = EmployeeManager.Instance?.GetHiredEmployees();
 
             foreach (var building in buildings)
             {
                 if (building == null || !building.IsUnlocked) continue;
-
-                string employeeId = EmployeeManager.Instance?.GetEmployeeAssignedToBench(building.BuildingId);
-                if (string.IsNullOrEmpty(employeeId))
-                    employeeId = building.AssignedEmployeeId;
-
-                bool staffed = employeeId == "free_agent"
-                    ? hiredEmployees == null || hiredEmployees.Count == 0
-                    : !string.IsNullOrEmpty(employeeId) && hiredEmployees != null &&
-                      hiredEmployees.Exists(employee => employee != null && employee.id == employeeId);
-                if (!staffed) continue;
+                if (EmployeeManager.Instance == null || !EmployeeManager.Instance.IsBenchStaffed(building)) continue;
 
                 staffedBenches++;
                 if (building.ActiveJob != null)

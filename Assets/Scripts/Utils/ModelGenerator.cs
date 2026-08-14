@@ -59,11 +59,6 @@ namespace ElectronicsRepairTycoon.Utils
             return CreateChibiCharacter(isTechnician, isFemale, GetRandomHairStyle(isFemale), false);
         }
 
-        public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale, CharacterHairStyle hairStyle)
-        {
-            return CreateChibiCharacter(isTechnician, isFemale, hairStyle, false);
-        }
-
         public static GameObject CreateChibiCharacter(bool isTechnician, bool isFemale, bool isCashier)
         {
             return CreateChibiCharacter(isTechnician, isFemale, GetRandomHairStyle(isFemale), isCashier);
@@ -399,7 +394,7 @@ namespace ElectronicsRepairTycoon.Utils
                 new Vector3(0.55f, 0.50f, 0.55f), HairHighlight, 0.05f);
         }
 
-        public static void AddLongHair(GameObject characterRoot)
+        private static void AddLongHair(GameObject characterRoot)
         {
             if (characterRoot == null) return;
 
@@ -698,58 +693,6 @@ namespace ElectronicsRepairTycoon.Utils
             return root;
         }
 
-        public static GameObject CreateTrash()
-        {
-            var root = new GameObject("Trash");
-            var bin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            bin.transform.SetParent(root.transform);
-            bin.transform.localScale = new Vector3(0.2f, 0.2f, 0.2f);
-            bin.transform.localPosition = new Vector3(0, 0.1f, 0);
-            bin.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.25f, 0.27f), 0.3f);
-
-            var rim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            rim.transform.SetParent(root.transform);
-            rim.transform.localScale = new Vector3(0.22f, 0.015f, 0.22f);
-            rim.transform.localPosition = new Vector3(0, 0.21f, 0);
-            rim.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.2f, 0.22f), 0.5f);
-
-            var baseRim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            baseRim.transform.SetParent(root.transform);
-            baseRim.transform.localScale = new Vector3(0.22f, 0.01f, 0.22f);
-            baseRim.transform.localPosition = new Vector3(0, 0.01f, 0);
-            baseRim.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.5f);
-            return root;
-        }
-
-        public static GameObject CreateLamp()
-        {
-            var root = new GameObject("Lamp");
-            var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            pole.transform.SetParent(root.transform);
-            pole.transform.localScale = new Vector3(0.03f, 0.3f, 0.03f);
-            pole.transform.localPosition = new Vector3(0, 0.15f, 0);
-            pole.GetComponent<MeshRenderer>().material = NewMat(new Color(0.2f, 0.2f, 0.22f), 0.5f);
-
-            var shade = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            shade.transform.SetParent(root.transform);
-            shade.transform.localScale = new Vector3(0.2f, 0.04f, 0.2f);
-            shade.transform.localPosition = new Vector3(0, 0.35f, 0);
-            shade.GetComponent<MeshRenderer>().material = NewMat(new Color(0.9f, 0.8f, 0.6f), 0.3f);
-
-            var basePlate = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            basePlate.transform.SetParent(root.transform);
-            basePlate.transform.localScale = new Vector3(0.12f, 0.02f, 0.12f);
-            basePlate.transform.localPosition = new Vector3(0, 0.01f, 0);
-            basePlate.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.15f, 0.17f), 0.5f);
-
-            var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            bulb.transform.SetParent(root.transform);
-            bulb.transform.localScale = new Vector3(0.08f, 0.1f, 0.08f);
-            bulb.transform.localPosition = new Vector3(0, 0.37f, 0);
-            bulb.GetComponent<MeshRenderer>().material = NewMat(new Color(1f, 0.95f, 0.7f), 0.1f);
-            return root;
-        }
-
         public static GameObject CreateScrewdriver()
         {
             var root = new GameObject("Screwdriver");
@@ -1009,55 +952,6 @@ namespace ElectronicsRepairTycoon.Utils
             img.GetComponent<MeshRenderer>().material = NewMat(new Color(0.15f, 0.4f, 0.7f), 0.5f);
 
             return root;
-        }
-
-        public static GameObject CreateMug()
-        {
-            var root = new GameObject("Mug");
-
-            var cup = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            cup.transform.SetParent(root.transform);
-            cup.transform.localScale = new Vector3(0.06f, 0.08f, 0.06f);
-            cup.transform.localPosition = new Vector3(0, 0.04f, 0);
-            cup.GetComponent<MeshRenderer>().material = NewMat(new Color(0.85f, 0.85f, 0.8f), 0.3f);
-
-            var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            handle.transform.SetParent(root.transform);
-            handle.transform.localScale = new Vector3(0.04f, 0.01f, 0.04f);
-            handle.transform.localPosition = new Vector3(0.06f, 0.06f, 0);
-            handle.GetComponent<MeshRenderer>().material = NewMat(new Color(0.85f, 0.85f, 0.8f), 0.3f);
-
-            return root;
-        }
-
-        public static GameObject CreateRug()
-        {
-            var root = new GameObject("Rug3D");
-
-            var baseMat = NewMat(new Color(0.42f, 0.15f, 0.16f), 0.1f);
-            var edgeMat = NewMat(new Color(0.65f, 0.28f, 0.18f), 0.1f);
-
-            var rug = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            rug.transform.SetParent(root.transform);
-            rug.transform.localPosition = new Vector3(0, 0.01f, 0);
-            rug.transform.localScale = new Vector3(3f, 0.02f, 2f);
-            rug.GetComponent<MeshRenderer>().material = baseMat;
-
-            CreateRugEdge(root.transform, new Vector3(0, 0.022f, -0.94f), new Vector3(2.9f, 0.012f, 0.08f), edgeMat);
-            CreateRugEdge(root.transform, new Vector3(0, 0.022f, 0.94f), new Vector3(2.9f, 0.012f, 0.08f), edgeMat);
-            CreateRugEdge(root.transform, new Vector3(-1.46f, 0.022f, 0), new Vector3(0.08f, 0.012f, 1.8f), edgeMat);
-            CreateRugEdge(root.transform, new Vector3(1.46f, 0.022f, 0), new Vector3(0.08f, 0.012f, 1.8f), edgeMat);
-
-            return root;
-        }
-
-        private static void CreateRugEdge(Transform parent, Vector3 localPosition, Vector3 localScale, Material material)
-        {
-            var edge = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            edge.transform.SetParent(parent);
-            edge.transform.localPosition = localPosition;
-            edge.transform.localScale = localScale;
-            edge.GetComponent<MeshRenderer>().material = material;
         }
 
         private static readonly System.Collections.Generic.Dictionary<(Color, float), Material> materialCache = new System.Collections.Generic.Dictionary<(Color, float), Material>();

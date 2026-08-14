@@ -1,0 +1,12 @@
+{
+    "asset": "9cbdac3088fceec40bde6d0619e2ebda",
+    "fileName": "01a0021d-dde1-76b3-a584-b6c0d355d86f_Preview.png",
+    "prompt": "road sidewalk ",
+    "negativePrompt": "",
+    "model": "gemini-3.1-flash-texture",
+    "modelName": "Gemini 3.1 Nano Banana 2",
+    "customSeed": 1711417640,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation"
+}

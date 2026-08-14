@@ -17,13 +17,13 @@ namespace ElectronicsRepairTycoon.Systems
         private const float BaseboardHeight = 0.15f;
         private const float BaseboardThickness = 0.35f;
         private const float WallTrimHeight = 0.12f;
+        private const float CorridorWidth = 3f;
         private const string RoomsRootName = "ShopRooms";
+        private const string WallsGroupName = "Walls";
 
         public static readonly Color UnifiedWallColor = new Color(0.52f, 0.58f, 0.64f, 1f);
         public static readonly Color UnifiedBaseboardColor = new Color(0.07f, 0.1f, 0.13f, 1f);
         public static readonly Color WallTrimColor = new Color(0.72f, 0.78f, 0.83f, 1f);
-        public static readonly Color CeilingLightColor = new Color(0.95f, 0.84f, 0.62f, 1f);
-        public static readonly Color CeilingLightEmission = new Color(1f, 0.62f, 0.22f, 1f);
         public static readonly Color AsphaltColor = new Color(0.18f, 0.2f, 0.22f, 1f);
 
         private readonly Dictionary<string, Transform> roomRoots = new Dictionary<string, Transform>();
@@ -95,6 +95,7 @@ namespace ElectronicsRepairTycoon.Systems
             roomDefinitions = rooms;
             workbenchSlots = progression.content.workbenchSlots ?? new List<WorkbenchSlotDef>();
             RemoveLegacyWorkbenchPoints();
+            DestroyLegacyUnprefixedWalls();
             foreach (var slotId in workbenchWorkPoints.Keys)
                 WorkshopLayout.Instance?.RegisterWorkbenchWorkPoint(slotId, null);
             workbenchSlotPoints.Clear();
@@ -162,6 +163,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             BindPersistentWorkbenchVisuals();
+            EnsureCorridor();
             RefreshMainBoundaryVisibility();
             ApplyUnifiedWallColor();
             IsometricSetup.Instance?.RefreshCameraForRooms();
@@ -549,17 +551,26 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void BindMainRoom(Transform root)
         {
-            string[] names =
-            {
-                "Floor3D", "FloorGrid", "Wall_Left", "Wall_Right", "Wall_Top", "Wall_Bottom",
-                "Baseboard_Left", "Baseboard_Right", "Baseboard_Top", "Baseboard_Bottom"
-            };
-
-            foreach (var name in names)
+            string[] roomNames = { "Floor3D", "FloorGrid" };
+            foreach (var name in roomNames)
             {
                 var objectToBind = GameObject.Find(name);
                 if (objectToBind == null || objectToBind.transform.IsChildOf(root)) continue;
                 objectToBind.transform.SetParent(root, true);
+            }
+
+            var wallsRoot = GetOrCreateWallsRoot();
+            if (wallsRoot == null) return;
+            string[] wallNames =
+            {
+                "Wall_Left", "Wall_Right", "Wall_Top", "Wall_Bottom",
+                "Baseboard_Left", "Baseboard_Right", "Baseboard_Top", "Baseboard_Bottom"
+            };
+            foreach (var name in wallNames)
+            {
+                var wall = IsometricSetup.FindByNameIncludingInactive(name);
+                if (wall == null || wall.transform.IsChildOf(wallsRoot)) continue;
+                wall.transform.SetParent(wallsRoot, true);
             }
         }
 
@@ -599,11 +610,9 @@ namespace ElectronicsRepairTycoon.Systems
 
             geometry.gameObject.SetActive(true);
             DestroyAllChildrenNamed(geometry, "Walls");
-            var walls = new GameObject("Walls").transform;
-            walls.SetParent(geometry, false);
 
             CreateFloor(geometry, definition);
-            CreateWalls(walls, definition);
+            CreateWalls(GetOrCreateWallsRoot(), definition);
             CreateThemeDecor(geometry, definition);
             EnsureRoomPoint(root, "RoomEntryPoint", definition.entryPoint);
             EnsureRoomPoint(root, "RoomExitPoint", definition.exitPoint);
@@ -718,19 +727,52 @@ namespace ElectronicsRepairTycoon.Systems
         {
             float halfWidth = definition.size.x * 0.5f;
             float halfDepth = definition.size.z * 0.5f;
-            bool leftOpen = HasUnlockedNeighbour(definition, Vector3.left);
-            bool rightOpen = HasUnlockedNeighbour(definition, Vector3.right);
+            Vector3 origin = definition.position;
+            string prefix = definition.id + "_";
+            bool leftOpen = HasUnlockedNeighbour(definition, Vector3.left) || HasCorridorOpening(definition, Vector3.left);
+            bool rightOpen = HasUnlockedNeighbour(definition, Vector3.right) || HasCorridorOpening(definition, Vector3.right);
             bool bottomOpen = HasUnlockedNeighbour(definition, Vector3.back);
             bool topOpen = HasUnlockedNeighbour(definition, Vector3.forward);
 
-            CreateWall(parent, "LeftWall", new Vector3(-halfWidth - WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), leftOpen, true);
-            CreateWall(parent, "RightWall", new Vector3(halfWidth + WallThickness * 0.5f, WallHeight * 0.5f, 0f), new Vector3(WallThickness, WallHeight, definition.size.z + WallThickness * 2f), rightOpen, true);
-            CreateWall(parent, "BottomWall", new Vector3(0f, WallHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), bottomOpen, false);
-            CreateWall(parent, "TopWall", new Vector3(0f, WallHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), topOpen, false);
-            CreateBaseboard(parent, "LeftBaseboard", new Vector3(-halfWidth - WallThickness * 0.5f, BaseboardHeight * 0.5f, 0f), new Vector3(BaseboardThickness, BaseboardHeight, definition.size.z + WallThickness * 2f), leftOpen, true);
-            CreateBaseboard(parent, "RightBaseboard", new Vector3(halfWidth + WallThickness * 0.5f, BaseboardHeight * 0.5f, 0f), new Vector3(BaseboardThickness, BaseboardHeight, definition.size.z + WallThickness * 2f), rightOpen, true);
-            CreateBaseboard(parent, "BottomBaseboard", new Vector3(0f, BaseboardHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), bottomOpen, false);
-            CreateBaseboard(parent, "TopBaseboard", new Vector3(0f, BaseboardHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), topOpen, false);
+            DestroyRoomWalls(parent, prefix);
+
+            // Murs latéraux : ne débordent que vers un bord libre. Vers une pièce voisine,
+            // le mur s'arrête à la limite (pas de chevauchement = pas de double mur).
+            float bottomExtent = bottomOpen ? 0f : WallThickness;
+            float topExtent = topOpen ? 0f : WallThickness;
+            float sideLength = definition.size.z + bottomExtent + topExtent;
+            float sideCenterOffset = (topExtent - bottomExtent) * 0.5f;
+
+            CreateWall(parent, prefix + "LeftWall", origin + new Vector3(-halfWidth - WallThickness * 0.5f, WallHeight * 0.5f, sideCenterOffset), new Vector3(WallThickness, WallHeight, sideLength), leftOpen, true);
+            CreateWall(parent, prefix + "RightWall", origin + new Vector3(halfWidth + WallThickness * 0.5f, WallHeight * 0.5f, sideCenterOffset), new Vector3(WallThickness, WallHeight, sideLength), rightOpen, true);
+            CreateBaseboard(parent, prefix + "LeftBaseboard", origin + new Vector3(-halfWidth - WallThickness * 0.5f, BaseboardHeight * 0.5f, sideCenterOffset), new Vector3(BaseboardThickness, BaseboardHeight, sideLength), leftOpen, true);
+            CreateBaseboard(parent, prefix + "RightBaseboard", origin + new Vector3(halfWidth + WallThickness * 0.5f, BaseboardHeight * 0.5f, sideCenterOffset), new Vector3(BaseboardThickness, BaseboardHeight, sideLength), rightOpen, true);
+
+            // Mur bas : toujours créé (porte si une pièce est en dessous).
+            CreateWall(parent, prefix + "BottomWall", origin + new Vector3(0f, WallHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), bottomOpen, false);
+            CreateBaseboard(parent, prefix + "BottomBaseboard", origin + new Vector3(0f, BaseboardHeight * 0.5f, -halfDepth - WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), bottomOpen, false);
+
+            // Mur haut : partagé avec la pièce au-dessus. On ne le crée que s'il n'y a pas
+            // de voisin au-dessus (sinon le BottomWall du voisin sert de mur commun, sans double mur).
+            if (!topOpen)
+            {
+                CreateWall(parent, prefix + "TopWall", origin + new Vector3(0f, WallHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, WallHeight, WallThickness), false, false);
+                CreateBaseboard(parent, prefix + "TopBaseboard", origin + new Vector3(0f, BaseboardHeight * 0.5f, halfDepth + WallThickness * 0.5f), new Vector3(definition.size.x, BaseboardHeight, BaseboardThickness), false, false);
+            }
+        }
+
+        private void DestroyRoomWalls(Transform parent, string prefix)
+        {
+            if (parent == null || string.IsNullOrEmpty(prefix)) return;
+            var targets = new List<GameObject>();
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var child = parent.GetChild(i);
+                if (child != null && child.name.StartsWith(prefix))
+                    targets.Add(child.gameObject);
+            }
+            foreach (var target in targets)
+                DestroyGeneratedObject(target);
         }
 
         private void CreateWall(Transform parent, string name, Vector3 center, Vector3 fullScale, bool opening, bool vertical)
@@ -765,6 +807,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateWallSegment(Transform parent, string name, Vector3 position, Vector3 scale)
         {
+            if (parent.Find(name) != null) return;
+
             var wallObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wallObject.name = name;
             wallObject.transform.SetParent(parent, false);
@@ -817,6 +861,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateBaseboardSegment(Transform parent, string name, Vector3 position, Vector3 scale)
         {
+            if (parent.Find(name) != null) return;
+
             var baseboard = GameObject.CreatePrimitive(PrimitiveType.Cube);
             baseboard.name = name;
             baseboard.transform.SetParent(parent, false);
@@ -827,10 +873,12 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateThemeDecor(Transform geometry, RoomDefinition definition)
         {
-            DestroyAllChildrenNamed(geometry, "ThemeDecor");
-            var decor = new GameObject("ThemeDecor").transform;
-            decor.SetParent(geometry, false);
-            CreateCeilingLight(decor, definition);
+            var decor = geometry.Find("ThemeDecor");
+            if (decor == null)
+            {
+                decor = new GameObject("ThemeDecor").transform;
+                decor.SetParent(geometry, false);
+            }
 
             float halfWidth = definition.size.x * 0.5f;
             float halfDepth = definition.size.z * 0.5f;
@@ -935,23 +983,10 @@ namespace ElectronicsRepairTycoon.Systems
             return point;
         }
 
-        private void CreateCeilingLight(Transform parent, RoomDefinition definition)
-        {
-            var fixture = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            fixture.name = "CeilingLightStrip";
-            fixture.transform.SetParent(parent, false);
-            fixture.transform.localPosition = new Vector3(0f, definition.size.y - 0.18f, 0f);
-            fixture.transform.localScale = new Vector3(3.2f, 0.06f, 0.22f);
-            SetMaterial(fixture.GetComponent<Renderer>(), CeilingLightColor, 0.75f);
-            var renderer = fixture.GetComponent<Renderer>();
-            ConfigureEmission(renderer, CeilingLightEmission, 1.5f);
-            var collider = fixture.GetComponent<Collider>();
-            if (collider != null)
-                collider.enabled = false;
-        }
-
         private void CreateProp(Transform parent, string name, Vector3 position, Vector3 scale, Color color)
         {
+            if (parent.Find(name) != null) return;
+
             var prop = GameObject.CreatePrimitive(PrimitiveType.Cube);
             prop.name = name;
             prop.transform.SetParent(parent, false);
@@ -1037,6 +1072,187 @@ namespace ElectronicsRepairTycoon.Systems
             return progression == null || definition.id == "main_workshop" || progression.IsRoomUnlocked(definition.id);
         }
 
+        private RoomDefinition FindRoomDefinition(string roomId)
+        {
+            if (roomDefinitions == null) return null;
+            foreach (var room in roomDefinitions)
+            {
+                if (room != null && room.id == roomId) return room;
+            }
+            return null;
+        }
+
+        private float GetCorridorLeftEdge()
+        {
+            var main = FindRoomDefinition("main_workshop");
+            return main != null ? main.position.x + main.size.x * 0.5f : IsometricSetup.BaseRoomWidth * 0.5f;
+        }
+
+        private bool HasCorridorOpening(RoomDefinition definition, Vector3 direction)
+        {
+            if (definition == null || definition.isExteriorModule) return false;
+            float leftEdge = GetCorridorLeftEdge();
+            float rightEdge = leftEdge + CorridorWidth;
+            if (direction == Vector3.right)
+                return Mathf.Approximately(definition.position.x + definition.size.x * 0.5f, leftEdge);
+            if (direction == Vector3.left)
+                return Mathf.Approximately(definition.position.x - definition.size.x * 0.5f, rightEdge);
+            return false;
+        }
+
+        private void GetCorridorZExtent(out float minZ, out float maxZ)
+        {
+            minZ = float.MaxValue;
+            maxZ = float.MinValue;
+            if (roomDefinitions != null)
+            {
+                foreach (var room in roomDefinitions)
+                {
+                    if (room == null || room.isExteriorModule) continue;
+                    minZ = Mathf.Min(minZ, room.position.z - room.size.z * 0.5f);
+                    maxZ = Mathf.Max(maxZ, room.position.z + room.size.z * 0.5f);
+                }
+            }
+            if (minZ > maxZ)
+            {
+                minZ = -IsometricSetup.BaseRoomDepth * 0.5f;
+                maxZ = IsometricSetup.BaseRoomDepth * 0.5f;
+            }
+        }
+
+        private float GetCorridorEastWallTopZ()
+        {
+            float top = float.MinValue;
+            if (roomDefinitions == null) return top;
+            foreach (var room in roomDefinitions)
+            {
+                if (room == null || room.isExteriorModule) continue;
+                if (!HasCorridorOpening(room, Vector3.left)) continue;
+                top = Mathf.Max(top, room.position.z + room.size.z * 0.5f + WallThickness);
+            }
+            return top;
+        }
+
+        private void EnsureCorridor()
+        {
+            var roomsRoot = transform.Find(RoomsRootName);
+            if (roomsRoot == null) return;
+
+            var corridor = roomsRoot.Find("Corridor");
+            if (corridor == null)
+            {
+                var corridorObject = new GameObject("Corridor");
+                corridorObject.transform.SetParent(roomsRoot, false);
+                corridor = corridorObject.transform;
+            }
+            corridor.gameObject.SetActive(true);
+            corridor.localPosition = Vector3.zero;
+            corridor.localRotation = Quaternion.identity;
+            corridor.localScale = Vector3.one;
+
+            float leftEdge = GetCorridorLeftEdge();
+            float centerX = leftEdge + CorridorWidth * 0.5f;
+            GetCorridorZExtent(out float minZ, out float maxZ);
+            float centerZ = (minZ + maxZ) * 0.5f;
+            float depth = maxZ - minZ;
+
+            var floorColor = new Color(0.2f, 0.2f, 0.22f);
+            EnsureCorridorProp(corridor, "CorridorFloor", new Vector3(centerX, -0.05f, centerZ), new Vector3(CorridorWidth, 0.1f, depth), floorColor);
+
+            var wallsRoot = GetOrCreateWallsRoot();
+            MoveLegacyWall(corridor, wallsRoot, "CorridorWall_Front");
+            MoveLegacyWall(corridor, wallsRoot, "CorridorWall_Back");
+            EnsureCorridorProp(wallsRoot, "CorridorWall_Front", new Vector3(centerX, WallHeight * 0.5f, minZ - WallThickness * 0.5f), new Vector3(CorridorWidth, WallHeight, WallThickness), UnifiedWallColor);
+            EnsureCorridorProp(wallsRoot, "CorridorWall_Back", new Vector3(centerX, WallHeight * 0.5f, maxZ + WallThickness * 0.5f), new Vector3(CorridorWidth, WallHeight, WallThickness), UnifiedWallColor);
+
+            // Côté est du couloir : les murs gauches des pièces de droite le bordent,
+            // sauf au-dessus de la dernière pièce (le showroom n'a pas de voisin à droite).
+            // On ferme ce segment pour éviter un trou vers l'extérieur.
+            float eastWallTop = GetCorridorEastWallTopZ();
+            if (eastWallTop < maxZ - 0.01f)
+            {
+                float fromZ = eastWallTop;
+                float toZ = maxZ + WallThickness;
+                CreateWallSegment(wallsRoot, "CorridorWall_Right",
+                    new Vector3(centerX + CorridorWidth * 0.5f - WallThickness * 0.5f, WallHeight * 0.5f, (fromZ + toZ) * 0.5f),
+                    new Vector3(WallThickness, WallHeight, toZ - fromZ));
+            }
+            else
+            {
+                var staleEastWall = wallsRoot.Find("CorridorWall_Right");
+                if (staleEastWall != null)
+                    DestroyGeneratedObject(staleEastWall.gameObject);
+            }
+        }
+
+        private void EnsureCorridorProp(Transform parent, string name, Vector3 position, Vector3 scale, Color color)
+        {
+            var prop = parent.Find(name);
+            if (prop == null)
+            {
+                prop = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                prop.name = name;
+                prop.SetParent(parent, false);
+            }
+            prop.localPosition = position;
+            prop.localRotation = Quaternion.identity;
+            prop.localScale = scale;
+            SetMaterial(prop.GetComponent<Renderer>(), color, 0.3f);
+            var collider = prop.GetComponent<Collider>();
+            if (collider != null)
+                collider.enabled = false;
+        }
+
+        private Transform GetOrCreateWallsRoot()
+        {
+            var roomsRoot = transform.Find(RoomsRootName);
+            if (roomsRoot == null) return null;
+
+            var wallsRoot = roomsRoot.Find(WallsGroupName);
+            if (wallsRoot == null)
+            {
+                var wallsObject = new GameObject(WallsGroupName);
+                wallsObject.transform.SetParent(roomsRoot, false);
+                wallsRoot = wallsObject.transform;
+            }
+            wallsRoot.localPosition = Vector3.zero;
+            wallsRoot.localRotation = Quaternion.identity;
+            wallsRoot.localScale = Vector3.one;
+            return wallsRoot;
+        }
+
+        private void DestroyLegacyUnprefixedWalls()
+        {
+            var wallsRoot = GetOrCreateWallsRoot();
+            if (wallsRoot == null) return;
+            var targets = new List<GameObject>();
+            for (int i = 0; i < wallsRoot.childCount; i++)
+            {
+                var child = wallsRoot.GetChild(i);
+                if (child != null && IsLegacyUnprefixedWallName(child.name))
+                    targets.Add(child.gameObject);
+            }
+            foreach (var target in targets)
+                DestroyGeneratedObject(target);
+        }
+
+        private static bool IsLegacyUnprefixedWallName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.StartsWith("LeftWall") || name.StartsWith("RightWall")
+                || name.StartsWith("TopWall") || name.StartsWith("BottomWall")
+                || name.StartsWith("LeftBaseboard") || name.StartsWith("RightBaseboard")
+                || name.StartsWith("TopBaseboard") || name.StartsWith("BottomBaseboard");
+        }
+
+        private void MoveLegacyWall(Transform legacyParent, Transform wallsRoot, string name)
+        {
+            if (legacyParent == null || wallsRoot == null) return;
+            var legacy = legacyParent.Find(name);
+            if (legacy == null || legacy.IsChildOf(wallsRoot)) return;
+            legacy.SetParent(wallsRoot, true);
+        }
+
         private void BindPersistentWorkbenchVisuals()
         {
             var visuals = FindObjectsByType<PersistentWorkbenchVisual>(FindObjectsInactive.Include);
@@ -1073,14 +1289,14 @@ namespace ElectronicsRepairTycoon.Systems
             var main = roomDefinitions?.Find(room => room != null && room.id == "main_workshop");
             if (main == null) return;
             SetMainWallActive("Wall_Left", !HasUnlockedNeighbour(main, Vector3.left));
-            SetMainWallActive("Wall_Right", !HasUnlockedNeighbour(main, Vector3.right));
+            SetMainWallActive("Wall_Right", !(HasUnlockedNeighbour(main, Vector3.right) || HasCorridorOpening(main, Vector3.right)));
             SetMainWallActive("Wall_Top", !HasUnlockedNeighbour(main, Vector3.forward));
             SetMainWallActive("Wall_Bottom", !HasUnlockedNeighbour(main, Vector3.back));
         }
 
         private void SetMainWallActive(string name, bool active)
         {
-            var wall = GameObject.Find(name);
+            var wall = IsometricSetup.FindByNameIncludingInactive(name);
             if (wall != null)
                 wall.SetActive(active);
         }
@@ -1090,19 +1306,29 @@ namespace ElectronicsRepairTycoon.Systems
             foreach (var root in roomRoots.Values)
             {
                 if (root == null) continue;
-                foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
-                {
-                    if (renderer == null || renderer.transform.name.Contains("Baseboard") || renderer.transform.name.Contains("Trim"))
-                        continue;
-                    if (!renderer.transform.name.Contains("Wall"))
-                        continue;
+                ApplyUnifiedWallColorIn(root);
+            }
 
-                    var occludable = renderer.GetComponentInParent<OccludableObject>();
-                    if (occludable != null)
-                        occludable.SetBaseColor(UnifiedWallColor);
-                    else
-                        SetMaterialColor(renderer, UnifiedWallColor);
-                }
+            var roomsRoot = transform.Find(RoomsRootName);
+            var wallsRoot = roomsRoot != null ? roomsRoot.Find(WallsGroupName) : null;
+            if (wallsRoot != null)
+                ApplyUnifiedWallColorIn(wallsRoot);
+        }
+
+        private void ApplyUnifiedWallColorIn(Transform root)
+        {
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer == null || renderer.transform.name.Contains("Baseboard") || renderer.transform.name.Contains("Trim"))
+                    continue;
+                if (!renderer.transform.name.Contains("Wall"))
+                    continue;
+
+                var occludable = renderer.GetComponentInParent<OccludableObject>();
+                if (occludable != null)
+                    occludable.SetBaseColor(UnifiedWallColor);
+                if (occludable == null || !Application.isPlaying)
+                    SetMaterialColor(renderer, UnifiedWallColor);
             }
         }
 
@@ -1316,12 +1542,22 @@ namespace ElectronicsRepairTycoon.Systems
             UnsubscribeProgression();
             progression = null;
             RemoveLegacyWorkbenchPoints();
+            DestroyLegacyUnprefixedWalls();
             roomDefinitions = previewContent.rooms;
             workbenchSlots = previewContent.workbenchSlots;
             foreach (var slotId in workbenchWorkPoints.Keys)
                 WorkshopLayout.Instance?.RegisterWorkbenchWorkPoint(slotId, null);
             workbenchSlotPoints.Clear();
             workbenchWorkPoints.Clear();
+            roomRoots.Clear();
+            foreach (var definition in roomDefinitions)
+            {
+                if (definition == null || string.IsNullOrEmpty(definition.id)) continue;
+                var root = EnsureRoomRoot(definition);
+                root.localPosition = definition.position;
+                root.localRotation = Quaternion.identity;
+                root.localScale = Vector3.one;
+            }
             foreach (var definition in roomDefinitions)
             {
                 if (definition == null || string.IsNullOrEmpty(definition.id)) continue;
@@ -1348,6 +1584,7 @@ namespace ElectronicsRepairTycoon.Systems
                 EnsureConstructionSlots(root, definition);
             }
             BindPersistentWorkbenchVisuals();
+            EnsureCorridor();
             RefreshMainBoundaryVisibility();
             ApplyUnifiedWallColor();
         }

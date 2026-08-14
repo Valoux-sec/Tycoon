@@ -15,27 +15,14 @@ namespace ElectronicsRepairTycoon.Systems
     /// Visual for a hired cashier. Stands behind the counter (workshop counter point plus
     /// a per-cashier offset) and drives a DonutProgressIndicator while processing an intake.
     /// </summary>
-    public class CashierVisual : MonoBehaviour
+    public class CashierVisual : CharacterVisualBase
     {
-        [Header("State & Config")]
-        [SerializeField] private float speed = 3.5f;
-
         private CashierVisualState currentState = CashierVisualState.Idle;
         private Vector3 targetDestination;
         private Vector3 standPosition;
-        private CharacterAnimator3D animator;
-        private DonutProgressIndicator donut;
 
         private string cashierId;
         private Vector3 standOffset = Vector3.zero;
-
-        public CashierVisualState CurrentState => currentState;
-        public string CashierId => cashierId;
-
-        public void SetAnimator(CharacterAnimator3D a)
-        {
-            animator = a;
-        }
 
         /// <summary>Links this visual to an employee and sets a unique stand offset so multiple cashiers don't overlap.</summary>
         public void Initialize(string empId, Vector3 offset)
@@ -47,9 +34,9 @@ namespace ElectronicsRepairTycoon.Systems
         private void Start()
         {
             if (animator == null)
-                animator = GetComponentInChildren<CharacterAnimator3D>();
+                ResolveAnimator();
 
-            donut = gameObject.AddComponent<DonutProgressIndicator>();
+            CreateDonut();
             ResolveStandPosition();
         }
 
@@ -122,7 +109,7 @@ namespace ElectronicsRepairTycoon.Systems
                 Debug.Log($"[Dbg][Cashier] {cashierId} state -> {newState}");
 
             if (animator == null)
-                animator = GetComponentInChildren<CharacterAnimator3D>();
+                ResolveAnimator();
 
             if (animator != null)
             {

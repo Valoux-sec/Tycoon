@@ -24,13 +24,5 @@ namespace ElectronicsRepairTycoon.Systems
                 return cached;
             }
         }
-
-        /// <summary>
-        /// Clears the cache so the next access re-resolves the main camera.
-        /// </summary>
-        public static void Invalidate()
-        {
-            cached = null;
-        }
     }
 }

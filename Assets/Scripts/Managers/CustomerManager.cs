@@ -332,23 +332,7 @@ namespace ElectronicsRepairTycoon.Managers
             saveData.customers.Clear();
             foreach (var c in activeCustomers)
             {
-                saveData.customers.Add(new CustomerSaveState
-                {
-                    id = c.id,
-                    customerName = c.customerName,
-                    isFemale = c.isFemale,
-                    level = c.level,
-                    maxPatience = c.maxPatience,
-                    currentPatience = c.currentPatience,
-                    satisfaction = c.satisfaction,
-                    segmentId = c.segmentId,
-                    budgetMultiplier = c.budgetMultiplier,
-                    patienceMultiplier = c.patienceMultiplier,
-                    reputationRewardMultiplier = c.reputationRewardMultiplier,
-                    intakeComplete = c.isIntakeComplete,
-                    checkoutPending = c.isCheckoutPending,
-                    deviceDataIds = new List<string>(c.deviceDataIds)
-                });
+                saveData.customers.Add(ToSaveState(c));
             }
         }
 
@@ -359,18 +343,7 @@ namespace ElectronicsRepairTycoon.Managers
             foreach (var cState in savedCustomers)
             {
                 if (cState == null) continue;
-                float maxPatience = cState.maxPatience > 0f ? cState.maxPatience : 60f;
-                Customer c = new Customer(cState.id, cState.customerName, cState.level, maxPatience, cState.isFemale);
-                c.currentPatience = Mathf.Clamp(cState.currentPatience > 0f ? cState.currentPatience : maxPatience, 0f, maxPatience);
-                c.satisfaction = cState.satisfaction;
-                c.segmentId = string.IsNullOrEmpty(cState.segmentId) ? "segment_individuals" : cState.segmentId;
-                c.budgetMultiplier = cState.budgetMultiplier > 0f ? cState.budgetMultiplier : 1f;
-                c.patienceMultiplier = cState.patienceMultiplier > 0f ? cState.patienceMultiplier : 1f;
-                c.reputationRewardMultiplier = cState.reputationRewardMultiplier > 0f ? cState.reputationRewardMultiplier : 1f;
-                c.isIntakeComplete = cState.intakeComplete;
-                c.isCheckoutPending = cState.checkoutPending;
-                c.deviceDataIds = new List<string>(cState.deviceDataIds ?? new List<string>());
-                activeCustomers.Add(c);
+                activeCustomers.Add(ToCustomer(cState));
             }
 
             if (activeCustomers.Count > 0 && !activeCustomers.Exists(customer => customer != null && customer.isFemale))
@@ -380,6 +353,43 @@ namespace ElectronicsRepairTycoon.Managers
             }
 
             OnCustomerQueueChanged?.Invoke();
+        }
+
+        private static CustomerSaveState ToSaveState(Customer c)
+        {
+            return new CustomerSaveState
+            {
+                id = c.id,
+                customerName = c.customerName,
+                isFemale = c.isFemale,
+                level = c.level,
+                maxPatience = c.maxPatience,
+                currentPatience = c.currentPatience,
+                satisfaction = c.satisfaction,
+                segmentId = c.segmentId,
+                budgetMultiplier = c.budgetMultiplier,
+                patienceMultiplier = c.patienceMultiplier,
+                reputationRewardMultiplier = c.reputationRewardMultiplier,
+                intakeComplete = c.isIntakeComplete,
+                checkoutPending = c.isCheckoutPending,
+                deviceDataIds = new List<string>(c.deviceDataIds)
+            };
+        }
+
+        private static Customer ToCustomer(CustomerSaveState cState)
+        {
+            float maxPatience = cState.maxPatience > 0f ? cState.maxPatience : 60f;
+            Customer c = new Customer(cState.id, cState.customerName, cState.level, maxPatience, cState.isFemale);
+            c.currentPatience = Mathf.Clamp(cState.currentPatience > 0f ? cState.currentPatience : maxPatience, 0f, maxPatience);
+            c.satisfaction = cState.satisfaction;
+            c.segmentId = string.IsNullOrEmpty(cState.segmentId) ? "segment_individuals" : cState.segmentId;
+            c.budgetMultiplier = cState.budgetMultiplier > 0f ? cState.budgetMultiplier : 1f;
+            c.patienceMultiplier = cState.patienceMultiplier > 0f ? cState.patienceMultiplier : 1f;
+            c.reputationRewardMultiplier = cState.reputationRewardMultiplier > 0f ? cState.reputationRewardMultiplier : 1f;
+            c.isIntakeComplete = cState.intakeComplete;
+            c.isCheckoutPending = cState.checkoutPending;
+            c.deviceDataIds = new List<string>(cState.deviceDataIds ?? new List<string>());
+            return c;
         }
 
         #endregion
