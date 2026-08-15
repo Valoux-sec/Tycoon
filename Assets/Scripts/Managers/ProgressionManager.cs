@@ -695,45 +695,6 @@ namespace ElectronicsRepairTycoon.Managers
 
         #region Machines
 
-        public bool CanPurchaseMachine(string machineId)
-        {
-            if (purchasedIds.Contains(machineId)) return false;
-            var def = FindMachine(machineId);
-            if (def == null) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.cost) return false;
-
-            if (def.requiredUpgradeIds != null)
-            {
-                foreach (var req in def.requiredUpgradeIds)
-                {
-                    if (!purchasedIds.Contains(req)) return false;
-                }
-            }
-            return true;
-        }
-
-        public bool PurchaseMachine(string machineId)
-        {
-            if (!CanPurchaseMachine(machineId)) return false;
-            var def = FindMachine(machineId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.cost)) return false;
-
-            // Bonuses are derived from purchasedIds — see CompleteTraining.
-            purchasedIds.Add(machineId);
-            if (def.unlocksDeviceCategories != null)
-            {
-                foreach (var cat in def.unlocksDeviceCategories)
-                {
-                    UpgradeManager.Instance?.UnlockCategory(cat);
-                }
-            }
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Machine purchased: {def.name}");
-            return true;
-        }
-
         private MachineDef FindMachine(string id)
         {
             return content?.machines.Find(m => m.id == id);
@@ -760,34 +721,6 @@ namespace ElectronicsRepairTycoon.Managers
         #endregion
 
         #region Contracts
-
-        public bool CanStartContract(string contractId)
-        {
-            if (completedContractIds.Contains(contractId) || activeContractIds.Contains(contractId)) return false;
-            var def = FindContract(contractId);
-            if (def == null) return false;
-            if (def.requiredUpgradeIds != null)
-            {
-                foreach (var req in def.requiredUpgradeIds)
-                {
-                    if (!purchasedIds.Contains(req)) return false;
-                }
-            }
-            return true;
-        }
-
-        public bool StartContract(string contractId)
-        {
-            if (!CanStartContract(contractId)) return false;
-            var def = FindContract(contractId);
-            if (def == null) return false;
-            activeContractIds.Add(contractId);
-            contractProgress[contractId] = 0;
-            contractRemainingSeconds[contractId] = Mathf.Max(1f, def.timeLimitSeconds);
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Contract started: {contractId}");
-            return true;
-        }
 
         public int ReportOfflineRepairForContracts()
         {
@@ -848,11 +781,6 @@ namespace ElectronicsRepairTycoon.Managers
             Debug.Log($"Contract completed: {def.title} +{def.financialReward}€");
         }
 
-        public float GetContractRemainingSeconds(string contractId)
-        {
-            return contractRemainingSeconds.GetValueOrDefault(contractId, 0f);
-        }
-
         public void Tick(float deltaTime)
         {
             if (activeContractIds.Count == 0) return;
@@ -872,11 +800,6 @@ namespace ElectronicsRepairTycoon.Managers
                     OnProgressionChanged?.Invoke();
                 }
             }
-        }
-
-        public int GetContractProgress(string contractId)
-        {
-            return contractProgress.GetValueOrDefault(contractId, 0);
         }
 
         private ContractDef FindContract(string id)
@@ -1140,16 +1063,6 @@ namespace ElectronicsRepairTycoon.Managers
         public bool IsPurchased(string id)
         {
             return purchasedIds.Contains(id);
-        }
-
-        public bool IsContractActive(string id)
-        {
-            return activeContractIds.Contains(id);
-        }
-
-        public bool IsContractCompleted(string id)
-        {
-            return completedContractIds.Contains(id);
         }
 
         public bool CanHireTechnician(string technicianId)

@@ -875,7 +875,7 @@ namespace ElectronicsRepairTycoon.Systems
 
             // bench_1 starts at the Basique tier; its work surface color reflects the tier.
             var tier = ProgressionManager.Instance?.GetWorkbenchTier("bench_1");
-            if (tier != null) ModelGenerator.ApplyBenchTierColor(parent, tier.tierColor);
+            if (tier != null) UpgradeVisualConfig.ApplyWorkbenchVisual(parent, tier.id, tier.tierColor);
 
             if (EmployeeManager.Instance != null)
                 EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();

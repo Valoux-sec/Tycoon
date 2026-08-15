@@ -128,7 +128,7 @@ namespace ElectronicsRepairTycoon.Systems
                     var b = WorkbenchSpawner.EnsureBuildingComponent(existingVisual, "bench_1");
                     b.RefreshWorkbenchTier();
                     var startingTier = ProgressionManager.Instance?.GetWorkbenchTier("bench_1");
-                    if (startingTier != null) ModelGenerator.ApplyBenchTierColor(existingVisual, startingTier.tierColor);
+                    if (startingTier != null) UpgradeVisualConfig.ApplyWorkbenchVisual(existingVisual, startingTier.id, startingTier.tierColor);
                 }
                 return;
             }
@@ -182,7 +182,7 @@ namespace ElectronicsRepairTycoon.Systems
             WorkbenchSpawner.RestoreSavedBuildingState(building);
 
             var tier = pm.GetWorkbenchTier(benchId);
-            if (tier != null) ModelGenerator.ApplyBenchTierColor(benchGo, tier.tierColor);
+            if (tier != null) UpgradeVisualConfig.ApplyWorkbenchVisual(benchGo, tier.id, tier.tierColor);
 
             var layout = FindAnyObjectByType<Buildings.WorkshopLayout>();
             if (layout != null)
@@ -207,7 +207,7 @@ namespace ElectronicsRepairTycoon.Systems
             if (bench == null) return;
             bench.RefreshWorkbenchTier();
             var tier = ProgressionManager.Instance?.GetWorkbenchTier(benchId);
-            if (tier != null) ModelGenerator.ApplyBenchTierColor(bench.gameObject, tier.tierColor);
+            if (tier != null) UpgradeVisualConfig.ApplyWorkbenchVisual(bench.gameObject, tier.id, tier.tierColor);
             Debug.Log($"Workbench visual recolored: {benchId} -> niveau {level} ({(tier != null ? tier.name : "?")})");
         }
 
@@ -244,7 +244,7 @@ namespace ElectronicsRepairTycoon.Systems
                     bench.RefreshWorkbenchTier();
                     WorkbenchSpawner.RegisterBenchSystems(bench);
                     var tier = pm.GetWorkbenchTier(id);
-                    if (tier != null) ModelGenerator.ApplyBenchTierColor(bench.gameObject, tier.tierColor);
+                    if (tier != null) UpgradeVisualConfig.ApplyWorkbenchVisual(bench.gameObject, tier.id, tier.tierColor);
                 }
             }
         }
