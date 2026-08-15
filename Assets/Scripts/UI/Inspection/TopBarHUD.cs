@@ -394,6 +394,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             menuOpen = !menuOpen;
             if (menuPanel != null) menuPanel.SetActive(menuOpen);
             if (!menuOpen) CancelArmed();
+            Debug.Log($"[Dbg][HUD] Menu Améliorations {(menuOpen ? "ouvert" : "fermé")}.");
         }
 
         private void SaveCurrentGame()

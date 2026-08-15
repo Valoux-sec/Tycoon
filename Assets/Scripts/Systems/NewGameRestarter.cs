@@ -19,7 +19,15 @@ namespace ElectronicsRepairTycoon.Systems
             if (GameManager.Instance != null)
                 Destroy(GameManager.Instance.gameObject);
             yield return null;
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+
+            // Reload the active scene. Prefer the build index (used by SaveScene/new-game flow);
+            // fall back to the scene path so a scene missing from EditorBuildSettings (buildIndex -1)
+            // still restarts instead of logging an error and doing nothing.
+            var activeScene = SceneManager.GetActiveScene();
+            if (activeScene.buildIndex >= 0)
+                SceneManager.LoadScene(activeScene.buildIndex);
+            else
+                SceneManager.LoadScene(activeScene.path);
         }
     }
 }

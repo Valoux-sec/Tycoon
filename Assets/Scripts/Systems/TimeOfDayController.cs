@@ -57,10 +57,7 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void DiscoverStreetLights()
         {
-            var exterior = FindAnyObjectByType<ElectronicsRepairTycoon.Systems.Exterior.ExteriorEnvironmentController>();
-            if (exterior == null) return;
-
-            foreach (var light in exterior.GetComponentsInChildren<Light>(true))
+            foreach (var light in FindObjectsByType<Light>(FindObjectsInactive.Include))
             {
                 if (light.type != LightType.Spot) continue;
                 if (light.name.StartsWith("LampLight_"))

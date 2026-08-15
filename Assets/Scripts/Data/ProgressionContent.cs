@@ -739,7 +739,7 @@ namespace ElectronicsRepairTycoon.Data
         {
             return new List<WorkbenchSlotDef>
             {
-                new WorkbenchSlotDef { id = "bench_1", placementPosition = new Vector3(3.5f, 0, 0.8f), placementPositionIsLocal = true },
+                new WorkbenchSlotDef { id = "bench_1", placementPosition = new Vector3(0f, 0, 0.8f), placementPositionIsLocal = true },
                 new WorkbenchSlotDef { id = "bench_2", placementPosition = new Vector3(3.5f, 0, 0.8f), placementPositionIsLocal = true },
                 new WorkbenchSlotDef { id = "bench_3", placementPosition = new Vector3(5.5f, 0, 2.8f), placementPositionIsLocal = true },
                 new WorkbenchSlotDef { id = "bench_4", placementPosition = new Vector3(5.5f, 0, -2.5f), placementPositionIsLocal = true },
