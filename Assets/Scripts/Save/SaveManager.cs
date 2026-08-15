@@ -189,7 +189,7 @@ namespace ElectronicsRepairTycoon.Save
                 }
                 if (data == null)
                 {
-                    Debug.LogError("[Dbg][Save] Sauvegarde vide ou illisible.");
+                    Debug.Log("[Dbg][Save] Aucune sauvegarde, démarrage d'une nouvelle partie.");
                     return false;
                 }
                 LastLoadedData = data;

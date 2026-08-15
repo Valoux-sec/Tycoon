@@ -10,14 +10,15 @@ public static class FinalSceneBaker
     private const string SourceScenePath = "Assets/Scenes/Main.unity";
     private const string FinalScenePath = "Assets/Scenes/Final.unity";
 
+    private static System.Action pendingEditModeAction;
+
     [MenuItem("Tools/Final Scene/Ajouter")]
     public static void AddDecidedChanges()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
             Debug.Log("[Dbg][Bake] Sortie du Play Mode, opérations reportées...");
-            EditorApplication.playModeStateChanged += RunWhenEditMode;
-            EditorApplication.ExitPlaymode();
+            RunWhenEditMode(AddDecidedChanges);
             return;
         }
 
@@ -43,11 +44,107 @@ public static class FinalSceneBaker
         Debug.Log("[Dbg][Bake] " + changes + " changement(s) appliqué(s) sur Final.unity.");
     }
 
-    private static void RunWhenEditMode(PlayModeStateChange state)
+    private static void RunWhenEditMode(System.Action action)
+    {
+        pendingEditModeAction = action;
+        EditorApplication.playModeStateChanged += RunWhenEditModeHandler;
+        EditorApplication.ExitPlaymode();
+    }
+
+    private static void RunWhenEditModeHandler(PlayModeStateChange state)
     {
         if (state != PlayModeStateChange.EnteredEditMode) return;
-        EditorApplication.playModeStateChanged -= RunWhenEditMode;
-        AddDecidedChanges();
+        EditorApplication.playModeStateChanged -= RunWhenEditModeHandler;
+        var action = pendingEditModeAction;
+        pendingEditModeAction = null;
+        action();
+    }
+
+    [MenuItem("Tools/Final Scene/Centrer bench_1")]
+    public static void CenterBenchOne()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.Log("[Dbg][Bake] Sortie du Play Mode, opérations reportées...");
+            RunWhenEditMode(CenterBenchOne);
+            return;
+        }
+
+        if (!System.IO.File.Exists(FinalScenePath))
+        {
+            Debug.LogError("[Dbg][Bake] Scène Final introuvable : " + FinalScenePath);
+            return;
+        }
+
+        var scene = EditorSceneManager.GetActiveScene();
+        if (scene.path != FinalScenePath)
+            scene = EditorSceneManager.OpenScene(FinalScenePath, OpenSceneMode.Single);
+
+        int moved = MoveBenchOne(scene);
+        if (moved == 0)
+        {
+            Debug.Log("[Dbg][Bake] bench_1 est déjà centré (x=0).");
+            return;
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene, FinalScenePath);
+        EditorSceneManager.SaveScene(scene, SourceScenePath, true);
+        DeleteBackupScene();
+        Debug.Log("[Dbg][Bake] bench_1 centré (x=0) sur Final.unity et synchronisé vers Main.unity.");
+    }
+
+    private static int MoveBenchOne(Scene scene)
+    {
+        int moved = 0;
+        var bench = FindSceneObjectByName(scene, "RepairBenchVisual");
+        var slot = FindSceneObjectByName(scene, "WorkbenchSlot_bench_1");
+        var workPoint = FindSceneObjectByName(scene, "BenchWorkPoint_bench_1");
+
+        if (bench != null && bench.transform.localPosition.x != 0f)
+        {
+            bench.transform.localPosition = new Vector3(0f, 0, 0.8f);
+            moved++;
+        }
+
+        if (slot != null && slot.transform.localPosition.x != 0f)
+        {
+            slot.transform.localPosition = new Vector3(0f, 0, 0.8f);
+            moved++;
+        }
+
+        if (workPoint != null && workPoint.transform.localPosition.x != 0f)
+        {
+            workPoint.transform.localPosition = new Vector3(0f, 0, -0.1f);
+            moved++;
+        }
+
+        return moved;
+    }
+
+    private static GameObject FindSceneObjectByName(Scene scene, string name)
+    {
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            if (root == null) continue;
+            if (root.name == name) return root;
+            foreach (var transform in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (transform != null && transform.name == name)
+                    return transform.gameObject;
+            }
+        }
+        return null;
+    }
+
+    private static void DeleteBackupScene()
+    {
+        var backup = System.IO.Path.Combine(Application.dataPath, "..", "Temp", "__Backupscenes", "0.backup");
+        if (System.IO.File.Exists(backup))
+        {
+            System.IO.File.Delete(backup);
+            Debug.Log("[Dbg][Bake] Sauvegarde Temp/__Backupscenes/0.backup supprimée (le Play Mode chargera la scène à jour).");
+        }
     }
 
     [MenuItem("Tools/Final Scene/Sauvegarder")]

@@ -20,6 +20,9 @@ public static class UpgradeShowcaseBaker
     private const float RowA = -4f;
     private const float RowB = 22f;
 
+    private const string PrefabDir = "Assets/Resources/Prefabs/Workbenches";
+    private const string MaterialDir = PrefabDir + "/Materials";
+
     [MenuItem("Tools/Upgrades/Régénérer la scène upgrade")]
     public static void RegenerateScene()
     {
@@ -63,6 +66,12 @@ public static class UpgradeShowcaseBaker
         return config;
     }
 
+    [MenuItem("Tools/Upgrades/Sauvegarder la scène upgrade")]
+    public static void SaveSceneFromMenu()
+    {
+        SaveShowcase();
+    }
+
     public static void SaveShowcase()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -71,16 +80,27 @@ public static class UpgradeShowcaseBaker
             return;
         }
 
+        if (!File.Exists(ScenePath))
+        {
+            Debug.LogWarning("[Dbg][Upgrade] La scène " + ScenePath + " n'existe pas encore : lancez d'abord 'Tools/Upgrades/Régénérer la scène upgrade'.");
+            return;
+        }
+
         var scene = EditorSceneManager.GetActiveScene();
         if (scene.path != ScenePath)
         {
-            Debug.LogWarning("[Dbg][Upgrade] La scène active n'est pas " + ScenePath + ".");
-            return;
+            if (scene.isDirty)
+            {
+                Debug.LogWarning("[Dbg][Upgrade] La scène active a des changements non enregistrés : enregistrez-la ou ouvrez " + ScenePath + " avant de sauvegarder le showcase.");
+                return;
+            }
+            scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         }
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
         Debug.Log("[Dbg][Upgrade] Scène upgrade enregistrée -> " + ScenePath);
+        ExportAllWorkbenchPrefabs();
     }
 
     /// <summary>
@@ -130,47 +150,109 @@ public static class UpgradeShowcaseBaker
     }
 
     /// <summary>
-    /// Rebuilds a single workbench tier model from the current config override, used by
-    /// the Upgrade Showcase window when the user edits a tier. Opens + rebuilds the whole
-    /// showcase if the scene is not open yet.
+    /// Exports every showcase workbench tier (BenchTier_X/BenchModel) as a prefab asset
+    /// (full geometry) and records each in the visual config, so Main instantiates those
+    /// prefabs instead of the procedural models. Called automatically after every save of
+    /// the showcase: the showcase scene is the design source of truth for the benches.
     /// </summary>
-    public static void RefreshWorkbenchStep(string tierId)
+    public static void ExportAllWorkbenchPrefabs()
     {
-        if (EditorApplication.isPlayingOrWillChangePlaymode)
-        {
-            Debug.LogWarning("[Dbg][Upgrade] Impossible de rafraîchir le showcase en Play Mode.");
-            return;
-        }
-
-        var config = EnsureConfigAsset();
-        var content = ProgressionContent.CreateDefault();
-        int index = content.workbenchTiers.FindIndex(t => t != null && t.id == tierId);
-        if (index < 0)
-        {
-            Debug.LogWarning("[Dbg][Upgrade] Étape d'établi introuvable : " + tierId);
-            return;
-        }
-
-        if (EditorSceneManager.GetActiveScene().path != ScenePath)
-        {
-            BuildShowcase(config);
-            EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
-            Debug.Log("[Dbg][Upgrade] Étape " + tierId + " appliquée (showcase régénéré).");
-            return;
-        }
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
 
         var root = GameObject.Find(RootName);
         var section = root != null ? root.transform.Find(WorkbenchSectionName) : null;
-        if (section == null) return;
+        if (section == null)
+        {
+            Debug.Log("[Dbg][Upgrade] Aucun showcase (racine " + RootName + ") : export des établis ignoré.");
+            return;
+        }
 
-        var bench = section.Find(BenchPrefix + (index + 1));
-        if (bench == null) return;
+        var content = ProgressionContent.CreateDefault();
+        int exported = 0;
+        for (int i = 0; i < content.workbenchTiers.Count; i++)
+        {
+            var tier = content.workbenchTiers[i];
+            if (tier == null) continue;
 
-        Object.DestroyImmediate(bench.gameObject);
-        float x = CenteredX(content.workbenchTiers.Count, index, BenchSpacing);
-        BuildTierBench(section, index, content.workbenchTiers[index], config.GetWorkbenchOverride(tierId), x);
-        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
-        Debug.Log("[Dbg][Upgrade] Étape " + tierId + " rafraîchie dans le showcase.");
+            var bench = section.Find(BenchPrefix + (i + 1));
+            var model = bench != null ? bench.Find("BenchModel") : null;
+            if (model == null)
+            {
+                Debug.LogWarning("[Dbg][Upgrade] " + BenchPrefix + (i + 1) + " sans BenchModel : export ignoré pour " + tier.id + ".");
+                continue;
+            }
+
+            if (ExportBenchModel(model, tier.id))
+                exported++;
+        }
+
+        Debug.Log("[Dbg][Upgrade] Établis exportés vers Main : " + exported + "/" + content.workbenchTiers.Count + " niveaux.");
+    }
+
+    /// <summary>
+    /// Saves one showcase BenchModel as a prefab asset (full geometry) and records it in
+    /// the visual config, so Main instantiates that prefab for the tier. Renderer materials
+    /// are materialized as assets first: PrefabUtility.SaveAsPrefabAsset does not persist
+    /// materials created at runtime (they would come back pink).
+    /// </summary>
+    private static bool ExportBenchModel(Transform model, string tierId)
+    {
+        EnsureFolder(PrefabDir);
+        EnsureFolder(MaterialDir);
+        MaterializeBenchMaterials(model, tierId);
+
+        string path = PrefabDir + "/Workbench_" + tierId + ".prefab";
+        var prefab = PrefabUtility.SaveAsPrefabAsset(model.gameObject, path);
+        if (prefab == null)
+        {
+            Debug.LogError("[Dbg][Upgrade] Échec de la création du prefab : " + path);
+            return false;
+        }
+
+        var config = EnsureConfigAsset();
+        var overrideData = config.GetOrCreateWorkbenchOverride(tierId);
+        overrideData.benchPrefab = prefab;
+        EditorUtility.SetDirty(config);
+        AssetDatabase.SaveAssets();
+        UpgradeVisualConfig.ClearCache();
+        return true;
+    }
+
+    private static void MaterializeBenchMaterials(Transform model, string tierId)
+    {
+        foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
+        {
+            var rendererMaterials = renderer.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < rendererMaterials.Length; i++)
+            {
+                var mat = rendererMaterials[i];
+                if (mat == null || AssetDatabase.GetAssetPath(mat) != string.Empty) continue;
+
+                string safeName = (renderer.name + "_" + i).Replace('/', '_');
+                string path = MaterialDir + "/Workbench_" + tierId + "_" + safeName + ".mat";
+                var assetMat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (assetMat == null)
+                {
+                    assetMat = new Material(mat);
+                    assetMat.name = Path.GetFileNameWithoutExtension(path);
+                    AssetDatabase.CreateAsset(assetMat, path);
+                }
+                else
+                {
+                    assetMat.CopyPropertiesFromMaterial(mat);
+                    EditorUtility.SetDirty(assetMat);
+                }
+
+                rendererMaterials[i] = assetMat;
+                changed = true;
+            }
+
+            if (changed)
+                renderer.sharedMaterials = rendererMaterials;
+        }
+
+        AssetDatabase.SaveAssets();
     }
 
     #region Sections
@@ -327,26 +409,36 @@ public static class UpgradeShowcaseBaker
 
     private static GameObject BuildTierBench(Transform section, int index, WorkbenchDef tier, WorkbenchVisualOverride overrideData, float x)
     {
-        var options = ModelGenerator.BenchModelOptions.Default();
-        if (overrideData != null)
-        {
-            options.topColor = overrideData.tierColor;
-            options.showDrawer = overrideData.showDrawer;
-            options.showLamp = overrideData.showLamp;
-            options.showMonitor = overrideData.showMonitor;
-            options.showToolShelf = overrideData.showToolShelf;
-        }
-        else
-        {
-            options.topColor = tier.tierColor;
-        }
-
         var bench = new GameObject(BenchPrefix + (index + 1));
         bench.transform.SetParent(section, false);
         bench.transform.localPosition = new Vector3(x, 0, 0);
         bench.transform.localRotation = Quaternion.identity;
 
-        ModelGenerator.CreateDetailedBench(bench, 1f, options);
+        if (overrideData != null && overrideData.benchPrefab != null)
+        {
+            var model = Object.Instantiate(overrideData.benchPrefab, bench.transform);
+            model.name = "BenchModel";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+        }
+        else
+        {
+            var options = ModelGenerator.BenchModelOptions.Default();
+            if (overrideData != null)
+            {
+                options.topColor = overrideData.tierColor;
+                options.showDrawer = overrideData.showDrawer;
+                options.showLamp = overrideData.showLamp;
+                options.showMonitor = overrideData.showMonitor;
+                options.showToolShelf = overrideData.showToolShelf;
+            }
+            else
+            {
+                options.topColor = tier.tierColor;
+            }
+
+            ModelGenerator.CreateDetailedBench(bench, 1f, options);
+        }
 
         CreateFlatText(bench, "TierTitle", new Vector3(0, 1.55f, 0), 1.8f, "Niveau " + (index + 1) + " — " + tier.name, Color.white);
 
