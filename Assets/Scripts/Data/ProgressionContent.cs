@@ -112,30 +112,40 @@ namespace ElectronicsRepairTycoon.Data
 
     #endregion
 
-    #region Technicians
+    #region Employees (roles)
 
+    /// <summary>
+    /// Shared promotion-chain fields for technician and cashier roles. Both chains use
+    /// the same hire/promote/level-up mechanics: only the role without promoteFromId is
+    /// hireable, other roles are reached by promoting an employee one step at a time.
+    /// </summary>
     [Serializable]
-    public class TechnicianRoleDef
+    public class EmployeeRoleDefBase
     {
         public string id;
         public string roleName;
         public string description;
         public double hiringCost;
         public double dailyWage;
+        public string promoteFromId;
+        public double promotionCost;
+        public double promotionDailyWage;
+        public double levelUpCostBase = 300;
+        public double levelUpCostStep = 100;
+        public double levelUpWageIncrease = 5;
+        public int maxLevel = 10;
+    }
+
+    [Serializable]
+    public class TechnicianRoleDef : EmployeeRoleDefBase
+    {
         public float baseSpeed;
         public float baseQuality;
         public DeviceCategory specialization;
         public int minLevel;
         public float experienceMultiplier = 1f;
-        public string promoteFromId;
-        public double promotionCost;
-        public double promotionDailyWage;
         public float levelUpSpeedStep = 0.1f;
         public float levelUpQualityStep = 0.1f;
-        public double levelUpCostBase = 300;
-        public double levelUpCostStep = 100;
-        public double levelUpWageIncrease = 5;
-        public int maxLevel = 10;
     }
 
     #endregion
@@ -166,23 +176,11 @@ namespace ElectronicsRepairTycoon.Data
     /// Chef de l'Accueil). Only the role WITHOUT promoteFromId is directly hireable.
     /// </summary>
     [Serializable]
-    public class CashierRoleDef
+    public class CashierRoleDef : EmployeeRoleDefBase
     {
-        public string id;
-        public string roleName;
-        public string description;
-        public double hiringCost;
-        public double dailyWage;
         public float intakeSpeed = 1f;
         public float phoneBonus;
-        public string promoteFromId;
-        public double promotionCost;
-        public double promotionDailyWage;
         public float levelUpIntakeStep = 0.05f;
-        public double levelUpCostBase = 300;
-        public double levelUpCostStep = 100;
-        public double levelUpWageIncrease = 5;
-        public int maxLevel = 10;
     }
 
     #endregion
@@ -442,7 +440,7 @@ namespace ElectronicsRepairTycoon.Data
                     exitPoint = new Vector3(0f, 0f, 4.5f),
                     gameplaySlots = new[] { "bench_1" },
                     constructionItems = CreateDefaultRoomBuildItems("main_workshop"),
-                    floorColor = new Color(0.18f, 0.18f, 0.2f),
+                    floorColor = new Color(0.2f, 0.2f, 0.22f),
                     wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.2f, 0.6f, 0.8f)
                 },
@@ -452,7 +450,7 @@ namespace ElectronicsRepairTycoon.Data
                     displayName = "Réserve",
                     description = "Un espace de stockage pour les composants et les pièces détachées.",
                     theme = "Stockage",
-                    position = new Vector3(14f, 0f, 0f),
+                    position = new Vector3(17f, 0f, 0f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 1,
                     unlockCost = 1200,
@@ -461,7 +459,7 @@ namespace ElectronicsRepairTycoon.Data
                     exitPoint = new Vector3(-5.5f, 0f, 0f),
                     gameplaySlots = new[] { "bench_2", "bench_3", "bench_4", "bench_5", "bench_6" },
                     constructionItems = CreateDefaultRoomBuildItems("storage"),
-                    floorColor = new Color(0.24f, 0.2f, 0.16f),
+                    floorColor = new Color(0.2f, 0.2f, 0.22f),
                     wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.85f, 0.58f, 0.25f)
                 },
@@ -481,7 +479,7 @@ namespace ElectronicsRepairTycoon.Data
                     entryPoint = new Vector3(0f, 0f, -3.5f),
                     exitPoint = new Vector3(0f, 0f, -3.5f),
                     constructionItems = CreateDefaultRoomBuildItems("reception"),
-                    floorColor = new Color(0.2f, 0.24f, 0.28f),
+                    floorColor = new Color(0.2f, 0.2f, 0.22f),
                     wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.25f, 0.75f, 0.85f)
                 },
@@ -491,7 +489,7 @@ namespace ElectronicsRepairTycoon.Data
                     displayName = "Laboratoire",
                     description = "Une salle spécialisée pour les diagnostics avancés.",
                     theme = "Technologie avancée",
-                    position = new Vector3(14f, 0f, 8f),
+                    position = new Vector3(17f, 0f, 8f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 3,
                     unlockCost = 6000,
@@ -503,7 +501,7 @@ namespace ElectronicsRepairTycoon.Data
                     exitPoint = new Vector3(-5.5f, 0f, 0f),
                     gameplaySlots = new[] { "bench_7", "bench_8", "bench_9", "bench_10" },
                     constructionItems = CreateDefaultRoomBuildItems("laboratory"),
-                    floorColor = new Color(0.16f, 0.2f, 0.24f),
+                    floorColor = new Color(0.2f, 0.2f, 0.22f),
                     wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.3f, 0.8f, 1f)
                 },
@@ -523,7 +521,7 @@ namespace ElectronicsRepairTycoon.Data
                     entryPoint = new Vector3(0f, 0f, -3.5f),
                     exitPoint = new Vector3(0f, 0f, -3.5f),
                     constructionItems = CreateDefaultRoomBuildItems("office"),
-                    floorColor = new Color(0.26f, 0.22f, 0.2f),
+                    floorColor = new Color(0.2f, 0.2f, 0.22f),
                     wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.8f, 0.6f, 0.35f)
                 },
@@ -533,7 +531,7 @@ namespace ElectronicsRepairTycoon.Data
                     displayName = "Salle premium",
                     description = "Un espace haut de gamme pour les réparations les plus exigeantes.",
                     theme = "Réparation haut de gamme",
-                    position = new Vector3(14f, 0f, 16f),
+                    position = new Vector3(17f, 0f, 16f),
                     size = new Vector3(14f, 3f, 8f),
                     unlockShopLevel = 5,
                     unlockCost = 14000,
@@ -544,9 +542,29 @@ namespace ElectronicsRepairTycoon.Data
                     exitPoint = new Vector3(-5.5f, 0f, 0f),
                     gameplaySlots = new[] { "bench_11", "bench_12" },
                     constructionItems = CreateDefaultRoomBuildItems("premium_lab"),
-                    floorColor = new Color(0.2f, 0.16f, 0.24f),
+                    floorColor = new Color(0.2f, 0.2f, 0.22f),
                     wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.9f, 0.55f, 0.95f)
+                },
+                new RoomDefinition
+                {
+                    id = "break_room",
+                    displayName = "Salle de pause",
+                    description = "Un espace détente où les techniciens rechargent les batteries.",
+                    theme = "Pause",
+                    position = new Vector3(17f, 0f, 24f),
+                    size = new Vector3(14f, 3f, 8f),
+                    unlockShopLevel = 6,
+                    unlockCost = 12000,
+                    reputationRequired = 80,
+                    requiredRoomId = "premium_lab",
+                    requiredRoomLevel = 3,
+                    entryPoint = new Vector3(-5.5f, 0f, 0f),
+                    exitPoint = new Vector3(-5.5f, 0f, 0f),
+                    constructionItems = CreateDefaultRoomBuildItems("break_room"),
+                    floorColor = new Color(0.2f, 0.2f, 0.22f),
+                    wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
+                    accentColor = new Color(0.85f, 0.58f, 0.28f)
                 },
                 new RoomDefinition
                 {
@@ -564,7 +582,7 @@ namespace ElectronicsRepairTycoon.Data
                     entryPoint = new Vector3(0f, 0f, -3.5f),
                     exitPoint = new Vector3(0f, 0f, -3.5f),
                     constructionItems = CreateDefaultRoomBuildItems("showroom"),
-                    floorColor = new Color(0.24f, 0.24f, 0.28f),
+                    floorColor = new Color(0.2f, 0.2f, 0.22f),
                     wallColor = new Color(0.52f, 0.58f, 0.64f, 1f),
                     accentColor = new Color(0.95f, 0.75f, 0.3f)
                 },
@@ -674,6 +692,14 @@ namespace ElectronicsRepairTycoon.Data
                         new RoomBuildItemDef { id = "premium_bench", displayName = "Établi premium", description = "Une station haut de gamme pour les appareils délicats.", cost = 5000, effect = "+20 % qualité de réparation", visualPrefabType = "bench", localPosition = new Vector3(0f, 0f, 0f), localScale = Vector3.one, color = new Color(0.72f, 0.42f, 0.85f) },
                         new RoomBuildItemDef { id = "premium_microscope", displayName = "Microscope professionnel", description = "Travaille sur les composants les plus fins.", cost = 4200, effect = "+15 % précision", visualPrefabType = "monitor", localPosition = new Vector3(2.5f, 0f, 1.5f), localScale = Vector3.one, color = new Color(0.72f, 0.52f, 0.95f) },
                         new RoomBuildItemDef { id = "premium_decor", displayName = "Finition premium", description = "Une présentation à la hauteur des clients exigeants.", cost = 2500, effect = "+5 réputation", visualPrefabType = "plant", localPosition = new Vector3(-4.5f, 0f, -2.4f), localScale = Vector3.one, color = new Color(0.7f, 0.32f, 0.85f) }
+                    };
+                case "break_room":
+                    return new List<RoomBuildItemDef>
+                    {
+                        new RoomBuildItemDef { id = "break_sofa", displayName = "Canapé de repos", description = "Un canapé pour que les techniciens se détendent.", cost = 900, effect = "+5 % satisfaction", visualPrefabType = "table", localPosition = new Vector3(-2.5f, 0f, -2f), localScale = new Vector3(1.8f, 0.6f, 1f), color = new Color(0.5f, 0.32f, 0.2f) },
+                        new RoomBuildItemDef { id = "break_table", displayName = "Table de pause", description = "Un coin repas pour les pauses.", cost = 600, effect = "+5 % satisfaction", visualPrefabType = "table", localPosition = new Vector3(2f, 0f, 1f), localScale = new Vector3(1.2f, 1f, 1.2f), color = new Color(0.45f, 0.38f, 0.28f) },
+                        new RoomBuildItemDef { id = "break_coffee", displayName = "Machine à café", description = "Un bon café remonte le moral des équipes.", cost = 800, effect = "+10 % moral des employés", visualPrefabType = "cabinet", localPosition = new Vector3(0f, 0f, -1.8f), localScale = Vector3.one, color = new Color(0.35f, 0.24f, 0.18f) },
+                        new RoomBuildItemDef { id = "break_plant", displayName = "Plante détente", description = "Un peu de verdure pour décompresser.", cost = 400, effect = "+3 réputation", visualPrefabType = "plant", localPosition = new Vector3(5f, 0f, 2.4f), localScale = Vector3.one, color = new Color(0.25f, 0.65f, 0.35f) }
                     };
                 case "showroom":
                     return new List<RoomBuildItemDef>

@@ -14,17 +14,15 @@ namespace ElectronicsRepairTycoon.Systems
         AtCounter
     }
 
-    public class TechnicianVisual : MonoBehaviour
+    public class TechnicianVisual : CharacterVisualBase
     {
         [Header("State & Config")]
-        [SerializeField] private float speed = 3.5f;
         [SerializeField] private Building targetBench;
         [SerializeField] private GameObject benchDeviceModel;
 
         private TechVisualState currentState = TechVisualState.Idle;
         private Vector3 targetDestination;
         private Vector3 idlePosition;
-        private CharacterAnimator3D animator;
         private Transform benchDeviceIconParent;
         private string lastAssignedBenchId;
 
@@ -33,23 +31,13 @@ namespace ElectronicsRepairTycoon.Systems
         private Vector3 benchOffset = Vector3.zero;
 
         // ── Donut progress ring (new reusable component) ────────────
-        private DonutProgressIndicator donut;
         private Building progressSubscribedBench;
 
         // ── Cancel / job tracking ───────────────────────────────────
-        private string trackedJobId;        // id of the job currently driving the donut
         private Building fallbackBench;     // cached free-agent fallback
 
-        public TechVisualState CurrentState => currentState;
-        public string EmployeeId => employeeId;
-
         // True for the placeholder tech that runs the shop before employees are hired.
-        private bool IsFreeAgent => string.IsNullOrEmpty(employeeId) || employeeId == "free_agent";
-
-        public void SetAnimator(CharacterAnimator3D a)
-        {
-            animator = a;
-        }
+        private bool IsFreeAgent => string.IsNullOrEmpty(employeeId) || employeeId == EmployeeManager.FreeAgentId;
 
         /// <summary>Forces a bench assignment at spawn (avoids one-frame fallback walk).</summary>
         public void SetTargetBench(Building bench)
@@ -82,7 +70,6 @@ namespace ElectronicsRepairTycoon.Systems
             string assignedBenchId = EmployeeManager.Instance.GetBenchAssignedToEmployee(employeeId);
             targetBench = null;
             lastAssignedBenchId = assignedBenchId;
-            trackedJobId = null;
             TrySubscribeToBench();
             if (targetBench == null)
                 SetState(TechVisualState.Idle);
@@ -98,10 +85,10 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             if (animator == null)
-                animator = GetComponentInChildren<CharacterAnimator3D>();
+                ResolveAnimator();
 
             // Create the new reusable donut indicator
-            donut = gameObject.AddComponent<DonutProgressIndicator>();
+            CreateDonut();
 
             // Subscribe to bench events immediately (resolve bench in first Update).
             // This avoids the Update/Tick race where TimeManager.Update runs before us.
@@ -170,7 +157,6 @@ namespace ElectronicsRepairTycoon.Systems
                     progressSubscribedBench.OnRepairProgressChanged -= OnProgressChanged;
                     progressSubscribedBench = null;
                 }
-                trackedJobId = null;
                 if (donut != null && donut.IsShown && !donut.IsCompleting)
                 {
                     Debug.Log($"[Dbg][Donut] Tech {employeeId} hiding donut (no bench)");
@@ -218,7 +204,6 @@ namespace ElectronicsRepairTycoon.Systems
                 {
                     lastAssignedBenchId = assignedBenchId;
                     targetBench = null; // force re-resolve
-                    trackedJobId = null; // bench changed; force re-detection of active job
                     TrySubscribeToBench();
                 }
             }
@@ -297,8 +282,6 @@ namespace ElectronicsRepairTycoon.Systems
             // ── 3. Movement & state logic ──
             bool isRepairing = targetBench.ActiveJob != null;
             string currentJobId = isRepairing ? targetBench.ActiveJob.jobId : null;
-
-            trackedJobId = currentJobId;
 
             // Keep the device icon synced with the assigned bench.
             if (benchDeviceIconParent == null || !benchDeviceIconParent.IsChildOf(targetBench.transform))
@@ -395,7 +378,6 @@ namespace ElectronicsRepairTycoon.Systems
             var job = targetBench.ActiveJob;
             if (job != null)
             {
-                trackedJobId = job.jobId; // keep the tracker in sync when catching up
                 float elapsed = job.baseRepairTime - job.remainingRepairTime;
                 float pct = Mathf.Clamp01(elapsed / Mathf.Max(job.baseRepairTime, 0.001f));
 
@@ -411,7 +393,6 @@ namespace ElectronicsRepairTycoon.Systems
             else
             {
                 // No job — hide the donut just in case
-                trackedJobId = null;
                 if (donut.IsShown)
                 {
                     Debug.Log($"[Dbg][Donut] Tech {employeeId} hiding donut (sync, no job)");
@@ -428,7 +409,7 @@ namespace ElectronicsRepairTycoon.Systems
                 Debug.Log($"[Dbg][Tech] {employeeId} state -> {newState}");
 
             if (animator == null)
-                animator = GetComponentInChildren<CharacterAnimator3D>();
+                ResolveAnimator();
 
             if (animator != null)
             {

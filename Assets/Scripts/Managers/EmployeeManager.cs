@@ -14,6 +14,9 @@ namespace ElectronicsRepairTycoon.Managers
     {
         public static EmployeeManager Instance { get; private set; }
 
+        /// <summary>ID of the placeholder technician that runs the shop before anyone is hired.</summary>
+        public const string FreeAgentId = "free_agent";
+
         [Header("Hiring Candidates Pool")]
         [SerializeField] private List<EmployeeData> candidatesPool = new List<EmployeeData>();
 
@@ -100,7 +103,7 @@ namespace ElectronicsRepairTycoon.Managers
             foreach (var bench in benches)
             {
                 if (!bench.IsUnlocked) continue;
-                if (!string.IsNullOrEmpty(bench.AssignedEmployeeId) && bench.AssignedEmployeeId != "free_agent") continue;
+                if (!string.IsNullOrEmpty(bench.AssignedEmployeeId) && bench.AssignedEmployeeId != FreeAgentId) continue;
                 AssignToBench(employee.id, bench.BuildingId);
                 Debug.Log($"Auto-assigned {employee.employeeName} ({employee.id}) to bench {bench.BuildingId}.");
                 return;
@@ -277,7 +280,7 @@ namespace ElectronicsRepairTycoon.Managers
                     continue;
 
                 // free_agent counts as a technician only while no real employees are hired
-                if (bench.AssignedEmployeeId == "free_agent")
+                if (bench.AssignedEmployeeId == FreeAgentId)
                     return true;
 
                 if (!string.IsNullOrEmpty(bench.AssignedEmployeeId))
@@ -335,6 +338,35 @@ namespace ElectronicsRepairTycoon.Managers
             var hired = hiredEmployees.Find(e => e.id == id);
             if (hired != null) return hired;
             return candidatesPool?.Find(e => e != null && e.id == id);
+        }
+
+        /// <summary>
+        /// Resolves the employee id actually assigned to a bench, preferring the manager
+        /// dict and falling back to the Building field (runtime benches created after a
+        /// save load may only carry the field).
+        /// </summary>
+        public string ResolveBenchEmployee(Buildings.Building bench)
+        {
+            if (bench == null) return null;
+            string employeeId = GetEmployeeAssignedToBench(bench.BuildingId);
+            if (string.IsNullOrEmpty(employeeId)) employeeId = bench.AssignedEmployeeId;
+            return employeeId;
+        }
+
+        /// <summary>
+        /// True when an unlocked bench has an assigned, currently-hired employee. The
+        /// free_agent placeholder counts as staffed only while no real employee is hired.
+        /// </summary>
+        public bool IsBenchStaffed(Buildings.Building bench)
+        {
+            if (bench == null || !bench.IsUnlocked) return false;
+            string employeeId = ResolveBenchEmployee(bench);
+            if (string.IsNullOrEmpty(employeeId)) return false;
+            if (employeeId == FreeAgentId)
+            {
+                return hiredEmployees == null || hiredEmployees.Count == 0;
+            }
+            return hiredEmployees != null && hiredEmployees.Exists(e => e != null && e.id == employeeId);
         }
 
         /// <summary>

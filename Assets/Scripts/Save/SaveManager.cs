@@ -403,7 +403,7 @@ namespace ElectronicsRepairTycoon.Save
                 string employeeId = EmployeeManager.Instance?.GetEmployeeAssignedToBench(bench.BuildingId);
                 if (string.IsNullOrEmpty(employeeId)) employeeId = bench.AssignedEmployeeId;
 
-                if (employeeId == "free_agent" && !hasHiredEmployees)
+                if (employeeId == EmployeeManager.FreeAgentId && !hasHiredEmployees)
                 {
                     if (!countedFreeAgent)
                     {

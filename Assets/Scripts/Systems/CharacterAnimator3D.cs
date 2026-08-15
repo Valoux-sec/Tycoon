@@ -68,12 +68,6 @@ namespace ElectronicsRepairTycoon.Systems
         }
 
         /// <summary>Height of the seat surface the character sits on, in world units above its root.</summary>
-        public float SeatSurfaceHeight
-        {
-            get => seatSurfaceHeight;
-            set => seatSurfaceHeight = value;
-        }
-
         private void Awake()
         {
             FindParts();

@@ -183,20 +183,12 @@ namespace ElectronicsRepairTycoon.Systems
             if (CustomerManager.Instance == null || EmployeeManager.Instance == null) return;
 
             int availableBenches = 0;
-            var hired = EmployeeManager.Instance.GetHiredEmployees();
             var benches = Buildings.Building.ActiveBuildings;
             foreach (var bench in benches)
             {
                 if (bench == null || !bench.IsUnlocked || bench.ActiveJob != null) continue;
-
-                string employeeId = EmployeeManager.Instance.GetEmployeeAssignedToBench(bench.BuildingId);
-                if (string.IsNullOrEmpty(employeeId))
-                    employeeId = bench.AssignedEmployeeId;
-
-                bool staffed = employeeId == "free_agent"
-                    ? hired.Count == 0
-                    : !string.IsNullOrEmpty(employeeId) && hired.Exists(emp => emp != null && emp.id == employeeId);
-                if (staffed) availableBenches++;
+                if (EmployeeManager.Instance != null && EmployeeManager.Instance.IsBenchStaffed(bench))
+                    availableBenches++;
             }
 
             if (availableBenches == 0) return;
@@ -278,27 +270,17 @@ namespace ElectronicsRepairTycoon.Systems
         private void SpawnClientVisual(Customer customer)
         {
             Debug.Log($"[Dbg][Bridge] SpawnClientVisual {customer.customerName} ({customer.id})");
-            GameObject clientGO;
-            if (clientVisualTemplate != null)
+            var clientGO = CreateCharacterRoot<ClientVisual>($"Client_{customer.customerName}", clientVisualTemplate);
+            if (clientVisualTemplate == null)
             {
-                clientGO = Instantiate(clientVisualTemplate, transform);
-            }
-            else
-            {
-                clientGO = new GameObject($"Client_{customer.customerName}", typeof(ClientVisual));
-                clientGO.transform.SetParent(transform);
-
                 var model = ModelGenerator.CreateChibiCharacter(false, customer.isFemale);
-                model.transform.SetParent(clientGO.transform);
-                model.transform.localPosition = Vector3.zero;
-                model.transform.localScale = Vector3.one * 1.2f;
+                AttachCharacterModel(clientGO, model, 0f);
 
                 var anim = clientGO.AddComponent<CharacterAnimator3D>();
                 anim.Speed = 1f;
                 anim.State = CharAnimState.Walk;
 
-                var clientVis = clientGO.GetComponent<ClientVisual>();
-                clientVis.SetAnimator(anim);
+                clientGO.GetComponent<ClientVisual>().SetAnimator(anim);
             }
 
             ClientVisual visual = clientGO.GetComponent<ClientVisual>();
@@ -339,10 +321,10 @@ namespace ElectronicsRepairTycoon.Systems
             // If no employees are hired yet, spawn a placeholder free-agent tech.
             if (hired.Count == 0)
             {
-                if (!instantiatedTechs.ContainsKey("free_agent"))
+                if (!instantiatedTechs.ContainsKey(EmployeeManager.FreeAgentId))
                 {
                     var placeholderEmp = ScriptableObject.CreateInstance<EmployeeData>();
-                    placeholderEmp.id = "free_agent";
+                    placeholderEmp.id = EmployeeManager.FreeAgentId;
                     placeholderEmp.employeeName = "Vous";
                     placeholderEmp.level = 1;
                     placeholderEmp.dailyWage = 0;
@@ -353,15 +335,15 @@ namespace ElectronicsRepairTycoon.Systems
                     SpawnTechnicianVisual(placeholderEmp, freeAgentOffset);
                 }
 
-                currentEmpIds.Add("free_agent");
+                currentEmpIds.Add(EmployeeManager.FreeAgentId);
 
                 // Re-apply this assignment on every synchronization. A fresh profile resets
                 // Building state after WorkshopVisualBridge.Start(), so only assigning when the
                 // visual is first created leaves the bench unstaffed and prevents auto-repair.
                 var firstBench = Buildings.Building.ActiveBuildings.Count > 0 ? Buildings.Building.ActiveBuildings[0] : null;
-                if (firstBench != null && firstBench.AssignedEmployeeId != "free_agent")
+                if (firstBench != null && firstBench.AssignedEmployeeId != EmployeeManager.FreeAgentId)
                 {
-                    firstBench.SetAssignedEmployee("free_agent");
+                    firstBench.SetAssignedEmployee(EmployeeManager.FreeAgentId);
                 }
             }
 
@@ -378,12 +360,12 @@ namespace ElectronicsRepairTycoon.Systems
             foreach (var id in idsToRemove)
             {
                 // Free_agent placeholder: make sure its bench is released for real employees
-                if (id == "free_agent")
+                if (id == EmployeeManager.FreeAgentId)
                 {
                     var benches = Buildings.Building.ActiveBuildings;
                     foreach (var b in benches)
                     {
-                        if (b.AssignedEmployeeId == "free_agent")
+                        if (b.AssignedEmployeeId == EmployeeManager.FreeAgentId)
                             b.SetAssignedEmployee(null);
                     }
                 }
@@ -396,25 +378,14 @@ namespace ElectronicsRepairTycoon.Systems
         private void SpawnTechnicianVisual(EmployeeData emp, Vector3 offset)
         {
             Debug.Log($"[Dbg][Bridge] SpawnTechnicianVisual {emp.employeeName} ({emp.id}) offset {offset}");
-            GameObject techGO;
-            if (technicianVisualTemplate != null)
+            var techGO = CreateCharacterRoot<TechnicianVisual>($"Technician_{emp.employeeName}", technicianVisualTemplate);
+            if (technicianVisualTemplate == null)
             {
-                techGO = Instantiate(technicianVisualTemplate, transform);
-            }
-            else
-            {
-                techGO = new GameObject($"Technician_{emp.employeeName}", typeof(TechnicianVisual));
-                techGO.transform.SetParent(transform);
-
                 var model = ModelGenerator.CreateChibiCharacter(true);
-                model.transform.SetParent(techGO.transform);
-                model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.Euler(0, 180, 0);
-                model.transform.localScale = Vector3.one * 1.2f;
+                AttachCharacterModel(techGO, model, 180f);
 
                 var anim = techGO.AddComponent<CharacterAnimator3D>();
-                var techVis = techGO.GetComponent<TechnicianVisual>();
-                techVis.SetAnimator(anim);
+                techGO.GetComponent<TechnicianVisual>().SetAnimator(anim);
             }
 
             var visual = techGO.GetComponent<TechnicianVisual>();
@@ -434,7 +405,7 @@ namespace ElectronicsRepairTycoon.Systems
             // Fallback: only the free_agent placeholder may fall back to any bench.
             // A hired employee without a bench assignment must stay idle — pointing
             // him at a random bench makes two technicians work the same job.
-            if (assignedBench == null && emp.id == "free_agent")
+            if (assignedBench == null && emp.id == EmployeeManager.FreeAgentId)
                 assignedBench = FindAnyObjectByType<Buildings.Building>();
 
             // Pre-set the target bench so the tech doesn't walk to a wrong fallback bench.
@@ -513,25 +484,14 @@ namespace ElectronicsRepairTycoon.Systems
         private void SpawnCashierVisual(EmployeeData emp, Vector3 offset)
         {
             Debug.Log($"[Dbg][Bridge] SpawnCashierVisual {emp.employeeName} ({emp.id}) offset {offset}");
-            GameObject cashierGO;
-            if (cashierVisualTemplate != null)
+            var cashierGO = CreateCharacterRoot<CashierVisual>($"Cashier_{emp.employeeName}", cashierVisualTemplate);
+            if (cashierVisualTemplate == null)
             {
-                cashierGO = Instantiate(cashierVisualTemplate, transform);
-            }
-            else
-            {
-                cashierGO = new GameObject($"Cashier_{emp.employeeName}", typeof(CashierVisual));
-                cashierGO.transform.SetParent(transform);
-
                 var model = ModelGenerator.CreateChibiCharacter(false, false, true);
-                model.transform.SetParent(cashierGO.transform);
-                model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.Euler(0, 180, 0);
-                model.transform.localScale = Vector3.one * 1.2f;
+                AttachCharacterModel(cashierGO, model, 180f);
 
                 var anim = cashierGO.AddComponent<CharacterAnimator3D>();
-                var cashierVis = cashierGO.GetComponent<CashierVisual>();
-                cashierVis.SetAnimator(anim);
+                cashierGO.GetComponent<CashierVisual>().SetAnimator(anim);
             }
 
             var visual = cashierGO.GetComponent<CashierVisual>();
@@ -548,6 +508,31 @@ namespace ElectronicsRepairTycoon.Systems
             instantiatedCashiers.Add(emp.id, visual);
             cashierGO.AddComponent<OcclusionTarget>();
             // OcclusionTarget self-registers with OcclusionManager on Start().
+        }
+
+        /// <summary>
+        /// Instantiates a character root from a template, or creates a bare GameObject with the
+        /// requested component as a fallback for legacy scenes without prefab references.
+        /// </summary>
+        private GameObject CreateCharacterRoot<T>(string name, GameObject template) where T : Component
+        {
+            if (template != null)
+                return Instantiate(template, transform);
+
+            var root = new GameObject(name, typeof(T));
+            root.transform.SetParent(transform);
+            return root;
+        }
+
+        /// <summary>
+        /// Parents a generated chibi model to a character root, keeping the standard scale.
+        /// </summary>
+        private void AttachCharacterModel(GameObject root, GameObject model, float yaw)
+        {
+            model.transform.SetParent(root.transform);
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.Euler(0, yaw, 0);
+            model.transform.localScale = Vector3.one * 1.2f;
         }
     }
 }

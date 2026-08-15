@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,23 +13,23 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 {
     /// <summary>
     /// New clean top HUD, always visible. Shows money / reputation / level / XP and an
-    /// "Améliorations" button that opens a menu with progression and operations tabs — « BOUTIQUE » (shop level /
-    /// upgrades), « ÉTABLIS » (purchase / upgrade rows executed through ProgressionManager),
-    /// « EMPLOYÉS » (hiring / promotion / level-up rows), « FORMATION » (cumulative training)
-    ///, « OUTILS » (unique cumulative purchases), « MACHINES », « CONTRATS », « ATELIER » and « SYSTÈME » (save, new game and test resources).
+    /// "Améliorations" button that opens a menu with progression and system tabs — « BOUTIQUE » (shop level),
+    /// « ÉTABLIS » (purchase / upgrade rows executed through ProgressionManager),
+    /// « EMPLOYÉS » (hiring / promotion / level-up rows), « FORMATION » (cumulative training),
+    /// « OUTILS » (unique cumulative purchases) and « SYSTÈME » (save, new game, test resources).
     /// The only screen HUD; repair jobs are selected automatically by staffed workbenches.
     /// </summary>
     public class TopBarHUD : MonoBehaviour
     {
         private static TopBarHUD instance;
-        private const float TabBarHeight = 76f;
+        private const float TabBarHeight = 40f;
         private static readonly Color ActiveTabColor = new Color(0.18f, 0.62f, 0.82f);
         private static readonly Color InactiveTabColor = new Color(0.18f, 0.24f, 0.30f);
         private static readonly Color PanelColor = new Color(0.035f, 0.055f, 0.075f, 0.97f);
         private static readonly Color AccentGold = new Color(1f, 0.72f, 0.22f);
         private static readonly Color AccentMint = new Color(0.38f, 0.92f, 0.68f);
 
-        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, Machines, Contracts, Operations, System }
+        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, System }
 
         private Canvas canvas;
         private GameObject topBar;
@@ -47,14 +48,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Button trainingTabButton;
         private Button toolsTabButton;
         private Button systemTabButton;
-        private Button machineTabButton;
-        private Button contractTabButton;
-        private Button operationsTabButton;
-        private WorkshopOperationsSystem subscribedOperations;
         private WeatherController subscribedWeather;
-        private GameObject detailPanel;
-        private TextMeshProUGUI detailTitleText;
-        private TextMeshProUGUI detailBodyText;
         private GameObject confirmPanel;
         private TextMeshProUGUI confirmTitleText;
         private TextMeshProUGUI confirmPriceText;
@@ -88,7 +82,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             CreateTopBar();
             CreateMenu();
             CreateConfirmPanel();
-            CreateDetailPanel();
 
             if (MoneyManager.Instance != null)
             {
@@ -103,7 +96,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnProgressionChanged += RefreshMenu;
                 ProgressionManager.Instance.OnShopLevelChanged += OnShopLevelChanged;
             }
-            BindOperations();
             BindWeather();
 
             RefreshStats();
@@ -125,42 +117,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnProgressionChanged -= RefreshMenu;
                 ProgressionManager.Instance.OnShopLevelChanged -= OnShopLevelChanged;
             }
-            UnbindOperations();
             UnbindWeather();
             if (instance == this) instance = null;
-        }
-
-        private void CreateDetailPanel()
-        {
-            detailPanel = new GameObject("WorkshopDetailPanel", typeof(RectTransform), typeof(Image));
-            detailPanel.transform.SetParent(canvas.transform, false);
-            var rt = detailPanel.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(0, 0);
-            rt.sizeDelta = new Vector2(620, 500);
-            detailPanel.GetComponent<Image>().color = new Color(0.04f, 0.06f, 0.08f, 0.98f);
-
-            detailTitleText = MakeLabel(detailPanel, "Title", new Vector2(0, 210), new Vector2(560, 36));
-            detailTitleText.alignment = TextAlignmentOptions.Center;
-            detailTitleText.fontSize = 18;
-            detailBodyText = MakeLabel(detailPanel, "Body", new Vector2(0, 10), new Vector2(560, 360));
-            detailBodyText.alignment = TextAlignmentOptions.TopLeft;
-            detailBodyText.textWrappingMode = TextWrappingModes.Normal;
-            detailBodyText.overflowMode = TextOverflowModes.Truncate;
-            detailBodyText.fontSize = 13;
-            MakeButton(detailPanel, "Close", new Vector2(0, -215), new Vector2(140, 38),
-                InactiveTabColor, "FERMER", () => detailPanel.SetActive(false));
-            detailPanel.SetActive(false);
-        }
-
-        private void ShowDetails(string title, string body)
-        {
-            if (detailPanel == null) return;
-            detailTitleText.text = title;
-            detailBodyText.text = body;
-            detailPanel.SetActive(true);
         }
 
         private void OnMoneyChanged(double money)
@@ -177,27 +135,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private void OnLevelChanged(int level) => RefreshStats();
         private void OnXPChanged(int xp) => RefreshStats();
         private void OnShopLevelChanged(int levelIndex) => RefreshMenu();
-        private void OnOperationsChanged()
-        {
-            if (menuOpen && currentTab == MenuTab.Operations)
-                RefreshMenu();
-        }
-
-        private void BindOperations()
-        {
-            var operations = WorkshopOperationsSystem.Instance;
-            if (operations == null || subscribedOperations == operations) return;
-            UnbindOperations();
-            subscribedOperations = operations;
-            subscribedOperations.OnOperationsChanged += OnOperationsChanged;
-        }
-
-        private void UnbindOperations()
-        {
-            if (subscribedOperations == null) return;
-            subscribedOperations.OnOperationsChanged -= OnOperationsChanged;
-            subscribedOperations = null;
-        }
 
         private void BindWeather()
         {
@@ -242,7 +179,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void Update()
         {
-            BindOperations();
             BindWeather();
             var size = new Vector2Int(Screen.width, Screen.height);
             Rect safe = Screen.safeArea;
@@ -296,23 +232,14 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 rt.anchoredPosition = new Vector2(-(40 + rightInset), -(70 + topInset));
                 float mw = GetMenuWidth();
                 rt.sizeDelta = new Vector2(mw, Mathf.Max(60, TabBarHeight + menuRows.Count * 48 + 12));
-                float tabW = (mw - 16f) / 5f;
+                float tabW = (mw - 16f) / 6f;
                 float startX = -mw * 0.5f + 8f;
                 LayoutTabButton(shopTabButton, startX + tabW * 0.5f, -19f, tabW);
                 LayoutTabButton(workbenchTabButton, startX + tabW * 1.5f, -19f, tabW);
                 LayoutTabButton(employeeTabButton, startX + tabW * 2.5f, -19f, tabW);
                 LayoutTabButton(trainingTabButton, startX + tabW * 3.5f, -19f, tabW);
                 LayoutTabButton(toolsTabButton, startX + tabW * 4.5f, -19f, tabW);
-                LayoutTabButton(machineTabButton, startX + tabW * 0.5f, -57f, tabW);
-                LayoutTabButton(contractTabButton, startX + tabW * 1.5f, -57f, tabW);
-                LayoutTabButton(operationsTabButton, startX + tabW * 2.5f, -57f, tabW);
-                LayoutTabButton(systemTabButton, startX + tabW * 3.5f, -57f, tabW);
-            }
-
-            if (detailPanel != null)
-            {
-                var detailRt = detailPanel.GetComponent<RectTransform>();
-                detailRt.sizeDelta = new Vector2(Mathf.Min(620f, GetMenuWidth()), 500f);
+                LayoutTabButton(systemTabButton, startX + tabW * 5.5f, -19f, tabW);
             }
 
             if (confirmPanel != null)
@@ -432,13 +359,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 InactiveTabColor, "FORMATION", () => SelectTab(MenuTab.Training));
             toolsTabButton = MakeButton(tabBar, "TabTools", new Vector2(150, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "OUTILS", () => SelectTab(MenuTab.Tools));
-            machineTabButton = MakeButton(tabBar, "TabMachines", new Vector2(0, 0), new Vector2(systemTabWidth, 30),
-                InactiveTabColor, "MACHINES", () => SelectTab(MenuTab.Machines));
-            contractTabButton = MakeButton(tabBar, "TabContracts", new Vector2(0, 0), new Vector2(systemTabWidth, 30),
-                InactiveTabColor, "CONTRATS", () => SelectTab(MenuTab.Contracts));
-            operationsTabButton = MakeButton(tabBar, "TabOperations", new Vector2(0, 0), new Vector2(systemTabWidth, 30),
-                InactiveTabColor, "ATELIER", () => SelectTab(MenuTab.Operations));
-            systemTabButton = MakeButton(tabBar, "TabSystem", new Vector2(0, 0), new Vector2(systemTabWidth, 30),
+            systemTabButton = MakeButton(tabBar, "TabSystem", new Vector2(250, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "SYSTÈME", () => SelectTab(MenuTab.System));
 
             menuPanel.SetActive(false);
@@ -590,7 +511,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             if (menuPanel == null) return;
 
             var pm = ProgressionManager.Instance;
-            if (currentTab != MenuTab.Operations && pm?.content == null) return;
+            if (pm?.content == null) return;
 
             double money = MoneyManager.Instance != null ? MoneyManager.Instance.Money : 0;
 
@@ -600,7 +521,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                     RefreshShopRows(pm, money);
                     break;
                 case MenuTab.Workbenches:
-                    RefreshRoomTabNotice(pm);
+                    RefreshWorkbenchRows(pm, money);
                     break;
                 case MenuTab.Employees:
                     RefreshEmployeeRows(pm, money);
@@ -610,15 +531,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                     break;
                 case MenuTab.Tools:
                     RefreshToolRows(pm, money);
-                    break;
-                case MenuTab.Machines:
-                    RefreshMachineRows(pm, money);
-                    break;
-                case MenuTab.Contracts:
-                    RefreshContractRows(pm);
-                    break;
-                case MenuTab.Operations:
-                    RefreshOperationsRows(money);
                     break;
                 case MenuTab.System:
                     RefreshSystemRows();
@@ -650,110 +562,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 trainingTabButton.targetGraphic.color = currentTab == MenuTab.Training ? ActiveTabColor : InactiveTabColor;
             if (toolsTabButton != null && toolsTabButton.targetGraphic != null)
                 toolsTabButton.targetGraphic.color = currentTab == MenuTab.Tools ? ActiveTabColor : InactiveTabColor;
-            if (machineTabButton != null && machineTabButton.targetGraphic != null)
-                machineTabButton.targetGraphic.color = currentTab == MenuTab.Machines ? ActiveTabColor : InactiveTabColor;
-            if (contractTabButton != null && contractTabButton.targetGraphic != null)
-                contractTabButton.targetGraphic.color = currentTab == MenuTab.Contracts ? ActiveTabColor : InactiveTabColor;
-            if (operationsTabButton != null && operationsTabButton.targetGraphic != null)
-                operationsTabButton.targetGraphic.color = currentTab == MenuTab.Operations ? ActiveTabColor : InactiveTabColor;
             if (systemTabButton != null && systemTabButton.targetGraphic != null)
                 systemTabButton.targetGraphic.color = currentTab == MenuTab.System ? ActiveTabColor : InactiveTabColor;
-        }
-
-        private void RefreshOperationsRows(double money)
-        {
-            var operations = WorkshopOperationsSystem.Instance;
-            if (operations == null) return;
-
-            var status = CreateActionRow("Operations_Status", operations.GetStatusSummary(),
-                $"Avis {operations.AverageRating:F1}/5", true, false, "—", null, menuRows.Count, "État actuel");
-            menuRows.Add(status);
-
-            var campaignSmall = CreateActionRow("Operations_MarketingSmall", "Campagne locale",
-                FormatMoney(operations.GetMarketingCost(1)), false,
-                operations.CanStartMarketingCampaign(1), "Lancer",
-                () => operations.StartMarketingCampaign(1), menuRows.Count);
-            menuRows.Add(campaignSmall);
-
-            var campaignLarge = CreateActionRow("Operations_MarketingLarge", "Campagne régionale",
-                FormatMoney(operations.GetMarketingCost(2)), false,
-                operations.CanStartMarketingCampaign(2), "Lancer",
-                () => operations.StartMarketingCampaign(2), menuRows.Count);
-            menuRows.Add(campaignLarge);
-
-            bool canBranch = operations.CanOpenBranch();
-            var branch = CreateActionRow("Operations_Branch", $"Ouvrir une agence ({operations.Branches}/5)",
-                FormatMoney(operations.GetBranchCost()), false, canBranch, "Ouvrir",
-                () => operations.OpenBranch(), menuRows.Count);
-            menuRows.Add(branch);
-
-            var warranty = CreateActionRow("Operations_Warranty", "Retours sous garantie",
-                $"{operations.PendingWarrantyClaims} en attente · {operations.WarrantyClaims} traités",
-                true, false, "—", null, menuRows.Count, "Automatique");
-            menuRows.Add(warranty);
-
-            var objective = CreateActionRow("Operations_Objective", "Objectif de session",
-                $"{operations.ObjectiveProgress}/{operations.ObjectiveTarget} · cycle {operations.ObjectiveCycle + 1}",
-                true, false, "—", null, menuRows.Count, "Récompense 150 €");
-            menuRows.Add(objective);
-
-            var bottleneck = CreateActionRow("Operations_Bottleneck", "État de l’atelier",
-                operations.GetBottleneckSummary(), true, false,
-                "—", null, menuRows.Count, "Diagnostic");
-            menuRows.Add(bottleneck);
-
-            string reviewBody = BuildReviewHistoryText(operations);
-            var review = CreateActionRow("Operations_Review", "Historique des avis",
-                $"{operations.ReviewHistoryCount} avis · dernier {operations.LastReviewRating ?? "—"}",
-                false, true, "VOIR", () => ShowDetails("Historique des avis", reviewBody), menuRows.Count);
-            menuRows.Add(review);
-
-            var offline = CreateActionRow("Operations_Offline", "Dernière session hors ligne",
-                operations.GetOfflineSummary(), false, true, "DÉTAILS",
-                () => ShowDetails("Résumé hors ligne", BuildOfflineDetails(operations)), menuRows.Count);
-            menuRows.Add(offline);
-
-            var collection = CreateActionRow("Operations_Collection", "Progression longue",
-                $"{operations.MilestoneCount} jalons · {operations.BadgeCount} badges",
-                true, false, "—", null, menuRows.Count,
-                $"Encyclopédie : {operations.EncyclopediaCount} appareil(s)");
-            menuRows.Add(collection);
-
-            int nextPrestige = operations.GetNextPrestigeLevel();
-            string prestigeDetails = operations.PrestigeLevel >= 5
-                ? "Niveau maximum · bonus demande +30%"
-                : $"{operations.GetPrestigeRequirementSummary()} · {operations.GetPrestigeRewardSummary(nextPrestige)}";
-            var prestige = CreateActionRow("Operations_Prestige", $"{operations.PrestigeTitle} · Prestige {operations.PrestigeLevel}",
-                prestigeDetails, false, operations.CanPrestige(), "PRESTIGER",
-                () => operations.Prestige(), menuRows.Count, "Verrouillé");
-            menuRows.Add(prestige);
-        }
-
-        private static string BuildReviewHistoryText(WorkshopOperationsSystem operations)
-        {
-            if (operations.ReviewHistoryCount == 0) return "Aucun avis n’a encore été reçu.";
-            var lines = new List<string>();
-            int count = Mathf.Min(operations.ReviewHistoryCount, 12);
-            for (int i = 0; i < count; i++)
-            {
-                var review = operations.GetReview(i);
-                string category = string.IsNullOrEmpty(review.category) ? "atelier" : review.category;
-                lines.Add($"{review.ratingLabel} · {category}\n{review.text}");
-            }
-            return string.Join("\\n\\n", lines);
-        }
-
-        private static string BuildOfflineDetails(WorkshopOperationsSystem operations)
-        {
-            return $"Durée simulée : {operations.OfflineElapsedSeconds / 60f:F0} min\\n" +
-                $"Établis actifs : {operations.OfflineStaffedBenches}\\n" +
-                $"Réparations : {operations.OfflineRepairs}\\n" +
-                $"Clients servis : {operations.OfflineClients}\\n" +
-                $"Contrats terminés : {operations.OfflineContracts}\\n" +
-                $"Pièces estimées : {operations.OfflineEstimatedParts}\\n" +
-                $"Gains : +{operations.OfflineMoney:F0} €\\n" +
-                $"Réputation : +{operations.OfflineReputation:F1}\\n" +
-                $"XP : +{operations.OfflineXP}";
         }
 
         private void RefreshSystemRows()
@@ -887,8 +697,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             if (pm.content.tools == null) return;
 
-            var blockedRows = new List<(string key, string label, string price, bool locked, bool canAfford,
-                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)>();
+            var blockedRows = new List<MenuRowData>();
 
             foreach (var tool in pm.content.tools)
             {
@@ -896,9 +705,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
                 if (pm.IsPurchased(tool.id))
                 {
-                    var ownedRow = CreateActionRow($"Tool_{tool.id}", tool.name, "—", true, false,
-                        "Acheter", null, menuRows.Count, "Possédé");
-                    menuRows.Add(ownedRow);
+                    menuRows.Add(CreateActionRow($"Tool_{tool.id}", tool.name, "—", true, false,
+                        "Acheter", null, menuRows.Count, "Possédé"));
                     continue;
                 }
 
@@ -906,23 +714,18 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 string price = FormatMoney(tool.cost);
                 if (!prerequisitesMet)
                 {
-                    blockedRows.Add(($"Tool_{tool.id}", tool.name, price, true, false,
+                    blockedRows.Add(new MenuRowData($"Tool_{tool.id}", tool.name, price, true, false,
                         "Acheter", "Bloqué", null));
                     continue;
                 }
 
                 bool canAfford = pm.CanPurchaseTool(tool.id);
-                var row = CreateActionRow($"Tool_{tool.id}", tool.name, price, false, canAfford,
-                    "Acheter", () => pm.PurchaseTool(tool.id), menuRows.Count);
-                menuRows.Add(row);
+                menuRows.Add(CreateActionRow($"Tool_{tool.id}", tool.name, price, false, canAfford,
+                    "Acheter", () => pm.PurchaseTool(tool.id), menuRows.Count));
             }
 
             foreach (var data in blockedRows)
-            {
-                var row = CreateActionRow(data.key, data.label, data.price, data.locked, data.canAfford,
-                    data.buttonText, data.action, menuRows.Count, data.lockedText);
-                menuRows.Add(row);
-            }
+                AddRow(data);
         }
 
         private static bool AreToolPrerequisitesMet(ProgressionManager pm, ToolDef tool)
@@ -939,8 +742,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             if (pm.content.trainingCourses == null) return;
 
-            var blockedRows = new List<(string key, string label, string price, bool locked, bool canAfford,
-                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)>();
+            var blockedRows = new List<MenuRowData>();
 
             foreach (var training in pm.content.trainingCourses)
             {
@@ -948,9 +750,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
                 if (pm.IsTrainingCompleted(training.id))
                 {
-                    var completedRow = CreateActionRow($"Training_{training.id}", training.name, "—", true, false,
-                        "Se former", null, menuRows.Count, "Validée");
-                    menuRows.Add(completedRow);
+                    menuRows.Add(CreateActionRow($"Training_{training.id}", training.name, "—", true, false,
+                        "Se former", null, menuRows.Count, "Validée"));
                     continue;
                 }
 
@@ -958,23 +759,18 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 string price = FormatMoney(training.cost);
                 if (!prerequisitesMet)
                 {
-                    blockedRows.Add(($"Training_{training.id}", training.name, price, true, false,
+                    blockedRows.Add(new MenuRowData($"Training_{training.id}", training.name, price, true, false,
                         "Se former", "Bloqué", null));
                     continue;
                 }
 
                 bool canAfford = pm.CanStartTraining(training.id);
-                var row = CreateActionRow($"Training_{training.id}", training.name, price, false, canAfford,
-                    "Se former", () => pm.CompleteTraining(training.id), menuRows.Count);
-                menuRows.Add(row);
+                menuRows.Add(CreateActionRow($"Training_{training.id}", training.name, price, false, canAfford,
+                    "Se former", () => pm.CompleteTraining(training.id), menuRows.Count));
             }
 
             foreach (var data in blockedRows)
-            {
-                var row = CreateActionRow(data.key, data.label, data.price, data.locked, data.canAfford,
-                    data.buttonText, data.action, menuRows.Count, data.lockedText);
-                menuRows.Add(row);
-            }
+                AddRow(data);
         }
 
         private static bool AreTrainingPrerequisitesMet(ProgressionManager pm, TrainingDef training)
@@ -985,70 +781,6 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 if (!pm.IsTrainingCompleted(requiredId)) return false;
             }
             return true;
-        }
-
-        private void RefreshMachineRows(ProgressionManager pm, double money)
-        {
-            if (pm.content.machines == null) return;
-            foreach (var machine in pm.content.machines)
-            {
-                if (machine == null) continue;
-                if (pm.IsPurchased(machine.id))
-                {
-                    menuRows.Add(CreateActionRow($"Machine_{machine.id}", machine.name, "—", true, false,
-                        "Acheter", null, menuRows.Count, "Installée"));
-                    continue;
-                }
-
-                bool prerequisitesMet = machine.requiredUpgradeIds == null;
-                if (prerequisitesMet)
-                {
-                    foreach (var requiredId in machine.requiredUpgradeIds ?? new string[0])
-                    {
-                        if (!pm.IsPurchased(requiredId))
-                        {
-                            prerequisitesMet = false;
-                            break;
-                        }
-                    }
-                }
-
-                bool canAfford = prerequisitesMet && pm.CanPurchaseMachine(machine.id);
-                menuRows.Add(CreateActionRow($"Machine_{machine.id}", machine.name,
-                    FormatMoney(machine.cost), !prerequisitesMet, canAfford, "Acheter",
-                    prerequisitesMet ? (UnityEngine.Events.UnityAction)(() => pm.PurchaseMachine(machine.id)) : null,
-                    menuRows.Count, "Pré requis"));
-            }
-        }
-
-        private void RefreshContractRows(ProgressionManager pm)
-        {
-            if (pm.content.contracts == null) return;
-            foreach (var contract in pm.content.contracts)
-            {
-                if (contract == null) continue;
-                if (pm.IsContractCompleted(contract.id))
-                {
-                    menuRows.Add(CreateActionRow($"Contract_{contract.id}", contract.title, "—", true, false,
-                        "Accepter", null, menuRows.Count, "Terminé"));
-                    continue;
-                }
-
-                if (pm.IsContractActive(contract.id))
-                {
-                    string category = contract.anyCategory ? "toutes catégories" : contract.requiredCategory.ToString();
-                    string progress = $"{pm.GetContractProgress(contract.id)}/{contract.requiredRepairs} · {pm.GetContractRemainingSeconds(contract.id):F0}s · {category}";
-                    menuRows.Add(CreateActionRow($"Contract_{contract.id}", contract.title, progress, true, false,
-                        "Accepter", null, menuRows.Count, "En cours"));
-                    continue;
-                }
-
-                bool available = pm.CanStartContract(contract.id);
-                menuRows.Add(CreateActionRow($"Contract_{contract.id}", contract.title,
-                    FormatMoney(contract.financialReward), !available, available, "Accepter",
-                    available ? (UnityEngine.Events.UnityAction)(() => pm.StartContract(contract.id)) : null,
-                    menuRows.Count, "Verrouillé"));
-            }
         }
 
         private void RefreshShopRows(ProgressionManager pm, double money)
@@ -1067,29 +799,11 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             menuRows.Add(row);
         }
 
-        private void RefreshRoomTabNotice(ProgressionManager pm)
-        {
-            var row = CreateActionRow(
-                "RoomManagementNotice",
-                "Améliorations des pièces",
-                "Sélectionnez une pièce dans le monde",
-                true,
-                false,
-                "OUVRIR",
-                null,
-                menuRows.Count,
-                "Touchez une pièce");
-            menuRows.Add(row);
-        }
-
         private void RefreshWorkbenchRows(ProgressionManager pm, double money)
         {
             bool capacityReached = pm.GetWorkbenchCount() >= pm.GetMaxWorkbenches();
-            var rows = new List<(string key, string label, string price, bool locked, bool canAfford,
-                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)>();
-            var blockedPurchase = default((string key, string label, string price, bool locked, bool canAfford,
-                string buttonText, string lockedText, UnityEngine.Events.UnityAction action));
-            bool hasBlockedPurchase = false;
+            var rows = new List<MenuRowData>();
+            MenuRowData blockedPurchase = null;
             var nextFreeSlot = pm.GetNextFreeSlot();
 
             if (pm.content.workbenchSlots != null)
@@ -1104,7 +818,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                         {
                             var tier = pm.GetWorkbenchTier(slot.id);
                             string tierName = tier != null ? tier.name : "Niveau max";
-                            rows.Add((
+                            rows.Add(new MenuRowData(
                                 $"Max_{slot.id}",
                                 $"Établi {slot.id} ({tierName})",
                                 "—",
@@ -1118,7 +832,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
                         var nextTier = pm.GetNextWorkbenchTier(slot.id);
                         if (nextTier == null) continue;
-                        rows.Add((
+                        rows.Add(new MenuRowData(
                             $"Upgrade_{slot.id}",
                             $"Améliorer {slot.id} → {nextTier.name}",
                             FormatMoney(nextTier.cost),
@@ -1132,7 +846,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
                     if (nextFreeSlot == null || slot.id != nextFreeSlot.id) continue;
                     double purchaseCost = pm.GetNewWorkbenchCost();
-                    var purchaseRow = (
+                    var purchaseRow = new MenuRowData(
                         "Buy_Workbench",
                         "Nouvel établi basique",
                         FormatMoney(purchaseCost),
@@ -1143,26 +857,20 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                         capacityReached ? null : (UnityEngine.Events.UnityAction)(() => pm.PurchaseWorkbench()));
 
                     if (capacityReached)
-                    {
                         blockedPurchase = purchaseRow;
-                        hasBlockedPurchase = true;
-                    }
                     else
-                    {
                         rows.Add(purchaseRow);
-                    }
                 }
             }
 
-            if (hasBlockedPurchase)
+            if (blockedPurchase != null)
                 rows.Add(blockedPurchase);
 
             for (int i = 0; i < rows.Count; i++)
             {
                 var data = rows[i];
-                var row = CreateActionRow(data.key, data.label, data.price, data.locked, data.canAfford,
-                    data.buttonText, data.action, i, data.lockedText);
-                menuRows.Add(row);
+                menuRows.Add(CreateActionRow(data.Key, data.Label, data.Price, data.Locked, data.CanAfford,
+                    data.ButtonText, data.Action, i, data.LockedText));
             }
         }
 
@@ -1171,55 +879,25 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             int rowIndex = 0;
             int totalHired = pm.GetHiredTechnicianCount();
 
-            // x rows: one per physically employed employee (one technician per bench).
-            // Each row advances that employee one step in the chain
-            // (Stagiaire → Technicien → Junior → Senior); at the last role the row
-            // becomes the level-up, then a « Niveau max » lock.
+            // x rows: one per physically employed technician. Each row advances that
+            // employee one step in the chain (Stagiaire → Technicien → Junior → Senior);
+            // at the last role the row becomes the level-up, then a « Niveau max » lock.
             var em = EmployeeManager.Instance;
             if (em != null)
             {
                 foreach (var employee in em.GetHiredEmployees())
                 {
                     if (employee == null || employee.roleType == EmployeeRoleType.Cashier) continue;
-                    var role = pm.GetEmployeeRole(employee);
-                    if (role == null) continue;
-                    string roleId = role.id;
-                    string capturedId = employee.id;
-
-                    var next = pm.GetNextTechnicianRole(roleId);
-                    if (next != null)
-                    {
-                        string label = $"{employee.employeeName} ({role.roleName}) → {next.roleName}";
-                        string capturedRole = next.id;
-                        var row = CreateActionRow($"Promo_{employee.id}", label, FormatMoney(next.promotionCost),
-                            false, money >= next.promotionCost, "Promouvoir",
-                            () => pm.PromoteTechnician(capturedRole, capturedId), rowIndex);
-                        menuRows.Add(row);
-                        rowIndex++;
-                    }
-                    else if (employee.level < pm.GetTechnicianMaxLevel(roleId))
-                    {
-                        int cost = pm.GetTechnicianLevelUpCost(roleId, capturedId);
-                        string label = $"{employee.employeeName} ({role.roleName}) Niv {employee.level} → {employee.level + 1}";
-                        string capturedRole = roleId;
-                        var row = CreateActionRow($"LvlUp_{employee.id}", label, FormatMoney(cost), false, money >= cost,
-                            "Améliorer", () => pm.UpgradeTechnician(capturedRole, capturedId), rowIndex);
-                        menuRows.Add(row);
-                        rowIndex++;
-                    }
-                    else
-                    {
-                        var maxRow = CreateActionRow($"Max_{employee.id}",
-                            $"{employee.employeeName} ({role.roleName}) Niv {employee.level}",
-                            "—", true, false, "Améliorer", null, rowIndex, "Niveau max");
-                        menuRows.Add(maxRow);
-                        rowIndex++;
-                    }
+                    AddEmployeeChainRows(pm, money, ref rowIndex, employee,
+                        pm.GetEmployeeRole, pm.GetNextTechnicianRole, pm.GetTechnicianMaxLevel,
+                        pm.GetTechnicianLevelUpCost,
+                        (a, b) => pm.PromoteTechnician(a, b), (a, b) => pm.UpgradeTechnician(a, b),
+                        "Promo_", "LvlUp_", "Max_");
                 }
             }
 
-            // +1 row: the next hire (base role). « Bloqué » only when it is physically
-            // impossible — all benches occupied (no "place physique") or technician cap reached.
+            // +1 row: the next technician hire (base role). « Bloqué » only when it is
+            // physically impossible — all benches occupied (no "place physique") or cap reached.
             var baseRole = pm.GetHireableTechnicianRole();
             if (baseRole != null)
             {
@@ -1245,57 +923,79 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 rowIndex++;
             }
 
+            // One row per hired cashier (same promotion/level-up/max chain as technicians).
             if (em != null)
             {
                 foreach (var employee in em.GetHiredEmployees())
                 {
                     if (employee == null || employee.roleType != EmployeeRoleType.Cashier) continue;
-                    var role = pm.GetCashierEmployeeRole(employee);
-                    if (role == null) continue;
-                    string roleId = role.id;
-                    string capturedId = employee.id;
-
-                    var next = pm.GetNextCashierRole(roleId);
-                    if (next != null)
-                    {
-                        string label = $"{employee.employeeName} ({role.roleName}) → {next.roleName}";
-                        string capturedRole = next.id;
-                        var row = CreateActionRow($"CashierPromo_{employee.id}", label, FormatMoney(next.promotionCost),
-                            false, money >= next.promotionCost, "Promouvoir",
-                            () => pm.PromoteCashier(capturedRole, capturedId), rowIndex);
-                        menuRows.Add(row);
-                        rowIndex++;
-                    }
-                    else if (employee.level < pm.GetCashierMaxLevel(roleId))
-                    {
-                        int cost = pm.GetCashierLevelUpCost(roleId, capturedId);
-                        string label = $"{employee.employeeName} ({role.roleName}) Niv {employee.level} → {employee.level + 1}";
-                        string capturedRole = roleId;
-                        var row = CreateActionRow($"CashierLvlUp_{employee.id}", label, FormatMoney(cost), false, money >= cost,
-                            "Améliorer", () => pm.UpgradeCashier(capturedRole, capturedId), rowIndex);
-                        menuRows.Add(row);
-                        rowIndex++;
-                    }
-                    else
-                    {
-                        var maxRow = CreateActionRow($"CashierMax_{employee.id}",
-                            $"{employee.employeeName} ({role.roleName}) Niv {employee.level}",
-                            "—", true, false, "Améliorer", null, rowIndex, "Niveau max");
-                        menuRows.Add(maxRow);
-                        rowIndex++;
-                    }
+                    AddEmployeeChainRows(pm, money, ref rowIndex, employee,
+                        pm.GetCashierEmployeeRole, pm.GetNextCashierRole, pm.GetCashierMaxLevel,
+                        pm.GetCashierLevelUpCost,
+                        (a, b) => pm.PromoteCashier(a, b), (a, b) => pm.UpgradeCashier(a, b),
+                        "CashierPromo_", "CashierLvlUp_", "CashierMax_");
                 }
             }
 
+            // +1 row: the next cashier hire. « Bloqué » only at the cashier capacity cap.
             var cashierBaseRole = pm.GetHireableCashierRole();
             if (cashierBaseRole != null)
             {
-                bool maxCashiers = pm.GetHiredCashierCount() >= pm.GetMaxCashiers();
-                bool locked = maxCashiers;
+                bool locked = pm.GetHiredCashierCount() >= pm.GetMaxCashiers();
                 string label = $"Embaucher un {cashierBaseRole.roleName}";
                 var cashierHireRow = CreateActionRow("CashierHire_Next", label, FormatMoney(cashierBaseRole.hiringCost), locked,
                     money >= cashierBaseRole.hiringCost, "Embaucher", () => pm.HireCashier(cashierBaseRole.id), rowIndex);
                 menuRows.Add(cashierHireRow);
+                rowIndex++;
+            }
+        }
+
+        /// <summary>
+        /// Adds the promotion / level-up / « Niveau max » rows for one hired employee,
+        /// shared by the technician and cashier chains (same mechanics, different data).
+        /// </summary>
+        private void AddEmployeeChainRows(
+            ProgressionManager pm, double money, ref int rowIndex, EmployeeData employee,
+            Func<EmployeeData, EmployeeRoleDefBase> resolveRole,
+            Func<string, EmployeeRoleDefBase> getNextRole,
+            Func<string, int> getMaxLevel,
+            Func<string, string, int> getLevelUpCost,
+            Action<string, string> promote,
+            Action<string, string> levelUp,
+            string promoKeyPrefix, string levelUpKeyPrefix, string maxKeyPrefix)
+        {
+            var role = resolveRole(employee);
+            if (role == null) return;
+            string roleId = role.id;
+            string capturedId = employee.id;
+
+            var next = getNextRole(roleId);
+            if (next != null)
+            {
+                string label = $"{employee.employeeName} ({role.roleName}) → {next.roleName}";
+                string capturedRole = next.id;
+                var row = CreateActionRow($"{promoKeyPrefix}{employee.id}", label, FormatMoney(next.promotionCost),
+                    false, money >= next.promotionCost, "Promouvoir",
+                    () => promote(capturedRole, capturedId), rowIndex);
+                menuRows.Add(row);
+                rowIndex++;
+            }
+            else if (employee.level < getMaxLevel(roleId))
+            {
+                int cost = getLevelUpCost(roleId, capturedId);
+                string label = $"{employee.employeeName} ({role.roleName}) Niv {employee.level} → {employee.level + 1}";
+                string capturedRole = roleId;
+                var row = CreateActionRow($"{levelUpKeyPrefix}{employee.id}", label, FormatMoney(cost), false, money >= cost,
+                    "Améliorer", () => levelUp(capturedRole, capturedId), rowIndex);
+                menuRows.Add(row);
+                rowIndex++;
+            }
+            else
+            {
+                var maxRow = CreateActionRow($"{maxKeyPrefix}{employee.id}",
+                    $"{employee.employeeName} ({role.roleName}) Niv {employee.level}",
+                    "—", true, false, "Améliorer", null, rowIndex, "Niveau max");
+                menuRows.Add(maxRow);
                 rowIndex++;
             }
         }
@@ -1311,6 +1011,38 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             rt.anchoredPosition = new Vector2(0, -TabBarHeight - 12 - index * 48);
             rt.sizeDelta = new Vector2(620, 44);
             return row;
+        }
+
+        /// <summary>Pending row descriptor used by the buffered refresh methods.</summary>
+        private sealed class MenuRowData
+        {
+            public string Key;
+            public string Label;
+            public string Price;
+            public bool Locked;
+            public bool CanAfford;
+            public string ButtonText;
+            public string LockedText;
+            public UnityEngine.Events.UnityAction Action;
+
+            public MenuRowData(string key, string label, string price, bool locked, bool canAfford,
+                string buttonText, string lockedText, UnityEngine.Events.UnityAction action)
+            {
+                Key = key;
+                Label = label;
+                Price = price;
+                Locked = locked;
+                CanAfford = canAfford;
+                ButtonText = buttonText;
+                LockedText = lockedText;
+                Action = action;
+            }
+        }
+
+        private void AddRow(MenuRowData data)
+        {
+            menuRows.Add(CreateActionRow(data.Key, data.Label, data.Price, data.Locked, data.CanAfford,
+                data.ButtonText, data.Action, menuRows.Count, data.LockedText));
         }
 
         private GameObject CreateActionRow(string rowName, string label, string price, bool locked, bool canAfford,

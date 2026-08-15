@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using ElectronicsRepairTycoon.Data;
@@ -55,11 +54,6 @@ namespace ElectronicsRepairTycoon.Systems
 
         // Shared placeholder for the free-agent technician (avoids per-tick allocation).
         private static EmployeeData cachedFreeAgent;
-
-        public event Action OnIntakeStateChanged;
-
-        public int ActiveIntakeCount => activeIntakes.Count;
-        public int ActiveCheckoutCount => activeCheckouts.Count;
 
         private void Awake()
         {
@@ -250,7 +244,6 @@ namespace ElectronicsRepairTycoon.Systems
             float duration = GetReceptionDuration(baseIntakeDuration, employee);
             customer.isInIntake = true;
             activeIntakes.Add(new IntakeProcess { customerId = customer.id, employeeId = employee.id, remaining = duration, total = duration });
-            OnIntakeStateChanged?.Invoke();
             Debug.Log($"[Dbg][Cashier] Intake started for {customer.customerName} ({customer.id}) by {employee.employeeName} ({employee.id}), duration {duration:F1}s");
         }
 
@@ -278,7 +271,6 @@ namespace ElectronicsRepairTycoon.Systems
                 customer.isIntakeComplete = true;
                 Debug.Log($"[Dbg][Cashier] Intake complete for {customer.customerName} ({customer.id})");
             }
-            OnIntakeStateChanged?.Invoke();
         }
 
         // ────────────────────────────── Checkout ──────────────────────────────
@@ -388,14 +380,14 @@ namespace ElectronicsRepairTycoon.Systems
                     if (cachedFreeAgent == null)
                     {
                         cachedFreeAgent = ScriptableObject.CreateInstance<EmployeeData>();
-                        cachedFreeAgent.id = "free_agent";
+                        cachedFreeAgent.id = EmployeeManager.FreeAgentId;
                         cachedFreeAgent.employeeName = "Vous";
                         cachedFreeAgent.level = 1;
                         cachedFreeAgent.dailyWage = 0;
                         cachedFreeAgent.speedMultiplier = 1f;
                         cachedFreeAgent.qualityBonus = 1f;
                     }
-                    if (!IsEmployeeBusy("free_agent"))
+                    if (!IsEmployeeBusy(EmployeeManager.FreeAgentId))
                         result.Add(cachedFreeAgent);
                 }
                 return;
@@ -434,12 +426,8 @@ namespace ElectronicsRepairTycoon.Systems
             foreach (var bench in Building.ActiveBuildings)
             {
                 if (bench == null || !bench.IsUnlocked || bench.ActiveJob != null) continue;
-                string employeeId = bench.AssignedEmployeeId;
-                if (string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null)
-                    employeeId = EmployeeManager.Instance.GetEmployeeAssignedToBench(bench.BuildingId);
-                if (employeeId == "free_agent") return true;
-                if (!string.IsNullOrEmpty(employeeId) && EmployeeManager.Instance != null
-                    && EmployeeManager.Instance.GetEmployeeById(employeeId) != null) return true;
+                if (EmployeeManager.Instance != null && EmployeeManager.Instance.IsBenchStaffed(bench))
+                    return true;
             }
             return false;
         }
@@ -467,7 +455,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             foreach (var bench in Building.ActiveBuildings)
             {
-                if (bench != null && bench.AssignedEmployeeId == "free_agent") return bench;
+                if (bench != null && bench.AssignedEmployeeId == EmployeeManager.FreeAgentId) return bench;
             }
             return null;
         }

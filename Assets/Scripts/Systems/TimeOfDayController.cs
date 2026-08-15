@@ -89,8 +89,9 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (streetLight == null) return;
 
-            var bulb = streetLight.transform.parent != null
-                ? streetLight.transform.parent.GetComponent<Renderer>()
+            var parent = streetLight.transform.parent;
+            var bulb = parent != null && parent.name.StartsWith("LampHead_")
+                ? parent.GetComponent<Renderer>()
                 : null;
             if (bulb != null && !streetBulbs.Contains(bulb))
                 streetBulbs.Add(bulb);

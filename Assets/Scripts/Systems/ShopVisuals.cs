@@ -2,7 +2,6 @@ using UnityEngine;
 using ElectronicsRepairTycoon.Managers;
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Utils;
-using ElectronicsRepairTycoon.Save;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -126,9 +125,7 @@ namespace ElectronicsRepairTycoon.Systems
                 var existingVisual = GameObject.Find("RepairBenchVisual");
                 if (existingVisual != null)
                 {
-                    var b = existingVisual.GetComponent<Buildings.Building>();
-                    if (b == null) b = existingVisual.AddComponent<Buildings.Building>();
-                    b.SetBuildingId("bench_1");
+                    var b = WorkbenchSpawner.EnsureBuildingComponent(existingVisual, "bench_1");
                     b.RefreshWorkbenchTier();
                     var startingTier = ProgressionManager.Instance?.GetWorkbenchTier("bench_1");
                     if (startingTier != null) ModelGenerator.ApplyBenchTierColor(existingVisual, startingTier.tierColor);
@@ -178,22 +175,11 @@ namespace ElectronicsRepairTycoon.Systems
             benchGo.transform.position = benchPosition;
             benchGo.transform.localScale = Vector3.one;
 
-            if (benchGo.transform.Find("BenchModel") == null)
-                ModelGenerator.CreateDetailedBench(benchGo);
+            WorkbenchSpawner.EnsureBenchGeometry(benchGo);
 
-            if (benchGo.transform.Find("ActiveDeviceIcon") == null)
-            {
-                var deviceIcon = new GameObject("ActiveDeviceIcon");
-                deviceIcon.transform.SetParent(benchGo.transform);
-                deviceIcon.transform.localPosition = new Vector3(0, 0.45f, 0);
-            }
-
-            var building = benchGo.GetComponent<Buildings.Building>();
-            if (building == null)
-                building = benchGo.AddComponent<Buildings.Building>();
-            building.SetBuildingId(benchId);
+            var building = WorkbenchSpawner.EnsureBuildingComponent(benchGo, benchId);
             building.RefreshWorkbenchTier();
-            RestoreSavedBuildingState(building);
+            WorkbenchSpawner.RestoreSavedBuildingState(building);
 
             var tier = pm.GetWorkbenchTier(benchId);
             if (tier != null) ModelGenerator.ApplyBenchTierColor(benchGo, tier.tierColor);
@@ -210,32 +196,9 @@ namespace ElectronicsRepairTycoon.Systems
             if (EmployeeManager.Instance != null)
                 EmployeeManager.Instance.EnsureAllHiredEmployeesAssigned();
 
-            RegisterBenchSystems(building);
+            WorkbenchSpawner.RegisterBenchSystems(building);
 
             Debug.Log($"Workbench visual created: {benchId} at {benchPosition}");
-        }
-
-        private void RestoreSavedBuildingState(Buildings.Building building)
-        {
-            var data = SaveManager.LastLoadedData;
-            if (building == null || data == null || data.buildings == null) return;
-
-            var state = data.buildings.Find(saved => saved != null && saved.buildingId == building.BuildingId);
-            if (state == null) return;
-            building.LoadState(data);
-        }
-
-        private static void RegisterBenchSystems(Buildings.Building building)
-        {
-            if (building == null) return;
-
-            var bridge = FindAnyObjectByType<WorkshopVisualBridge>();
-            if (bridge != null)
-                bridge.RegisterBench(building);
-
-            var effects = FindAnyObjectByType<WorkshopEffects>();
-            if (effects != null)
-                effects.RegisterBench(building);
         }
 
         private void OnWorkbenchUpgraded(string benchId, int level)
@@ -279,7 +242,7 @@ namespace ElectronicsRepairTycoon.Systems
                     if (bench == null) continue;
                     bench.gameObject.SetActive(true);
                     bench.RefreshWorkbenchTier();
-                    RegisterBenchSystems(bench);
+                    WorkbenchSpawner.RegisterBenchSystems(bench);
                     var tier = pm.GetWorkbenchTier(id);
                     if (tier != null) ModelGenerator.ApplyBenchTierColor(bench.gameObject, tier.tierColor);
                 }
