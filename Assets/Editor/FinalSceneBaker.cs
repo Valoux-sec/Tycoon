@@ -59,6 +59,24 @@ public static class FinalSceneBaker
             return;
         }
 
+        var bakeState = gameManager.GetComponent<FinalSceneBakeState>();
+        if (bakeState == null)
+            bakeState = gameManager.AddComponent<FinalSceneBakeState>();
+
+        HashSet<string> presentBefore = null;
+        HashSet<string> tombstones = null;
+        if (addOnly)
+        {
+            presentBefore = CollectScenePaths(scene);
+            tombstones = ApplyTombstoneDetection(bakeState, presentBefore);
+            Debug.Log("[Dbg][Bake] Bake incrémental : " + tombstones.Count + " suppression(s) utilisateur respectée(s).");
+        }
+        else
+        {
+            bakeState.TombstonePaths.Clear();
+            bakeState.ManifestPaths.Clear();
+        }
+
         var setup = gameManager.GetComponent<IsometricSetup>();
         if (setup == null)
             setup = gameManager.AddComponent<IsometricSetup>();
@@ -80,6 +98,26 @@ public static class FinalSceneBaker
 
         IsometricSetup.AddOnlyBake = false;
         RoomModuleController.AddOnlyBake = false;
+
+        if (addOnly && tombstones != null && presentBefore != null)
+        {
+            int removed = DestroyTombstonedObjects(scene, tombstones, presentBefore);
+            if (removed > 0)
+                Debug.Log("[Dbg][Bake] " + removed + " objet(s) recréé(s) retiré(s) (suppression utilisateur).");
+        }
+
+        var finalPaths = new List<string>(CollectScenePaths(scene));
+        finalPaths.Sort(System.StringComparer.Ordinal);
+        bakeState.ManifestPaths.Clear();
+        bakeState.ManifestPaths.AddRange(finalPaths);
+
+        bakeState.TombstonePaths.Clear();
+        if (tombstones != null)
+        {
+            var sortedTombstones = new List<string>(tombstones);
+            sortedTombstones.Sort(System.StringComparer.Ordinal);
+            bakeState.TombstonePaths.AddRange(sortedTombstones);
+        }
 
         AssetDatabase.SaveAssets();
         EditorUtility.SetDirty(gameManager);
@@ -191,6 +229,123 @@ public static class FinalSceneBaker
 
         System.IO.File.WriteAllText(projectSettingsPath, updated, new System.Text.UTF8Encoding(false));
         Debug.Log("[Dbg][Bake] templateDefaultScene -> " + scenePath);
+    }
+
+    // --- État du bake incrémental : manifeste + tombstones (suppressions utilisateur) ---
+
+    [MenuItem("Tools/Final Scene/Effacer les suppressions mémorisées")]
+    public static void ClearTombstones()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.LogWarning("[Dbg][Bake] Impossible en Play Mode.");
+            return;
+        }
+
+        if (!System.IO.File.Exists(FinalScenePath))
+        {
+            Debug.LogWarning("[Dbg][Bake] Scène Final introuvable, aucune suppression mémorisée à effacer.");
+            return;
+        }
+
+        var scene = EditorSceneManager.GetActiveScene();
+        if (scene.path != FinalScenePath)
+            scene = EditorSceneManager.OpenScene(FinalScenePath, OpenSceneMode.Single);
+
+        var gameManager = GameObject.Find("GameManager");
+        var bakeState = gameManager != null ? gameManager.GetComponent<FinalSceneBakeState>() : null;
+        if (bakeState == null)
+        {
+            Debug.LogWarning("[Dbg][Bake] Aucun état de bake trouvé dans la scène Final.");
+            return;
+        }
+
+        int count = bakeState.TombstonePaths.Count;
+        bakeState.TombstonePaths.Clear();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene, FinalScenePath);
+        Debug.Log("[Dbg][Bake] " + count + " suppression(s) mémorisée(s) effacée(s) — elles seront recréées au prochain bake.");
+    }
+
+    private static HashSet<string> ApplyTombstoneDetection(FinalSceneBakeState state, HashSet<string> presentBefore)
+    {
+        var tombstones = new HashSet<string>();
+        foreach (var path in state.TombstonePaths)
+        {
+            if (string.IsNullOrEmpty(path)) continue;
+            if (!presentBefore.Contains(path))
+                tombstones.Add(path);
+        }
+        foreach (var path in state.ManifestPaths)
+        {
+            if (string.IsNullOrEmpty(path)) continue;
+            if (!presentBefore.Contains(path))
+                tombstones.Add(path);
+        }
+        return tombstones;
+    }
+
+    private static int DestroyTombstonedObjects(Scene scene, HashSet<string> tombstones, HashSet<string> presentBefore)
+    {
+        int removed = 0;
+        var sorted = new List<string>(tombstones);
+        sorted.Sort(System.StringComparer.Ordinal);
+        for (int i = sorted.Count - 1; i >= 0; i--)
+        {
+            string path = sorted[i];
+            if (string.IsNullOrEmpty(path) || presentBefore.Contains(path)) continue;
+            var target = ResolveScenePath(scene, path);
+            if (target == null) continue;
+            Object.DestroyImmediate(target);
+            removed++;
+        }
+        return removed;
+    }
+
+    private static HashSet<string> CollectScenePaths(Scene scene)
+    {
+        var paths = new HashSet<string>();
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            if (root == null) continue;
+            CollectTransformPath(root.transform, root.name, paths);
+        }
+        return paths;
+    }
+
+    private static void CollectTransformPath(Transform transform, string path, HashSet<string> paths)
+    {
+        paths.Add(path);
+        for (int i = 0; i < transform.childCount; i++)
+        {
+            var child = transform.GetChild(i);
+            if (child == null) continue;
+            CollectTransformPath(child, path + "/" + child.name, paths);
+        }
+    }
+
+    private static GameObject ResolveScenePath(Scene scene, string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        int slash = path.IndexOf('/');
+        string rootName = slash >= 0 ? path.Substring(0, slash) : path;
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            if (root == null || root.name != rootName) continue;
+            if (slash < 0) return root;
+            return ResolveChildPath(root.transform, path.Substring(slash + 1));
+        }
+        return null;
+    }
+
+    private static GameObject ResolveChildPath(Transform parent, string relativePath)
+    {
+        int slash = relativePath.IndexOf('/');
+        string segment = slash >= 0 ? relativePath.Substring(0, slash) : relativePath;
+        var child = parent.Find(segment);
+        if (child == null) return null;
+        if (slash < 0) return child.gameObject;
+        return ResolveChildPath(child, relativePath.Substring(slash + 1));
     }
 
     // --- Décor importé des packs assets, posé en scène (idempotent) ---

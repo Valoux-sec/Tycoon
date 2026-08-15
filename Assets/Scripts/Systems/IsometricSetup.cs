@@ -1172,8 +1172,11 @@ namespace ElectronicsRepairTycoon.Systems
                     root.transform.position = GetEditorWorkbenchPosition(i, content);
                 }
 
-                root.transform.position = GetEditorWorkbenchPosition(i, content);
-                root.transform.localScale = Vector3.one;
+                if (created || !AddOnlyBake)
+                {
+                    root.transform.position = GetEditorWorkbenchPosition(i, content);
+                    root.transform.localScale = Vector3.one;
+                }
 
                 var marker = root.GetComponent<PersistentWorkbenchVisual>();
                 if (marker == null) marker = root.AddComponent<PersistentWorkbenchVisual>();
