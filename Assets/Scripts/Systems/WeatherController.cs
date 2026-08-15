@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace ElectronicsRepairTycoon.Systems
 {
@@ -41,12 +40,7 @@ namespace ElectronicsRepairTycoon.Systems
         private BoxCollider rainBlockerCollider;
         private Material rainMaterial;
         private Texture2D rainParticleTexture;
-        private Texture2D rainOverlayTexture;
         private LayerMask rainCollisionMask;
-        private Canvas rainOverlayCanvas;
-        private RawImage rainOverlayA;
-        private RawImage rainOverlayB;
-        private float rainOverlayOffset;
         private Light lightningLight;
         private bool initialized;
         private bool originalFog;
@@ -90,8 +84,6 @@ namespace ElectronicsRepairTycoon.Systems
                 Destroy(rainMaterial);
             if (rainParticleTexture != null)
                 Destroy(rainParticleTexture);
-            if (rainOverlayTexture != null)
-                Destroy(rainOverlayTexture);
             if (rainAudioClip != null)
                 Destroy(rainAudioClip);
             if (windAudioClip != null)
@@ -120,7 +112,6 @@ namespace ElectronicsRepairTycoon.Systems
             rainCollisionMask = LayerMask.GetMask("Ignore Raycast");
 
             CreateRainParticles();
-            CreateRainOverlay();
             CreateRainBlocker();
             UpdateRainBlocker();
             Physics.SyncTransforms();
@@ -163,7 +154,6 @@ namespace ElectronicsRepairTycoon.Systems
         {
             if (!initialized) return;
 
-            UpdateRainOverlay();
             UpdateRainTracking();
             UpdateWeatherAudio();
 
@@ -236,86 +226,6 @@ namespace ElectronicsRepairTycoon.Systems
                 renderer.material = rainMaterial;
         }
 
-        private void CreateRainOverlay()
-        {
-            var go = new GameObject("WeatherRainOverlay");
-            go.transform.SetParent(transform, false);
-
-            rainOverlayCanvas = go.AddComponent<Canvas>();
-            rainOverlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            rainOverlayCanvas.sortingOrder = -50;
-
-            var scaler = go.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            rainOverlayTexture = GenerateRainTexture();
-            rainOverlayA = CreateOverlayLayer(go.transform, "RainOverlay_Far", rainOverlayTexture, new Color(0.85f, 0.9f, 1f, 0.07f), 7f);
-            rainOverlayB = CreateOverlayLayer(go.transform, "RainOverlay_Near", rainOverlayTexture, new Color(0.8f, 0.87f, 1f, 0.11f), 4f);
-        }
-
-        private RawImage CreateOverlayLayer(Transform parent, string name, Texture2D texture, Color color, float uvScale)
-        {
-            var layer = new GameObject(name);
-            layer.transform.SetParent(parent, false);
-            var rect = layer.AddComponent<RectTransform>();
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-
-            var image = layer.AddComponent<RawImage>();
-            image.texture = texture;
-            image.color = color;
-            image.raycastTarget = false;
-            image.uvRect = new Rect(0f, 0f, uvScale, uvScale);
-            return image;
-        }
-
-        private Texture2D GenerateRainTexture()
-        {
-            const int size = 256;
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            texture.filterMode = FilterMode.Bilinear;
-            texture.wrapMode = TextureWrapMode.Repeat;
-            texture.anisoLevel = 0;
-
-            var pixels = new Color32[size * size];
-            var rng = new System.Random(1337);
-            for (int streak = 0; streak < 92; streak++)
-            {
-                int startX = rng.Next(0, size);
-                int startY = rng.Next(0, size);
-                int length = rng.Next(20, 58);
-                float drift = rng.Next(-12, -3);
-                float strength = (float)(0.22 + rng.NextDouble() * 0.42);
-                int thickness = rng.Next(0, 2);
-
-                for (int step = 0; step < length; step++)
-                {
-                    float progress = step / (float)(length - 1);
-                    float edgeFade = Mathf.SmoothStep(0f, 1f, Mathf.Min(progress * 4f, (1f - progress) * 4f));
-                    int centerX = Mathf.RoundToInt(startX + drift * progress);
-                    int centerY = (startY + step) % size;
-                    byte alpha = (byte)Mathf.Clamp(Mathf.RoundToInt(255f * strength * edgeFade), 0, 255);
-
-                    for (int offset = -thickness; offset <= thickness; offset++)
-                    {
-                        int px = (centerX + offset + size) % size;
-                        int py = centerY;
-                        int index = py * size + px;
-                        if (alpha > pixels[index].a)
-                            pixels[index] = new Color32(220, 235, 255, alpha);
-                    }
-                }
-            }
-
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return texture;
-        }
-
         private Texture2D GenerateRainParticleTexture()
         {
             const int width = 16;
@@ -340,22 +250,6 @@ namespace ElectronicsRepairTycoon.Systems
             texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;
-        }
-
-        private void UpdateRainOverlay()
-        {
-            if (rainOverlayCanvas == null) return;
-
-            bool active = IsEnabled(WeatherType.Rain);
-            if (rainOverlayCanvas.gameObject.activeSelf != active)
-                rainOverlayCanvas.gameObject.SetActive(active);
-            if (!active) return;
-
-            rainOverlayOffset += Time.deltaTime;
-            if (rainOverlayA != null)
-                rainOverlayA.uvRect = new Rect(0f, rainOverlayOffset * 0.4f, 8f, 8f);
-            if (rainOverlayB != null)
-                rainOverlayB.uvRect = new Rect(0.5f, rainOverlayOffset * 0.7f, 5f, 5f);
         }
 
         private void CreateRainBlocker()
@@ -698,10 +592,6 @@ namespace ElectronicsRepairTycoon.Systems
                 if (rainMaterial.HasProperty("_BaseColor"))
                     rainMaterial.SetColor("_BaseColor", color);
             }
-            if (rainOverlayA != null)
-                rainOverlayA.color = new Color(color.r, color.g, color.b, color.a * 0.38f);
-            if (rainOverlayB != null)
-                rainOverlayB.color = new Color(color.r, color.g, color.b, color.a * 0.62f);
         }
 
         private void ApplyFog(bool enabled)
