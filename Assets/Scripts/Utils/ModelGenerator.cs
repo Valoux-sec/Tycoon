@@ -974,12 +974,56 @@ namespace ElectronicsRepairTycoon.Utils
         }
 
         /// <summary>
+        /// Visual options for a workbench tier (color + optional accessories). Accessories
+        /// are grouped as named children under "BenchModel" so they can be toggled later:
+        /// BenchDrawer, BenchLamp, BenchMonitor, BenchToolShelf.
+        /// </summary>
+        public struct BenchModelOptions
+        {
+            public Color topColor;
+            public bool showDrawer;
+            public bool showLamp;
+            public bool showMonitor;
+            public bool showToolShelf;
+
+            public static BenchModelOptions Default()
+            {
+                return new BenchModelOptions
+                {
+                    topColor = new Color(0.4f, 0.47f, 0.55f),
+                    showDrawer = true
+                };
+            }
+        }
+
+        /// <summary>
         /// Recolors the work surface of a bench built by CreateDetailedBench (child named
         /// "BenchModel/BenchTop"). Bench tier upgrades are visualized by color, not size.
         /// </summary>
         public static void ApplyBenchTierColor(GameObject root, Color color)
         {
+            var options = BenchModelOptions.Default();
+            options.topColor = color;
+            ApplyBenchOptions(root, options, false);
+        }
+
+        /// <summary>
+        /// Applies tier color + accessory visibility to a bench built by CreateDetailedBench.
+        /// Missing accessory children are created on demand, so a base bench can gain a lamp,
+        /// monitor or tool shelf without being rebuilt.
+        /// </summary>
+        public static void ApplyBenchOptions(GameObject root, BenchModelOptions options, bool applyAccessories = true)
+        {
             if (root == null) return;
+            RecolorBenchTop(root, options.topColor);
+            if (!applyAccessories) return;
+
+            var bench = root.transform.Find("BenchModel");
+            EnsureBenchAccessories(bench != null ? bench : root.transform, options);
+        }
+
+        private static void RecolorBenchTop(GameObject root, Color color)
+        {
             var top = root.transform.Find("BenchModel/BenchTop");
             if (top == null) return;
             var mr = top.GetComponent<MeshRenderer>();
@@ -1002,8 +1046,133 @@ namespace ElectronicsRepairTycoon.Utils
             sharedMaterial.color = color;
         }
 
-        public static GameObject CreateDetailedBench(GameObject parent, float scale = 1f)
+        private static void EnsureBenchAccessories(Transform bench, BenchModelOptions options)
         {
+            if (bench == null) return;
+
+            var wrappedDrawer = bench.Find("BenchDrawer");
+            var directDrawer = bench.Find("drawer");
+            if (wrappedDrawer == null && options.showDrawer && directDrawer == null)
+            {
+                wrappedDrawer = new GameObject("BenchDrawer").transform;
+                wrappedDrawer.SetParent(bench, false);
+                CreateDrawerPieces(wrappedDrawer);
+            }
+            if (wrappedDrawer != null)
+            {
+                wrappedDrawer.gameObject.SetActive(options.showDrawer);
+            }
+            else
+            {
+                if (directDrawer != null) directDrawer.gameObject.SetActive(options.showDrawer);
+                var directHandle = bench.Find("handle");
+                if (directHandle != null) directHandle.gameObject.SetActive(options.showDrawer);
+            }
+
+            EnsureAccessory(bench, "BenchLamp", options.showLamp, CreateLampPieces);
+            EnsureAccessory(bench, "BenchMonitor", options.showMonitor, CreateMonitorPieces);
+            EnsureAccessory(bench, "BenchToolShelf", options.showToolShelf, CreateToolShelfPieces);
+        }
+
+        private static void EnsureAccessory(Transform bench, string name, bool active, System.Action<Transform> builder)
+        {
+            var child = bench.Find(name);
+            if (child == null && active)
+            {
+                child = new GameObject(name).transform;
+                child.SetParent(bench, false);
+                child.localPosition = Vector3.zero;
+                child.localRotation = Quaternion.identity;
+                builder(child);
+            }
+            if (child != null)
+                child.gameObject.SetActive(active);
+        }
+
+        private static void CreateDrawerPieces(Transform parent)
+        {
+            var drawer = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            drawer.name = "drawer";
+            drawer.transform.SetParent(parent, false);
+            drawer.transform.localPosition = new Vector3(0, 0.23f, -0.43f);
+            drawer.transform.localScale = new Vector3(1.2f, 0.08f, 0.04f);
+            drawer.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.3f, 0.35f), 0.5f);
+            DisableCollider(drawer);
+
+            var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            handle.name = "handle";
+            handle.transform.SetParent(parent, false);
+            handle.transform.localPosition = new Vector3(0, 0.25f, -0.45f);
+            handle.transform.localScale = new Vector3(0.15f, 0.01f, 0.15f);
+            handle.GetComponent<MeshRenderer>().material = NewMat(new Color(0.7f, 0.7f, 0.75f), 0.8f);
+            DisableCollider(handle);
+        }
+
+        private static void CreateLampPieces(Transform parent)
+        {
+            var baseMat = NewMat(new Color(0.25f, 0.25f, 0.28f), 0.4f);
+            var headMat = NewMat(new Color(0.12f, 0.12f, 0.14f), 0.3f);
+
+            CreatePiece(parent, "LampBase", PrimitiveType.Cylinder, new Vector3(0.9f, 0.405f, 0.42f), new Vector3(0.09f, 0.02f, 0.09f), baseMat);
+            CreatePiece(parent, "LampPole", PrimitiveType.Cylinder, new Vector3(0.9f, 0.52f, 0.42f), new Vector3(0.035f, 0.14f, 0.035f), baseMat);
+            CreatePiece(parent, "LampArm", PrimitiveType.Cube, new Vector3(0.9f, 0.64f, 0.34f), new Vector3(0.05f, 0.03f, 0.2f), baseMat);
+            CreatePiece(parent, "LampHead", PrimitiveType.Cube, new Vector3(0.9f, 0.665f, 0.26f), new Vector3(0.22f, 0.07f, 0.16f), headMat);
+        }
+
+        private static void CreateMonitorPieces(Transform parent)
+        {
+            var darkMat = NewMat(new Color(0.1f, 0.11f, 0.13f), 0.3f);
+            var standMat = NewMat(new Color(0.28f, 0.28f, 0.3f), 0.5f);
+            var screenMat = NewMat(new Color(0.2f, 0.55f, 0.85f), 0.6f);
+
+            CreatePiece(parent, "MonitorStand", PrimitiveType.Cube, new Vector3(-0.9f, 0.47f, -0.25f), new Vector3(0.05f, 0.1f, 0.05f), standMat);
+            CreatePiece(parent, "MonitorBase", PrimitiveType.Cube, new Vector3(-0.9f, 0.42f, -0.25f), new Vector3(0.16f, 0.02f, 0.1f), standMat);
+            CreatePiece(parent, "MonitorShell", PrimitiveType.Cube, new Vector3(-0.9f, 0.63f, -0.25f), new Vector3(0.34f, 0.22f, 0.045f), darkMat);
+            CreatePiece(parent, "MonitorScreen", PrimitiveType.Cube, new Vector3(-0.9f, 0.63f, -0.273f), new Vector3(0.3f, 0.18f, 0.01f), screenMat);
+        }
+
+        private static void CreateToolShelfPieces(Transform parent)
+        {
+            var woodMat = NewMat(new Color(0.42f, 0.3f, 0.18f), 0.4f);
+            var backMat = NewMat(new Color(0.36f, 0.26f, 0.16f), 0.4f);
+
+            CreatePiece(parent, "ShelfBoard", PrimitiveType.Cube, new Vector3(0f, 0.55f, 0.5f), new Vector3(1f, 0.04f, 0.24f), woodMat);
+            CreatePiece(parent, "ShelfBack", PrimitiveType.Cube, new Vector3(0f, 0.64f, 0.61f), new Vector3(1f, 0.14f, 0.03f), backMat);
+
+            CreatePiece(parent, "ShelfTool_1", PrimitiveType.Cube, new Vector3(-0.3f, 0.6f, 0.5f), new Vector3(0.09f, 0.06f, 0.09f), NewMat(new Color(0.8f, 0.25f, 0.2f), 0.3f));
+            CreatePiece(parent, "ShelfTool_2", PrimitiveType.Cube, new Vector3(0f, 0.61f, 0.5f), new Vector3(0.08f, 0.08f, 0.08f), NewMat(new Color(0.9f, 0.7f, 0.2f), 0.3f));
+            CreatePiece(parent, "ShelfTool_3", PrimitiveType.Cube, new Vector3(0.3f, 0.6f, 0.5f), new Vector3(0.09f, 0.05f, 0.09f), NewMat(new Color(0.25f, 0.55f, 0.85f), 0.3f));
+        }
+
+        private static GameObject CreatePiece(Transform parent, string name, PrimitiveType type, Vector3 localPosition, Vector3 localScale, Material material)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = localScale;
+            var renderer = go.GetComponent<MeshRenderer>();
+            if (renderer != null && material != null) renderer.sharedMaterial = material;
+            DisableCollider(go);
+            return go;
+        }
+
+        private static void DisableCollider(GameObject go)
+        {
+            var collider = go.GetComponent<Collider>();
+            if (collider != null) collider.enabled = false;
+        }
+
+        /// <summary>
+        /// Builds the low-poly workbench model under the given parent. The work surface
+        /// ("BenchModel/BenchTop") carries the tier color; the drawer lives under a
+        /// "BenchDrawer" wrapper and optional accessories (BenchLamp / BenchMonitor /
+        /// BenchToolShelf) are created from the flags in options.
+        /// </summary>
+        public static GameObject CreateDetailedBench(GameObject parent, float scale = 1f, BenchModelOptions? options = null)
+        {
+            var opt = options ?? BenchModelOptions.Default();
+
             var bench = new GameObject("BenchModel");
             bench.transform.SetParent(parent.transform);
             bench.transform.localPosition = Vector3.zero;
@@ -1014,7 +1183,7 @@ namespace ElectronicsRepairTycoon.Utils
             top.transform.SetParent(bench.transform);
             top.transform.localPosition = new Vector3(0, 0.35f, 0);
             top.transform.localScale = new Vector3(2.8f, 0.08f, 1f);
-            top.GetComponent<MeshRenderer>().material = NewMat(new Color(0.4f, 0.47f, 0.55f), 0.6f);
+            top.GetComponent<MeshRenderer>().material = NewMat(opt.topColor, 0.6f);
 
             var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
             body.transform.SetParent(bench.transform);
@@ -1042,17 +1211,16 @@ namespace ElectronicsRepairTycoon.Utils
             cross.transform.localScale = new Vector3(2.5f, 0.03f, 0.05f);
             cross.GetComponent<MeshRenderer>().material = NewMat(new Color(0.22f, 0.22f, 0.24f), 0.4f);
 
-            var drawer = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            drawer.transform.SetParent(bench.transform);
-            drawer.transform.localPosition = new Vector3(0, 0.23f, -0.43f);
-            drawer.transform.localScale = new Vector3(1.2f, 0.08f, 0.04f);
-            drawer.GetComponent<MeshRenderer>().material = NewMat(new Color(0.25f, 0.3f, 0.35f), 0.5f);
+            if (opt.showDrawer)
+            {
+                var drawerRoot = new GameObject("BenchDrawer");
+                drawerRoot.transform.SetParent(bench.transform, false);
+                drawerRoot.transform.localPosition = Vector3.zero;
+                drawerRoot.transform.localRotation = Quaternion.identity;
+                CreateDrawerPieces(drawerRoot.transform);
+            }
 
-            var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            handle.transform.SetParent(bench.transform);
-            handle.transform.localPosition = new Vector3(0, 0.25f, -0.45f);
-            handle.transform.localScale = new Vector3(0.15f, 0.01f, 0.15f);
-            handle.GetComponent<MeshRenderer>().material = NewMat(new Color(0.7f, 0.7f, 0.75f), 0.8f);
+            EnsureBenchAccessories(bench.transform, opt);
 
             return bench;
         }
