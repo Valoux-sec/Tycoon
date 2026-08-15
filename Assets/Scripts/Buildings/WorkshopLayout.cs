@@ -206,16 +206,6 @@ namespace ElectronicsRepairTycoon.Buildings
             }
         }
 
-        /// <summary>Reset queue occupancy to the first N positions (call after advancing queue).</summary>
-        public void ResetQueueOccupancy(int count)
-        {
-            occupiedQueue.Clear();
-            int limit = Mathf.Min(count, queuePositions != null ? queuePositions.Length : 0);
-            for (int i = 0; i < limit; i++)
-                occupiedQueue.Add(i);
-            Debug.Log($"[Dbg][Queue] ResetQueueOccupancy({count}) -> first {limit} slots occupied");
-        }
-
         public Transform GetClientSpawnPoint()
         {
             return clientSpawnPoint != null ? clientSpawnPoint : entrancePoint;
@@ -270,7 +260,6 @@ namespace ElectronicsRepairTycoon.Buildings
             point.transform.SetParent(transform, true);
             point.transform.position = fallbackPosition;
             var marker = point.AddComponent<ElectronicsRepairTycoon.Systems.WorkshopPointMarker>();
-            marker.SetPointId(point.name);
             marker.MarkInitialized();
             workbenchWorkPoints[benchId] = point.transform;
             if (benchId == "bench_1")

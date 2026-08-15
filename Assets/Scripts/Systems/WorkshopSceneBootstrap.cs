@@ -210,23 +210,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
-        private static bool IsNullOrAllNull(List<DeviceData> list)
-        {
-            if (list == null || list.Count == 0) return true;
-            foreach (var item in list)
-                if (item != null) return false;
-            return true;
-        }
-
-        private static bool IsNullOrAllNull(List<EmployeeData> list)
-        {
-            if (list == null || list.Count == 0) return true;
-            foreach (var item in list)
-                if (item != null) return false;
-            return true;
-        }
-
-        private static bool IsNullOrAllNull(List<UpgradeData> list)
+        private static bool IsNullOrAllNull<T>(List<T> list)
         {
             if (list == null || list.Count == 0) return true;
             foreach (var item in list)
@@ -294,40 +278,37 @@ namespace ElectronicsRepairTycoon.Systems
             return new List<UpgradeData>
             {
                 // --- Basic speed/quality upgrades ---
-                CreateUpgrade("upgrade_screwdriver", "Pro Screwdriver Set", "Precision disassembly kit.", 50, 0.10f, 0.05f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_multimeter", "Fluke Digital Multimeter", "High precision analyzer.", 80, 0.05f, 0.20f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_soldering", "Soldering Station", "Professional rework station.", 130, 0.15f, 0.10f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_worklight", "LED Workbench Light", "Bright even lighting for faster work.", 100, 0.08f, 0.05f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_magnifier", "Zoom Headset Magnifier", "See every micro-solder clearly.", 110, 0.0f, 0.25f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_screwdriver", 0.10f, 0.05f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_multimeter", 0.05f, 0.20f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_soldering", 0.15f, 0.10f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_worklight", 0.08f, 0.05f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_magnifier", 0.0f, 0.25f, false, DeviceCategory.Smartphone),
 
                 // --- Category unlocks ---
-                CreateUpgrade("unlock_laptop", "Laptop Repair Kit", "Specialized tools for opening laptops.", 200, 0.05f, 0.05f, true, DeviceCategory.Laptop),
-                CreateUpgrade("unlock_pc", "PC Diagnostic Bench", "Desktop testing station with PSU tester.", 350, 0.10f, 0.05f, true, DeviceCategory.PC),
-                CreateUpgrade("unlock_tv", "TV Backlight Kit", "Large screen handling equipment.", 500, 0.05f, 0.10f, true, DeviceCategory.TV),
-                CreateUpgrade("unlock_drone", "Drone Calibration Rig", "Precision gyro and motor calibrator.", 400, 0.10f, 0.10f, true, DeviceCategory.Drone),
-                CreateUpgrade("unlock_watch", "Micro-Soldering Station", "Ultra-fine tip for smartwatch repairs.", 300, 0.05f, 0.15f, true, DeviceCategory.Smartwatch),
+                CreateUpgrade("unlock_laptop", 0.05f, 0.05f, true, DeviceCategory.Laptop),
+                CreateUpgrade("unlock_pc", 0.10f, 0.05f, true, DeviceCategory.PC),
+                CreateUpgrade("unlock_tv", 0.05f, 0.10f, true, DeviceCategory.TV),
+                CreateUpgrade("unlock_drone", 0.10f, 0.10f, true, DeviceCategory.Drone),
+                CreateUpgrade("unlock_watch", 0.05f, 0.15f, true, DeviceCategory.Smartwatch),
 
                 // --- Mid-tier upgrades ---
-                CreateUpgrade("upgrade_oscilloscope", "Digital Oscilloscope", "Debug signal issues on any board.", 250, 0.12f, 0.10f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_heatgun", "Hot Air Rework Station", "Desolder and reball with precision.", 280, 0.10f, 0.15f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_ultrasonic", "Ultrasonic Cleaner", "Deep clean corroded PCBs.", 320, 0.0f, 0.30f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_software", "Advanced Diagnostic Software", "Auto-detects faulty components.", 220, 0.15f, 0.05f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_oscilloscope", 0.12f, 0.10f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_heatgun", 0.10f, 0.15f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_ultrasonic", 0.0f, 0.30f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_software", 0.15f, 0.05f, false, DeviceCategory.Smartphone),
 
                 // --- High-end upgrades ---
-                CreateUpgrade("upgrade_esd", "ESD Safe Workstation", "Anti-static mat, wristband, and flooring.", 450, 0.0f, 0.20f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_3dprinter", "3D Printer for Parts", "Print custom brackets and housings.", 600, 0.15f, 0.10f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_infrared", "Thermal Imaging Camera", "Find shorts and hot spots instantly.", 550, 0.10f, 0.15f, false, DeviceCategory.Smartphone),
-                CreateUpgrade("upgrade_lab", "Full Electronics Lab", "Complete bench with dual PSU, AWG, logic analyzer.", 1000, 0.20f, 0.20f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_esd", 0.0f, 0.20f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_3dprinter", 0.15f, 0.10f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_infrared", 0.10f, 0.15f, false, DeviceCategory.Smartphone),
+                CreateUpgrade("upgrade_lab", 0.20f, 0.20f, false, DeviceCategory.Smartphone),
             };
         }
 
-        private UpgradeData CreateUpgrade(string id, string name, string desc, double cost, float speed, float quality, bool unlocks, DeviceCategory cat)
+        private UpgradeData CreateUpgrade(string id, float speed, float quality, bool unlocks, DeviceCategory cat)
         {
             var u = ScriptableObject.CreateInstance<UpgradeData>();
             u.id = id;
-            u.upgradeName = name;
-            u.description = desc;
-            u.cost = cost;
             u.speedMultiplierBonus = speed;
             u.qualityBonus = quality;
             u.unlocksCategory = unlocks;

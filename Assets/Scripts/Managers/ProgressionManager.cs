@@ -41,10 +41,11 @@ namespace ElectronicsRepairTycoon.Managers
         public event Action<int> OnShopLevelChanged;
         public event Action<string> OnWorkbenchPurchased;
         public event Action<string, int> OnWorkbenchUpgraded;
-        public event Action<string> OnTrainingCompleted;
-        public event Action<string, int> OnContractProgressChanged;
         public event Action<string> OnContractCompleted;
         public event Action<string> OnContractExpired;
+
+        private RoleChain technicianChain;
+        private RoleChain cashierChain;
 
         public int CurrentShopLevelIndex => currentShopLevelIndex;
         public ShopLevelDef CurrentShopLevel => content != null && content.shopLevels.Count > currentShopLevelIndex
@@ -72,6 +73,7 @@ namespace ElectronicsRepairTycoon.Managers
             content.EnsureRoomDefaults();
             EnsureRoomsForCurrentLevel();
             EnsureStartingWorkbench();
+            BuildRoleChains();
             if (TimeManager.Instance != null)
                 TimeManager.Instance.RegisterTickable(this);
         }
@@ -177,12 +179,6 @@ namespace ElectronicsRepairTycoon.Managers
         {
             var room = GetRoomDefinition(roomId);
             return room?.constructionItems?.Count ?? 0;
-        }
-
-        public bool IsRoomComplete(string roomId)
-        {
-            int max = GetRoomMaxProgress(roomId);
-            return max > 0 && GetRoomProgress(roomId) >= max;
         }
 
         public RoomBuildItemDef GetNextRoomBuildItem(string roomId)
@@ -531,20 +527,17 @@ namespace ElectronicsRepairTycoon.Managers
 
         public CashierRoleDef FindCashierRole(string roleId)
         {
-            if (string.IsNullOrEmpty(roleId)) return null;
-            return content?.cashierRoles.Find(c => c != null && c.id == roleId);
+            return (CashierRoleDef)FindRole(cashierChain, roleId);
         }
 
         public CashierRoleDef GetHireableCashierRole()
         {
-            if (content == null) return null;
-            return content.cashierRoles.Find(c => c != null && string.IsNullOrEmpty(c.promoteFromId));
+            return (CashierRoleDef)GetHireableRole(cashierChain);
         }
 
         public CashierRoleDef GetNextCashierRole(string roleId)
         {
-            if (content == null || string.IsNullOrEmpty(roleId)) return null;
-            return content.cashierRoles.Find(c => c != null && c.promoteFromId == roleId);
+            return (CashierRoleDef)GetNextRole(cashierChain, roleId);
         }
 
         public CashierRoleDef GetCashierEmployeeRole(EmployeeData employee)
@@ -555,134 +548,24 @@ namespace ElectronicsRepairTycoon.Managers
             return def != null ? def : GetHireableCashierRole();
         }
 
-        public EmployeeData GetCashierEmployee(string roleId)
-        {
-            var def = FindCashierRole(roleId);
-            if (def == null || EmployeeManager.Instance == null) return null;
-
-            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
-            {
-                if (employee == null) continue;
-                var empRole = GetCashierEmployeeRole(employee);
-                if (empRole != null && empRole.id == roleId)
-                    return employee;
-            }
-
-            string sourceRoleId = string.IsNullOrEmpty(def.promoteFromId) ? roleId : def.promoteFromId;
-            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
-            {
-                if (employee == null) continue;
-                var empRole = GetCashierEmployeeRole(employee);
-                if (empRole != null && empRole.id == sourceRoleId)
-                    return employee;
-            }
-
-            return null;
-        }
-
-        public EmployeeData GetCashierEmployeeById(string employeeId)
-        {
-            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(employeeId)) return null;
-            return EmployeeManager.Instance.GetHiredEmployees().Find(employee => employee != null && employee.id == employeeId);
-        }
-
         public bool CanHireCashier(string cashierId)
         {
-            var def = FindCashierRole(cashierId);
-            if (def == null) return false;
-            if (!string.IsNullOrEmpty(def.promoteFromId)) return false;
-            if (GetHiredCashierCount() >= GetMaxCashiers()) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.hiringCost) return false;
-            return true;
+            return CanHire(cashierChain, cashierId);
         }
 
         public bool HireCashier(string cashierId)
         {
-            if (!CanHireCashier(cashierId)) return false;
-            var def = FindCashierRole(cashierId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.hiringCost)) return false;
-
-            hiredCashierIds.Add(cashierId);
-            purchasedIds.Add(cashierId);
-
-            var data = ScriptableObject.CreateInstance<EmployeeData>();
-            data.id = CreateUniqueEmployeeId(def.id);
-            data.roleId = def.id;
-            data.employeeName = def.roleName;
-            data.level = 1;
-            data.dailyWage = def.dailyWage;
-            data.speedMultiplier = def.intakeSpeed;
-            data.qualityBonus = 1f;
-            data.specialization = DeviceCategory.Smartphone;
-            data.roleType = EmployeeRoleType.Cashier;
-
-            EmployeeManager.Instance?.HireEmployee(data);
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Cashier hired: {def.roleName}");
-            return true;
-        }
-
-        public bool CanPromoteCashier(string roleId)
-        {
-            var def = FindCashierRole(roleId);
-            if (def == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
-            var emp = GetCashierEmployee(def.promoteFromId);
-            return emp != null && CanPromoteCashier(roleId, emp.id);
+            return Hire(cashierChain, cashierId, hiredCashierIds, "Cashier");
         }
 
         public bool CanPromoteCashier(string roleId, string employeeId)
         {
-            var def = FindCashierRole(roleId);
-            var emp = GetCashierEmployeeById(employeeId);
-            if (def == null || emp == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
-            var empRole = GetCashierEmployeeRole(emp);
-            if (empRole == null || empRole.id != def.promoteFromId) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.promotionCost) return false;
-            return true;
-        }
-
-        public bool PromoteCashier(string roleId)
-        {
-            var def = FindCashierRole(roleId);
-            var emp = def != null ? GetCashierEmployee(def.promoteFromId) : null;
-            return emp != null && PromoteCashier(roleId, emp.id);
+            return CanPromote(cashierChain, roleId, employeeId);
         }
 
         public bool PromoteCashier(string roleId, string employeeId)
         {
-            if (!CanPromoteCashier(roleId, employeeId)) return false;
-            var def = FindCashierRole(roleId);
-            var emp = GetCashierEmployeeById(employeeId);
-            if (def == null || emp == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.promotionCost)) return false;
-
-            emp.roleId = def.id;
-            emp.employeeName = def.roleName;
-            emp.dailyWage = def.promotionDailyWage;
-            emp.speedMultiplier = def.intakeSpeed;
-            emp.qualityBonus = 1f;
-
-            promotedCashierIds.Add(roleId);
-            purchasedIds.Add(roleId);
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Cashier promoted: {def.roleName} ({emp.id})");
-            return true;
-        }
-
-        public int GetHiredCashierCount(string roleId)
-        {
-            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(roleId)) return 0;
-            int count = 0;
-            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
-            {
-                if (employee == null) continue;
-                var role = GetCashierEmployeeRole(employee);
-                if (role != null && role.id == roleId) count++;
-            }
-            return count;
+            return Promote(cashierChain, roleId, employeeId, promotedCashierIds, "Cashier");
         }
 
         public int GetHiredCashierCount()
@@ -694,65 +577,22 @@ namespace ElectronicsRepairTycoon.Managers
 
         public int GetCashierMaxLevel(string roleId)
         {
-            var def = FindCashierRole(roleId);
-            return def != null ? Mathf.Max(1, def.maxLevel) : 1;
-        }
-
-        public int GetCashierLevelUpCost(string roleId)
-        {
-            var emp = GetCashierEmployee(roleId);
-            return GetCashierLevelUpCost(roleId, emp?.id);
+            return GetMaxLevel(cashierChain, roleId);
         }
 
         public int GetCashierLevelUpCost(string roleId, string employeeId)
         {
-            var def = FindCashierRole(roleId);
-            var emp = GetCashierEmployeeById(employeeId);
-            if (def == null || emp == null) return 0;
-            int level = Mathf.Max(1, emp.level);
-            return Mathf.RoundToInt((float)(def.levelUpCostBase + def.levelUpCostStep * (level - 1)));
-        }
-
-        public bool CanUpgradeCashier(string roleId)
-        {
-            var emp = GetCashierEmployee(roleId);
-            return CanUpgradeCashier(roleId, emp?.id);
+            return GetLevelUpCost(cashierChain, roleId, employeeId);
         }
 
         public bool CanUpgradeCashier(string roleId, string employeeId)
         {
-            var def = FindCashierRole(roleId);
-            var emp = GetCashierEmployeeById(employeeId);
-            if (def == null || emp == null) return false;
-            if (emp.level >= GetCashierMaxLevel(roleId)) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetCashierLevelUpCost(roleId, employeeId)) return false;
-            return true;
-        }
-
-        public bool UpgradeCashier(string roleId)
-        {
-            var emp = GetCashierEmployee(roleId);
-            return UpgradeCashier(roleId, emp?.id);
+            return CanUpgrade(cashierChain, roleId, employeeId);
         }
 
         public bool UpgradeCashier(string roleId, string employeeId)
         {
-            var def = FindCashierRole(roleId);
-            var emp = GetCashierEmployeeById(employeeId);
-            if (def == null || emp == null) return false;
-            if (emp.level >= GetCashierMaxLevel(roleId)) return false;
-            if (MoneyManager.Instance == null) return false;
-
-            int cost = GetCashierLevelUpCost(roleId, employeeId);
-            if (!MoneyManager.Instance.TrySpendMoney(cost)) return false;
-
-            emp.level++;
-            emp.speedMultiplier += def.levelUpIntakeStep;
-            emp.dailyWage += def.levelUpWageIncrease;
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Cashier upgraded: {emp.employeeName} ({emp.id}) -> Niveau {emp.level} (coût {cost}€, salaire {emp.dailyWage}€/jour)");
-            return true;
+            return Upgrade(cashierChain, roleId, employeeId, "Cashier");
         }
 
         #endregion
@@ -795,7 +635,6 @@ namespace ElectronicsRepairTycoon.Managers
                 UpgradeManager.Instance?.UnlockDevices(def.deviceIdsToUnlock);
             }
 
-            OnTrainingCompleted?.Invoke(trainingId);
             OnProgressionChanged?.Invoke();
             Debug.Log($"Training completed: {def.name}");
             return true;
@@ -904,7 +743,7 @@ namespace ElectronicsRepairTycoon.Managers
 
         #region Client Segments
 
-        public List<ClientSegmentDef> GetUnlockedClientSegments()
+        private List<ClientSegmentDef> GetUnlockedClientSegments()
         {
             if (content == null) return new List<ClientSegmentDef>();
             float rep = MoneyManager.Instance != null ? MoneyManager.Instance.Reputation : 0;
@@ -945,7 +784,6 @@ namespace ElectronicsRepairTycoon.Managers
             activeContractIds.Add(contractId);
             contractProgress[contractId] = 0;
             contractRemainingSeconds[contractId] = Mathf.Max(1f, def.timeLimitSeconds);
-            OnContractProgressChanged?.Invoke(contractId, 0);
             OnProgressionChanged?.Invoke();
             Debug.Log($"Contract started: {contractId}");
             return true;
@@ -962,7 +800,6 @@ namespace ElectronicsRepairTycoon.Managers
                 if (def == null || !def.anyCategory) continue;
                 contractProgress[contractId] = contractProgress.GetValueOrDefault(contractId, 0) + 1;
                 int current = contractProgress[contractId];
-                OnContractProgressChanged?.Invoke(contractId, current);
                 if (current >= def.requiredRepairs)
                 {
                     CompleteContract(contractId);
@@ -984,7 +821,6 @@ namespace ElectronicsRepairTycoon.Managers
 
                 contractProgress[contractId] = contractProgress.GetValueOrDefault(contractId, 0) + 1;
                 int current = contractProgress[contractId];
-                OnContractProgressChanged?.Invoke(contractId, current);
 
                 if (current >= def.requiredRepairs)
                 {
@@ -1059,6 +895,246 @@ namespace ElectronicsRepairTycoon.Managers
 
         #endregion
 
+        #region Role Chains (shared technician/cashier logic)
+
+        /// <summary>
+        /// Description of one promotion chain (technician or cashier). The two chains share
+        /// the exact same hire/promote/level-up mechanics; only the role list, the employee
+        /// mutation rules and the hiring caps differ.
+        /// </summary>
+        private sealed class RoleChain
+        {
+            public IReadOnlyList<EmployeeRoleDefBase> roles;
+            public Func<bool> canHire;
+            public Func<EmployeeData, EmployeeRoleDefBase> resolveEmployeeRole;
+            public Func<EmployeeRoleDefBase, EmployeeData> createEmployee;
+            public Action<EmployeeData, EmployeeRoleDefBase> applyPromotion;
+            public Action<EmployeeData, EmployeeRoleDefBase> applyLevelUp;
+        }
+
+        private void BuildRoleChains()
+        {
+            technicianChain = new RoleChain
+            {
+                roles = content.technicianRoles,
+                canHire = () => GetHiredTechnicianCount() < GetMaxTechnicians() && GetHiredTechnicianCount() < GetWorkbenchCount(),
+                resolveEmployeeRole = GetEmployeeRole,
+                createEmployee = CreateTechnicianEmployee,
+                applyPromotion = ApplyTechnicianPromotion,
+                applyLevelUp = ApplyTechnicianLevelUp
+            };
+
+            cashierChain = new RoleChain
+            {
+                roles = content.cashierRoles,
+                canHire = () => GetHiredCashierCount() < GetMaxCashiers(),
+                resolveEmployeeRole = GetCashierEmployeeRole,
+                createEmployee = CreateCashierEmployee,
+                applyPromotion = ApplyCashierPromotion,
+                applyLevelUp = ApplyCashierLevelUp
+            };
+        }
+
+        private EmployeeData CreateTechnicianEmployee(EmployeeRoleDefBase roleDef)
+        {
+            var def = (TechnicianRoleDef)roleDef;
+            var data = ScriptableObject.CreateInstance<EmployeeData>();
+            data.id = CreateUniqueEmployeeId(def.id);
+            data.roleId = def.id;
+            data.employeeName = def.roleName;
+            data.level = 1;
+            data.dailyWage = def.dailyWage;
+            data.speedMultiplier = def.baseSpeed;
+            data.qualityBonus = def.baseQuality;
+            data.specialization = def.specialization;
+            return data;
+        }
+
+        private EmployeeData CreateCashierEmployee(EmployeeRoleDefBase roleDef)
+        {
+            var def = (CashierRoleDef)roleDef;
+            var data = ScriptableObject.CreateInstance<EmployeeData>();
+            data.id = CreateUniqueEmployeeId(def.id);
+            data.roleId = def.id;
+            data.employeeName = def.roleName;
+            data.level = 1;
+            data.dailyWage = def.dailyWage;
+            data.speedMultiplier = def.intakeSpeed;
+            data.qualityBonus = 1f;
+            data.specialization = DeviceCategory.Smartphone;
+            data.roleType = EmployeeRoleType.Cashier;
+            return data;
+        }
+
+        private static void ApplyTechnicianPromotion(EmployeeData emp, EmployeeRoleDefBase roleDef)
+        {
+            var def = (TechnicianRoleDef)roleDef;
+            emp.roleId = def.id;
+            emp.employeeName = def.roleName;
+            emp.level = Mathf.Max(emp.level, def.minLevel);
+            emp.dailyWage = def.promotionDailyWage;
+            emp.speedMultiplier = def.baseSpeed;
+            emp.qualityBonus = def.baseQuality;
+            emp.specialization = def.specialization;
+        }
+
+        private static void ApplyCashierPromotion(EmployeeData emp, EmployeeRoleDefBase roleDef)
+        {
+            var def = (CashierRoleDef)roleDef;
+            emp.roleId = def.id;
+            emp.employeeName = def.roleName;
+            emp.dailyWage = def.promotionDailyWage;
+            emp.speedMultiplier = def.intakeSpeed;
+            emp.qualityBonus = 1f;
+        }
+
+        private static void ApplyTechnicianLevelUp(EmployeeData emp, EmployeeRoleDefBase roleDef)
+        {
+            var def = (TechnicianRoleDef)roleDef;
+            emp.speedMultiplier += def.levelUpSpeedStep;
+            emp.qualityBonus += def.levelUpQualityStep;
+            emp.dailyWage += def.levelUpWageIncrease;
+        }
+
+        private static void ApplyCashierLevelUp(EmployeeData emp, EmployeeRoleDefBase roleDef)
+        {
+            var def = (CashierRoleDef)roleDef;
+            emp.speedMultiplier += def.levelUpIntakeStep;
+            emp.dailyWage += def.levelUpWageIncrease;
+        }
+
+        private static EmployeeRoleDefBase FindRole(RoleChain chain, string roleId)
+        {
+            if (chain?.roles == null || string.IsNullOrEmpty(roleId)) return null;
+            foreach (var r in chain.roles)
+                if (r != null && r.id == roleId) return r;
+            return null;
+        }
+
+        private static EmployeeRoleDefBase GetHireableRole(RoleChain chain)
+        {
+            if (chain?.roles == null) return null;
+            foreach (var r in chain.roles)
+                if (r != null && string.IsNullOrEmpty(r.promoteFromId)) return r;
+            return null;
+        }
+
+        private static EmployeeRoleDefBase GetNextRole(RoleChain chain, string roleId)
+        {
+            if (chain?.roles == null || string.IsNullOrEmpty(roleId)) return null;
+            foreach (var r in chain.roles)
+                if (r != null && r.promoteFromId == roleId) return r;
+            return null;
+        }
+
+        private static EmployeeData GetEmployeeById(string employeeId)
+        {
+            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(employeeId)) return null;
+            return EmployeeManager.Instance.GetHiredEmployees().Find(employee => employee != null && employee.id == employeeId);
+        }
+
+        private bool CanHire(RoleChain chain, string roleId)
+        {
+            var def = FindRole(chain, roleId);
+            if (def == null || !string.IsNullOrEmpty(def.promoteFromId)) return false;
+            if (chain.canHire != null && !chain.canHire()) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.hiringCost) return false;
+            return true;
+        }
+
+        private bool Hire(RoleChain chain, string roleId, List<string> hiredIds, string kind)
+        {
+            if (!CanHire(chain, roleId)) return false;
+            var def = FindRole(chain, roleId);
+            if (def == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.hiringCost)) return false;
+
+            hiredIds.Add(roleId);
+            purchasedIds.Add(roleId);
+
+            EmployeeManager.Instance?.HireEmployee(chain.createEmployee(def));
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"{kind} hired: {def.roleName}");
+            return true;
+        }
+
+        private bool CanPromote(RoleChain chain, string roleId, string employeeId)
+        {
+            var def = FindRole(chain, roleId);
+            var emp = GetEmployeeById(employeeId);
+            if (def == null || emp == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
+            var empRole = chain.resolveEmployeeRole(emp);
+            if (empRole == null || empRole.id != def.promoteFromId) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.promotionCost) return false;
+            return true;
+        }
+
+        private bool Promote(RoleChain chain, string roleId, string employeeId, List<string> promotedIds, string kind)
+        {
+            if (!CanPromote(chain, roleId, employeeId)) return false;
+            var def = FindRole(chain, roleId);
+            var emp = GetEmployeeById(employeeId);
+            if (def == null || emp == null || MoneyManager.Instance == null) return false;
+            if (!MoneyManager.Instance.TrySpendMoney(def.promotionCost)) return false;
+
+            chain.applyPromotion(emp, def);
+
+            // The chain is per-employee: an employee climbs one step at a time, so a
+            // promotion is never blocked by a previous promotion of another employee.
+            promotedIds.Add(roleId);
+            purchasedIds.Add(roleId);
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"{kind} promoted: {def.roleName} ({emp.id})");
+            return true;
+        }
+
+        private static int GetMaxLevel(RoleChain chain, string roleId)
+        {
+            var def = FindRole(chain, roleId);
+            return def != null ? Mathf.Max(1, def.maxLevel) : 1;
+        }
+
+        private static int GetLevelUpCost(RoleChain chain, string roleId, string employeeId)
+        {
+            var def = FindRole(chain, roleId);
+            var emp = GetEmployeeById(employeeId);
+            if (def == null || emp == null) return 0;
+            int level = Mathf.Max(1, emp.level);
+            return Mathf.RoundToInt((float)(def.levelUpCostBase + def.levelUpCostStep * (level - 1)));
+        }
+
+        private bool CanUpgrade(RoleChain chain, string roleId, string employeeId)
+        {
+            var def = FindRole(chain, roleId);
+            var emp = GetEmployeeById(employeeId);
+            if (def == null || emp == null) return false;
+            if (emp.level >= GetMaxLevel(chain, roleId)) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetLevelUpCost(chain, roleId, employeeId)) return false;
+            return true;
+        }
+
+        private bool Upgrade(RoleChain chain, string roleId, string employeeId, string kind)
+        {
+            var def = FindRole(chain, roleId);
+            var emp = GetEmployeeById(employeeId);
+            if (def == null || emp == null) return false;
+            if (emp.level >= GetMaxLevel(chain, roleId)) return false;
+            if (MoneyManager.Instance == null) return false;
+
+            int cost = GetLevelUpCost(chain, roleId, employeeId);
+            if (!MoneyManager.Instance.TrySpendMoney(cost)) return false;
+
+            chain.applyLevelUp(emp, def);
+
+            OnProgressionChanged?.Invoke();
+            Debug.Log($"{kind} upgraded: {emp.employeeName} ({emp.id}) -> Niveau {emp.level} (coût {cost}€, salaire {emp.dailyWage}€/jour)");
+            return true;
+        }
+
+        #endregion
+
         #region General Queries
 
         public bool IsPurchased(string id)
@@ -1078,105 +1154,22 @@ namespace ElectronicsRepairTycoon.Managers
 
         public bool CanHireTechnician(string technicianId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == technicianId);
-            if (def == null) return false;
-            if (!string.IsNullOrEmpty(def.promoteFromId)) return false;
-            if (GetHiredTechnicianCount() >= GetMaxTechnicians()) return false;
-            if (GetHiredTechnicianCount() >= GetWorkbenchCount()) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.hiringCost) return false;
-            return true;
+            return CanHire(technicianChain, technicianId);
         }
 
         public bool HireTechnician(string technicianId)
         {
-            if (!CanHireTechnician(technicianId)) return false;
-            var def = content?.technicianRoles.Find(t => t.id == technicianId);
-            if (def == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.hiringCost)) return false;
-
-            hiredTechnicianIds.Add(technicianId);
-            purchasedIds.Add(technicianId);
-
-            var data = ScriptableObject.CreateInstance<EmployeeData>();
-            data.id = CreateUniqueEmployeeId(def.id);
-            data.roleId = def.id;
-            data.employeeName = def.roleName;
-            data.level = 1;
-            data.dailyWage = def.dailyWage;
-            data.speedMultiplier = def.baseSpeed;
-            data.qualityBonus = def.baseQuality;
-            data.specialization = def.specialization;
-
-            EmployeeManager.Instance?.HireEmployee(data);
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Technician hired: {def.roleName}");
-            return true;
-        }
-
-        public bool CanPromoteTechnician(string roleId)
-        {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
-            if (def == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
-            var emp = GetTechnicianEmployee(def.promoteFromId);
-            return emp != null && CanPromoteTechnician(roleId, emp.id);
+            return Hire(technicianChain, technicianId, hiredTechnicianIds, "Technician");
         }
 
         public bool CanPromoteTechnician(string roleId, string employeeId)
         {
-            var def = FindTechnicianRole(roleId);
-            var emp = GetTechnicianEmployeeById(employeeId);
-            if (def == null || emp == null || string.IsNullOrEmpty(def.promoteFromId)) return false;
-            var empRole = GetEmployeeRole(emp);
-            if (empRole == null || empRole.id != def.promoteFromId) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < def.promotionCost) return false;
-            return true;
-        }
-
-        public bool PromoteTechnician(string roleId)
-        {
-            var def = FindTechnicianRole(roleId);
-            var emp = def != null ? GetTechnicianEmployee(def.promoteFromId) : null;
-            return emp != null && PromoteTechnician(roleId, emp.id);
+            return CanPromote(technicianChain, roleId, employeeId);
         }
 
         public bool PromoteTechnician(string roleId, string employeeId)
         {
-            if (!CanPromoteTechnician(roleId, employeeId)) return false;
-            var def = FindTechnicianRole(roleId);
-            var emp = GetTechnicianEmployeeById(employeeId);
-            if (def == null || emp == null || MoneyManager.Instance == null) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(def.promotionCost)) return false;
-
-            emp.roleId = def.id;
-            emp.employeeName = def.roleName;
-            emp.level = Mathf.Max(emp.level, def.minLevel);
-            emp.dailyWage = def.promotionDailyWage;
-            emp.speedMultiplier = def.baseSpeed;
-            emp.qualityBonus = def.baseQuality;
-            emp.specialization = def.specialization;
-
-            // The chain is per-employee: an employee climbs Stagiaire → Technicien →
-            // Junior → Senior one step at a time, so never block on a previous promotion.
-            promotedTechnicianIds.Add(roleId);
-            purchasedIds.Add(roleId);
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Technician promoted: {def.roleName} ({emp.id})");
-            return true;
-        }
-
-        public int GetHiredTechnicianCount(string roleId)
-        {
-            if (EmployeeManager.Instance == null || string.IsNullOrEmpty(roleId)) return 0;
-            int count = 0;
-            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
-            {
-                if (employee == null) continue;
-                var role = GetEmployeeRole(employee);
-                if (role != null && role.id == roleId) count++;
-            }
-            return count;
+            return Promote(technicianChain, roleId, employeeId, promotedTechnicianIds, "Technician");
         }
 
         private string CreateUniqueEmployeeId(string roleId)
@@ -1194,8 +1187,7 @@ namespace ElectronicsRepairTycoon.Managers
 
         public TechnicianRoleDef FindTechnicianRole(string roleId)
         {
-            if (string.IsNullOrEmpty(roleId)) return null;
-            return content?.technicianRoles.Find(t => t != null && t.id == roleId);
+            return (TechnicianRoleDef)FindRole(technicianChain, roleId);
         }
 
         /// <summary>
@@ -1208,8 +1200,7 @@ namespace ElectronicsRepairTycoon.Managers
             if (employee == null) return null;
             string roleId = string.IsNullOrEmpty(employee.roleId) ? employee.id : employee.roleId;
             var def = FindTechnicianRole(roleId);
-            if (def != null) return def;
-            return GetHireableTechnicianRole();
+            return def != null ? def : GetHireableTechnicianRole();
         }
 
         /// <summary>
@@ -1218,8 +1209,7 @@ namespace ElectronicsRepairTycoon.Managers
         /// </summary>
         public TechnicianRoleDef GetHireableTechnicianRole()
         {
-            if (content == null) return null;
-            return content.technicianRoles.Find(t => t != null && string.IsNullOrEmpty(t.promoteFromId));
+            return (TechnicianRoleDef)GetHireableRole(technicianChain);
         }
 
         /// <summary>
@@ -1228,106 +1218,27 @@ namespace ElectronicsRepairTycoon.Managers
         /// </summary>
         public TechnicianRoleDef GetNextTechnicianRole(string roleId)
         {
-            if (content == null || string.IsNullOrEmpty(roleId)) return null;
-            return content.technicianRoles.Find(t => t != null && t.promoteFromId == roleId);
-        }
-
-        /// <summary>
-        /// Resolves the actual EmployeeData backing a technician role. Promotion-only
-        /// roles (e.g. tech_senior) share the employee of their promoteFromId.
-        /// </summary>
-        public EmployeeData GetTechnicianEmployee(string roleId)
-        {
-            var def = FindTechnicianRole(roleId);
-            if (def == null || EmployeeManager.Instance == null) return null;
-
-            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
-            {
-                if (employee == null) continue;
-                var empRole = GetEmployeeRole(employee);
-                if (empRole != null && empRole.id == roleId)
-                    return employee;
-            }
-
-            string sourceRoleId = string.IsNullOrEmpty(def.promoteFromId) ? roleId : def.promoteFromId;
-            foreach (var employee in EmployeeManager.Instance.GetHiredEmployees())
-            {
-                if (employee == null) continue;
-                var empRole = GetEmployeeRole(employee);
-                if (empRole != null && empRole.id == sourceRoleId)
-                    return employee;
-            }
-
-            return null;
+            return (TechnicianRoleDef)GetNextRole(technicianChain, roleId);
         }
 
         public int GetTechnicianMaxLevel(string roleId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
-            return def != null ? Mathf.Max(1, def.maxLevel) : 1;
-        }
-
-        public EmployeeData GetTechnicianEmployeeById(string employeeId)
-        {
-            return EmployeeManager.Instance?.GetHiredEmployees().Find(employee => employee != null && employee.id == employeeId);
-        }
-
-        public int GetTechnicianLevelUpCost(string roleId)
-        {
-            var emp = GetTechnicianEmployee(roleId);
-            return GetTechnicianLevelUpCost(roleId, emp?.id);
+            return GetMaxLevel(technicianChain, roleId);
         }
 
         public int GetTechnicianLevelUpCost(string roleId, string employeeId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
-            var emp = GetTechnicianEmployeeById(employeeId);
-            if (def == null || emp == null) return 0;
-            int level = Mathf.Max(1, emp.level);
-            return Mathf.RoundToInt((float)(def.levelUpCostBase + def.levelUpCostStep * (level - 1)));
-        }
-
-        public bool CanUpgradeTechnician(string roleId)
-        {
-            var emp = GetTechnicianEmployee(roleId);
-            return CanUpgradeTechnician(roleId, emp?.id);
+            return GetLevelUpCost(technicianChain, roleId, employeeId);
         }
 
         public bool CanUpgradeTechnician(string roleId, string employeeId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
-            var emp = GetTechnicianEmployeeById(employeeId);
-            if (def == null || emp == null) return false;
-            if (emp.level >= GetTechnicianMaxLevel(roleId)) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetTechnicianLevelUpCost(roleId, employeeId)) return false;
-            return true;
-        }
-
-        public bool UpgradeTechnician(string roleId)
-        {
-            var emp = GetTechnicianEmployee(roleId);
-            return UpgradeTechnician(roleId, emp?.id);
+            return CanUpgrade(technicianChain, roleId, employeeId);
         }
 
         public bool UpgradeTechnician(string roleId, string employeeId)
         {
-            var def = content?.technicianRoles.Find(t => t.id == roleId);
-            var emp = GetTechnicianEmployeeById(employeeId);
-            if (def == null || emp == null) return false;
-            if (emp.level >= GetTechnicianMaxLevel(roleId)) return false;
-            if (MoneyManager.Instance == null) return false;
-
-            int cost = GetTechnicianLevelUpCost(roleId, employeeId);
-            if (!MoneyManager.Instance.TrySpendMoney(cost)) return false;
-
-            emp.level++;
-            emp.speedMultiplier += def.levelUpSpeedStep;
-            emp.qualityBonus += def.levelUpQualityStep;
-            emp.dailyWage += def.levelUpWageIncrease;
-
-            OnProgressionChanged?.Invoke();
-            Debug.Log($"Technician upgraded: {emp.employeeName} ({emp.id}) -> Niveau {emp.level} (coût {cost}€, salaire {emp.dailyWage}€/jour)");
-            return true;
+            return Upgrade(technicianChain, roleId, employeeId, "Technician");
         }
 
         public int GetHiredTechnicianCount()

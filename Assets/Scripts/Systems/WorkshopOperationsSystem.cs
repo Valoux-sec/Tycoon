@@ -30,8 +30,6 @@ namespace ElectronicsRepairTycoon.Systems
         private readonly HashSet<string> badgeIds = new HashSet<string>();
         private readonly HashSet<string> encyclopediaDeviceIds = new HashSet<string>();
         private readonly List<ReviewEntry> reviewHistory = new List<ReviewEntry>();
-        private readonly List<string> contractIterationBuffer = new List<string>();
-
         private float workshopSatisfaction = 0.72f;
         private float qualityScore = 0.7f;
         private float averageRating;
@@ -78,27 +76,16 @@ namespace ElectronicsRepairTycoon.Systems
             "Légende de la réparation"
         };
 
-        public float WorkshopSatisfaction => workshopSatisfaction;
-        public float QualityScore => qualityScore;
         public float AverageRating => averageRating;
-        public int ReviewsReceived => reviewsReceived;
-        public int SuccessfulRepairs => successfulRepairs;
         public int WarrantyClaims => warrantyClaims;
-        public int ReturnedDevices => returnedDevices;
         public int Branches => branches;
         public int PendingWarrantyClaims => pendingWarrantyClaims;
-        public float MarketingRemainingSeconds => marketingRemainingSeconds;
-        public float MarketEventRemainingSeconds => marketEventRemainingSeconds;
         public string ActiveMarketEventId => activeMarketEventId;
         public DeviceCategory ActiveEventCategory => activeEventCategory;
         public int ObjectiveProgress => objectiveProgress;
         public int ObjectiveTarget => objectiveTarget;
         public int ObjectiveCycle => objectiveCycle;
         public int PrestigeLevel => prestigeLevel;
-        public int PrestigePoints => prestigePoints;
-        public int WordOfMouthCount => wordOfMouthCount;
-        public float WordOfMouthRemainingSeconds => wordOfMouthRemainingSeconds;
-        public string LastReviewText => lastReviewText;
         public string LastReviewRating => lastReviewRating;
         public int ReviewHistoryCount => reviewHistory.Count;
         public int OfflineRepairs => offlineRepairs;
@@ -129,12 +116,12 @@ namespace ElectronicsRepairTycoon.Systems
 
         public int GetNextPrestigeLevel() => Mathf.Min(5, prestigeLevel + 1);
 
-        public int GetPrestigeRequiredRepairs()
+        private int GetPrestigeRequiredRepairs()
         {
             return 100 + prestigeLevel * 50;
         }
 
-        public float GetPrestigeDemandBonus(int level)
+        private float GetPrestigeDemandBonus(int level)
         {
             return Mathf.Clamp(level, 0, 5) * 0.06f;
         }
@@ -388,7 +375,7 @@ namespace ElectronicsRepairTycoon.Systems
             NotifyChanged();
         }
 
-        public void StartNextMarketEvent()
+        private void StartNextMarketEvent()
         {
             var events = new[]
             {
@@ -448,25 +435,6 @@ namespace ElectronicsRepairTycoon.Systems
             NotifyChanged();
             return true;
         }
-
-        public bool IsDepartmentUnlocked(string departmentId)
-        {
-            return !string.IsNullOrEmpty(departmentId) && departmentIds.Contains(departmentId);
-        }
-
-        public bool HasCertification(string certificationId)
-        {
-            return certificationIds.Contains(certificationId);
-        }
-
-        public bool HasCollection(string collectionId)
-        {
-            return collectionIds.Contains(collectionId);
-        }
-
-        public bool HasMilestone(string milestoneId) => milestoneIds.Contains(milestoneId);
-        public bool HasBadge(string badgeId) => badgeIds.Contains(badgeId);
-        public bool HasEncyclopediaEntry(string deviceId) => encyclopediaDeviceIds.Contains(deviceId);
 
         public bool CanPrestige()
         {

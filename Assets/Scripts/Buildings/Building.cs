@@ -50,7 +50,6 @@ namespace ElectronicsRepairTycoon.Buildings
         public RepairJob ActiveJob => activeJob;
         public RepairJob CompletedJob => completedJob;
         public double LastCompletedPayout { get; private set; }
-        public RepairJob PendingQuote => activeJob;
         public string AssignedEmployeeId => assignedEmployeeId;
         public string BuildingId => buildingId;
 
@@ -200,30 +199,6 @@ namespace ElectronicsRepairTycoon.Buildings
         }
 
         /// <summary>
-        /// Clears the workbench, returning any active job to waiting state.
-        /// Note: does NOT fire OnRepairProgressChanged — that would confuse TechnicianVisual
-        /// (which would interpret (0,1) as either a new job or a spurious reset).
-        /// Instead, TechnicianVisual detects the cancel by monitoring ActiveJob in Update().
-        /// </summary>
-        public void CancelRepair()
-        {
-            if (activeJob == null) return;
-
-            Debug.Log($"[Dbg][Repair] {BuildingId} CancelRepair job {activeJob.jobId} ({activeJob.deviceDataId}) for customer {activeJob.customerId}");
-            if (!string.IsNullOrEmpty(activeJob.customerId))
-            {
-                customersInRepair.Remove(activeJob.customerId);
-            }
-
-            activeJob.state = RepairState.Waiting;
-            activeJob.remainingRepairTime = activeJob.baseRepairTime;
-            activeJob = null;
-
-            OnWorkstationStateChanged?.Invoke(this);
-            // OnRepairProgressChanged deliberately NOT fired here
-        }
-
-        /// <summary>
         /// Completes the assigned repair job: the device is fixed, the customer is flagged
         /// as awaiting checkout (payment), and the bench frees up. The payout itself is
         /// applied by <see cref="CompleteCheckout"/> once the cashier (or the technician
@@ -310,25 +285,7 @@ namespace ElectronicsRepairTycoon.Buildings
             }
 
             // Apply aggregate quality multiplier from upgrades and employees
-            float qualityModifier = 1.0f;
-            if (UpgradeManager.Instance != null)
-            {
-                qualityModifier += UpgradeManager.Instance.GetTotalQualityBonus();
-            }
-            if (EmployeeManager.Instance != null && !string.IsNullOrEmpty(assignedEmployeeId))
-            {
-                var emp = EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId);
-                if (emp != null)
-                {
-                    qualityModifier += (emp.qualityBonus - 1.0f);
-                }
-            }
-
-            // Bench tier quality bonus (upgraded benches produce better repairs)
-            if (workbenchTier != null)
-            {
-                qualityModifier += (workbenchTier.qualityMultiplier - 1.0f);
-            }
+            float qualityModifier = GetTotalQualityModifier();
 
             reputationReward *= qualityModifier;
 
@@ -395,7 +352,7 @@ namespace ElectronicsRepairTycoon.Buildings
             if (string.IsNullOrEmpty(assignedEmployeeId)) return;
 
             // The assigned employee must actually be hired (or the free-agent placeholder).
-            bool hasValidTechnician = assignedEmployeeId == "free_agent" ||
+            bool hasValidTechnician = assignedEmployeeId == EmployeeManager.FreeAgentId ||
                 (EmployeeManager.Instance != null && EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId) != null);
             if (!hasValidTechnician) return;
 
@@ -497,22 +454,46 @@ namespace ElectronicsRepairTycoon.Buildings
 
         private void RefreshSpeedModifier()
         {
-            float totalSpeedModifier = 1f;
+            cachedSpeedModifier = Mathf.Max(0.1f, GetTotalSpeedModifier());
+            speedModifierDirty = false;
+        }
+
+        private float GetTotalSpeedModifier()
+        {
+            float total = 1f;
             if (UpgradeManager.Instance != null)
-                totalSpeedModifier += UpgradeManager.Instance.GetTotalSpeedBonus();
+                total += UpgradeManager.Instance.GetTotalSpeedBonus();
 
             if (EmployeeManager.Instance != null && !string.IsNullOrEmpty(assignedEmployeeId))
             {
                 var employee = EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId);
                 if (employee != null)
-                    totalSpeedModifier += employee.speedMultiplier - 1f;
+                    total += employee.speedMultiplier - 1f;
             }
 
             if (workbenchTier != null)
-                totalSpeedModifier += workbenchTier.speedMultiplier - 1f;
+                total += workbenchTier.speedMultiplier - 1f;
 
-            cachedSpeedModifier = Mathf.Max(0.1f, totalSpeedModifier);
-            speedModifierDirty = false;
+            return total;
+        }
+
+        private float GetTotalQualityModifier()
+        {
+            float total = 1.0f;
+            if (UpgradeManager.Instance != null)
+                total += UpgradeManager.Instance.GetTotalQualityBonus();
+
+            if (EmployeeManager.Instance != null && !string.IsNullOrEmpty(assignedEmployeeId))
+            {
+                var employee = EmployeeManager.Instance.GetEmployeeById(assignedEmployeeId);
+                if (employee != null)
+                    total += employee.qualityBonus - 1.0f;
+            }
+
+            if (workbenchTier != null)
+                total += workbenchTier.qualityMultiplier - 1.0f;
+
+            return total;
         }
 
         #region Save/Load System (ISaveable)
@@ -541,44 +522,14 @@ namespace ElectronicsRepairTycoon.Buildings
             {
                 bState.activeJobId = activeJob.jobId;
                 saveData.activeJobs.RemoveAll(j => j.jobId == activeJob.jobId);
-                saveData.activeJobs.Add(new RepairJobSaveState
-                {
-                    jobId = activeJob.jobId,
-                    customerId = activeJob.customerId,
-                    deviceDataId = activeJob.deviceDataId,
-                    baseRepairTime = activeJob.baseRepairTime,
-                    remainingRepairTime = activeJob.remainingRepairTime,
-                    repairPrice = activeJob.repairPrice,
-                    quotedPrice = activeJob.quotedPrice,
-                    materialCost = activeJob.materialCost,
-                    requiredPartId = activeJob.requiredPartId,
-                    diagnosticSummary = activeJob.diagnosticSummary,
-                    diagnosticConfidence = activeJob.diagnosticConfidence,
-                    quoteAccepted = activeJob.quoteAccepted,
-                    state = (int)activeJob.state
-                });
+                saveData.activeJobs.Add(ToJobSaveState(activeJob));
             }
 
             if (completedJob != null)
             {
                 bState.checkoutJobId = completedJob.jobId;
                 saveData.activeJobs.RemoveAll(j => j.jobId == completedJob.jobId);
-                saveData.activeJobs.Add(new RepairJobSaveState
-                {
-                    jobId = completedJob.jobId,
-                    customerId = completedJob.customerId,
-                    deviceDataId = completedJob.deviceDataId,
-                    baseRepairTime = completedJob.baseRepairTime,
-                    remainingRepairTime = completedJob.remainingRepairTime,
-                    repairPrice = completedJob.repairPrice,
-                    quotedPrice = completedJob.quotedPrice,
-                    materialCost = completedJob.materialCost,
-                    requiredPartId = completedJob.requiredPartId,
-                    diagnosticSummary = completedJob.diagnosticSummary,
-                    diagnosticConfidence = completedJob.diagnosticConfidence,
-                    quoteAccepted = completedJob.quoteAccepted,
-                    state = (int)RepairState.Completed
-                });
+                saveData.activeJobs.Add(ToJobSaveState(completedJob));
             }
 
             saveData.buildings.Add(bState);
@@ -614,17 +565,7 @@ namespace ElectronicsRepairTycoon.Buildings
                     var jState = activeJobs.Find(j => j.jobId == state.activeJobId);
                     if (jState != null)
                     {
-                        activeJob = new RepairJob(jState.jobId, jState.customerId, jState.deviceDataId, jState.baseRepairTime, jState.repairPrice)
-                        {
-                            remainingRepairTime = jState.remainingRepairTime,
-                            quotedPrice = jState.quotedPrice > 0d ? jState.quotedPrice : jState.repairPrice,
-                            materialCost = Math.Max(0d, jState.materialCost),
-                            requiredPartId = jState.requiredPartId,
-                            diagnosticSummary = string.IsNullOrEmpty(jState.diagnosticSummary) ? "Diagnostic initial en attente" : jState.diagnosticSummary,
-                            diagnosticConfidence = jState.diagnosticConfidence > 0f ? jState.diagnosticConfidence : 0.5f,
-                            quoteAccepted = jState.quoteAccepted || jState.quotedPrice <= 0d,
-                            state = (RepairState)jState.state
-                        };
+                        activeJob = ToRepairJob(jState);
                         if (activeJob != null && !string.IsNullOrEmpty(activeJob.customerId))
                         {
                             customersInRepair.Add(activeJob.customerId);
@@ -645,17 +586,7 @@ namespace ElectronicsRepairTycoon.Buildings
                     var cjState = activeJobs.Find(j => j.jobId == state.checkoutJobId);
                     if (cjState != null)
                     {
-                        completedJob = new RepairJob(cjState.jobId, cjState.customerId, cjState.deviceDataId, cjState.baseRepairTime, cjState.repairPrice)
-                        {
-                            remainingRepairTime = cjState.remainingRepairTime,
-                            quotedPrice = cjState.quotedPrice > 0d ? cjState.quotedPrice : cjState.repairPrice,
-                            materialCost = Math.Max(0d, cjState.materialCost),
-                            requiredPartId = cjState.requiredPartId,
-                            diagnosticSummary = string.IsNullOrEmpty(cjState.diagnosticSummary) ? "Diagnostic initial en attente" : cjState.diagnosticSummary,
-                            diagnosticConfidence = cjState.diagnosticConfidence > 0f ? cjState.diagnosticConfidence : 0.5f,
-                            quoteAccepted = cjState.quoteAccepted || cjState.quotedPrice <= 0d,
-                            state = RepairState.Completed
-                        };
+                        completedJob = ToRepairJob(cjState);
                     }
                 }
 
@@ -664,6 +595,41 @@ namespace ElectronicsRepairTycoon.Buildings
                 RefreshWorkbenchTier();
                 OnWorkstationStateChanged?.Invoke(this);
             }
+        }
+
+        private static RepairJobSaveState ToJobSaveState(RepairJob job)
+        {
+            return new RepairJobSaveState
+            {
+                jobId = job.jobId,
+                customerId = job.customerId,
+                deviceDataId = job.deviceDataId,
+                baseRepairTime = job.baseRepairTime,
+                remainingRepairTime = job.remainingRepairTime,
+                repairPrice = job.repairPrice,
+                quotedPrice = job.quotedPrice,
+                materialCost = job.materialCost,
+                requiredPartId = job.requiredPartId,
+                diagnosticSummary = job.diagnosticSummary,
+                diagnosticConfidence = job.diagnosticConfidence,
+                quoteAccepted = job.quoteAccepted,
+                state = (int)job.state
+            };
+        }
+
+        private static RepairJob ToRepairJob(RepairJobSaveState state)
+        {
+            return new RepairJob(state.jobId, state.customerId, state.deviceDataId, state.baseRepairTime, state.repairPrice)
+            {
+                remainingRepairTime = state.remainingRepairTime,
+                quotedPrice = state.quotedPrice > 0d ? state.quotedPrice : state.repairPrice,
+                materialCost = Math.Max(0d, state.materialCost),
+                requiredPartId = state.requiredPartId,
+                diagnosticSummary = string.IsNullOrEmpty(state.diagnosticSummary) ? "Diagnostic initial en attente" : state.diagnosticSummary,
+                diagnosticConfidence = state.diagnosticConfidence > 0f ? state.diagnosticConfidence : 0.5f,
+                quoteAccepted = state.quoteAccepted || state.quotedPrice <= 0d,
+                state = (RepairState)state.state
+            };
         }
 
         #endregion

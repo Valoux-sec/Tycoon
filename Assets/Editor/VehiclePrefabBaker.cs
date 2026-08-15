@@ -13,7 +13,6 @@ public static class VehiclePrefabBaker
 {
     private const string PrefabDir = "Assets/Resources/Prefabs/Exterior";
     private const string MaterialDir = "Assets/Materials/Exterior";
-    private const string ShowcaseScenePath = "Assets/Scenes/VehicleShowcase.unity";
     private const string LayoutFile = "Assets/Resources/VehicleShowcaseLayout.json";
     private const string PackModelsDir = "Assets/Models/Vehicles";
     private const string PackPalettesDir = "Assets/Materials/Exterior/Palettes";
@@ -69,8 +68,6 @@ public static class VehiclePrefabBaker
 
     private static void RunBake()
     {
-        string originalScenePath = SceneManager.GetActiveScene().path;
-
         EnsureFolder(PrefabDir);
         EnsureFolder(MaterialDir);
         materials.Clear();
@@ -82,12 +79,7 @@ public static class VehiclePrefabBaker
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
-        BuildShowcaseScene();
-
-        if (!string.IsNullOrEmpty(originalScenePath) && originalScenePath != ShowcaseScenePath)
-            EditorSceneManager.OpenScene(originalScenePath, OpenSceneMode.Single);
-
-        Debug.Log("[Dbg][Bake] Prefabs véhicules générés: " + PrefabDir + " (" + ShowcaseScenePath + ")");
+        Debug.Log("[Dbg][Bake] Prefabs véhicules générés: " + PrefabDir);
     }
 
     private static void BakeVehicle(FbxDef def)
@@ -496,51 +488,6 @@ public static class VehiclePrefabBaker
 
         materials[color] = material;
         return material;
-    }
-
-    private static void BuildShowcaseScene()
-    {
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
-
-        var ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        ground.name = "ShowcaseGround";
-        ground.transform.position = new Vector3(0f, -0.05f, 0f);
-        ground.transform.localScale = new Vector3(52f, 0.1f, 6f);
-        var groundRenderer = ground.GetComponent<MeshRenderer>();
-        if (groundRenderer != null)
-            groundRenderer.sharedMaterial = ModelGenerator.NewMat(new Color(0.42f, 0.46f, 0.44f), 0f);
-
-        float cursor = -22f;
-        foreach (var def in FbxDefs)
-        {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabDir + "/" + def.model + ".prefab");
-            if (prefab == null)
-            {
-                Debug.LogWarning("[Dbg][Bake] Prefab manquant: " + def.model);
-                continue;
-            }
-
-            var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-            float halfLength = GetCombinedBounds(instance).size.x * 0.5f;
-            instance.transform.position = new Vector3(cursor + halfLength, 0f, 0f);
-            instance.transform.rotation = Quaternion.identity;
-            cursor += halfLength * 2f + 1.1f;
-        }
-
-        var camera = Camera.main;
-        if (camera != null)
-        {
-            camera.transform.position = new Vector3(0f, 4.5f, -24f);
-            camera.transform.rotation = Quaternion.Euler(12f, 0f, 0f);
-        }
-
-        if (File.Exists(LayoutFile))
-        {
-            var layoutData = JsonUtility.FromJson<VehicleLayoutData>(File.ReadAllText(LayoutFile));
-            ApplyShowcaseLayout(layoutData);
-        }
-
-        EditorSceneManager.SaveScene(scene, ShowcaseScenePath);
     }
 
     [MenuItem("Tools/Exterior/Enregistrer la mise en page (showcase)")]

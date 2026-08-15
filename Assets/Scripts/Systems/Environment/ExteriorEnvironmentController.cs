@@ -44,7 +44,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             foreach (var material in decorMaterials.Values)
             {
                 if (material != null)
-                    Destroy(material);
+                    DestroyForBake(material);
             }
 
             decorMaterials.Clear();
@@ -103,26 +103,27 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         public void EnsureBuilt()
         {
-            if (visualRoot != null)
-            {
-                visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
-                EnsureMissingExteriorSections();
-                EnsureExpandedExterior();
-                EnsureCoreExteriorContent();
-                EnsureStreetLights();
-                RefreshVehiclePlacement();
-                EnsureExteriorRenderersAndColliders();
-                RegisterExistingStreetLights();
-                RegisterExistingVehicleHeadlights();
-                RegisterExistingWindowLights();
-                ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
-                LogExteriorPositions();
-                return;
-            }
+            if (visualRoot == null)
+                visualRoot = transform.Find(RootName);
 
-            visualRoot = transform.Find(RootName);
             if (visualRoot != null)
             {
+                if (visualRoot.GetComponent<PersistentWorkshopObject>() != null)
+                {
+                    // Scène cuite : la géométrie statique (route, marquages, mobilier,
+                    // arbres, feux, enseigne...) est gardée telle quelle. Seul le contenu
+                    // runtime (véhicules, piétons) et les lumières sont gérés ici.
+                    EnsureCoreExteriorContent();
+                    EnsureStreetLights();
+                    RefreshVehiclePlacement();
+                    EnsureExteriorRenderersAndColliders();
+                    RegisterExistingStreetLights();
+                    RegisterExistingVehicleHeadlights();
+                    RegisterExistingWindowLights();
+                    ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
+                    return;
+                }
+
                 visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
                 EnsureMissingExteriorSections();
                 EnsureExpandedExterior();
@@ -155,6 +156,38 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
             LogExteriorPositions();
         }
+
+#if UNITY_EDITOR
+        public void CreateEditorPreview()
+        {
+            var existingRoot = transform.Find(RootName);
+            if (existingRoot != null)
+            {
+                visualRoot = existingRoot;
+                if (visualRoot.GetComponent<PersistentWorkshopObject>() == null)
+                    visualRoot.gameObject.AddComponent<PersistentWorkshopObject>();
+                EnsureMissingExteriorSections();
+                EnsureExpandedExterior();
+                EnsureExteriorRenderersAndColliders();
+                decorMaterials.Clear();
+                return;
+            }
+
+            var root = new GameObject(RootName);
+            root.transform.SetParent(transform, false);
+            visualRoot = root.transform;
+            visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
+            if (root.GetComponent<PersistentWorkshopObject>() == null)
+                root.AddComponent<PersistentWorkshopObject>();
+
+            BuildGroundAndRoad();
+            BuildStreetFurniture();
+            EnsureExpandedExterior();
+            EnsureExteriorRenderersAndColliders();
+
+            decorMaterials.Clear();
+        }
+#endif
 
         private void LogExteriorPositions()
         {
@@ -561,7 +594,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             // L'enseigne est dÃ©sormais fixÃ©e Ã  la faÃ§ade, au-dessus de l'auvent.
             var oldPole = visualRoot.Find("TycoonShopSignPole");
             if (oldPole != null)
-                Destroy(oldPole.gameObject);
+                DestroyForBake(oldPole.gameObject);
 
             // Enseigne de faÃ§ade suspendue au-dessus de l'auvent (jamais devant la porte).
             EnsureDecorCube("TycoonShopSign", new Vector3(0f, 1.90f, -3.42f), new Vector3(3.40f, 0.56f, 0.12f), blue);
@@ -704,7 +737,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             var renderer = lens.GetComponent<Renderer>();
             if (renderer == null) return;
 
-            var material = renderer.material;
+            var material = renderer.sharedMaterial;
+            if (material == null) return;
             material.color = active ? color : color * 0.16f;
             if (!material.HasProperty("_EmissionColor")) return;
             material.SetColor("_EmissionColor", active ? color * 1.8f : Color.black);
@@ -799,7 +833,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (visualRoot == null) return;
             var existing = visualRoot.Find(name);
             if (existing != null)
-                Destroy(existing.gameObject);
+                DestroyForBake(existing.gameObject);
         }
 
         private void DestroyChild(Transform parent, string name)
@@ -807,7 +841,16 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (parent == null) return;
             var child = parent.Find(name);
             if (child != null)
-                Destroy(child.gameObject);
+                DestroyForBake(child.gameObject);
+        }
+
+        private static void DestroyForBake(Object target)
+        {
+            if (target == null) return;
+            if (Application.isPlaying)
+                Object.Destroy(target);
+            else
+                Object.DestroyImmediate(target);
         }
 
         private void CreateStreetBin(string name, Vector3 position)
@@ -846,7 +889,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             {
                 var child = rack.GetChild(i);
                 if (child.name.StartsWith("Bike_"))
-                    Destroy(child.gameObject);
+                    DestroyForBake(child.gameObject);
             }
 
             for (int i = -1; i <= 1; i++)
@@ -902,7 +945,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (tree.Find("CrownTop") != null) return;
 
             for (int i = tree.childCount - 1; i >= 0; i--)
-                Destroy(tree.GetChild(i).gameObject);
+                DestroyForBake(tree.GetChild(i).gameObject);
 
             CreateCube("Trunk", tree, new Vector3(0f, 0.55f, 0f), new Vector3(0.18f, 0.55f, 0.18f), new Color(0.28f, 0.16f, 0.08f));
             CreateCube("CrownLower", tree, new Vector3(0f, 1.22f, 0f), new Vector3(1.35f, 0.82f, 1.10f), crownColor);
@@ -925,7 +968,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (bush.Find("BushCore") != null) return;
 
             for (int i = bush.childCount - 1; i >= 0; i--)
-                Destroy(bush.GetChild(i).gameObject);
+                DestroyForBake(bush.GetChild(i).gameObject);
 
             Color highlight = Color.Lerp(color, Color.white, 0.12f);
             CreateCube("BushCore", bush, new Vector3(0f, 0.20f, 0f), new Vector3(0.92f, 0.38f, 0.72f), color);
@@ -1037,7 +1080,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 if (existing != null)
                 {
                     existing.name = "TrafficVehicle_" + i + "_Old";
-                    Destroy(existing.gameObject);
+                    DestroyForBake(existing.gameObject);
                 }
 
                 laneModelIndex[i] = TrafficLanes[i].initialModel;
@@ -1308,14 +1351,14 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private void RemoveColliders(GameObject root)
         {
             foreach (var collider in root.GetComponentsInChildren<Collider>(true))
-                Destroy(collider);
+                DestroyForBake(collider);
         }
 
         private void RemoveOcclusionTarget(GameObject root)
         {
             var target = root.GetComponent<ElectronicsRepairTycoon.Systems.OcclusionTarget>();
             if (target != null)
-                Destroy(target);
+                DestroyForBake(target);
         }
 
         private GameObject CreateCube(string name, Vector3 position, Vector3 scale, Color color)
@@ -1335,7 +1378,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             ConfigureExteriorRenderer(renderer, scale);
             var collider = cube.GetComponent<Collider>();
             if (collider != null)
-                Destroy(collider);
+                DestroyForBake(collider);
             return cube;
         }
 
@@ -1351,7 +1394,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             ConfigureExteriorRenderer(renderer, scale);
             var collider = cube.GetComponent<Collider>();
             if (collider != null)
-                Destroy(collider);
+                DestroyForBake(collider);
             return cube;
         }
 

@@ -6,11 +6,6 @@ namespace ElectronicsRepairTycoon.Data
     public class UpgradeData : ScriptableObject
     {
         public string id;
-        public string upgradeName;
-        [TextArea(3, 5)]
-        public string description;
-        public double cost;
-        public Sprite icon;
 
         [Header("Bonuses")]
         [Tooltip("Speed multiplier (e.g. 0.2 means +20% faster, or -20% repair duration)")]
