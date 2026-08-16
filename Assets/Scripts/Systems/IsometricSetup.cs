@@ -265,81 +265,101 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateExtraDecor()
         {
-            CreateBenchToolDecor();
-            CreateVNBDecor();
-        }
-
-        private void CreateBenchToolDecor()
-        {
-            // --- Outils sur le bench de réparation (gardés procéduraux : coordonnées locales au bench) ---
             var firstBenchObject = FindWorkbench("bench_1");
             if (firstBenchObject != null)
-            {
-                PlaceBenchDecor(CreateToolbox(),      firstBenchObject.transform, new Vector3(0.8f,  0f,    1.25f));
-                PlaceBenchDecor(CreateBox(),          firstBenchObject.transform, new Vector3(1.4f,  0f,    1.8f));
-                PlaceBenchDecor(CreateBox(),          firstBenchObject.transform, new Vector3(1.1f,  0.3f,  1.8f));
-                PlaceBenchDecor(CreateScrewdriver(),  firstBenchObject.transform, new Vector3(-0.8f, 0.44f, 0.5f));
-                PlaceBenchDecor(CreateScrewdriver(),  firstBenchObject.transform, new Vector3(0.4f,  0.44f, 0.7f));
-                PlaceBenchDecor(CreatePartsBin(),     firstBenchObject.transform, new Vector3(1.1f,  0.39f, 0.4f));
-                PlaceBenchDecor(CreateExtensionCord(), firstBenchObject.transform, new Vector3(1.8f, 0.01f, 1.5f));
-            }
+                EnsureBenchToolDecor(firstBenchObject.transform);
+            EnsureVNBDecor(transform);
         }
 
-        private void CreateVNBDecor()
+        /// <summary>
+        /// Outils procéduraux posés sur l'établi de réparation (coordonnées locales au bench).
+        /// Partagé avec le bake de Final (FinalSceneBaker) : idempotent par nom unique,
+        /// un outil déjà présent n'est jamais recréé.
+        /// </summary>
+        public static void EnsureBenchToolDecor(Transform bench)
         {
+            if (bench == null) return;
+
+            PlaceBenchTool(bench, () => CreateToolbox(),       "BenchTool_Toolbox",       new Vector3(0.8f, 0f, 1.25f));
+            PlaceBenchTool(bench, () => CreateBox(),           "BenchTool_Box_1",         new Vector3(1.4f, 0f, 1.8f));
+            PlaceBenchTool(bench, () => CreateBox(),           "BenchTool_Box_2",         new Vector3(1.1f, 0.3f, 1.8f));
+            PlaceBenchTool(bench, () => CreateScrewdriver(),   "BenchTool_Screwdriver_1", new Vector3(-0.8f, 0.44f, 0.5f));
+            PlaceBenchTool(bench, () => CreateScrewdriver(),   "BenchTool_Screwdriver_2", new Vector3(0.4f, 0.44f, 0.7f));
+            PlaceBenchTool(bench, () => CreatePartsBin(),      "BenchTool_PartsBin",      new Vector3(1.1f, 0.39f, 0.4f));
+            PlaceBenchTool(bench, () => CreateExtensionCord(), "BenchTool_ExtensionCord", new Vector3(1.8f, 0.01f, 1.5f));
+        }
+
+        private static void PlaceBenchTool(Transform bench, System.Func<GameObject> create, string name, Vector3 localPosition)
+        {
+            if (bench == null || bench.Find(name) != null) return;
+            var tool = create();
+            if (tool == null) return;
+            tool.name = name;
+            tool.transform.SetParent(bench, false);
+            tool.transform.localPosition = localPosition;
+        }
+
+        /// <summary>
+        /// Mobilier VNB décoratif posé dans l'atelier (positions world).
+        /// Partagé avec le bake de Final (FinalSceneBaker) : idempotent par nom unique.
+        /// </summary>
+        public static void EnsureVNBDecor(Transform parent)
+        {
+            if (parent == null) return;
+
             // --- Corbeilles ---
-            PlaceVNBPrefab("VNB/Deco/trash_bin",       new Vector3(6.2f,  0f, -2.5f));
-            PlaceVNBPrefab("VNB/Deco/small_trash_bin", new Vector3(-6.5f, 0f,  3.5f), Quaternion.Euler(0, 135, 0));
+            PlaceVNBPrefab(parent, "VNB/Deco/trash_bin",       new Vector3(6.2f,  0f, -2.5f));
+            PlaceVNBPrefab(parent, "VNB/Deco/small_trash_bin", new Vector3(-6.5f, 0f,  3.5f), Quaternion.Euler(0, 135, 0));
 
             // --- Comptoir : ordinateur ancien + accessoires de bureau ---
-            PlaceVNBPrefab("VNB/Office/computer_old",   new Vector3(-3.2f, 0.39f,  1.42f));
-            PlaceVNBPrefab("VNB/Office/pencil_holder",  new Vector3(-2.0f, 0.39f,  1.08f));
-            PlaceVNBPrefab("VNB/Office/phone",          new Vector3(-4.1f, 0.39f,  1.08f));
-            PlaceVNBPrefab("VNB/Deco/sticky_note_a",   new Vector3(-2.5f, 0.41f,  0.72f), Quaternion.Euler(0, 30, 0));
-            PlaceVNBPrefab("VNB/Deco/marker",          new Vector3(-2.2f, 0.40f,  1.15f), Quaternion.Euler(0, -20, 0));
+            PlaceVNBPrefab(parent, "VNB/Office/computer_old",   new Vector3(-3.2f, 0.39f,  1.42f));
+            PlaceVNBPrefab(parent, "VNB/Office/pencil_holder",  new Vector3(-2.0f, 0.39f,  1.08f));
+            PlaceVNBPrefab(parent, "VNB/Office/phone",          new Vector3(-4.1f, 0.39f,  1.08f));
+            PlaceVNBPrefab(parent, "VNB/Deco/sticky_note_a",   new Vector3(-2.5f, 0.41f,  0.72f), Quaternion.Euler(0, 30, 0));
+            PlaceVNBPrefab(parent, "VNB/Deco/marker",          new Vector3(-2.2f, 0.40f,  1.15f), Quaternion.Euler(0, -20, 0));
 
             // --- Lampadaires d'ambiance ---
-            PlaceVNBPrefab("VNB/Furniture/lamp", new Vector3(0f, 0f,  3.5f));
-            PlaceVNBPrefab("VNB/Furniture/lamp", new Vector3(0f, 0f, -3.5f));
+            PlaceVNBPrefab(parent, "VNB/Furniture/lamp", new Vector3(0f, 0f,  3.5f));
+            PlaceVNBPrefab(parent, "VNB/Furniture/lamp", new Vector3(0f, 0f, -3.5f));
 
             // --- Tapis : un sous l'espace d'attente, un au centre ---
-            PlaceVNBPrefab("VNB/Deco/rug_a", new Vector3(-3f, 0f, -2f));
-            PlaceVNBPrefab("VNB/Deco/rug_b", new Vector3( 2f, 0f,  1.5f));
+            PlaceVNBPrefab(parent, "VNB/Deco/rug_a", new Vector3(-3f, 0f, -2f));
+            PlaceVNBPrefab(parent, "VNB/Deco/rug_b", new Vector3( 2f, 0f,  1.5f));
 
             // --- Décorations murales (mur gauche) ---
-            PlaceVNBPrefab("VNB/Office/clock",
+            PlaceVNBPrefab(parent, "VNB/Office/clock",
                 new Vector3(-6.85f, 2.2f, 2.0f),
                 Quaternion.Euler(90f, 90f, 0f));
-            PlaceVNBPrefab("VNB/Deco/big_painting",
+            PlaceVNBPrefab(parent, "VNB/Deco/big_painting",
                 new Vector3(-6.85f, 1.8f, -0.5f),
                 Quaternion.Euler(0f, 90f, 0f));
-            PlaceVNBPrefab("VNB/Deco/small_painting",
+            PlaceVNBPrefab(parent, "VNB/Deco/small_painting",
                 new Vector3(-6.85f, 1.5f,  1.2f),
                 Quaternion.Euler(0f, 90f, 0f));
-            PlaceVNBPrefab("VNB/Deco/small_painting_2",
+            PlaceVNBPrefab(parent, "VNB/Deco/small_painting_2",
                 new Vector3(-6.85f, 1.5f, -1.8f),
                 Quaternion.Euler(0f, 90f, 0f));
 
             // --- Mobilier rangement (mur droit) ---
-            PlaceVNBPrefab("VNB/Furniture/file_cabinet_small",
+            PlaceVNBPrefab(parent, "VNB/Furniture/file_cabinet_small",
                 new Vector3(5.5f, 0f, -3.2f), Quaternion.Euler(0, -90, 0));
-            PlaceVNBPrefab("VNB/Furniture/file_cabinet_medium",
+            PlaceVNBPrefab(parent, "VNB/Furniture/file_cabinet_medium",
                 new Vector3(5.5f, 0f, -1.6f), Quaternion.Euler(0, -90, 0));
-            PlaceVNBPrefab("VNB/Furniture/shelf_alternative_1",
+            PlaceVNBPrefab(parent, "VNB/Furniture/shelf_alternative_1",
                 new Vector3(5.5f, 0f,  0.2f), Quaternion.Euler(0, -90, 0));
 
             // --- Accessoires sur l'étagère ---
-            PlaceVNBPrefab("VNB/Deco/briefcaase",       new Vector3(5.0f, 0.82f, -1.5f));
-            PlaceVNBPrefab("VNB/Deco/briefcaase_2",     new Vector3(5.0f, 0.82f,  0.3f), Quaternion.Euler(0, 20, 0));
-            PlaceVNBPrefab("VNB/Deco/pile_of_books",    new Vector3(5.0f, 1.55f, -1.6f));
-            PlaceVNBPrefab("VNB/Deco/book_1",           new Vector3(5.0f, 1.55f,  0.1f));
-            PlaceVNBPrefab("VNB/Deco/book_2",           new Vector3(5.0f, 1.55f,  0.3f));
+            PlaceVNBPrefab(parent, "VNB/Deco/briefcaase",       new Vector3(5.0f, 0.82f, -1.5f));
+            PlaceVNBPrefab(parent, "VNB/Deco/briefcaase_2",     new Vector3(5.0f, 0.82f,  0.3f), Quaternion.Euler(0, 20, 0));
+            PlaceVNBPrefab(parent, "VNB/Deco/pile_of_books",    new Vector3(5.0f, 1.55f, -1.6f));
+            PlaceVNBPrefab(parent, "VNB/Deco/book_1",           new Vector3(5.0f, 1.55f,  0.1f));
+            PlaceVNBPrefab(parent, "VNB/Deco/book_2",           new Vector3(5.0f, 1.55f,  0.3f));
 
             // --- Petite plante dans le coin zone d'attente ---
-            PlaceVNBPrefab("VNB/Deco/nature_deco_1_small", new Vector3(-5.8f, 0f, -1.0f));
+            PlaceVNBPrefab(parent, "VNB/Deco/nature_deco_1_small", new Vector3(-5.8f, 0f, -1.0f));
 
             // --- Ventilateur dans la zone réparation ---
-            PlaceVNBPrefab("VNB/Deco/fan_small", new Vector3(3.5f, 0f, 3.2f));
+            PlaceVNBPrefab(parent, "VNB/Deco/fan_small", new Vector3(3.5f, 0f, 3.2f));
         }
 
         private void PlaceDecor(GameObject obj, Vector3 position)
@@ -349,19 +369,21 @@ namespace ElectronicsRepairTycoon.Systems
         }
 
         /// <summary>
-        /// Instancie un prefab VNB depuis Resources/ et le place dans la scène.
-        /// Idempotent par position arrondie : plusieurs instances du même prefab
-        /// à des positions différentes sont toutes conservées.
+        /// Instancie un prefab VNB depuis Resources/ et le place sous <paramref name="parent"/>.
+        /// Idempotent par nom unique (prefab + position arrondie à 1 décimale) : plusieurs
+        /// instances du même prefab à des positions différentes sont toutes conservées.
         /// </summary>
-        private GameObject PlaceVNBPrefab(string resourcePath, Vector3 position, Quaternion? rotation = null)
+        public static GameObject PlaceVNBPrefab(Transform parent, string resourcePath, Vector3 position, Quaternion? rotation = null)
         {
+            if (parent == null) return null;
             string prefabName = System.IO.Path.GetFileName(resourcePath);
             // Clé unique : prefab + position arrondie à 1 décimale (évite les doublons float)
             string posKey = $"{Mathf.RoundToInt(position.x * 10)}_{Mathf.RoundToInt(position.y * 10)}_{Mathf.RoundToInt(position.z * 10)}";
             string uniqueName = $"VNBDecor_{prefabName}_{posKey}";
 
             // Idempotence : évite la duplication au re-run de RunSetup / Create3DEnvironment
-            if (transform.Find(uniqueName) != null) return transform.Find(uniqueName).gameObject;
+            var existing = parent.Find(uniqueName);
+            if (existing != null) return existing.gameObject;
 
             var prefab = Resources.Load<GameObject>(resourcePath);
             if (prefab == null)
@@ -372,17 +394,10 @@ namespace ElectronicsRepairTycoon.Systems
 
             var go = Object.Instantiate(prefab);
             go.name = uniqueName;
-            go.transform.SetParent(transform, true);
+            go.transform.SetParent(parent, true);
             go.transform.position = position;
             go.transform.rotation = rotation ?? Quaternion.identity;
             return go;
-        }
-
-        private void PlaceBenchDecor(GameObject obj, Transform bench, Vector3 localPosition)
-        {
-            if (obj == null || bench == null) return;
-            obj.transform.SetParent(bench, false);
-            obj.transform.localPosition = localPosition;
         }
 
         private void InitEffects()
@@ -1110,7 +1125,7 @@ namespace ElectronicsRepairTycoon.Systems
             CreateCounter();
             CreateRegister();
             CreateSeats();
-            CreateVNBDecor();
+            EnsureVNBDecor(transform);
             CreateEditorFunctionalVisuals(environment.transform, content);
             MarkPersistentSceneObjects();
 #if UNITY_EDITOR

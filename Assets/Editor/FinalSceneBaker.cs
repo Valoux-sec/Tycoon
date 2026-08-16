@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Systems;
+using ElectronicsRepairTycoon.Systems.Exterior;
 
 using Object = UnityEngine.Object;
 
@@ -172,6 +173,7 @@ public static class FinalSceneBaker
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, FinalScenePath);
         EditorSceneManager.SaveScene(scene, SourceScenePath, true);
+        DeleteBackupScene();
         Debug.Log("[Dbg][Bake] Scène Final sauvegardée et synchronisée vers Main.unity.");
     }
 
@@ -189,7 +191,75 @@ public static class FinalSceneBaker
         changes += RemoveObject(scene, "GameManager/BenchTierShowcase");
         changes += AddMissingProgressionProps(scene);
         changes += AddSpawnTrucks(scene);
+        changes += BakeExteriorGeometry(scene);
+        changes += BakeVNBDecor(scene);
+        changes += BakeBenchToolDecor(scene);
         return changes;
+    }
+
+    // --- Cuisson du contenu statique généré au runtime ---
+    // Le mobilier VNB, les outils d'établi et la géométrie extérieure sont recréés
+    // à chaque démarrage par le runtime (IsometricSetup / ExteriorEnvironmentController).
+    // Ces opérations les cuisent dans Final.unity avec les MÊMES noms/positions que le
+    // runtime, pour que celui-ci les trouve et les skippe (idempotence partagée).
+
+    private static int BakeExteriorGeometry(Scene scene)
+    {
+        var root = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
+        if (root == null)
+        {
+            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
+            return 0;
+        }
+
+        if (root.transform.Find("Road") != null)
+            return 0;
+
+        var manager = ResolveScenePath(scene, "GameManager");
+        if (manager == null)
+            return 0;
+
+        var controller = manager.GetComponent<ExteriorEnvironmentController>();
+        if (controller == null)
+            controller = manager.AddComponent<ExteriorEnvironmentController>();
+
+        controller.CreateEditorPreview();
+        Debug.Log("[Dbg][Bake] Géométrie extérieure statique cuite sous GameManager/ExteriorVisualEnvironment.");
+        return 1;
+    }
+
+    private static int BakeVNBDecor(Scene scene)
+    {
+        var parent = ResolveScenePath(scene, "GameManager");
+        if (parent == null) return 0;
+
+        int before = CountChildrenWithPrefix(parent.transform, "VNBDecor_");
+        IsometricSetup.EnsureVNBDecor(parent.transform);
+        int after = CountChildrenWithPrefix(parent.transform, "VNBDecor_");
+        return after - before;
+    }
+
+    private static int BakeBenchToolDecor(Scene scene)
+    {
+        var bench = ResolveScenePath(scene, "RepairBenchVisual");
+        if (bench == null) return 0;
+
+        int before = CountChildrenWithPrefix(bench.transform, "BenchTool_");
+        IsometricSetup.EnsureBenchToolDecor(bench.transform);
+        int after = CountChildrenWithPrefix(bench.transform, "BenchTool_");
+        return after - before;
+    }
+
+    private static int CountChildrenWithPrefix(Transform parent, string prefix)
+    {
+        int count = 0;
+        if (parent == null) return 0;
+        foreach (Transform child in parent)
+        {
+            if (child != null && child.name.StartsWith(prefix))
+                count++;
+        }
+        return count;
     }
 
     private static int ReparentObject(Scene scene, string childPath, string newParentPath)
