@@ -54,4 +54,4 @@ MonoBehaviour:
     showLamp: 0
     showMonitor: 0
     showToolShelf: 0
-    benchPrefab: {fileID: 7797247487524790184, guid: e64d896f2bd320642a287a7824785e74, type: 3}
+    benchPrefab: {fileID: 5944479334701697112, guid: e64d896f2bd320642a287a7824785e74, type: 3}

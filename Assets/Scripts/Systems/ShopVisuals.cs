@@ -347,15 +347,15 @@ namespace ElectronicsRepairTycoon.Systems
             go.transform.position = def.placementPosition;
             go.transform.localScale = def.placementScale;
 
-            var model = CreateDecorationModel(def);
+            var model = ShopVisuals.CreateDecorationModel(def);
             model.transform.SetParent(go.transform, false);
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
             model.transform.localScale = Vector3.one;
-            ApplyWallDecorationRotation(model.transform, def);
+            ShopVisuals.ApplyWallDecorationRotation(model.transform, def);
         }
 
-        private void ApplyWallDecorationRotation(Transform model, DecorationDef def)
+        public static void ApplyWallDecorationRotation(Transform model, DecorationDef def)
         {
             Vector3 position = def.placementPosition;
             bool onLeftOrRightWall = Mathf.Abs(Mathf.Abs(position.x) - 7f) < 0.75f;
@@ -385,7 +385,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
-        private GameObject CreateDecorationModel(DecorationDef def)
+        public static GameObject CreateDecorationModel(DecorationDef def)
         {
             string key = string.IsNullOrEmpty(def.visualPrefabType)
                 ? def.id.ToLowerInvariant()
