@@ -1095,17 +1095,36 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             var root = new GameObject("TrafficVehicle_" + laneIndex);
             root.transform.SetParent(visualRoot, false);
-            root.transform.localPosition = new Vector3(lane.startX, RoadSurfaceY, lane.laneZ);
+            Vector3 spawn = ResolveSpawnPoint(laneIndex, lane);
+            root.transform.localPosition = spawn;
             root.transform.localRotation = Quaternion.Euler(0f, lane.direction < 0 ? 180f : 0f, 0f);
+
+            var truck = visualRoot.Find("TruckSpawn_" + laneIndex);
+            Debug.Log("[Dbg][Spawn] TrafficVehicle_" + laneIndex
+                + " rootWorld=(" + visualRoot.position.x.ToString("F3") + ", " + visualRoot.position.y.ToString("F3") + ", " + visualRoot.position.z.ToString("F3") + ")"
+                + (truck != null
+                    ? " truckLocal=(" + truck.localPosition.x.ToString("F3") + ", " + truck.localPosition.y.ToString("F3") + ", " + truck.localPosition.z.ToString("F3") + ")"
+                        + " truckWorld=(" + truck.position.x.ToString("F3") + ", " + truck.position.y.ToString("F3") + ", " + truck.position.z.ToString("F3") + ")"
+                    : " truck=absent")
+                + " spawnLocal=(" + spawn.x.ToString("F3") + ", " + spawn.y.ToString("F3") + ", " + spawn.z.ToString("F3") + ")"
+                + " spawnWorld=(" + root.transform.position.x.ToString("F3") + ", " + root.transform.position.y.ToString("F3") + ", " + root.transform.position.z.ToString("F3") + ")");
 
             AttachTrafficModel(root.transform, modelIndex);
 
             var mover = root.AddComponent<ExteriorTrafficVehicle>();
-            mover.Configure(lane.speed, lane.direction, RoadMinX, RoadMaxX, lane.laneZ, VehicleModelLengths[modelIndex]);
+            mover.Configure(lane.speed, lane.direction, RoadMinX, RoadMaxX, spawn.z, VehicleModelLengths[modelIndex]);
             mover.OnWrap += () => SwapTrafficModel(root.transform, laneIndex);
 
             RegisterVehicleHeadlightsForObject(root);
             ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
+        }
+
+        private Vector3 ResolveSpawnPoint(int laneIndex, LaneDef lane)
+        {
+            var truck = visualRoot.Find("TruckSpawn_" + laneIndex);
+            if (truck == null)
+                return new Vector3(lane.startX, RoadSurfaceY, lane.laneZ);
+            return visualRoot.InverseTransformPoint(truck.position);
         }
 
         private void AttachTrafficModel(Transform root, int modelIndex)

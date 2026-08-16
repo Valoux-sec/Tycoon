@@ -3,6 +3,9 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+using ElectronicsRepairTycoon.Data;
+using ElectronicsRepairTycoon.Systems;
+
 using Object = UnityEngine.Object;
 
 public static class FinalSceneBaker
@@ -183,6 +186,9 @@ public static class FinalSceneBaker
         changes += ReparentObject(scene, "Street Lights", "GameManager/ExteriorVisualEnvironment");
         changes += RemoveObject(scene, "Global2DLight");
         changes += RemoveObject(scene, "Road Straight 1");
+        changes += RemoveObject(scene, "GameManager/BenchTierShowcase");
+        changes += AddMissingProgressionProps(scene);
+        changes += AddSpawnTrucks(scene);
         return changes;
     }
 
@@ -287,5 +293,195 @@ public static class FinalSceneBaker
         if (child == null) return null;
         if (slash < 0) return child.gameObject;
         return ResolveChildPath(child, relativePath.Substring(slash + 1));
+    }
+
+    // --- Props à achat unique (machines, réceptions, outils, décorations) ---
+    // Pose le modèle 3D de chaque prop manquant sous WorkshopFunctionalVisuals,
+    // avec son PersistentProgressionVisual. Idempotent : un objet déjà présent
+    // n'est pas recréé.
+
+    private static int AddMissingProgressionProps(Scene scene)
+    {
+        var parent = ResolveScenePath(scene, "WorkshopEnvironment/WorkshopFunctionalVisuals");
+        if (parent == null)
+        {
+            Debug.LogWarning("[Dbg][Bake] Parent des props introuvable : WorkshopEnvironment/WorkshopFunctionalVisuals");
+            return 0;
+        }
+
+        var content = ProgressionContent.CreateDefault();
+        int changes = 0;
+        try
+        {
+            foreach (var machine in content.machines)
+                changes += EnsureSinglePurchaseProp(parent, $"Machine_{machine.id}", machine.id, () => WorkshopVisualFactory.CreateMachineVisual(machine, parent.transform));
+            foreach (var reception in content.receptionUpgrades)
+                changes += EnsureSinglePurchaseProp(parent, $"Reception_{reception.id}", reception.id, () => WorkshopVisualFactory.CreateReceptionVisual(reception, parent.transform));
+            foreach (var tool in content.tools)
+                changes += EnsureSinglePurchaseProp(parent, $"Tool_{tool.id}", tool.id, () => WorkshopVisualFactory.CreateToolVisual(tool, parent.transform));
+            foreach (var deco in content.decorations)
+                changes += EnsureDecorationProp(parent, deco);
+        }
+        finally
+        {
+            Object.DestroyImmediate(content);
+        }
+        return changes;
+    }
+
+    private static int EnsureSinglePurchaseProp(GameObject parent, string objectName, string visualId, System.Func<GameObject> create)
+    {
+        if (parent.transform.Find(objectName) != null)
+            return 0;
+
+        var go = create();
+        if (go == null)
+            return 0;
+
+        go.name = objectName;
+        var marker = go.GetComponent<PersistentProgressionVisual>();
+        if (marker == null)
+            marker = go.AddComponent<PersistentProgressionVisual>();
+        marker.SetVisualId(visualId);
+        return 1;
+    }
+
+    private static int EnsureDecorationProp(GameObject parent, DecorationDef deco)
+    {
+        string objectName = $"Deco_{deco.id}";
+        if (parent.transform.Find(objectName) != null)
+            return 0;
+
+        var go = new GameObject(objectName);
+        go.transform.SetParent(parent.transform, true);
+        go.transform.position = deco.placementPosition;
+        go.transform.localScale = deco.placementScale;
+
+        var model = ShopVisuals.CreateDecorationModel(deco);
+        if (model != null)
+        {
+            model.transform.SetParent(go.transform, false);
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one;
+            ShopVisuals.ApplyWallDecorationRotation(model.transform, deco);
+        }
+
+        var marker = go.AddComponent<PersistentProgressionVisual>();
+        marker.SetVisualId(deco.id);
+        return 1;
+    }
+
+    // --- Camions de début de spawn (visible uniquement en mode édition) ---
+    // 2 camions à chaque extrémité de la route (bord intérieur + bord extérieur),
+    // orientés dans le sens du trafic adjacent. Masqués en Play Mode par
+    // EditorOnlySceneProp. TruckSpawn_i est le spawn exact de TrafficLanes[i].
+
+    private static readonly string[] SpawnTruckModels = { "Truck_1", "Truck_2" };
+    private static readonly Vector3[] SpawnTruckPositions =
+    {
+        new Vector3(-17.2f, 0.025f, -5.65f),
+        new Vector3(-17.2f, 0.025f, -7.35f),
+        new Vector3(17.2f, 0.025f, -9.55f),
+        new Vector3(17.2f, 0.025f, -11.25f)
+    };
+    private static readonly float[] SpawnTruckRotationsY = { 0f, 0f, 180f, 180f };
+
+    [MenuItem("Tools/Final Scene/Snap camions")]
+    public static void SnapSpawnTrucks()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.Log("[Dbg][Bake] Sortie du Play Mode, opérations reportées...");
+            RunWhenEditMode(SnapSpawnTrucks);
+            return;
+        }
+
+        if (!System.IO.File.Exists(FinalScenePath))
+        {
+            Debug.LogError("[Dbg][Bake] Scène Final introuvable : " + FinalScenePath);
+            return;
+        }
+
+        var scene = EditorSceneManager.GetActiveScene();
+        if (scene.path != FinalScenePath)
+            scene = EditorSceneManager.OpenScene(FinalScenePath, OpenSceneMode.Single);
+
+        int moved = SnapSpawnTrucksToLanes(scene);
+        if (moved == 0)
+        {
+            Debug.Log("[Dbg][Bake] Aucun camion TruckSpawn_* à repositionner dans Final.unity.");
+            return;
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene, FinalScenePath);
+        EditorSceneManager.SaveScene(scene, SourceScenePath, true);
+        DeleteBackupScene();
+        Debug.Log("[Dbg][Bake] " + moved + " camion(s) repositionné(s) sur les centres de voie dans Final.unity et synchronisé(s) vers Main.unity.");
+    }
+
+    private static int AddSpawnTrucks(Scene scene)
+    {
+        var parent = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
+        if (parent == null)
+        {
+            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
+            return 0;
+        }
+
+        int changes = 0;
+        for (int i = 0; i < SpawnTruckPositions.Length; i++)
+        {
+            string name = "TruckSpawn_" + i;
+            if (parent.transform.Find(name) != null)
+                continue;
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Exterior/" + SpawnTruckModels[i % 2] + ".prefab");
+            if (prefab == null)
+            {
+                Debug.LogWarning("[Dbg][Bake] Prefab camion introuvable : " + SpawnTruckModels[i % 2]);
+                continue;
+            }
+
+            var instance = PrefabUtility.InstantiatePrefab(prefab, parent.transform) as GameObject;
+            if (instance == null)
+                continue;
+
+            instance.name = name;
+            instance.transform.localPosition = SpawnTruckPositions[i];
+            instance.transform.localRotation = Quaternion.Euler(0f, SpawnTruckRotationsY[i], 0f);
+            instance.transform.localScale = Vector3.one;
+            foreach (var collider in instance.GetComponentsInChildren<Collider>(true))
+                collider.enabled = false;
+
+            instance.AddComponent<EditorOnlySceneProp>();
+            changes++;
+        }
+        return changes;
+    }
+
+    private static int SnapSpawnTrucksToLanes(Scene scene)
+    {
+        var parent = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
+        if (parent == null)
+        {
+            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
+            return 0;
+        }
+
+        int moved = 0;
+        for (int i = 0; i < SpawnTruckPositions.Length; i++)
+        {
+            var truck = parent.transform.Find("TruckSpawn_" + i);
+            if (truck == null)
+                continue;
+
+            truck.localPosition = SpawnTruckPositions[i];
+            truck.localRotation = Quaternion.Euler(0f, SpawnTruckRotationsY[i], 0f);
+            truck.localScale = Vector3.one;
+            moved++;
+        }
+        return moved;
     }
 }
