@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Systems;
+using ElectronicsRepairTycoon.Systems.Exterior;
 
 using Object = UnityEngine.Object;
 
@@ -172,6 +173,7 @@ public static class FinalSceneBaker
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, FinalScenePath);
         EditorSceneManager.SaveScene(scene, SourceScenePath, true);
+        DeleteBackupScene();
         Debug.Log("[Dbg][Bake] Scène Final sauvegardée et synchronisée vers Main.unity.");
     }
 
@@ -189,7 +191,98 @@ public static class FinalSceneBaker
         changes += RemoveObject(scene, "GameManager/BenchTierShowcase");
         changes += AddMissingProgressionProps(scene);
         changes += AddSpawnTrucks(scene);
+        // --- NETTOYAGE TEMPORAIRE (session) : retire les objets cuits par la session
+        // pour revenir à un état propre (« on refera ça au propre plus tard »).
+        // Les ops Bake* sont suspendues le temps du nettoyage.
+        changes += RemoveObject(scene, "GameManager/VNBDecor_small_trash_bin_-65_0_35");
+        changes += RemoveObject(scene, "GameManager/VNBDecor_pencil_holder_-20_4_11");
+        changes += RemoveObject(scene, "RepairBenchVisual/BenchTool_PartsBin");
+        changes += RemoveObject(scene, "WorkshopEnvironment/Plant_2/PlantVNB");
         return changes;
+    }
+
+    // --- Cuisson du contenu statique généré au runtime ---
+    // Le mobilier VNB, les outils d'établi et la géométrie extérieure sont recréés
+    // à chaque démarrage par le runtime (IsometricSetup / ExteriorEnvironmentController).
+    // Ces opérations les cuisent dans Final.unity avec les MÊMES noms/positions que le
+    // runtime, pour que celui-ci les trouve et les skippe (idempotence partagée).
+
+    private static int BakeExteriorGeometry(Scene scene)
+    {
+        var root = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
+        if (root == null)
+        {
+            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
+            return 0;
+        }
+
+        if (root.transform.Find("Road") != null)
+            return 0;
+
+        var manager = ResolveScenePath(scene, "GameManager");
+        if (manager == null)
+            return 0;
+
+        var controller = manager.GetComponent<ExteriorEnvironmentController>();
+        if (controller == null)
+            controller = manager.AddComponent<ExteriorEnvironmentController>();
+
+        controller.CreateEditorPreview();
+        Debug.Log("[Dbg][Bake] Géométrie extérieure statique cuite sous GameManager/ExteriorVisualEnvironment.");
+        return 1;
+    }
+
+    private static int BakeVNBDecor(Scene scene)
+    {
+        var parent = ResolveScenePath(scene, "GameManager");
+        if (parent == null) return 0;
+
+        int before = CountChildrenWithPrefix(parent.transform, "VNBDecor_");
+        IsometricSetup.EnsureVNBDecor(parent.transform);
+        int after = CountChildrenWithPrefix(parent.transform, "VNBDecor_");
+        return after - before;
+    }
+
+    private static int BakeBenchToolDecor(Scene scene)
+    {
+        var bench = ResolveScenePath(scene, "RepairBenchVisual");
+        if (bench == null) return 0;
+
+        int before = CountChildrenWithPrefix(bench.transform, "BenchTool_");
+        IsometricSetup.EnsureBenchToolDecor(bench.transform);
+        int after = CountChildrenWithPrefix(bench.transform, "BenchTool_");
+        return after - before;
+    }
+
+    private static int CountChildrenWithPrefix(Transform parent, string prefix)
+    {
+        int count = 0;
+        if (parent == null) return 0;
+        foreach (Transform child in parent)
+        {
+            if (child != null && child.name.StartsWith(prefix))
+                count++;
+        }
+        return count;
+    }
+
+    private static int BakeWorkshopPlants(Scene scene)
+    {
+        int before = CountObjectsNamed("PlantVNB");
+        IsometricSetup.EnsureWorkshopPlants();
+        int after = CountObjectsNamed("PlantVNB");
+        return after - before;
+    }
+
+    private static int CountObjectsNamed(string name)
+    {
+        int count = 0;
+        foreach (var transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
+        {
+            if (transform != null && transform.name == name)
+                count++;
+        }
+        return count;
     }
 
     private static int ReparentObject(Scene scene, string childPath, string newParentPath)
