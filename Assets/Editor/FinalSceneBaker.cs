@@ -577,4 +577,75 @@ public static class FinalSceneBaker
         }
         return moved;
     }
+
+    // --- Piétons : miroir du trafic. « Miroir piétons » crée les marqueurs
+    // PedestrianSpawn_A/B/C sous ExteriorVisualEnvironment à la position canonique
+    // (PedestrianDefs, source de vérité partagée GetPedestrianSpawnPositions).
+    // Si le marqueur existe dans la scène, le piéton spawn à sa position ; sinon
+    // les constantes PedestrianDefs font foi. Marqueurs masqués en Play par
+    // EditorOnlySceneProp. Ce bouton ne touche QUE les piétons : il ne réordonne
+    // ni ne resérialise le reste de la scène et n'exécute aucune opération du
+    // bouton « Ajouter ».
+
+    private static readonly string[] PedestrianSpawnSuffixes = { "A", "B", "C" };
+
+    [MenuItem("Tools/Final Scene/Miroir piétons")]
+    public static void MirrorPedestrians()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.Log("[Dbg][Bake] Sortie du Play Mode, opérations reportées...");
+            RunWhenEditMode(MirrorPedestrians);
+            return;
+        }
+
+        if (!System.IO.File.Exists(FinalScenePath))
+        {
+            Debug.LogError("[Dbg][Bake] Scène Final introuvable : " + FinalScenePath);
+            return;
+        }
+
+        var scene = EditorSceneManager.GetActiveScene();
+        if (scene.path != FinalScenePath)
+            scene = EditorSceneManager.OpenScene(FinalScenePath, OpenSceneMode.Single);
+
+        var parent = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
+        if (parent == null)
+        {
+            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
+            return;
+        }
+
+        Vector3[] positions = ExteriorEnvironmentController.GetPedestrianSpawnPositions();
+        int changes = 0;
+        for (int i = 0; i < PedestrianSpawnSuffixes.Length; i++)
+        {
+            string name = "PedestrianSpawn_" + PedestrianSpawnSuffixes[i];
+            var marker = parent.transform.Find(name);
+            if (marker == null)
+            {
+                if (i >= positions.Length) continue;
+                marker = new GameObject(name).transform;
+                marker.SetParent(parent.transform, false);
+                marker.gameObject.AddComponent<EditorOnlySceneProp>();
+                changes++;
+            }
+
+            marker.localPosition = i < positions.Length ? positions[i] : marker.localPosition;
+            marker.localRotation = Quaternion.identity;
+            marker.localScale = Vector3.one;
+        }
+
+        if (changes == 0)
+        {
+            Debug.Log("[Dbg][Bake] Marqueurs piétons déjà présents et alignés. Aucun changement.");
+            return;
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene, FinalScenePath);
+        EditorSceneManager.SaveScene(scene, SourceScenePath, true);
+        DeleteBackupScene();
+        Debug.Log("[Dbg][Bake] Marqueurs piétons créés/alignés sous GameManager/ExteriorVisualEnvironment et synchronisés vers Main.unity.");
+    }
 }

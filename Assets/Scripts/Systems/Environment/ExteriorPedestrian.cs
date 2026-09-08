@@ -9,6 +9,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private float maxX;
         private int direction;
         private float phase;
+        private float walkZ;
         private Vector3 baseScale;
 
         public void Configure(float configuredSpeed, int configuredDirection, float configuredMinX, float configuredMaxX, float configuredPhase)
@@ -18,6 +19,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             minX = configuredMinX;
             maxX = configuredMaxX;
             phase = configuredPhase;
+            walkZ = transform.localPosition.z;
             baseScale = transform.localScale;
         }
 
@@ -25,6 +27,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         {
             var position = transform.localPosition;
             position.x += speed * direction * Time.deltaTime;
+            position.z = walkZ;
             transform.localPosition = position;
 
             float step = Mathf.Sin(Time.time * 8f + phase) * 0.025f;
