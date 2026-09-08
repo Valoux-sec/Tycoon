@@ -265,10 +265,26 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateExtraDecor()
         {
+            // Scène cuite : tout le décor statique (mobilier VNB, outils d'établi) est
+            // déjà sérialisé. Le runtime ne doit jamais le recréer, même après suppression
+            // manuelle d'un objet dans la scène.
+            if (IsBakedScene()) return;
+
             var firstBenchObject = FindWorkbench("bench_1");
             if (firstBenchObject != null)
                 EnsureBenchToolDecor(firstBenchObject.transform);
             EnsureVNBDecor(transform);
+        }
+
+        /// <summary>
+        /// Détecte une scène cuite (Main/Final après « Tools/Final Scene ») : la racine
+        /// extérieure porte alors un PersistentWorkshopObject. En scène cuite, le runtime
+        /// garde le décor statique tel qu'il est dans la scène (suppressions conservées).
+        /// </summary>
+        private static bool IsBakedScene()
+        {
+            var exterior = FindByNameIncludingInactive("ExteriorVisualEnvironment");
+            return exterior != null && exterior.GetComponent<PersistentWorkshopObject>() != null;
         }
 
         /// <summary>
@@ -1073,6 +1089,18 @@ namespace ElectronicsRepairTycoon.Systems
 
         private void CreateDecorations()
         {
+            // Scène cuite : la plante VNB est déjà sérialisée sous Plant_1/Plant_2
+            // et une suppression manuelle dans la scène doit être conservée.
+            if (IsBakedScene()) return;
+            EnsureWorkshopPlants();
+        }
+
+        /// <summary>
+        /// Plantes décoratives VNB posées sur Plant_1/Plant_2. Partagé avec le bake de
+        /// Final (FinalSceneBaker) : idempotent, une plante déjà présente n'est pas recréée.
+        /// </summary>
+        public static void EnsureWorkshopPlants()
+        {
             // Plant_1 (grande) → bigger_bamboo_deco VNB
             // Plant_2 (petite) → nature_deco_plant VNB
             string[] plantPrefabs = { "VNB/Deco/bigger_bamboo_deco", "VNB/Deco/nature_deco_plant" };
@@ -1084,7 +1112,7 @@ namespace ElectronicsRepairTycoon.Systems
                 // Supprimer l'ancienne plante procédurale si elle existe
                 var oldPlant = go.transform.Find("Plant");
                 if (oldPlant != null)
-                    Destroy(oldPlant.gameObject);
+                    Object.Destroy(oldPlant.gameObject);
 
                 // Vérifier si la plante VNB est déjà instanciée
                 if (go.transform.Find("PlantVNB") != null) continue;

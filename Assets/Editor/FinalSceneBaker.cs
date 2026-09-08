@@ -191,9 +191,13 @@ public static class FinalSceneBaker
         changes += RemoveObject(scene, "GameManager/BenchTierShowcase");
         changes += AddMissingProgressionProps(scene);
         changes += AddSpawnTrucks(scene);
-        changes += BakeExteriorGeometry(scene);
-        changes += BakeVNBDecor(scene);
-        changes += BakeBenchToolDecor(scene);
+        // --- NETTOYAGE TEMPORAIRE (session) : retire les objets cuits par la session
+        // pour revenir à un état propre (« on refera ça au propre plus tard »).
+        // Les ops Bake* sont suspendues le temps du nettoyage.
+        changes += RemoveObject(scene, "GameManager/VNBDecor_small_trash_bin_-65_0_35");
+        changes += RemoveObject(scene, "GameManager/VNBDecor_pencil_holder_-20_4_11");
+        changes += RemoveObject(scene, "RepairBenchVisual/BenchTool_PartsBin");
+        changes += RemoveObject(scene, "WorkshopEnvironment/Plant_2/PlantVNB");
         return changes;
     }
 
@@ -257,6 +261,25 @@ public static class FinalSceneBaker
         foreach (Transform child in parent)
         {
             if (child != null && child.name.StartsWith(prefix))
+                count++;
+        }
+        return count;
+    }
+
+    private static int BakeWorkshopPlants(Scene scene)
+    {
+        int before = CountObjectsNamed("PlantVNB");
+        IsometricSetup.EnsureWorkshopPlants();
+        int after = CountObjectsNamed("PlantVNB");
+        return after - before;
+    }
+
+    private static int CountObjectsNamed(string name)
+    {
+        int count = 0;
+        foreach (var transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
+        {
+            if (transform != null && transform.name == name)
                 count++;
         }
         return count;
