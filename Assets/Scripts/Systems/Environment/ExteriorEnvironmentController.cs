@@ -116,6 +116,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                     EnsureCoreExteriorContent();
                     EnsureStreetLights();
                     RefreshVehiclePlacement();
+                    RefreshPedestrianPlacement();
                     EnsureExteriorRenderersAndColliders();
                     RegisterExistingStreetLights();
                     RegisterExistingVehicleHeadlights();
@@ -130,6 +131,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 EnsureCoreExteriorContent();
                 EnsureStreetLights();
                 RefreshVehiclePlacement();
+                RefreshPedestrianPlacement();
                 EnsureExteriorRenderersAndColliders();
                 RegisterExistingStreetLights();
                 RegisterExistingVehicleHeadlights();
@@ -150,6 +152,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             BuildPedestrians();
             EnsureExpandedExterior();
             RefreshVehiclePlacement();
+            RefreshPedestrianPlacement();
             RegisterExistingStreetLights();
             RegisterExistingVehicleHeadlights();
             RegisterExistingWindowLights();
@@ -231,15 +234,20 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
             RemoveRemovedExteriorContent();
             EnsureTrafficVehicles();
-
-            if (visualRoot.Find("Pedestrian_A") == null)
-                CreatePedestrian("Pedestrian_A", new Vector3(-8.8f, 0.04f, InnerSidewalkCenterZ), 1, 0.72f, 0f);
-            if (visualRoot.Find("Pedestrian_B") == null)
-                CreatePedestrian("Pedestrian_B", new Vector3(3.4f, 0.04f, InnerSidewalkCenterZ + 0.35f), -1, 0.62f, 1.8f);
-            if (visualRoot.Find("Pedestrian_C") == null)
-                CreatePedestrian("Pedestrian_C", new Vector3(7.8f, 0.04f, OuterSidewalkCenterZ), -1, 0.78f, 3.1f);
-
+            EnsurePedestrians();
             EnsureExistingPedestrianGraphicDetails();
+        }
+
+        private void EnsurePedestrians()
+        {
+            if (visualRoot == null) return;
+
+            for (int i = 0; i < PedestrianDefs.Length; i++)
+            {
+                var def = PedestrianDefs[i];
+                if (visualRoot.Find("Pedestrian_" + def.suffix) == null)
+                    CreatePedestrian(def);
+            }
         }
 
         private void EnsureExteriorRenderersAndColliders()
@@ -291,6 +299,22 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                 }
 
                 vehicle.localPosition = new Vector3(vehicle.localPosition.x, RoadSurfaceY, vehicle.localPosition.z);
+            }
+        }
+
+        private void RefreshPedestrianPlacement()
+        {
+            if (visualRoot == null) return;
+
+            foreach (var pedestrian in visualRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (pedestrian.parent != visualRoot) continue;
+                if (!pedestrian.name.StartsWith("Pedestrian_")) continue;
+
+                if (pedestrian.localScale.x < 0f)
+                    pedestrian.localScale = Vector3.one;
+
+                pedestrian.localPosition = new Vector3(pedestrian.localPosition.x, PedestrianSurfaceY, pedestrian.localPosition.z);
             }
         }
 
@@ -1049,6 +1073,17 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             public int initialModel;
         }
 
+        private struct PedestrianDef
+        {
+            public string suffix;
+            public float startY;
+            public float walkZ;
+            public float startX;
+            public int direction;
+            public float speed;
+            public float phase;
+        }
+
         private static readonly string[] VehicleModels =
         {
             "Car_1", "Car_2", "Car_3", "Car_4", "Car_5", "Car_6",
@@ -1067,6 +1102,26 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             new LaneDef { laneZ = ReverseLaneNearZ, direction = -1, speed = 1.00f, startX = 6.8f, initialModel = 7 },
             new LaneDef { laneZ = ReverseLaneFarZ, direction = -1, speed = 0.90f, startX = -2.3f, initialModel = 9 }
         };
+
+        private const float PedestrianSurfaceY = 0.04f;
+
+        private static readonly PedestrianDef[] PedestrianDefs =
+        {
+            new PedestrianDef { suffix = "A", startY = PedestrianSurfaceY, walkZ = InnerSidewalkCenterZ, startX = -8.8f, direction = 1, speed = 0.72f, phase = 0f },
+            new PedestrianDef { suffix = "B", startY = PedestrianSurfaceY, walkZ = InnerSidewalkCenterZ + 0.35f, startX = 3.4f, direction = -1, speed = 0.62f, phase = 1.8f },
+            new PedestrianDef { suffix = "C", startY = PedestrianSurfaceY, walkZ = OuterSidewalkCenterZ, startX = 7.8f, direction = -1, speed = 0.78f, phase = 3.1f }
+        };
+
+        public static Vector3[] GetPedestrianSpawnPositions()
+        {
+            var positions = new Vector3[PedestrianDefs.Length];
+            for (int i = 0; i < PedestrianDefs.Length; i++)
+            {
+                var def = PedestrianDefs[i];
+                positions[i] = new Vector3(def.startX, def.startY, def.walkZ);
+            }
+            return positions;
+        }
 
         private readonly int[] laneModelIndex = new int[TrafficLanes.Length];
 
@@ -1125,6 +1180,14 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             if (truck == null)
                 return new Vector3(lane.startX, RoadSurfaceY, lane.laneZ);
             return visualRoot.InverseTransformPoint(truck.position);
+        }
+
+        private Vector3 ResolvePedestrianSpawnPoint(PedestrianDef def)
+        {
+            var marker = visualRoot.Find("PedestrianSpawn_" + def.suffix);
+            if (marker == null)
+                return new Vector3(def.startX, def.startY, def.walkZ);
+            return visualRoot.InverseTransformPoint(marker.position);
         }
 
         private void AttachTrafficModel(Transform root, int modelIndex)
@@ -1293,16 +1356,15 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
 
         private void BuildPedestrians()
         {
-            CreatePedestrian("Pedestrian_A", new Vector3(-8.8f, 0.04f, InnerSidewalkCenterZ), 1, 0.72f, 0f);
-            CreatePedestrian("Pedestrian_B", new Vector3(3.4f, 0.04f, InnerSidewalkCenterZ + 0.35f), -1, 0.62f, 1.8f);
-            CreatePedestrian("Pedestrian_C", new Vector3(7.8f, 0.04f, OuterSidewalkCenterZ), -1, 0.78f, 3.1f);
+            for (int i = 0; i < PedestrianDefs.Length; i++)
+                CreatePedestrian(PedestrianDefs[i]);
         }
 
-        private void CreatePedestrian(string name, Vector3 position, int direction, float speed, float phase)
+        private void CreatePedestrian(PedestrianDef def)
         {
-            var pedestrian = new GameObject(name);
+            var pedestrian = new GameObject("Pedestrian_" + def.suffix);
             pedestrian.transform.SetParent(visualRoot, false);
-            pedestrian.transform.localPosition = position;
+            pedestrian.transform.localPosition = ResolvePedestrianSpawnPoint(def);
             pedestrian.transform.localScale = Vector3.one * 1.2f;
 
             bool isFemale = Random.value < 0.5f;
@@ -1310,7 +1372,7 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             model.name = "ChibiChar";
             EnsurePedestrianGraphicDetails(model, isFemale);
             model.transform.SetParent(pedestrian.transform, false);
-            model.transform.localRotation = Quaternion.Euler(0f, direction < 0 ? 270f : 90f, 0f);
+            model.transform.localRotation = Quaternion.Euler(0f, def.direction < 0 ? 270f : 90f, 0f);
             RemoveColliders(model);
             RemoveOcclusionTarget(model);
 
@@ -1319,15 +1381,16 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             animator.Speed = 1.1f;
 
             var mover = pedestrian.AddComponent<ExteriorPedestrian>();
-            mover.Configure(speed, direction, RoadMinX, RoadMaxX, phase);
+            mover.Configure(def.speed, def.direction, RoadMinX, RoadMaxX, def.phase);
         }
 
         private void EnsureExistingPedestrianGraphicDetails()
         {
             if (visualRoot == null) return;
 
-            foreach (string name in new[] { "Pedestrian_A", "Pedestrian_B", "Pedestrian_C" })
+            for (int i = 0; i < PedestrianDefs.Length; i++)
             {
+                string name = "Pedestrian_" + PedestrianDefs[i].suffix;
                 var pedestrian = visualRoot.Find(name);
                 var model = pedestrian != null ? pedestrian.Find("ChibiChar") : null;
                 if (model == null) continue;
