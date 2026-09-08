@@ -622,18 +622,17 @@ public static class FinalSceneBaker
         {
             string name = "PedestrianSpawn_" + PedestrianSpawnSuffixes[i];
             var marker = parent.transform.Find(name);
-            if (marker == null)
-            {
-                if (i >= positions.Length) continue;
-                marker = new GameObject(name).transform;
-                marker.SetParent(parent.transform, false);
-                marker.gameObject.AddComponent<EditorOnlySceneProp>();
-                changes++;
-            }
+            if (marker != null)
+                continue;
 
-            marker.localPosition = i < positions.Length ? positions[i] : marker.localPosition;
-            marker.localRotation = Quaternion.identity;
-            marker.localScale = Vector3.one;
+            if (i >= positions.Length) continue;
+            var go = new GameObject(name);
+            go.transform.SetParent(parent.transform, false);
+            go.transform.localPosition = positions[i];
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            go.AddComponent<WorkshopPointMarker>();
+            changes++;
         }
 
         if (changes == 0)

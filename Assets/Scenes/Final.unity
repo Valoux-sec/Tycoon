@@ -17573,9 +17573,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 374565883}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e6674798658af7c46bbcda1c3e7209ad, type: 3}
+  m_Script: {fileID: 11500000, guid: 6f6cf24e6f1f4f7b8b7c3c8b1f8d4a2e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Systems.EditorOnlySceneProp
+  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Systems.WorkshopPointMarker
+  initialized: 0
+  gizmoColor: {r: 0.2, g: 0.8, b: 1, a: 0.85}
+  gizmoRadius: 0.18
 --- !u!1 &375006224
 GameObject:
   m_ObjectHideFlags: 0
@@ -74981,7 +74984,7 @@ Transform:
   m_GameObject: {fileID: 1665751295}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 7.8, y: 0.04, z: -12.66}
+  m_LocalPosition: {x: 7.8, y: 0.04, z: -13.48}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -74996,9 +74999,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 1665751295}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e6674798658af7c46bbcda1c3e7209ad, type: 3}
+  m_Script: {fileID: 11500000, guid: 6f6cf24e6f1f4f7b8b7c3c8b1f8d4a2e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Systems.EditorOnlySceneProp
+  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Systems.WorkshopPointMarker
+  initialized: 0
+  gizmoColor: {r: 0.2, g: 0.8, b: 1, a: 0.85}
+  gizmoRadius: 0.18
 --- !u!1 &1673013406
 GameObject:
   m_ObjectHideFlags: 0
@@ -78196,9 +78202,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 1744569922}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e6674798658af7c46bbcda1c3e7209ad, type: 3}
+  m_Script: {fileID: 11500000, guid: 6f6cf24e6f1f4f7b8b7c3c8b1f8d4a2e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Systems.EditorOnlySceneProp
+  m_EditorClassIdentifier: Assembly-CSharp::ElectronicsRepairTycoon.Systems.WorkshopPointMarker
+  initialized: 0
+  gizmoColor: {r: 0.2, g: 0.8, b: 1, a: 0.85}
+  gizmoRadius: 0.18
 --- !u!1 &1745919939
 GameObject:
   m_ObjectHideFlags: 0
