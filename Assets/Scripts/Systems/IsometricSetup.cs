@@ -252,11 +252,24 @@ namespace ElectronicsRepairTycoon.Systems
             ConvertTo3DPositions();
             ConfigureDefaultWorkshopPoints();
 
-            CreateFloor();
-            CreateWalls();
-            CreateFurniture();
-            CreateExtraDecor();
-            InitEffects();
+            if (IsBakedScene())
+            {
+                // Scène cuite (Final/Main après « Tools/Final Scene ») : tout le contenu
+                // statique (sol, murs, mobilier, décor) est déjà sérialisé et marqué
+                // PersistentWorkshopObject. Le runtime ne le recrée jamais : seules les
+                // pièces fonctionnelles sont (re)configurées (Building de bench_1, bridges,
+                // effets, sièges d'attente supplémentaires).
+                CreateBench();
+                InitEffects();
+            }
+            else
+            {
+                CreateFloor();
+                CreateWalls();
+                CreateFurniture();
+                CreateExtraDecor();
+                InitEffects();
+            }
 
             var pm = ProgressionManager.Instance;
             int seatCount = pm?.CurrentShopLevel?.waitingSeatCount ?? 3;
