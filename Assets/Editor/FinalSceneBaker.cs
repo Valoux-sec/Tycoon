@@ -21,14 +21,14 @@ public static class FinalSceneBaker
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
-            Debug.Log("[Dbg][Bake] Sortie du Play Mode, opérations reportées...");
+            Debug.Log("[Dbg][Bake] Sortie du Play Mode, operations reportees...");
             RunWhenEditMode(AddDecidedChanges);
             return;
         }
 
         if (!System.IO.File.Exists(FinalScenePath))
         {
-            Debug.LogError("[Dbg][Bake] Scène Final introuvable : " + FinalScenePath);
+            Debug.LogError("[Dbg][Bake] Scene Final introuvable : " + FinalScenePath);
             return;
         }
 
@@ -39,13 +39,14 @@ public static class FinalSceneBaker
         int changes = ApplyDecidedSceneChanges(scene);
         if (changes == 0)
         {
-            Debug.Log("[Dbg][Bake] Aucun changement décidé à appliquer sur Final.unity.");
+            Debug.Log("[Dbg][Bake] Aucun changement decide a appliquer sur Final.unity.");
             return;
         }
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, FinalScenePath);
-        Debug.Log("[Dbg][Bake] " + changes + " changement(s) appliqué(s) sur Final.unity.");
+        DeleteBackupScene();
+        Debug.Log("[Dbg][Bake] " + changes + " changement(s) applique(s) sur Final.unity.");
     }
 
     private static void RunWhenEditMode(System.Action action)
@@ -64,123 +65,10 @@ public static class FinalSceneBaker
         action();
     }
 
-    [MenuItem("Tools/Final Scene/Centrer bench_1")]
-    public static void CenterBenchOne()
-    {
-        if (EditorApplication.isPlayingOrWillChangePlaymode)
-        {
-            Debug.Log("[Dbg][Bake] Sortie du Play Mode, opérations reportées...");
-            RunWhenEditMode(CenterBenchOne);
-            return;
-        }
-
-        if (!System.IO.File.Exists(FinalScenePath))
-        {
-            Debug.LogError("[Dbg][Bake] Scène Final introuvable : " + FinalScenePath);
-            return;
-        }
-
-        var scene = EditorSceneManager.GetActiveScene();
-        if (scene.path != FinalScenePath)
-            scene = EditorSceneManager.OpenScene(FinalScenePath, OpenSceneMode.Single);
-
-        int moved = MoveBenchOne(scene);
-        if (moved == 0)
-        {
-            Debug.Log("[Dbg][Bake] bench_1 est déjà centré (x=0).");
-            return;
-        }
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene, FinalScenePath);
-        EditorSceneManager.SaveScene(scene, SourceScenePath, true);
-        DeleteBackupScene();
-        Debug.Log("[Dbg][Bake] bench_1 centré (x=0) sur Final.unity et synchronisé vers Main.unity.");
-    }
-
-    private static int MoveBenchOne(Scene scene)
-    {
-        int moved = 0;
-        var bench = FindSceneObjectByName(scene, "RepairBenchVisual");
-        var slot = FindSceneObjectByName(scene, "WorkbenchSlot_bench_1");
-        var workPoint = FindSceneObjectByName(scene, "BenchWorkPoint_bench_1");
-
-        if (bench != null && bench.transform.localPosition.x != 0f)
-        {
-            bench.transform.localPosition = new Vector3(0f, 0, 0.8f);
-            moved++;
-        }
-
-        if (slot != null && slot.transform.localPosition.x != 0f)
-        {
-            slot.transform.localPosition = new Vector3(0f, 0, 0.8f);
-            moved++;
-        }
-
-        if (workPoint != null && workPoint.transform.localPosition.x != 0f)
-        {
-            workPoint.transform.localPosition = new Vector3(0f, 0, -0.1f);
-            moved++;
-        }
-
-        return moved;
-    }
-
-    private static GameObject FindSceneObjectByName(Scene scene, string name)
-    {
-        foreach (var root in scene.GetRootGameObjects())
-        {
-            if (root == null) continue;
-            if (root.name == name) return root;
-            foreach (var transform in root.GetComponentsInChildren<Transform>(true))
-            {
-                if (transform != null && transform.name == name)
-                    return transform.gameObject;
-            }
-        }
-        return null;
-    }
-
-    private static void DeleteBackupScene()
-    {
-        var backup = System.IO.Path.Combine(Application.dataPath, "..", "Temp", "__Backupscenes", "0.backup");
-        if (System.IO.File.Exists(backup))
-        {
-            System.IO.File.Delete(backup);
-            Debug.Log("[Dbg][Bake] Sauvegarde Temp/__Backupscenes/0.backup supprimée (le Play Mode chargera la scène à jour).");
-        }
-    }
-
-    [MenuItem("Tools/Final Scene/Sauvegarder")]
-    public static void SaveFinalScene()
-    {
-        if (EditorApplication.isPlayingOrWillChangePlaymode)
-        {
-            Debug.LogWarning("[Dbg][Bake] Sauvegarde impossible en Play Mode.");
-            return;
-        }
-
-        if (!System.IO.File.Exists(FinalScenePath))
-        {
-            Debug.LogError("[Dbg][Bake] Scène Final introuvable : " + FinalScenePath);
-            return;
-        }
-
-        var scene = EditorSceneManager.GetActiveScene();
-        if (scene.path != FinalScenePath)
-            scene = EditorSceneManager.OpenScene(FinalScenePath, OpenSceneMode.Single);
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene, FinalScenePath);
-        EditorSceneManager.SaveScene(scene, SourceScenePath, true);
-        DeleteBackupScene();
-        Debug.Log("[Dbg][Bake] Scène Final sauvegardée et synchronisée vers Main.unity.");
-    }
-
-    // --- Changements décidés par l'agent, appliqués par « Ajouter » ---
-    // Seules les opérations explicites listées ici sont exécutées (ajout,
-    // suppression, modification). Aucune régénération : un objet supprimé à la
-    // main n'est jamais recréé par ce bouton.
+    // --- Changements decides par l'agent, appliques par "Ajouter" ---
+    // Seules les operations explicites listees ici sont executees (ajout,
+    // suppression, modification). Aucune regeneration : un objet supprime a la
+    // main n'est jamais recree par ce bouton.
 
     private static int ApplyDecidedSceneChanges(Scene scene)
     {
@@ -191,28 +79,21 @@ public static class FinalSceneBaker
         changes += RemoveObject(scene, "GameManager/BenchTierShowcase");
         changes += AddMissingProgressionProps(scene);
         changes += AddSpawnTrucks(scene);
-        // --- NETTOYAGE TEMPORAIRE (session) : retire les objets cuits par la session
-        // pour revenir à un état propre (« on refera ça au propre plus tard »).
-        // Les ops Bake* sont suspendues le temps du nettoyage.
-        changes += RemoveObject(scene, "GameManager/VNBDecor_small_trash_bin_-65_0_35");
-        changes += RemoveObject(scene, "GameManager/VNBDecor_pencil_holder_-20_4_11");
-        changes += RemoveObject(scene, "RepairBenchVisual/BenchTool_PartsBin");
-        changes += RemoveObject(scene, "WorkshopEnvironment/Plant_2/PlantVNB");
         return changes;
     }
 
-    // --- Cuisson du contenu statique généré au runtime ---
-    // Le mobilier VNB, les outils d'établi et la géométrie extérieure sont recréés
-    // à chaque démarrage par le runtime (IsometricSetup / ExteriorEnvironmentController).
-    // Ces opérations les cuisent dans Final.unity avec les MÊMES noms/positions que le
-    // runtime, pour que celui-ci les trouve et les skippe (idempotence partagée).
+    // --- Cuisson du contenu statique genere au runtime ---
+    // Le mobilier VNB, les outils d'etabli et la geometrie exterieure sont recrees
+    // a chaque demarrage par le runtime (IsometricSetup / ExteriorEnvironmentController).
+    // Ces operations les cuisent dans Final.unity avec les MEMES noms/positions que le
+    // runtime, pour que celui-ci les trouve et les skippe (idempotence partagee).
 
     private static int BakeExteriorGeometry(Scene scene)
     {
         var root = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
         if (root == null)
         {
-            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
+            Debug.LogWarning("[Dbg][Bake] Racine exterieure introuvable : GameManager/ExteriorVisualEnvironment");
             return 0;
         }
 
@@ -228,7 +109,7 @@ public static class FinalSceneBaker
             controller = manager.AddComponent<ExteriorEnvironmentController>();
 
         controller.CreateEditorPreview();
-        Debug.Log("[Dbg][Bake] Géométrie extérieure statique cuite sous GameManager/ExteriorVisualEnvironment.");
+        Debug.Log("[Dbg][Bake] Geometrie exterieure statique cuite sous GameManager/ExteriorVisualEnvironment.");
         return 1;
     }
 
@@ -388,10 +269,10 @@ public static class FinalSceneBaker
         return ResolveChildPath(child, relativePath.Substring(slash + 1));
     }
 
-    // --- Props à achat unique (machines, réceptions, outils, décorations) ---
-    // Pose le modèle 3D de chaque prop manquant sous WorkshopFunctionalVisuals,
-    // avec son PersistentProgressionVisual. Idempotent : un objet déjà présent
-    // n'est pas recréé.
+    // --- Props a achat unique (machines, receptions, outils, decorations) ---
+    // Pose le modele 3D de chaque prop manquant sous WorkshopFunctionalVisuals,
+    // avec son PersistentProgressionVisual. Idempotent : un objet deja present
+    // n'est pas recree.
 
     private static int AddMissingProgressionProps(Scene scene)
     {
@@ -465,9 +346,9 @@ public static class FinalSceneBaker
         return 1;
     }
 
-    // --- Camions de début de spawn (visible uniquement en mode édition) ---
-    // 2 camions à chaque extrémité de la route (bord intérieur + bord extérieur),
-    // orientés dans le sens du trafic adjacent. Masqués en Play Mode par
+    // --- Camions de debut de spawn (visible uniquement en mode edition) ---
+    // 2 camions a chaque extremite de la route (bord interieur + bord exterieur),
+    // orientes dans le sens du trafic adjacent. Masques en Play Mode par
     // EditorOnlySceneProp. TruckSpawn_i est le spawn exact de TrafficLanes[i].
 
     private static readonly string[] SpawnTruckModels = { "Truck_1", "Truck_2" };
@@ -480,46 +361,12 @@ public static class FinalSceneBaker
     };
     private static readonly float[] SpawnTruckRotationsY = { 0f, 0f, 180f, 180f };
 
-    [MenuItem("Tools/Final Scene/Snap camions")]
-    public static void SnapSpawnTrucks()
-    {
-        if (EditorApplication.isPlayingOrWillChangePlaymode)
-        {
-            Debug.Log("[Dbg][Bake] Sortie du Play Mode, opérations reportées...");
-            RunWhenEditMode(SnapSpawnTrucks);
-            return;
-        }
-
-        if (!System.IO.File.Exists(FinalScenePath))
-        {
-            Debug.LogError("[Dbg][Bake] Scène Final introuvable : " + FinalScenePath);
-            return;
-        }
-
-        var scene = EditorSceneManager.GetActiveScene();
-        if (scene.path != FinalScenePath)
-            scene = EditorSceneManager.OpenScene(FinalScenePath, OpenSceneMode.Single);
-
-        int moved = SnapSpawnTrucksToLanes(scene);
-        if (moved == 0)
-        {
-            Debug.Log("[Dbg][Bake] Aucun camion TruckSpawn_* à repositionner dans Final.unity.");
-            return;
-        }
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene, FinalScenePath);
-        EditorSceneManager.SaveScene(scene, SourceScenePath, true);
-        DeleteBackupScene();
-        Debug.Log("[Dbg][Bake] " + moved + " camion(s) repositionné(s) sur les centres de voie dans Final.unity et synchronisé(s) vers Main.unity.");
-    }
-
     private static int AddSpawnTrucks(Scene scene)
     {
         var parent = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
         if (parent == null)
         {
-            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
+            Debug.LogWarning("[Dbg][Bake] Racine exterieure introuvable : GameManager/ExteriorVisualEnvironment");
             return 0;
         }
 
@@ -559,7 +406,7 @@ public static class FinalSceneBaker
         var parent = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
         if (parent == null)
         {
-            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
+            Debug.LogWarning("[Dbg][Bake] Racine exterieure introuvable : GameManager/ExteriorVisualEnvironment");
             return 0;
         }
 
@@ -578,30 +425,29 @@ public static class FinalSceneBaker
         return moved;
     }
 
-    // --- Piétons : miroir du trafic. « Miroir piétons » crée les marqueurs
-    // PedestrianSpawn_A/B/C sous ExteriorVisualEnvironment à la position canonique
-    // (PedestrianDefs, source de vérité partagée GetPedestrianSpawnPositions).
-    // Si le marqueur existe dans la scène, le piéton spawn à sa position ; sinon
-    // les constantes PedestrianDefs font foi. Marqueurs masqués en Play par
-    // EditorOnlySceneProp. Ce bouton ne touche QUE les piétons : il ne réordonne
-    // ni ne resérialise le reste de la scène et n'exécute aucune opération du
-    // bouton « Ajouter ».
+    // --- Pietons : miroir du trafic. "Miroir pietons" cree les marqueurs
+    // PedestrianSpawn_A/B/C sous ExteriorVisualEnvironment a la position canonique
+    // (PedestrianDefs, source de verite partagee GetPedestrianSpawnPositions).
+    // Si le marqueur existe dans la scene, le pieton spawn a sa position ; sinon
+    // les constantes PedestrianDefs font foi. Marqueurs caches en Play par
+    // EditorOnlySceneProp. Ce bouton ne touche QUE les pietons : il ne reordonne
+    // ni ne reserialise le reste de la scene et n'execute aucune operation du
+    // bouton "Ajouter".
 
     private static readonly string[] PedestrianSpawnSuffixes = { "A", "B", "C" };
 
-    [MenuItem("Tools/Final Scene/Miroir piétons")]
-    public static void MirrorPedestrians()
+    [MenuItem("Tools/Final Scene/Sauvegarder")]
+    public static void SaveFinalScene()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
-            Debug.Log("[Dbg][Bake] Sortie du Play Mode, opérations reportées...");
-            RunWhenEditMode(MirrorPedestrians);
+            Debug.LogWarning("[Dbg][Bake] Sauvegarde impossible en Play Mode.");
             return;
         }
 
         if (!System.IO.File.Exists(FinalScenePath))
         {
-            Debug.LogError("[Dbg][Bake] Scène Final introuvable : " + FinalScenePath);
+            Debug.LogError("[Dbg][Bake] Scene Final introuvable : " + FinalScenePath);
             return;
         }
 
@@ -609,42 +455,20 @@ public static class FinalSceneBaker
         if (scene.path != FinalScenePath)
             scene = EditorSceneManager.OpenScene(FinalScenePath, OpenSceneMode.Single);
 
-        var parent = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
-        if (parent == null)
-        {
-            Debug.LogWarning("[Dbg][Bake] Racine extérieure introuvable : GameManager/ExteriorVisualEnvironment");
-            return;
-        }
-
-        Vector3[] positions = ExteriorEnvironmentController.GetPedestrianSpawnPositions();
-        int changes = 0;
-        for (int i = 0; i < PedestrianSpawnSuffixes.Length; i++)
-        {
-            string name = "PedestrianSpawn_" + PedestrianSpawnSuffixes[i];
-            var marker = parent.transform.Find(name);
-            if (marker != null)
-                continue;
-
-            if (i >= positions.Length) continue;
-            var go = new GameObject(name);
-            go.transform.SetParent(parent.transform, false);
-            go.transform.localPosition = positions[i];
-            go.transform.localRotation = Quaternion.identity;
-            go.transform.localScale = Vector3.one;
-            go.AddComponent<WorkshopPointMarker>();
-            changes++;
-        }
-
-        if (changes == 0)
-        {
-            Debug.Log("[Dbg][Bake] Marqueurs piétons déjà présents et alignés. Aucun changement.");
-            return;
-        }
-
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, FinalScenePath);
         EditorSceneManager.SaveScene(scene, SourceScenePath, true);
         DeleteBackupScene();
-        Debug.Log("[Dbg][Bake] Marqueurs piétons créés/alignés sous GameManager/ExteriorVisualEnvironment et synchronisés vers Main.unity.");
+        Debug.Log("[Dbg][Bake] Scene Final sauvegardee et synchronisee vers Main.unity.");
+    }
+
+    private static void DeleteBackupScene()
+    {
+        var backup = System.IO.Path.Combine(Application.dataPath, "..", "Temp", "__Backupscenes", "0.backup");
+        if (System.IO.File.Exists(backup))
+        {
+            System.IO.File.Delete(backup);
+            Debug.Log("[Dbg][Bake] Sauvegarde Temp/__Backupscenes/0.backup supprimee (le Play Mode chargera la scene a jour).");
+        }
     }
 }

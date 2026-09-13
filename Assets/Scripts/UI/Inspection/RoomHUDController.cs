@@ -170,7 +170,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 conditionsText.text = BuildConditionsText(pm, room);
                 itemText.text = room.description ?? string.Empty;
                 double currentMoney = MoneyManager.Instance != null ? MoneyManager.Instance.Money : 0d;
-                double missingMoney = Mathf.Max(0f, (float)(room.unlockCost - currentMoney));
+                double missingMoney = Math.Max(0d, room.unlockCost - currentMoney);
                 priceText.text = $"Coût : {FormatReal(room.unlockCost)} - Argent : {FormatReal(currentMoney)}"
                     + (missingMoney > 0d ? $"\nIl manque : {FormatReal(missingMoney)}" : string.Empty);
                 effectText.text = room.isExteriorModule
@@ -332,7 +332,15 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
             conditionsText.text = "Cette amélioration est disponible. Appuyez sur ACHETER pour la construire.";
             bool canBuy = pm.CanPurchaseRoomBuildItem(room.id);
-            actionLabel.text = canBuy ? "ACHETER" : "FONDS INSUFFISANTS";
+            if (!canBuy)
+            {
+                var issues = pm.GetRoomUnlockIssues(room.id);
+                actionLabel.text = (issues != null && issues.Count > 0) ? "BLOQUÉ" : "FONDS INSUFFISANTS";
+            }
+            else
+            {
+                actionLabel.text = "ACHETER";
+            }
             actionButton.interactable = canBuy;
         }
 
@@ -447,13 +455,15 @@ namespace ElectronicsRepairTycoon.UI.Inspection
 
         private void CreateCanvas()
         {
-            foreach (var candidate in FindObjectsByType<Canvas>())
+            var existing = transform.Find("RoomCanvas");
+            if (existing != null)
             {
-                if (candidate != null && candidate.isActiveAndEnabled
-                    && candidate.renderMode != RenderMode.WorldSpace
-                    && candidate.transform.lossyScale.sqrMagnitude > 0.0001f)
+                var existingCanvas = existing.GetComponent<Canvas>();
+                if (existingCanvas != null && existingCanvas.isActiveAndEnabled
+                    && existingCanvas.renderMode != RenderMode.WorldSpace
+                    && existingCanvas.transform.lossyScale.sqrMagnitude > 0.0001f)
                 {
-                    canvas = candidate;
+                    canvas = existingCanvas;
                     return;
                 }
             }
@@ -464,6 +474,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1080f, 1920f);
             scaler.matchWidthOrHeight = 0.5f;
+            canvasObject.transform.SetParent(transform);
         }
 
         private void CreatePanel()
