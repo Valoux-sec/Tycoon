@@ -921,6 +921,7 @@ namespace ElectronicsRepairTycoon.Managers
         private static void ApplyTechnicianLevelUp(EmployeeData emp, EmployeeRoleDefBase roleDef)
         {
             var def = (TechnicianRoleDef)roleDef;
+            emp.level += 1;
             emp.speedMultiplier += def.levelUpSpeedStep;
             emp.qualityBonus += def.levelUpQualityStep;
             emp.dailyWage += def.levelUpWageIncrease;
@@ -929,6 +930,7 @@ namespace ElectronicsRepairTycoon.Managers
         private static void ApplyCashierLevelUp(EmployeeData emp, EmployeeRoleDefBase roleDef)
         {
             var def = (CashierRoleDef)roleDef;
+            emp.level += 1;
             emp.speedMultiplier += def.levelUpIntakeStep;
             emp.dailyWage += def.levelUpWageIncrease;
         }
