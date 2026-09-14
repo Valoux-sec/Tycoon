@@ -29,7 +29,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private static readonly Color AccentGold = new Color(1f, 0.72f, 0.22f);
         private static readonly Color AccentMint = new Color(0.38f, 0.92f, 0.68f);
 
-        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, System }
+        private enum MenuTab { Shop, Workbenches, Employees, Training, Tools, Contracts, System }
 
         private Canvas canvas;
         private GameObject topBar;
@@ -47,6 +47,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Button employeeTabButton;
         private Button trainingTabButton;
         private Button toolsTabButton;
+        private Button contractsTabButton;
         private Button systemTabButton;
         private WeatherController subscribedWeather;
         private GameObject confirmPanel;
@@ -61,12 +62,18 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private RectTransform levelRt;
         private RectTransform xpRt;
         private RectTransform improvementsRt;
+        private CanvasScaler cachedCanvasScaler;
         private Vector2Int lastScreenSize;
         private Rect lastSafeArea;
         private float lastScaleFactor;
         private bool layoutInitialized;
         private bool moneyManagerBound;
         private bool progressionManagerBound;
+
+        // Feedback / toast system
+        private GameObject toastPanel;
+        private TextMeshProUGUI toastText;
+        private float toastHideTime;
 
         private void Awake()
         {
@@ -84,10 +91,16 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             CreateTopBar();
             CreateMenu();
             CreateConfirmPanel();
+            CreateToastPanel();
 
             BindMoneyManager();
             BindProgressionManager();
             BindWeather();
+
+            // Subscribe to events for feedback
+            if (CustomerManager.Instance != null)
+                CustomerManager.Instance.OnCustomerLeftByPatience += OnCustomerLeftByPatience;
+            Building.OnRepairPaid += OnRepairPaid;
 
             RefreshStats();
             RefreshMenu();
@@ -109,6 +122,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 ProgressionManager.Instance.OnShopLevelChanged -= OnShopLevelChanged;
             }
             UnbindWeather();
+            if (CustomerManager.Instance != null)
+                CustomerManager.Instance.OnCustomerLeftByPatience -= OnCustomerLeftByPatience;
+            Building.OnRepairPaid -= OnRepairPaid;
             if (instance == this) instance = null;
         }
 
@@ -183,25 +199,11 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             var go = new GameObject("TopBarCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = go.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = (Screen.width < Screen.height) ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0f;
+            cachedCanvasScaler = go.GetComponent<CanvasScaler>();
+            cachedCanvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            cachedCanvasScaler.referenceResolution = (Screen.width < Screen.height) ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
+            cachedCanvasScaler.matchWidthOrHeight = 0f;
             go.transform.SetParent(transform);
-        }
-
-        private void Update()
-        {
-            BindWeather();
-            TryBindMissingSingletons();
-            var size = new Vector2Int(Screen.width, Screen.height);
-            Rect safe = Screen.safeArea;
-            float sf = canvas != null ? canvas.scaleFactor : 0f;
-            if (layoutInitialized && size == lastScreenSize && safe.Equals(lastSafeArea) && sf == lastScaleFactor) return;
-            lastScreenSize = size;
-            lastSafeArea = safe;
-            lastScaleFactor = sf;
-            ApplyResponsiveLayout();
         }
 
         private void TryBindMissingSingletons()
@@ -214,11 +216,10 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             if (canvas == null) return;
 
-            var scaler = canvas.GetComponent<CanvasScaler>();
-            if (scaler != null)
+            if (cachedCanvasScaler != null)
             {
-                scaler.referenceResolution = (Screen.width < Screen.height) ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
-                scaler.matchWidthOrHeight = 0f;
+                cachedCanvasScaler.referenceResolution = (Screen.width < Screen.height) ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
+                cachedCanvasScaler.matchWidthOrHeight = 0f;
             }
 
             float scale = canvas.scaleFactor;
@@ -252,14 +253,15 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 rt.anchoredPosition = new Vector2(-(40 + rightInset), -(70 + topInset));
                 float mw = GetMenuWidth();
                 rt.sizeDelta = new Vector2(mw, Mathf.Max(60, TabBarHeight + menuRows.Count * 48 + 12));
-                float tabW = (mw - 16f) / 6f;
+                float tabW = (mw - 16f) / 7f;
                 float startX = -mw * 0.5f + 8f;
                 LayoutTabButton(shopTabButton, startX + tabW * 0.5f, -19f, tabW);
                 LayoutTabButton(workbenchTabButton, startX + tabW * 1.5f, -19f, tabW);
                 LayoutTabButton(employeeTabButton, startX + tabW * 2.5f, -19f, tabW);
                 LayoutTabButton(trainingTabButton, startX + tabW * 3.5f, -19f, tabW);
                 LayoutTabButton(toolsTabButton, startX + tabW * 4.5f, -19f, tabW);
-                LayoutTabButton(systemTabButton, startX + tabW * 5.5f, -19f, tabW);
+                LayoutTabButton(contractsTabButton, startX + tabW * 5.5f, -19f, tabW);
+                LayoutTabButton(systemTabButton, startX + tabW * 6.5f, -19f, tabW);
             }
 
             if (confirmPanel != null)
@@ -369,17 +371,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             tabRt.offsetMax = new Vector2(0, 0);
 
             const float systemTabWidth = 100f;
-            shopTabButton = MakeButton(tabBar, "TabShop", new Vector2(-250, 0), new Vector2(systemTabWidth, 30),
+            shopTabButton = MakeButton(tabBar, "TabShop", new Vector2(-300, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "BOUTIQUE", () => SelectTab(MenuTab.Shop));
-            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-150, 0), new Vector2(systemTabWidth, 30),
+            workbenchTabButton = MakeButton(tabBar, "TabWorkbenches", new Vector2(-180, 0), new Vector2(systemTabWidth, 30),
                 ActiveTabColor, "ÉTABLIS", () => SelectTab(MenuTab.Workbenches));
-            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(-50, 0), new Vector2(systemTabWidth, 30),
+            employeeTabButton = MakeButton(tabBar, "TabEmployees", new Vector2(-60, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "EMPLOYÉS", () => SelectTab(MenuTab.Employees));
-            trainingTabButton = MakeButton(tabBar, "TabTraining", new Vector2(50, 0), new Vector2(systemTabWidth, 30),
+            trainingTabButton = MakeButton(tabBar, "TabTraining", new Vector2(60, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "FORMATION", () => SelectTab(MenuTab.Training));
-            toolsTabButton = MakeButton(tabBar, "TabTools", new Vector2(150, 0), new Vector2(systemTabWidth, 30),
+            toolsTabButton = MakeButton(tabBar, "TabTools", new Vector2(180, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "OUTILS", () => SelectTab(MenuTab.Tools));
-            systemTabButton = MakeButton(tabBar, "TabSystem", new Vector2(250, 0), new Vector2(systemTabWidth, 30),
+            contractsTabButton = MakeButton(tabBar, "TabContracts", new Vector2(300, 0), new Vector2(systemTabWidth, 30),
+                InactiveTabColor, "CONTRATS", () => SelectTab(MenuTab.Contracts));
+            systemTabButton = MakeButton(tabBar, "TabSystem", new Vector2(420, 0), new Vector2(systemTabWidth, 30),
                 InactiveTabColor, "SYSTÈME", () => SelectTab(MenuTab.System));
 
             menuPanel.SetActive(false);
@@ -474,6 +478,74 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             confirmPanel.SetActive(false);
         }
 
+        private void CreateToastPanel()
+        {
+            toastPanel = new GameObject("ToastPanel", typeof(RectTransform), typeof(Image));
+            toastPanel.transform.SetParent(canvas.transform, false);
+            var rt = toastPanel.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0, -80);
+            rt.sizeDelta = new Vector2(500, 48);
+
+            var bg = toastPanel.GetComponent<Image>();
+            bg.color = new Color(0.05f, 0.07f, 0.09f, 0.92f);
+
+            toastText = MakeLabel(toastPanel, "ToastText", Vector2.zero, new Vector2(480, 40));
+            toastText.fontSize = 14;
+            toastText.alignment = TextAlignmentOptions.Center;
+            toastText.color = Color.white;
+
+            toastPanel.SetActive(false);
+        }
+
+        private void Update()
+        {
+            BindWeather();
+            TryBindMissingSingletons();
+            var size = new Vector2Int(Screen.width, Screen.height);
+            Rect safe = Screen.safeArea;
+            float sf = canvas != null ? canvas.scaleFactor : 0f;
+            if (layoutInitialized && size == lastScreenSize && safe.Equals(lastSafeArea) && sf == lastScaleFactor)
+            {
+                // Still need to handle toast hide timer
+                if (toastPanel != null && toastPanel.activeSelf && Time.time >= toastHideTime)
+                {
+                    toastPanel.SetActive(false);
+                }
+                return;
+            }
+            lastScreenSize = size;
+            lastSafeArea = safe;
+            lastScaleFactor = sf;
+            ApplyResponsiveLayout();
+
+            // Toast hide timer
+            if (toastPanel != null && toastPanel.activeSelf && Time.time >= toastHideTime)
+            {
+                toastPanel.SetActive(false);
+            }
+        }
+
+        private void OnCustomerLeftByPatience(string customerId, string customerName)
+        {
+            ShowToast($"<color=#ff6666>Client perdu :</color> {customerName} est parti (patience épuisée) <color=#ff6666>−2 Réputation</color>");
+        }
+
+        private void OnRepairPaid(Building bench, double netPayout, float reputationReward)
+        {
+            ShowToast($"<color=#66ff66>Réparation payée :</color> +{netPayout:F0} € <color=#66ff66>+{reputationReward:F1} Réputation</color>");
+        }
+
+        private void ShowToast(string message)
+        {
+            if (toastPanel == null || toastText == null) return;
+            toastText.text = message;
+            toastPanel.SetActive(true);
+            toastHideTime = Time.time + 3f;
+        }
+
         /// <summary>
         /// Two-step confirmation: the first click on an action row only arms it and shows the
         /// bottom confirm panel. Confirming executes the action — either by pressing the panel's
@@ -523,6 +595,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             armedKey = null;
             if (confirmPanel != null) confirmPanel.SetActive(false);
             action();
+            SaveAfterAction();
+        }
+
+        private void SaveAfterAction()
+        {
+            var saveManager = GameManager.Instance != null
+                ? GameManager.Instance.SaveManager
+                : FindAnyObjectByType<SaveManager>();
+            if (saveManager != null)
+            {
+                saveManager.SaveGame();
+                Debug.Log("[Dbg][Save] Auto-save after menu action.");
+            }
         }
 
         private void CancelArmed()
@@ -566,6 +651,9 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 case MenuTab.Tools:
                     RefreshToolRows(pm, money);
                     break;
+                case MenuTab.Contracts:
+                    RefreshContractsRows(pm, money);
+                    break;
                 case MenuTab.System:
                     RefreshSystemRows();
                     break;
@@ -596,6 +684,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                 trainingTabButton.targetGraphic.color = currentTab == MenuTab.Training ? ActiveTabColor : InactiveTabColor;
             if (toolsTabButton != null && toolsTabButton.targetGraphic != null)
                 toolsTabButton.targetGraphic.color = currentTab == MenuTab.Tools ? ActiveTabColor : InactiveTabColor;
+            if (contractsTabButton != null && contractsTabButton.targetGraphic != null)
+                contractsTabButton.targetGraphic.color = currentTab == MenuTab.Contracts ? ActiveTabColor : InactiveTabColor;
             if (systemTabButton != null && systemTabButton.targetGraphic != null)
                 systemTabButton.targetGraphic.color = currentTab == MenuTab.System ? ActiveTabColor : InactiveTabColor;
         }
@@ -813,6 +903,74 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             foreach (var requiredId in training.requiredTrainingIds)
             {
                 if (!pm.IsTrainingCompleted(requiredId)) return false;
+            }
+            return true;
+        }
+
+        private void RefreshContractsRows(ProgressionManager pm, double money)
+        {
+            if (pm.content?.contracts == null) return;
+
+            var availableContracts = new List<ContractDef>();
+            var lockedContracts = new List<ContractDef>();
+
+            foreach (var contract in pm.content.contracts)
+            {
+                if (contract == null) continue;
+
+                // Skip already completed contracts
+                if (pm.IsContractCompleted(contract.id)) continue;
+
+                // Check if contract is already active
+                if (pm.IsContractActive(contract.id))
+                {
+                    string timeLeft = "";
+                    if (pm.GetContractRemainingTime(contract.id, out float remaining))
+                    {
+                        timeLeft = $" ({Mathf.CeilToInt(remaining)}s)";
+                    }
+                    menuRows.Add(CreateActionRow($"Contract_{contract.id}",
+                        $"{contract.title} · EN COURS{timeLeft}",
+                        $"Récompense : {contract.financialReward}€ | {contract.reputationReward} Rép.",
+                        true, false, "Annuler", null, menuRows.Count, "En cours"));
+                    continue;
+                }
+
+                bool prerequisitesMet = AreContractPrerequisitesMet(pm, contract);
+                if (!prerequisitesMet)
+                {
+                    lockedContracts.Add(contract);
+                    continue;
+                }
+
+                availableContracts.Add(contract);
+            }
+
+            foreach (var contract in availableContracts)
+            {
+                string price = $"Rép. {contract.reputationRequired} | Gratuit";
+                bool canAfford = pm.CanStartContract(contract.id);
+                menuRows.Add(CreateActionRow($"Contract_{contract.id}",
+                    $"{contract.title} · {contract.description}",
+                    price, false, canAfford,
+                    "ACTIVER", () => pm.StartContract(contract.id), menuRows.Count));
+            }
+
+            foreach (var contract in lockedContracts)
+            {
+                string price = $"Rép. {contract.reputationRequired} | Gratuit";
+                menuRows.Add(CreateActionRow($"Contract_{contract.id}",
+                    $"{contract.title} · {contract.description}",
+                    price, true, false, "ACTIVER", null, menuRows.Count, "Bloqué"));
+            }
+        }
+
+        private static bool AreContractPrerequisitesMet(ProgressionManager pm, ContractDef contract)
+        {
+            if (contract.requiredUpgradeIds == null) return true;
+            foreach (var requiredId in contract.requiredUpgradeIds)
+            {
+                if (!pm.IsPurchased(requiredId)) return false;
             }
             return true;
         }

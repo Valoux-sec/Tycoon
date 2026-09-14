@@ -32,6 +32,7 @@ namespace ElectronicsRepairTycoon.Managers
         private float spawnTimer = 0f;
         private float arrivalCooldownTimer;
         private List<Customer> activeCustomers = new List<Customer>();
+        private Dictionary<string, Customer> activeCustomersById = new Dictionary<string, Customer>();
         
         private string[] maleCustomerNames = {
             "Marc", "Jean", "Pierre", "Luc", "Thomas", "David", "Nicolas", "Antoine"
@@ -42,6 +43,7 @@ namespace ElectronicsRepairTycoon.Managers
         };
 
         public event Action OnCustomerQueueChanged;
+        public event Action<string, string> OnCustomerLeftByPatience; // customerId, customerName
 
         public List<DeviceData> GetPossibleDevices() => possibleDevices;
 
@@ -189,7 +191,9 @@ namespace ElectronicsRepairTycoon.Managers
                         MoneyManager.Instance.AddReputation(-2.0f); // penalty for leaving
                     }
                     WorkshopOperationsSystem.Instance?.ReportCustomerLost();
+                    OnCustomerLeftByPatience?.Invoke(customer.id, customer.customerName);
                     activeCustomers.RemoveAt(i);
+                    activeCustomersById.Remove(customer.id);
                     changed = true;
                 }
             }
@@ -255,6 +259,7 @@ namespace ElectronicsRepairTycoon.Managers
             {
                 newCustomer.deviceDataIds.Add(targetDevice.name);
                 activeCustomers.Add(newCustomer);
+                activeCustomersById[id] = newCustomer;
                 arrivalCooldownTimer = minimumArrivalGap;
                 OnCustomerQueueChanged?.Invoke();
                 Debug.Log($"[Dbg][Spawn] {randomName} ({id}) spawned with {targetDevice.deviceName}, activeCustomers={activeCustomers.Count}");
@@ -308,7 +313,9 @@ namespace ElectronicsRepairTycoon.Managers
 
         public Customer GetCustomerById(string id)
         {
-            return activeCustomers.Find(c => c.id == id);
+            if (activeCustomersById.TryGetValue(id, out var customer))
+                return customer;
+            return null;
         }
 
         public void RemoveCustomer(string id)
@@ -339,11 +346,14 @@ namespace ElectronicsRepairTycoon.Managers
         public void LoadState(SaveData saveData)
         {
             activeCustomers.Clear();
+            activeCustomersById.Clear();
             var savedCustomers = saveData.customers ?? new List<CustomerSaveState>();
             foreach (var cState in savedCustomers)
             {
                 if (cState == null) continue;
-                activeCustomers.Add(ToCustomer(cState));
+                var customer = ToCustomer(cState);
+                activeCustomers.Add(customer);
+                activeCustomersById[customer.id] = customer;
             }
 
             if (activeCustomers.Count > 0 && !activeCustomers.Exists(customer => customer != null && customer.isFemale))

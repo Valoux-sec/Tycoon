@@ -295,6 +295,7 @@ namespace ElectronicsRepairTycoon.Data
         public double financialReward;
         public float reputationReward;
         public float timeLimitSeconds;
+        public float reputationRequired;
         public string[] requiredUpgradeIds;
     }
 
@@ -869,14 +870,14 @@ namespace ElectronicsRepairTycoon.Data
         {
             return new List<ContractDef>
             {
-                new ContractDef { id = "contract_start", title = "Premières Réparations", description = "Réparer 15 smartphones pour faire vos preuves.", requiredRepairs = 15, financialReward = 750, reputationReward = 10f, timeLimitSeconds = 600f },
-                new ContractDef { id = "contract_tablets", title = "Vague de Tablettes", description = "Une école vous confie 20 tablettes à réparer.", requiredRepairs = 20, requiredCategory = DeviceCategory.Tablette, financialReward = 2000, reputationReward = 20f, timeLimitSeconds = 900f, requiredUpgradeIds = new[] { "training_apple" } },
-                new ContractDef { id = "contract_gamers", title = "Sauvez le Tournoi", description = "Un tournoi e-sport compte sur vous pour réparer 10 consoles.", requiredRepairs = 10, requiredCategory = DeviceCategory.Console, financialReward = 3000, reputationReward = 25f, timeLimitSeconds = 600f, requiredUpgradeIds = new[] { "training_console" } },
-                new ContractDef { id = "contract_business_pcs", title = "Parc Informatique", description = "Une PME vous engage pour réparer 25 PC.", requiredRepairs = 25, requiredCategory = DeviceCategory.PC, financialReward = 6000, reputationReward = 35f, timeLimitSeconds = 1200f, requiredUpgradeIds = new[] { "training_pc" } },
-                new ContractDef { id = "contract_macs", title = "Apple Corps", description = "Réparer 10 MacBook pour une startup branchée.", requiredRepairs = 10, requiredCategory = DeviceCategory.Laptop, financialReward = 5000, reputationReward = 30f, timeLimitSeconds = 900f, requiredUpgradeIds = new[] { "training_apple", "tool_bga" } },
-                new ContractDef { id = "contract_tvs", title = "Écrans Géants", description = "Un hôtel vous confie 5 TV à réparer.", requiredRepairs = 5, requiredCategory = DeviceCategory.TV, financialReward = 4500, reputationReward = 25f, timeLimitSeconds = 900f, requiredUpgradeIds = new[] { "training_tv" } },
-                new ContractDef { id = "contract_drones", title = "Flotte de Drones", description = "Une entreprise de livraison vous confie 15 drones.", requiredRepairs = 15, requiredCategory = DeviceCategory.Drone, financialReward = 8000, reputationReward = 40f, timeLimitSeconds = 1200f, requiredUpgradeIds = new[] { "training_drone", "machine_calibration" } },
-                new ContractDef { id = "contract_prestige", title = "Contrat Prestige", description = "Réparer 50 appareils de toutes catégories. Le défi ultime.", requiredRepairs = 50, anyCategory = true, financialReward = 25000, reputationReward = 100f, timeLimitSeconds = 1800f, requiredUpgradeIds = new[] { "research_ai_diagnostics" } },
+                new ContractDef { id = "contract_start", title = "Premières Réparations", description = "Réparer 15 smartphones pour faire vos preuves.", requiredRepairs = 15, financialReward = 750, reputationReward = 10f, timeLimitSeconds = 600f, reputationRequired = 0f },
+                new ContractDef { id = "contract_tablets", title = "Vague de Tablettes", description = "Une école vous confie 20 tablettes à réparer.", requiredRepairs = 20, requiredCategory = DeviceCategory.Tablette, financialReward = 2000, reputationReward = 20f, timeLimitSeconds = 900f, requiredUpgradeIds = new[] { "training_apple" }, reputationRequired = 10f },
+                new ContractDef { id = "contract_gamers", title = "Sauvez le Tournoi", description = "Un tournoi e-sport compte sur vous pour réparer 10 consoles.", requiredRepairs = 10, requiredCategory = DeviceCategory.Console, financialReward = 3000, reputationReward = 25f, timeLimitSeconds = 600f, requiredUpgradeIds = new[] { "training_console" }, reputationRequired = 15f },
+                new ContractDef { id = "contract_business_pcs", title = "Parc Informatique", description = "Une PME vous engage pour réparer 25 PC.", requiredRepairs = 25, requiredCategory = DeviceCategory.PC, financialReward = 6000, reputationReward = 35f, timeLimitSeconds = 1200f, requiredUpgradeIds = new[] { "training_pc" }, reputationRequired = 25f },
+                new ContractDef { id = "contract_macs", title = "Apple Corps", description = "Réparer 10 MacBook pour une startup branchée.", requiredRepairs = 10, requiredCategory = DeviceCategory.Laptop, financialReward = 5000, reputationReward = 30f, timeLimitSeconds = 900f, requiredUpgradeIds = new[] { "training_apple", "tool_bga" }, reputationRequired = 30f },
+                new ContractDef { id = "contract_tvs", title = "Écrans Géants", description = "Un hôtel vous confie 5 TV à réparer.", requiredRepairs = 5, requiredCategory = DeviceCategory.TV, financialReward = 4500, reputationReward = 25f, timeLimitSeconds = 900f, requiredUpgradeIds = new[] { "training_tv" }, reputationRequired = 35f },
+                new ContractDef { id = "contract_drones", title = "Flotte de Drones", description = "Une entreprise de livraison vous confie 15 drones.", requiredRepairs = 15, requiredCategory = DeviceCategory.Drone, financialReward = 8000, reputationReward = 40f, timeLimitSeconds = 1200f, requiredUpgradeIds = new[] { "training_drone", "machine_calibration" }, reputationRequired = 50f },
+                new ContractDef { id = "contract_prestige", title = "Contrat Prestige", description = "Réparer 50 appareils de toutes catégories. Le défi ultime.", requiredRepairs = 50, anyCategory = true, financialReward = 25000, reputationReward = 100f, timeLimitSeconds = 1800f, requiredUpgradeIds = new[] { "research_ai_diagnostics" }, reputationRequired = 100f },
             };
         }
 
