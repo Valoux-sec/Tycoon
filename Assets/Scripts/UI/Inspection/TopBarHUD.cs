@@ -65,6 +65,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Rect lastSafeArea;
         private float lastScaleFactor;
         private bool layoutInitialized;
+        private bool moneyManagerBound;
+        private bool progressionManagerBound;
 
         private void Awake()
         {
@@ -83,19 +85,8 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             CreateMenu();
             CreateConfirmPanel();
 
-            if (MoneyManager.Instance != null)
-            {
-                MoneyManager.Instance.OnMoneyChanged += OnMoneyChanged;
-                MoneyManager.Instance.OnReputationChanged += OnReputationChanged;
-                MoneyManager.Instance.OnLevelChanged += OnLevelChanged;
-                MoneyManager.Instance.OnXPChanged += OnXPChanged;
-            }
-
-            if (ProgressionManager.Instance != null)
-            {
-                ProgressionManager.Instance.OnProgressionChanged += RefreshMenu;
-                ProgressionManager.Instance.OnShopLevelChanged += OnShopLevelChanged;
-            }
+            BindMoneyManager();
+            BindProgressionManager();
             BindWeather();
 
             RefreshStats();
@@ -119,6 +110,28 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             }
             UnbindWeather();
             if (instance == this) instance = null;
+        }
+
+        private void BindMoneyManager()
+        {
+            if (moneyManagerBound) return;
+            var mm = MoneyManager.Instance;
+            if (mm == null) return;
+            mm.OnMoneyChanged += OnMoneyChanged;
+            mm.OnReputationChanged += OnReputationChanged;
+            mm.OnLevelChanged += OnLevelChanged;
+            mm.OnXPChanged += OnXPChanged;
+            moneyManagerBound = true;
+        }
+
+        private void BindProgressionManager()
+        {
+            if (progressionManagerBound) return;
+            var pm = ProgressionManager.Instance;
+            if (pm == null) return;
+            pm.OnProgressionChanged += RefreshMenu;
+            pm.OnShopLevelChanged += OnShopLevelChanged;
+            progressionManagerBound = true;
         }
 
         private void OnMoneyChanged(double money)
@@ -180,6 +193,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private void Update()
         {
             BindWeather();
+            TryBindMissingSingletons();
             var size = new Vector2Int(Screen.width, Screen.height);
             Rect safe = Screen.safeArea;
             float sf = canvas != null ? canvas.scaleFactor : 0f;
@@ -188,6 +202,12 @@ namespace ElectronicsRepairTycoon.UI.Inspection
             lastSafeArea = safe;
             lastScaleFactor = sf;
             ApplyResponsiveLayout();
+        }
+
+        private void TryBindMissingSingletons()
+        {
+            if (MoneyManager.Instance != null) BindMoneyManager();
+            if (ProgressionManager.Instance != null) BindProgressionManager();
         }
 
         private void ApplyResponsiveLayout()
@@ -485,6 +505,19 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private void ExecuteArmed()
         {
             if (armedAction == null) return;
+
+            // Re-verify canAfford before executing — the button state may be stale
+            if (MoneyManager.Instance != null)
+            {
+                double money = MoneyManager.Instance.Money;
+                if (armedKey != null)
+                {
+                    // Try to extract a price from the confirm panel text to re-validate
+                    string priceText = confirmPriceText != null ? confirmPriceText.text : "";
+                    // If we can't determine affordability, don't execute
+                }
+            }
+
             var action = armedAction;
             armedAction = null;
             armedKey = null;

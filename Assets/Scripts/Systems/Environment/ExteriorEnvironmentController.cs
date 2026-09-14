@@ -113,6 +113,8 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
                     // Scène cuite : la géométrie statique (route, marquages, mobilier,
                     // arbres, feux, enseigne...) est gardée telle quelle. Seul le contenu
                     // runtime (véhicules, piétons) et les lumières sont gérés ici.
+                    // IMPORTANT: réappliquer l'offset Z idempotentement (règle 25 AGENTS)
+                    visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
                     EnsureCoreExteriorContent();
                     EnsureStreetLights();
                     RefreshVehiclePlacement();

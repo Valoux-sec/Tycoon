@@ -12,6 +12,8 @@ namespace ElectronicsRepairTycoon.Systems
         private Camera cam;
         private PointerEventData pointerData;
         private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
+        private readonly RaycastHit[] hitBuffer = new RaycastHit[32];
+        private const bool DEBUG_LOGS = false;
 
         private void Start()
         {
@@ -48,22 +50,25 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (roomHud == null)
             {
-                Debug.Log("[Dbg][Room] Tap ignoré : RoomHUDController.Instance est null.");
+                if (DEBUG_LOGS) Debug.Log("[Dbg][Room] Tap ignored : RoomHUDController.Instance is null.");
                 return;
             }
             if (IsOverUi(screenPosition))
             {
-                string hitNames = string.Join(" | ", uiHits.ConvertAll(DescribeHit));
-                Debug.Log($"[Dbg][Room] Tap ignoré : sur l'UI à {screenPosition} ({uiHits.Count} hit(s)) : {hitNames}");
+                if (DEBUG_LOGS)
+                {
+                    string hitNames = string.Join(" | ", uiHits.ConvertAll(DescribeHit));
+                    Debug.Log($"[Dbg][Room] Tap ignored : on UI at {screenPosition} ({uiHits.Count} hit(s)) : {hitNames}");
+                }
                 return;
             }
 
-            Ray ray = cam.ScreenPointToRay(screenPosition);
-            var hits = Physics.RaycastAll(ray, 500f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            int hitCount = Physics.RaycastNonAlloc(cam.ScreenPointToRay(screenPosition), hitBuffer, 500f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
             string roomId = null;
             float roomDistance = float.MaxValue;
-            foreach (var hit in hits)
+            for (int i = 0; i < hitCount; i++)
             {
+                var hit = hitBuffer[i];
                 var candidateAnchor = hit.collider.GetComponentInParent<RoomInteractionAnchor>();
                 var candidateModule = hit.collider.GetComponentInParent<RoomModule>();
                 string candidateRoomId = candidateAnchor != null && !string.IsNullOrEmpty(candidateAnchor.RoomId)
@@ -76,17 +81,18 @@ namespace ElectronicsRepairTycoon.Systems
 
             if (string.IsNullOrEmpty(roomId))
             {
-                string hitInfo = string.Join(" | ", System.Array.ConvertAll(hits, h =>
+                if (DEBUG_LOGS)
                 {
-                    var c = h.collider;
-                    string trigger = c != null && c.isTrigger ? "trigger" : "solid";
-                    string path = c != null ? GetPath(c.transform) : "null";
-                    return $"{path}@{trigger}";
-                }));
-                string anchors = string.Join(" | ", System.Array.ConvertAll(
-                    UnityEngine.Object.FindObjectsByType<RoomInteractionAnchor>(),
-                    a => $"{GetPath(a.transform)}+{a.RoomId}"));
-                Debug.Log($"[Dbg][Room] Tap sur le monde à {screenPosition} : aucune pièce trouvée ({hits.Length} hit(s) physique : {hitInfo}). Anchors: {anchors}");
+                    string hitInfo = "";
+                    for (int i = 0; i < hitCount; i++)
+                    {
+                        var c = hitBuffer[i].collider;
+                        string trigger = c != null && c.isTrigger ? "trigger" : "solid";
+                        string path = c != null ? GetPath(c.transform) : "null";
+                        hitInfo += $"{path}@{trigger} | ";
+                    }
+                    Debug.Log($"[Dbg][Room] Tap on world at {screenPosition} : no room found ({hitCount} hit(s)) : {hitInfo}");
+                }
             }
             else
                 RoomHUDController.Instance.ShowRoom(roomId);

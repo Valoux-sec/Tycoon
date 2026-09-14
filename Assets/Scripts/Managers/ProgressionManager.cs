@@ -34,6 +34,7 @@ namespace ElectronicsRepairTycoon.Managers
         private Dictionary<string, int> contractProgress = new Dictionary<string, int>();
         private Dictionary<string, float> contractRemainingSeconds = new Dictionary<string, float>();
         private readonly List<string> contractIterationBuffer = new List<string>();
+        private readonly List<ClientSegmentDef> clientSegmentBuffer = new List<ClientSegmentDef>();
 
         public event Action OnProgressionChanged;
         public event Action OnRoomsChanged;
@@ -706,9 +707,15 @@ namespace ElectronicsRepairTycoon.Managers
 
         private List<ClientSegmentDef> GetUnlockedClientSegments()
         {
-            if (content == null) return new List<ClientSegmentDef>();
+            if (content == null) return clientSegmentBuffer;
             float rep = MoneyManager.Instance != null ? MoneyManager.Instance.Reputation : 0;
-            return content.clientSegments.Where(s => rep >= s.reputationRequired).ToList();
+            clientSegmentBuffer.Clear();
+            foreach (var s in content.clientSegments)
+            {
+                if (s != null && rep >= s.reputationRequired)
+                    clientSegmentBuffer.Add(s);
+            }
+            return clientSegmentBuffer;
         }
 
         public ClientSegmentDef GetRandomClientSegment()
@@ -914,6 +921,7 @@ namespace ElectronicsRepairTycoon.Managers
         private static void ApplyTechnicianLevelUp(EmployeeData emp, EmployeeRoleDefBase roleDef)
         {
             var def = (TechnicianRoleDef)roleDef;
+            emp.level += 1;
             emp.speedMultiplier += def.levelUpSpeedStep;
             emp.qualityBonus += def.levelUpQualityStep;
             emp.dailyWage += def.levelUpWageIncrease;
@@ -922,6 +930,7 @@ namespace ElectronicsRepairTycoon.Managers
         private static void ApplyCashierLevelUp(EmployeeData emp, EmployeeRoleDefBase roleDef)
         {
             var def = (CashierRoleDef)roleDef;
+            emp.level += 1;
             emp.speedMultiplier += def.levelUpIntakeStep;
             emp.dailyWage += def.levelUpWageIncrease;
         }
