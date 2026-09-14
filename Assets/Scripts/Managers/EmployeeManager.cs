@@ -121,6 +121,23 @@ namespace ElectronicsRepairTycoon.Managers
         public void EnsureAllHiredEmployeesAssigned()
         {
             if (hiredEmployees == null) return;
+
+            // B3 fix: first clean up benches with orphan assignedEmployeeId (employee not in hiredEmployees).
+            // This prevents benches from staying "occupied" by an employee that doesn't exist.
+            var benches = Buildings.Building.ActiveBuildings;
+            foreach (var bench in benches)
+            {
+                if (bench == null || !bench.IsUnlocked || string.IsNullOrEmpty(bench.AssignedEmployeeId)) continue;
+                if (bench.AssignedEmployeeId == FreeAgentId) continue; // free_agent is special
+
+                bool hasEmployee = hiredEmployees.Exists(e => e != null && e.id == bench.AssignedEmployeeId);
+                if (!hasEmployee)
+                {
+                    Debug.LogWarning($"[B3] EnsureAllHiredEmployeesAssigned: bench {bench.BuildingId} had orphan assignedEmployeeId '{bench.AssignedEmployeeId}' — clearing.");
+                    bench.SetAssignedEmployee(null);
+                }
+            }
+
             foreach (var emp in hiredEmployees)
             {
                 if (emp == null || emp.roleType != EmployeeRoleType.Technician) continue;

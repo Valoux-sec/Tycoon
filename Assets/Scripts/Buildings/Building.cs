@@ -46,6 +46,9 @@ namespace ElectronicsRepairTycoon.Buildings
         public static event Action<Building> OnAnyRepairCompleted;
         public static event Action<Building> OnAnyRepairStarted;
 
+        /// <summary>Fired when a repair checkout completes with the net payout and reputation reward.</summary>
+        public static event Action<Building, double, float> OnRepairPaid; // building, netPayout, reputationReward
+
         public bool IsUnlocked => isUnlocked;
         public RepairJob ActiveJob => activeJob;
         public RepairJob CompletedJob => completedJob;
@@ -326,6 +329,7 @@ namespace ElectronicsRepairTycoon.Buildings
             // Notify visual effects now that the money is actually collected
             OnAnyRepairCompleted?.Invoke(this);
             OnRepairCompleted?.Invoke(this);
+            OnRepairPaid?.Invoke(this, netPayout, reputationReward);
         }
 
         /// <summary>
@@ -545,7 +549,24 @@ namespace ElectronicsRepairTycoon.Buildings
             if (state != null)
             {
                 isUnlocked = state.isUnlocked;
-                assignedEmployeeId = state.assignedEmployeeId;
+
+                // B3 fix: don't restore assignedEmployeeId if the employee doesn't exist in the save.
+                // The EmployeeManager.LoadState runs before Buildings (order 30 vs 20), so hiredEmployees
+                // will be populated. Validate against the save's hiredEmployees to avoid orphan benches.
+                if (!string.IsNullOrEmpty(state.assignedEmployeeId))
+                {
+                    bool employeeExists = saveData.hiredEmployees != null &&
+                        saveData.hiredEmployees.Exists(e => e != null && e.employeeId == state.assignedEmployeeId);
+                    if (employeeExists)
+                    {
+                        assignedEmployeeId = state.assignedEmployeeId;
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[B3] Building {BuildingId}: saved assignedEmployeeId '{state.assignedEmployeeId}' not found in hiredEmployees — clearing to avoid orphan bench.");
+                        assignedEmployeeId = null;
+                    }
+                }
                 if (GetComponent<PersistentWorkbenchVisual>() == null)
                 {
                     if (state.hasSavedPosition)

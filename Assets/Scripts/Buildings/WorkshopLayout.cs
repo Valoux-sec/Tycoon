@@ -30,6 +30,7 @@ namespace ElectronicsRepairTycoon.Buildings
         private readonly HashSet<int> occupiedSeats = new HashSet<int>();
         private readonly HashSet<int> occupiedQueue = new HashSet<int>();
         private readonly Dictionary<string, Transform> workbenchWorkPoints = new Dictionary<string, Transform>();
+        private readonly Dictionary<string, Transform> workbenchWorkPointNegativeCache = new Dictionary<string, Transform>(); // cache for failed lookups
 
         private bool queueInitialized;
 
@@ -232,14 +233,22 @@ namespace ElectronicsRepairTycoon.Buildings
                 workbenchWorkPoints.Remove(benchId);
             }
 
+            // If we already know this benchId has no work point, don't allocate/lookup again
+            if (workbenchWorkPointNegativeCache.ContainsKey(benchId))
+                return null;
+
             var point = transform.Find($"BenchWorkPoint_{benchId}");
             if (point == null && benchId == "bench_1")
                 point = repairBenchPoint;
             if (point != null && point.gameObject.activeInHierarchy)
+            {
                 workbenchWorkPoints[benchId] = point;
-            else
-                point = null;
-            return point;
+                return point;
+            }
+
+            // Cache the failure to avoid repeated allocations
+            workbenchWorkPointNegativeCache[benchId] = null;
+            return null;
         }
 
         public void RegisterWorkbenchWorkPoint(string benchId, Transform point)

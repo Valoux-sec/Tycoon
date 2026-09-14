@@ -814,6 +814,64 @@ namespace ElectronicsRepairTycoon.Managers
             return content?.contracts.Find(c => c.id == id);
         }
 
+        /// <summary>Returns true if the contract has been completed by the player.</summary>
+        public bool IsContractCompleted(string contractId)
+        {
+            return completedContractIds.Contains(contractId);
+        }
+
+        /// <summary>Returns true if the contract is currently active.</summary>
+        public bool IsContractActive(string contractId)
+        {
+            return activeContractIds.Contains(contractId);
+        }
+
+        /// <summary>Gets the remaining time for an active contract. Returns false if contract is not active.</summary>
+        public bool GetContractRemainingTime(string contractId, out float remaining)
+        {
+            if (contractRemainingSeconds.TryGetValue(contractId, out remaining))
+                return true;
+            remaining = 0f;
+            return false;
+        }
+
+        /// <summary>Checks if a contract can be started (prerequisites met, not already active/completed, enough reputation).</summary>
+        public bool CanStartContract(string contractId)
+        {
+            var def = FindContract(contractId);
+            if (def == null) return false;
+            if (IsContractActive(contractId) || IsContractCompleted(contractId)) return false;
+            if (MoneyManager.Instance != null && MoneyManager.Instance.Reputation < def.reputationRequired) return false;
+            if (!AreContractPrerequisitesMet(this, def)) return false;
+            return true;
+        }
+
+        /// <summary>Activates a contract: adds to active list, starts timer, resets progress.</summary>
+        public bool StartContract(string contractId)
+        {
+            var def = FindContract(contractId);
+            if (def == null) return false;
+            if (!CanStartContract(contractId)) return false;
+            if (MoneyManager.Instance == null) return false;
+
+            activeContractIds.Add(contractId);
+            contractProgress[contractId] = 0;
+            contractRemainingSeconds[contractId] = def.timeLimitSeconds;
+            Debug.Log($"[Contract] Started: {def.title} (time limit: {def.timeLimitSeconds}s, required repairs: {def.requiredRepairs})");
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        private static bool AreContractPrerequisitesMet(ProgressionManager pm, ContractDef contract)
+        {
+            if (contract.requiredUpgradeIds == null) return true;
+            foreach (var requiredId in contract.requiredUpgradeIds)
+            {
+                if (!pm.IsPurchased(requiredId)) return false;
+            }
+            return true;
+        }
+
         #endregion
 
         #region Research
@@ -1267,9 +1325,18 @@ namespace ElectronicsRepairTycoon.Managers
                 roomPurchasedItemIds[roomState.roomId] = new HashSet<string>(roomState.purchasedItemIds ?? new List<string>());
             }
             workbenchLevels = new Dictionary<string, int>();
+            var validBenchIds = new HashSet<string>();
+            if (content?.workbenchSlots != null)
+            {
+                foreach (var slot in content.workbenchSlots)
+                {
+                    if (slot != null && !string.IsNullOrEmpty(slot.id))
+                        validBenchIds.Add(slot.id);
+                }
+            }
             foreach (var ws in saveData.workbenchLevels ?? new List<WorkbenchSaveState>())
             {
-                if (ws != null && !string.IsNullOrEmpty(ws.benchId))
+                if (ws != null && !string.IsNullOrEmpty(ws.benchId) && validBenchIds.Contains(ws.benchId))
                     workbenchLevels[ws.benchId] = ws.level;
             }
 

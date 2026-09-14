@@ -47,6 +47,8 @@ namespace ElectronicsRepairTycoon.Systems
 
         private readonly List<IntakeProcess> activeIntakes = new List<IntakeProcess>();
         private readonly List<CheckoutProcess> activeCheckouts = new List<CheckoutProcess>();
+        private readonly HashSet<string> employeesInIntake = new HashSet<string>();
+        private readonly HashSet<string> employeesInCheckout = new HashSet<string>();
         private readonly List<EmployeeData> idleEmployeeBuffer = new List<EmployeeData>();
         private readonly List<Customer> intakeCandidateBuffer = new List<Customer>();
         private readonly List<Customer> checkoutCandidateBuffer = new List<Customer>();
@@ -95,14 +97,14 @@ namespace ElectronicsRepairTycoon.Systems
         public bool IsEmployeeInIntake(string employeeId)
         {
             if (string.IsNullOrEmpty(employeeId)) return false;
-            return activeIntakes.Exists(p => p.employeeId == employeeId);
+            return employeesInIntake.Contains(employeeId);
         }
 
         /// <summary>True when the given employee is currently collecting a payment (checkout).</summary>
         public bool IsEmployeeInCheckout(string employeeId)
         {
             if (string.IsNullOrEmpty(employeeId)) return false;
-            return activeCheckouts.Exists(p => p.employeeId == employeeId);
+            return employeesInCheckout.Contains(employeeId);
         }
 
         /// <summary>True when the given employee is busy with either intake or checkout.</summary>
@@ -244,6 +246,7 @@ namespace ElectronicsRepairTycoon.Systems
             float duration = GetReceptionDuration(baseIntakeDuration, employee);
             customer.isInIntake = true;
             activeIntakes.Add(new IntakeProcess { customerId = customer.id, employeeId = employee.id, remaining = duration, total = duration });
+            employeesInIntake.Add(employee.id);
             Debug.Log($"[Dbg][Cashier] Intake started for {customer.customerName} ({customer.id}) by {employee.employeeName} ({employee.id}), duration {duration:F1}s");
         }
 
@@ -257,6 +260,7 @@ namespace ElectronicsRepairTycoon.Systems
                 if (proc.remaining <= 0f)
                 {
                     activeIntakes.RemoveAt(i);
+                    employeesInIntake.Remove(proc.employeeId);
                     CompleteIntake(proc);
                 }
             }
@@ -316,6 +320,7 @@ namespace ElectronicsRepairTycoon.Systems
         {
             float duration = GetReceptionDuration(baseCheckoutDuration, employee);
             activeCheckouts.Add(new CheckoutProcess { customerId = customer.id, employeeId = employee.id, bench = bench, remaining = duration, total = duration });
+            employeesInCheckout.Add(employee.id);
             Debug.Log($"[Dbg][Cashier] Checkout started for {customer.customerName} ({customer.id}) by {employee.employeeName} ({employee.id}), duration {duration:F1}s");
         }
 
@@ -334,6 +339,7 @@ namespace ElectronicsRepairTycoon.Systems
                 if (proc.remaining <= 0f)
                 {
                     activeCheckouts.RemoveAt(i);
+                    employeesInCheckout.Remove(proc.employeeId);
                     FinishCheckout(proc);
                 }
             }
