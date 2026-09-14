@@ -16,6 +16,7 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         private Canvas canvas;
         private GameObject panel;
         private RectTransform panelRect;
+        private CanvasScaler cachedCanvasScaler;
         private Vector2Int lastScreenSize;
         private Rect lastSafeArea;
         private float lastScaleFactor;
@@ -423,13 +424,12 @@ namespace ElectronicsRepairTycoon.UI.Inspection
         {
             if (canvas == null || panelRect == null) return;
 
-            var scaler = canvas.GetComponent<CanvasScaler>();
-            if (scaler != null)
+            if (cachedCanvasScaler != null)
             {
-                scaler.referenceResolution = Screen.width < Screen.height
+                cachedCanvasScaler.referenceResolution = Screen.width < Screen.height
                     ? new Vector2(1080f, 1920f)
                     : new Vector2(1920f, 1080f);
-                scaler.matchWidthOrHeight = 0.5f;
+                cachedCanvasScaler.matchWidthOrHeight = 0.5f;
             }
 
             float scale = canvas.scaleFactor;
@@ -465,16 +465,17 @@ namespace ElectronicsRepairTycoon.UI.Inspection
                     && existingCanvas.transform.lossyScale.sqrMagnitude > 0.0001f)
                 {
                     canvas = existingCanvas;
+                    cachedCanvasScaler = existingCanvas.GetComponent<CanvasScaler>();
                     return;
                 }
             }
             var canvasObject = new GameObject("RoomCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvas = canvasObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080f, 1920f);
-            scaler.matchWidthOrHeight = 0.5f;
+            cachedCanvasScaler = canvasObject.GetComponent<CanvasScaler>();
+            cachedCanvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            cachedCanvasScaler.referenceResolution = new Vector2(1080f, 1920f);
+            cachedCanvasScaler.matchWidthOrHeight = 0.5f;
             canvasObject.transform.SetParent(transform);
         }
 
