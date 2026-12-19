@@ -1,0 +1,117 @@
+# Electronics Repair Tycoon — Portage Godot 4
+
+Portage complet et autonome du projet Unity **Electronics Repair Tycoon** sous **Godot 4.8**.
+Le projet Unity d'origine n'est pas modifié ; tout le jeu Godot vit dans ce dossier `Godot/`.
+
+- 100 % GDScript, aucune ressource Unity réutilisée : la 3D (boutique, rue, véhicules, personnages, établis, mobilier), les shaders et l'interface sont générés par code.
+- Scène principale : `res://scenes/Main.tscn` (script `res://scripts/main.gd`).
+- Interface entièrement en français.
+
+## Lancer le jeu
+
+1. Ouvrir `Godot/project.godot` avec **Godot 4.8** (Forward+).
+2. Appuyer sur **F5** (ou le bouton Lire).
+
+En ligne de commande :
+
+```bash
+godot --path Godot
+```
+
+## Contrôles
+
+| Action | Contrôle |
+| --- | --- |
+| Inspecter une pièce (panneau + zoom caméra) | Clic gauche sur la pièce |
+| Déplacer la caméra | Clic droit glissé, flèches ou touches physiques ZQSD (WASD selon la disposition du clavier) — caméra orthographique isométrique (lacet 45°, plongée 35,26°) |
+| Zoomer | Molette de la souris (zoom 0,10 à 1,50 ; vue par défaut 1,0) |
+| Recentrer / fermer les panneaux | Bouton `VUE ATELIER` ou `Échap` |
+| Ouvrir/fermer les améliorations | Bouton `AMÉLIORATIONS` / `FERMER`, ou `Échap` |
+| Vitesse de simulation | Boutons `×1`, `×2`, `×4` dans la barre supérieure |
+
+Le menu `AMÉLIORATIONS` comporte 7 onglets : **BOUTIQUE**, **ÉTABLIS**, **EMPLOYÉS**, **FORMATION**, **OUTILS**, **CONTRATS**, **SYSTÈME**.
+Comme dans le projet Unity, chaque action se fait en **deux temps** : un premier clic arme l'action (bordure dorée, bouton `CONFIRMER`, barre de confirmation en bas du menu), le second clic sur la ligne ou sur `CONFIRMER` l'exécute ; `ANNULER` ou `Échap` l'annule. Le menu se met à jour sans perdre l'action armée.
+
+## Boucle de jeu
+
+Clients → accueil (intake) → réparation sur établi → caisse (checkout) → paiement.
+Sans employé, le gérant gratuit (`free_agent`) tient seul l'accueil, la réparation et l'encaissement. Le premier technicien embauché le remplace sur l'établi ; sans caissier, les techniciens gèrent eux-mêmes l'accueil et la caisse.
+
+Contenu porté depuis Unity :
+
+- 7 niveaux de boutique (Garage → Siège Social), 3 niveaux de caisse, 3 rôles de caissiers, 4 rôles de techniciens avec promotions et niveaux ;
+- 12 emplacements d'établis (6 dans l'atelier principal, 2 à 6 dans la Réserve, 7 à 10 au Laboratoire, 11 et 12 en Salle premium) et 6 paliers d'établis ;
+- 11 pièces : atelier principal, Réserve, Accueil, Laboratoire, Bureau, Salle premium, Salle de pause, Salle d'exposition, Parking partie 1 et 2, Zone de livraison, avec aménagements achetables et bonus ;
+- 9 formations, 9 outils, 6 machines, 8 recherches, 8 contrats, 9 appareils, 8 segments de clientèle ;
+- **commandes express** (inspiration Lumber Inc / Prison Empire Tycoon) : 2 emplacements de commandes chronométrées (le 2e s'ouvre avec le Bureau), recharge, superviseur de commandes (5 000 €, +10 % et relance immédiate des commandes livrées ou expirées) ;
+- objectifs périodiques, avis clients, garanties, événements marché, bouche-à-oreille, salaires et faillite d'employé, revenus hors ligne ;
+- heure du jour (Jour / Crépuscule / Nuit) et météo **cumulable** (Pluie, Brouillard, Orage avec éclairs) ;
+- sauvegarde JSON avec fichier de secours `.bak`.
+
+L'interface affiche aussi les avis, l'objectif en cours, la satisfaction, la qualité, la note moyenne et les notifications (toasts en bas à gauche).
+
+## Sauvegarde
+
+- Fichier : `user://savegame.json` (sous Windows : `%APPDATA%\Godot\app_userdata\Electronics Repair Tycoon\savegame.json`).
+- Écriture atomique via `savegame.json.tmp` puis renommage ; l'ancienne sauvegarde est copiée en `savegame.json.bak` et sert de repli si le fichier principal est illisible.
+- Autosave toutes les 30 secondes, après chaque action de menu ou de panneau de pièce, et à la fermeture de la fenêtre.
+- Progression hors ligne calculée au chargement (plafonnée à 4 h, ignorée sous 30 s).
+- Les sauvegardes Unity (`savegame.json` de `persistentDataPath`) ne sont **pas** compatibles : le format Godot est versionné (`godot_port: true`, `save_version: 1`).
+- `SYSTÈME → Nouvelle partie` supprime `savegame.json`, `.bak` et `.tmp` après confirmation, puis réinitialise le monde et l'interface.
+
+## Architecture
+
+| Fichier | Rôle |
+| --- | --- |
+| `scripts/content.gd` (`GameContent`) | Toutes les données de progression, points du monde, helpers de positions. |
+| `scripts/game.gd` (`TycoonGame`) | Simulation complète : économie, clients, file, intake/checkout, établis, personnel, pièces, formations, contrats, opérations, météo/heure, menu à onglets, sauvegarde. |
+| `scripts/shop_world.gd` (`ShopWorld`) | Monde 3D procédural : boutique, pièces, rue, trafic, piétons, personnages, établis, caméra orthographique isométrique, météo et éclairage. |
+| `scripts/prop_factory.gd` (`PropFactory`) | Fabrique de maillages et matériaux (primitives, appareils, mobilier, labels 3D). |
+| `scripts/character_visual.gd` (`CharacterVisual`) | Personnages chibi procéduraux : gérant (polo orange, casquette, badge), techniciens (gilet réfléchissant, casque de chantier, ceinture à outils), caissiers (tablier vert, casque micro), clients et piétons variés (coiffures, chapeaux, lunettes, barbe, sacs, casques audio, jupes, sweats) ; visages expressifs (yeux avec reflets, clignement, sourcils, nez, sourire, joues) et donut de progression. |
+| `scripts/bench_visual.gd` (`BenchVisual`) | Établi procédural (palier, appareil, lampe et voyant d'état). |
+| `scripts/hud.gd` (`GameHUD`) | Barre supérieure, carte objectif, aide, panneau de pièce, menu à 7 onglets avec confirmation en deux temps, toasts. |
+| `scripts/main.gd` | Assemblage simulation + monde + HUD, boucle `game.tick`, autosave et fermeture. |
+| `shaders/donut.gdshader` | Donut radial de progression (espace monde, sans icône centrale). |
+| `tests/smoke_test.gd` | Test de fumée headless (simulation, sauvegarde, progression, commandes express, monde et HUD). |
+| `tools/capture_screens.gd` | Outil de captures d'écran réelles (Vulkan, 1280×720, 41 vues : ambiances, menus, galerie de personnages, boutique complète, Laboratoire et Salle premium) avec sauvegardes isolées. |
+| `ANALYSE_BASE_REFERENTIELLE.md` | Analyse des APK de référence (Prison Empire Tycoon, Lumber Inc) et transposition au portage Godot. |
+
+Le monde 3D et la simulation sont découplés : `TycoonGame.world_attached` permet de faire tourner la simulation seule (tests) ou de conditionner les timers aux déplacements réels des personnages (jeu). Les entrées/sorties de clients et les déplacements du personnel sont gérés dans `ShopWorld`, qui pilote `worker_at_counter` et `bench_present`.
+
+## Tests et vérifications
+
+```bash
+# Import / vérification des scripts
+godot --headless --path Godot --import
+
+# Test de fumée complet (156 vérifications = 133 de base + 15 commandes express + 8 caméra/personnages/placement ; sortie 0 si tout passe)
+godot --headless --path Godot --script res://tests/smoke_test.gd
+
+# Démarrage réel de la scène principale (sans fenêtre)
+godot --headless --path Godot --quit-after 20
+```
+
+Le test de fumée couvre : la simulation pure (3 réparations, économie, XP, réputation, avis), la sauvegarde/chargement (dont repli `.bak` sur sauvegarde corrompue, progression hors ligne et commandes express), la progression (boutique, pièces, équipements, établis, embauche, formation, outil, contrat, commandes express, météo/heure), le monde 3D et le HUD (construction des pièces, chaises, panneau de pièce, déblocage, achat, 7 onglets, confirmation en deux temps, météo/heure, toast, nouvelle partie), ainsi que la caméra orthographique isométrique (projection, axe, bornes de zoom min/max), la complétude des personnages chibi (client, puis chaque style : gérant, technicien H/F, caissier, client, piéton — rig, tête, membres, yeux), et le placement des établis 7 à 12 et du mobilier du Laboratoire et de la Salle premium (dans les murs, établis espacés, aucun chevauchement mobilier/établi).
+
+Le rendu a aussi été contrôlé par captures d'écran réelles (Vulkan Forward+, 1280×720) avec `tools/capture_screens.gd` : **41 vues** (ambiances et météo en vue isométrique, gros plans, panneau de pièce, 6 onglets du menu (sur 7), galerie studio de 20 personnages dont 5 gros plans, boutique complète aménagée avec personnel et clients, **Laboratoire et Salle premium avec les établis repositionnés** — 4 vues sans HUD et 2 panneaux de pièce —, crépuscule et nuit pluvieuse), conservées dans `../base référentielle/_extraits/electro_fix/isometrique/` ; les 6 vues avant/après précédentes restent dans `electro_fix/{avant,apres}/`.
+
+```bash
+# Captures réelles sans toucher aux sauvegardes (isolation APPDATA)
+export APPDATA='C:\Users\valou\AppData\Local\Temp\godot_capture_appdata'
+godot --path Godot --rendering-driver vulkan --resolution 1280x720 \
+  --script res://tools/capture_screens.gd -- "C:/chemin/sortie"
+```
+
+## Outils APK et inspiration des assets
+
+Les outils de test APK (apktool, jadx, aapt2, adb, émulateur + AVD `tycoon_api30`, scrcpy, UnityPy) et les extraits de référence sont décrits dans `../base référentielle/_extraits/LISEZ-MOI.md`. L'émulateur est installé mais ne démarre pas sur ce PC tant que la virtualisation (VT-x) reste désactivée dans le BIOS.
+
+Dernières améliorations inspirées des assets : **caméra orthographique isométrique** (lacet 45°, plongée 35,26°) et **personnages entièrement revus en style chibi** (visages expressifs, coiffures, tenues et accessoires par rôle, clients et piétons variés) ; **Laboratoire et Salle premium** avec établis repositionnés et espacés, « Zone propre », « Établi premium » et « Microscope professionnel » rendus visibles ; enseigne compacte bleu nuit/orange/ampoules dorées surépaulée pour ne plus masquer le comptoir, plaques de pièces et cadenas dorés pour les pièces verrouillées, tapis d'entrée, fontaine à eau, bandes de sécurité des parkings, pictogrammes dans la barre supérieure (pièce, étoile, clients, niveau).
+
+## Choix et limites connus
+
+- **3D procédurale** : les modèles Unity (FBX/prefabs) ne sont pas repris ; les personnages, véhicules, meubles et appareils sont construits avec des primitives Godot. La direction artistique s'inspire des APK de référence (voir `ANALYSE_BASE_REFERENTIELLE.md`) : caméra orthographique isométrique (lacet 45°, plongée 35,26°), personnages chibi, palette claire et saturée, sapins en cônes, UI bleu nuit à boutons arrondis et accent orange.
+- **Coupe isométrique** : la boutique n'a pas de toit ; la pluie (particules) reste visible au-dessus des pièces, y compris dans la zone découverte de l'atelier.
+- **Sauvegarde non rétrocompatible** avec les fichiers Unity ; le portage utilise son propre format et son propre fichier `user://savegame.json`.
+- **Équilibrage** : les valeurs (coûts, durées, bonus, contenus) sont portées de `ProgressionContent.cs` et des managers Unity ; les tests de fumée vérifient la cohérence de la boucle, pas l'équilibrage fin sur plusieurs heures de jeu.
+- Aucun asset audio n'a été ajouté (le projet Unity n'en utilisait pas dans les scripts portés).

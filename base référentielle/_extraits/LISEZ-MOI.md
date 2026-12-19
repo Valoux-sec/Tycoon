@@ -1,0 +1,126 @@
+# Extraits de référence et outils de test APK
+
+Ce dossier rassemble les **références visuelles** extraites des APK de `base référentielle/`
+et les **captures d'écran réelles** du jeu Godot (`Electro Fix`). Ces images servent
+uniquement d'inspiration : **aucun asset des APK n'est copié dans `Godot/`**, dont les
+visuels restent 100 % procéduraux (GDScript).
+
+## Contenu
+
+| Chemin | Contenu |
+| --- | --- |
+| `prison_empire/contact.jpg` | Planche des principales textures de Prison Empire Tycoon (scènes 3D, personnages, bâtiments). |
+| `prison_empire/ui_contact.jpg` | Planche des icônes d'interface (61 sprites). |
+| `prison_empire/ui/` | Les 61 icônes d'interface extraites (PNG transparents). |
+| `prison_empire/icone.png` | Icône d'application Android. |
+| `lumber_inc/contact.png` | Planche des textures de Lumber Inc (XAPK). |
+| `lumber_inc/icone.png` | Icône d'application (style isométrique cyan/bleu, machine orange). |
+| `electro_fix/avant/` | Captures Godot 1280×720 **avant** les améliorations inspirées des assets (6 vues, historique). |
+| `electro_fix/apres/` | Captures Godot 1280×720 **après** ces améliorations (6 vues, historique). |
+| `electro_fix/isometrique/` | **41 captures Godot 1280×720** de la version actuelle : vue isométrique orthographique, ambiances et météo, menus, galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), panneaux de pièces, **Laboratoire et Salle premium avec les établis repositionnés** (4 vues sans HUD + 2 panneaux de pièce). |
+| `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste). |
+
+### Ce qui a été retenu des références
+
+- **Prison Empire Tycoon** : scènes 3D low-poly isométriques très lisibles, ouvriers
+  chibi (casque, gilet, outils), boutons « candy » bleu nuit / orange / or, HUD chargé
+  en pictogrammes, grandes enseignes de bâtiment.
+- **Lumber Inc** : couleurs cyan/bleu saturées, orange industriel, bandes de sécurité
+  jaune et noir, icône d'application nette et contrastée.
+- **Traduction dans Godot** (`Godot/scripts/shop_world.gd`, `hud.gd`, `character_visual.gd`) :
+  caméra **orthographique isométrique** (lacet 45°, plongée 35,26°) façon Lumber Inc ;
+  personnages **chibi** retravaillés (grosse tête expressive, yeux avec reflets et
+  clignement, coiffures, tenues et accessoires variés : gérant en polo orange et
+  casquette, techniciens en gilet haute visibilité et casque de chantier, caissiers
+  en tablier vert et casque micro, clients et piétons avec chapeaux, lunettes, barbe,
+  sacs, casques audio) ; enseigne compacte bleu nuit à cadre blanc, liseré orange et
+  ampoules dorées ; plaques de pièces vissées aux murs ; cadenas dorés et libellés
+  compacts pour les pièces verrouillées ; pictogrammes vectoriels dans la barre
+  supérieure (pièce €, étoile, clients, chevrons de niveau) ; tapis d'entrée bleu
+  nuit/cyan/orange, fontaine à eau, corbeille et bandes de sécurité des parkings.
+
+## Outils installés sur ce poste
+
+Les lanceurs sont dans `C:\Users\valou\bin` (déjà dans le `PATH`), disponibles en
+Git Bash (scripts sans extension) et en `cmd.exe` / PowerShell (fichiers `.cmd`) :
+
+| Commande | Outil | Usage |
+| --- | --- | --- |
+| `apktool` / `apktool.cmd` | apktool 3.0.3 (`C:\tools\android-apktool`) | Décompiler / recompiler les ressources et le manifeste d'un APK. |
+| `jadx` | jadx 1.5.7 (`C:\tools\jadx`) | Décompiler le bytecode Java/Kotlin (utile pour les wrappers et les couches hors Unity). |
+| `aapt2` | Android build-tools 36.1.0 | Lire le manifeste, les permissions, les ressources (`aapt2 dump badging app.apk`). |
+| `adb` | platform-tools | Installer un APK/XAPK, lister les appareils, capturer l'écran. |
+| `emulator` | Émulateur Android 34.2.16 | Lancer l'AVD `tycoon_api30` (Android 11, x86_64, 720×1280). |
+| `sdkmanager`, `avdmanager` | Android cmdline-tools | Gérer les paquets SDK et les AVD. |
+| `scrcpy` | scrcpy 5.1 (`C:\tools\scrcpy`) | Miroir et contrôle d'un appareil ou d'un émulateur Android. |
+| `apk-install` | Script maison | `apk-install fichier.apk` ou `apk-install fichier.xapk` (installe tous les splits avec `adb install-multiple`). |
+| `apk-screenshot` | Script maison | `apk-screenshot sortie.png` (capture via `adb exec-out screencap -p`). |
+| `ffmpeg` | Déjà présent | Enregistrement vidéo, conversion, montage. |
+
+Outils Python (Python 3.13, `C:\Python313`) : **UnityPy 1.25.4**, **Pillow 11.2.1**,
+**pefile**, **capstone**, **minidump**. Scripts d'extraction fournis :
+`outils/{probe_assets,make_contact,list_sprites,extract_sprites}.py`.
+
+## Tester un APK
+
+1. **Émulateur** (nécessite la virtualisation matérielle activée dans le BIOS/UEFI) :
+
+   ```bash
+   emulator -avd tycoon_api30
+   # Dans un autre terminal :
+   adb wait-for-device
+   apk-install "base référentielle/Idle+Lumber+Empire_+Tycoon+Inc_1.13.4_APKPure.xapk"
+   # ou un APK simple :
+   apk-install "base référentielle/prison-empire-tycoon-mod_4.6.1-an1.com.apk"
+   apk-screenshot prison_01.png
+   scrcpy --serial emulator-5554
+   ```
+
+   > **Limite de ce PC** : la virtualisation (VT-x/AMD-V) est désactivée dans le
+   > micrologiciel. L'émulateur ne démarre pas (`Software CPU emulation is not
+   > supported` puis plantage de QEMU en mode TCG). L'AVD et l'image système sont
+   > installés et prêts : activer VT-x dans le BIOS, redémarrer, puis lancer
+   > `emulator -avd tycoon_api30`.
+
+2. **Appareil Android réel** : activer le débogage USB, brancher l'appareil, puis
+   `adb devices`, `apk-install ...`, `scrcpy` et `apk-screenshot ...`.
+
+3. **Sans appareil** : `aapt2 dump badging app.apk` et `apktool d app.apk -o dossier`
+   inspectent le manifeste et les ressources ; `jadx app.apk -d dossier` pour le code.
+
+## Extraire les assets Unity d'un APK
+
+```bash
+OUTILS="base référentielle/_extraits/outils"
+python "$OUTILS/probe_assets.py" app.apk
+python "$OUTILS/make_contact.py" app.apk dossier_sortie 40 128
+python "$OUTILS/extract_sprites.py" app.apk dossier_sortie ".*" 256
+```
+
+Pour un XAPK, extraire l'archive et cibler l'APK de base (les bibliothèques ARM sont
+dans un APK de configuration séparé).
+
+## Captures d'écran du jeu Godot
+
+Outil : `Godot/tools/capture_screens.gd` (Vulkan réel, 1280×720, **41 vues** :
+jour, crépuscule, nuit, pluie, brouillard, orage, gros plans de jeu, panneau Atelier,
+6 onglets du menu (sur 7), galerie studio des 20 personnages (équipe, clients, piétons,
+tous ensemble), 5 gros plans de personnages, boutique complète aménagée (jour,
+grand vue, équipe, caisse, clients en attente, Réserve, parkings), **Laboratoire et
+Salle premium avec les établis repositionnés** (4 vues sans HUD et 2 panneaux de
+pièce), crépuscule et nuit pluvieuse). Il isole les sauvegardes avec `APPDATA` pour
+ne pas toucher aux parties de l'utilisateur. Les 41 captures de la version actuelle
+sont dans `electro_fix/isometrique/`.
+
+```bash
+# Git Bash, depuis la racine du projet. Le dossier de sortie doit être un chemin
+# Windows (C:/...) : Godot sous Windows n'accepte pas les chemins /m/... de MSYS.
+export APPDATA='C:\Users\valou\AppData\Local\Temp\godot_capture_appdata'
+godot --path Godot --rendering-driver vulkan --resolution 1280x720 \
+  --script res://tools/capture_screens.gd -- \
+  "C:/Users/valou/Projets/Tycoon/base référentielle/_extraits/electro_fix/isometrique"
+```
+
+Remplacer `godot` par le chemin de l'exécutable Godot 4.8 si la commande n'est pas
+dans le `PATH`. Les sauvegardes du dossier `APPDATA` isolé peuvent être supprimées
+après les captures.

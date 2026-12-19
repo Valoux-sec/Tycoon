@@ -105,3 +105,12 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+
+# Godot editor cache
+Godot/.godot/
+
+# Freebuff local tooling
+/.freebuff/
+
+# Heavy reference XAPK archive (APK files are already ignored by *.apk above)
+base référentielle/*.xapk
