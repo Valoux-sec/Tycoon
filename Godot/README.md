@@ -5,7 +5,7 @@ Le projet Unity d'origine n'est pas modifié ; tout le jeu Godot vit dans ce dos
 
 - 100 % GDScript, aucune ressource Unity réutilisée : la 3D (boutique, rue, véhicules, personnages, établis, mobilier), les shaders et l'interface sont générés par code.
 - Scène principale : `res://scenes/Main.tscn` (script `res://scripts/main.gd`).
-- Interface entièrement en français.
+- Interface affichée entièrement en français (les identifiants internes des appareils restent en anglais).
 
 ## Lancer le jeu
 
@@ -17,6 +17,18 @@ En ligne de commande :
 ```bash
 godot --path Godot
 ```
+
+## Exécutable Windows
+
+Un exécutable autonome Windows 64 bits (PCK intégrée, environ 100 Mo) est généré dans `Builds/ElectronicsRepairTycoon.exe` à la racine du projet. Ce dossier est ignoré par Git : refaire l'export après un clone. Double-cliquer sur le fichier pour lancer le jeu ; la sauvegarde reste dans `%APPDATA%\Godot\app_userdata\Electronics Repair Tycoon\savegame.json`.
+
+Pour le régénérer avec Godot 4.8 et ses modèles d'export Windows installés (Gestionnaire de modèles d'export de l'éditeur, ou archive officielle `Godot_v4.8-stable_export_templates.tpz`) :
+
+```bash
+godot --headless --path Godot --export-release "Windows Desktop" "C:/chemin/Tycoon/Builds/ElectronicsRepairTycoon.exe"
+```
+
+Le preset `Godot/export_presets.cfg`, versionné dans Git, exclut `tests/` et `tools/` et intègre la PCK dans l'exécutable.
 
 ## Contrôles
 
@@ -40,9 +52,9 @@ Sans employé, le gérant gratuit (`free_agent`) tient seul l'accueil, la répar
 Contenu porté depuis Unity :
 
 - 7 niveaux de boutique (Garage → Siège Social), 3 niveaux de caisse, 3 rôles de caissiers, 4 rôles de techniciens avec promotions et niveaux ;
-- 12 emplacements d'établis (6 dans l'atelier principal, 2 à 6 dans la Réserve, 7 à 10 au Laboratoire, 11 et 12 en Salle premium) et 6 paliers d'établis ;
-- 11 pièces : atelier principal, Réserve, Accueil, Laboratoire, Bureau, Salle premium, Salle de pause, Salle d'exposition, Parking partie 1 et 2, Zone de livraison, avec aménagements achetables et bonus ;
-- 9 formations, 9 outils, 6 machines, 8 recherches, 8 contrats, 9 appareils, 8 segments de clientèle ;
+- 12 emplacements d'établis (1 dans l'atelier principal, 2 à 6 dans la Réserve, 7 à 10 au Laboratoire, 11 et 12 en Salle premium) et 6 paliers d'établis ;
+- 11 pièces : atelier principal, Réserve, Accueil, Laboratoire, Bureau, Salle premium, Salle de pause, Salle d'exposition, Parking partie 1 et 2, Zone de livraison ; les aménagements achetables et leurs niveaux existaient déjà dans Unity, les **effets chiffrés et bonus réels** sont un ajout du portage Godot (libellés alignés sur ces effets) ;
+- 9 formations, 9 outils, 6 machines, 8 recherches, 8 contrats, 9 appareils, 8 segments de clientèle (l'achat de machines et de recherches dans OUTILS est un ajout du portage Godot) ;
 - **commandes express** (inspiration Lumber Inc / Prison Empire Tycoon) : 2 emplacements de commandes chronométrées (le 2e s'ouvre avec le Bureau), recharge, superviseur de commandes (5 000 €, +10 % et relance immédiate des commandes livrées ou expirées) ;
 - objectifs périodiques, avis clients, garanties, événements marché, bouche-à-oreille, salaires et faillite d'employé, revenus hors ligne ;
 - heure du jour (Jour / Crépuscule / Nuit) et météo **cumulable** (Pluie, Brouillard, Orage avec éclairs) ;
@@ -53,11 +65,12 @@ L'interface affiche aussi les avis, l'objectif en cours, la satisfaction, la qua
 ## Sauvegarde
 
 - Fichier : `user://savegame.json` (sous Windows : `%APPDATA%\Godot\app_userdata\Electronics Repair Tycoon\savegame.json`).
-- Écriture atomique via `savegame.json.tmp` puis renommage ; l'ancienne sauvegarde est copiée en `savegame.json.bak` et sert de repli si le fichier principal est illisible.
+- Écriture atomique via `savegame.json.tmp` (relu avant rotation) puis renommage ; l'ancienne sauvegarde saine est copiée en `savegame.json.bak`. Si le fichier principal est illisible ou mal structuré, le jeu se replie sur `.bak` puis sur `.tmp` et réécrit une sauvegarde saine.
 - Autosave toutes les 30 secondes, après chaque action de menu ou de panneau de pièce, et à la fermeture de la fenêtre.
-- Progression hors ligne calculée au chargement (plafonnée à 4 h, ignorée sous 30 s).
+- Progression hors ligne calculée au chargement (plafonnée à 4 h et 120 réparations, ignorée sous 30 s).
 - Les sauvegardes Unity (`savegame.json` de `persistentDataPath`) ne sont **pas** compatibles : le format Godot est versionné (`godot_port: true`, `save_version: 1`).
-- `SYSTÈME → Nouvelle partie` supprime `savegame.json`, `.bak` et `.tmp` après confirmation, puis réinitialise le monde et l'interface.
+- `SYSTÈME → Nouvelle partie` supprime `savegame.json`, `.bak`, `.bak.tmp` et `.tmp` après confirmation, puis réinitialise le monde et l'interface.
+- Au chargement : sauvegarde imbriquée mal typée refusée (repli sur `.bak`), niveaux et compteurs bornés, niveau du joueur recalculé depuis l'XP, réparations orphelines ou en double nettoyées ; un `.tmp` valide est restauré et un `.bak` invalide est retiré.
 
 ## Architecture
 
@@ -73,7 +86,7 @@ L'interface affiche aussi les avis, l'objectif en cours, la satisfaction, la qua
 | `scripts/main.gd` | Assemblage simulation + monde + HUD, boucle `game.tick`, autosave et fermeture. |
 | `shaders/donut.gdshader` | Donut radial de progression (espace monde, sans icône centrale). |
 | `tests/smoke_test.gd` | Test de fumée headless (simulation, sauvegarde, progression, commandes express, monde et HUD). |
-| `tools/capture_screens.gd` | Outil de captures d'écran réelles (Vulkan, 1280×720, 41 vues : ambiances, menus, galerie de personnages, boutique complète, Laboratoire et Salle premium) avec sauvegardes isolées. |
+| `tools/capture_screens.gd` | Outil de captures d'écran réelles (Vulkan, 1280×720, 62 vues : ambiances, 7 onglets du menu (haut, milieu et bas pour OUTILS) et confirmation armée, galerie de personnages, boutique complète, 11 panneaux de pièce dont pièce verrouillée, notifications, Laboratoire et Salle premium, menus en état complet) ; sauvegarde dédiée `user://capture_save.json` et APPDATA isolé. |
 | `ANALYSE_BASE_REFERENTIELLE.md` | Analyse des APK de référence (Prison Empire Tycoon, Lumber Inc) et transposition au portage Godot. |
 
 Le monde 3D et la simulation sont découplés : `TycoonGame.world_attached` permet de faire tourner la simulation seule (tests) ou de conditionner les timers aux déplacements réels des personnages (jeu). Les entrées/sorties de clients et les déplacements du personnel sont gérés dans `ShopWorld`, qui pilote `worker_at_counter` et `bench_present`.
@@ -84,22 +97,24 @@ Le monde 3D et la simulation sont découplés : `TycoonGame.world_attached` perm
 # Import / vérification des scripts
 godot --headless --path Godot --import
 
-# Test de fumée complet (156 vérifications = 133 de base + 15 commandes express + 8 caméra/personnages/placement ; sortie 0 si tout passe)
+# Test de fumée complet (186 vérifications = 133 de base + 15 commandes express + 8 caméra/personnages/placement + 18 audit 1 + 12 audit 2 : sauvegarde réelle inchangée, sauvegarde imbriquée mal typée, niveau recalculé, promotion sans perte de gains, hors ligne 20 s/45 s/plafond 120, établi en attente de caisse non réécrit, express plafonné et relancé par le superviseur, armement des achats de pièce ; sortie 0 si tout passe)
+# Il utilise son propre fichier user://savegame_test.json : la sauvegarde réelle du joueur n'est jamais modifiée (vérifié par empreinte avant/après).
 godot --headless --path Godot --script res://tests/smoke_test.gd
 
 # Démarrage réel de la scène principale (sans fenêtre)
 godot --headless --path Godot --quit-after 20
 ```
 
-Le test de fumée couvre : la simulation pure (3 réparations, économie, XP, réputation, avis), la sauvegarde/chargement (dont repli `.bak` sur sauvegarde corrompue, progression hors ligne et commandes express), la progression (boutique, pièces, équipements, établis, embauche, formation, outil, contrat, commandes express, météo/heure), le monde 3D et le HUD (construction des pièces, chaises, panneau de pièce, déblocage, achat, 7 onglets, confirmation en deux temps, météo/heure, toast, nouvelle partie), ainsi que la caméra orthographique isométrique (projection, axe, bornes de zoom min/max), la complétude des personnages chibi (client, puis chaque style : gérant, technicien H/F, caissier, client, piéton — rig, tête, membres, yeux), et le placement des établis 7 à 12 et du mobilier du Laboratoire et de la Salle premium (dans les murs, établis espacés, aucun chevauchement mobilier/établi).
+Le test de fumée couvre : la simulation pure (3 réparations, économie, XP, réputation, avis), la sauvegarde/chargement (dont repli `.bak` sur sauvegarde corrompue, progression hors ligne et commandes express), la progression (boutique, pièces, équipements, établis, embauche, formation, outil, contrat, commandes express, météo/heure), le monde 3D et le HUD (construction des pièces, chaises, panneau de pièce, déblocage, achat, 7 onglets, confirmation en deux temps, météo/heure, toast, nouvelle partie), ainsi que la caméra orthographique isométrique (projection, axe, bornes de zoom min/max), la complétude des personnages chibi (client, puis chaque style : gérant, technicien H/F, caissier, client, piéton — rig, tête, membres, yeux), le placement des établis 7 à 12 et du mobilier du Laboratoire et de la Salle premium (dans les murs, établis espacés, aucun chevauchement mobilier/établi), le maintien du `.bak` après un repli, la garantie déclenchée par un avis très bas, la libération de la réparation d'un technicien licencié, le bonus téléphone des caissiers, le besoin express maximal de 10 et l'orientation du gérant vers son établi.
 
-Le rendu a aussi été contrôlé par captures d'écran réelles (Vulkan Forward+, 1280×720) avec `tools/capture_screens.gd` : **41 vues** (ambiances et météo en vue isométrique, gros plans, panneau de pièce, 6 onglets du menu (sur 7), galerie studio de 20 personnages dont 5 gros plans, boutique complète aménagée avec personnel et clients, **Laboratoire et Salle premium avec les établis repositionnés** — 4 vues sans HUD et 2 panneaux de pièce —, crépuscule et nuit pluvieuse), conservées dans `../base référentielle/_extraits/electro_fix/isometrique/` ; les 6 vues avant/après précédentes restent dans `electro_fix/{avant,apres}/`.
+Le rendu a aussi été contrôlé par captures d'écran réelles (Vulkan Forward+, 1280×720) avec `tools/capture_screens.gd` : **62 vues** (ambiances et météo en vue isométrique, gros plans, **7 onglets du menu** (OUTILS en haut, au milieu pour les machines, et en bas) et état armé avec barre `CONFIRMER`, galerie studio de 20 personnages dont 5 gros plans, boutique complète aménagée avec personnel et clients, **les 11 panneaux de pièce** dont le panneau verrouillé, notifications (toasts), **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet : boutique, établis, employés, formation, contrats et bas de SYSTÈME — 4 vues sans HUD et 2 panneaux de pièce —, crépuscule et nuit pluvieuse), conservées dans `../base référentielle/_extraits/electro_fix/isometrique/` ; les 6 vues avant/après précédentes restent dans `electro_fix/{avant,apres}/`.
 
 ```bash
-# Captures réelles sans toucher aux sauvegardes (isolation APPDATA)
+# Captures réelles sans toucher aux sauvegardes : fichier dédié user://capture_save.json + APPDATA isolé
 export APPDATA='C:\Users\valou\AppData\Local\Temp\godot_capture_appdata'
 godot --path Godot --rendering-driver vulkan --resolution 1280x720 \
   --script res://tools/capture_screens.gd -- "C:/chemin/sortie"
+# L'outil échoue (sortie 1) si une étape de préparation (déblocage, achat, embauche) ou une capture échoue.
 ```
 
 ## Outils APK et inspiration des assets
@@ -113,5 +128,12 @@ Dernières améliorations inspirées des assets : **caméra orthographique isom�
 - **3D procédurale** : les modèles Unity (FBX/prefabs) ne sont pas repris ; les personnages, véhicules, meubles et appareils sont construits avec des primitives Godot. La direction artistique s'inspire des APK de référence (voir `ANALYSE_BASE_REFERENTIELLE.md`) : caméra orthographique isométrique (lacet 45°, plongée 35,26°), personnages chibi, palette claire et saturée, sapins en cônes, UI bleu nuit à boutons arrondis et accent orange.
 - **Coupe isométrique** : la boutique n'a pas de toit ; la pluie (particules) reste visible au-dessus des pièces, y compris dans la zone découverte de l'atelier.
 - **Sauvegarde non rétrocompatible** avec les fichiers Unity ; le portage utilise son propre format et son propre fichier `user://savegame.json`.
+- **Déplacements des employés** : lors d'un changement d'établi (embauche, licenciement), le personnage marche en ligne droite et peut traverser un mur de pièce ; les clients passent par la porte.
+- **Libellés 3D** : les libellés flottants (étape de travail, ACCUEIL) ignorent le test de profondeur pour rester lisibles et peuvent passer devant un mur ou un personnage.
+- **Outils de test** : l'onglet SYSTÈME expose « Plein d'argent » et « Pleine réputation » pour faciliter les essais.
+- **Achats de pièce** : le déblocage d'une pièce et l'achat d'une installation se font aussi en deux temps (premier clic = `CONFIRMER`, comme dans le menu).
+- **Repères 3D** : les anneaux de progression ignorent le test de profondeur ; les libellés des pièces verrouillées peuvent être coupés en haut du viewport ; en gros plan sur la caisse, l'enseigne ELECTRO FIX masque une partie des caissiers ; la pluie traverse les pièces sans toit.
+- **Écarts numériques assumés avec Unity** : quelques valeurs diffèrent du projet Unity (seuil de garantie 3,4 au lieu de 3,1, historique d'avis de 30 entrées au lieu de 50, formation PC requise pour le contrat Apple Corps) ; les sauvegardes Unity ne sont pas relues.
+- **Audit** : captures contrôlées en 1280×720 uniquement, sans mesure de FPS ni test interactif des clics sur le `.exe`. Le preset `Godot/export_presets.cfg` est versionné dans Git.
 - **Équilibrage** : les valeurs (coûts, durées, bonus, contenus) sont portées de `ProgressionContent.cs` et des managers Unity ; les tests de fumée vérifient la cohérence de la boucle, pas l'équilibrage fin sur plusieurs heures de jeu.
 - Aucun asset audio n'a été ajouté (le projet Unity n'en utilisait pas dans les scripts portés).
