@@ -184,6 +184,17 @@ Le déblocage d'une pièce et la construction de son contenu sont deux étapes d
 - Le tap sur une pièce ouvre uniquement le Room HUD et déplace la caméra vers la pièce ; aucun système d'inspection, de fantôme ou d'ancre d'amélioration ne doit être réintroduit. Les Canvas écran doivent rester hors `RenderMode.WorldSpace`.
 - Toute nouvelle pièce ou nouvel achat doit conserver l'échelle physique du bâtiment et s'intégrer aux positions persistantes, à la caméra, à l'occlusion, aux sauvegardes et aux systèmes employés/clients sans modifier les dimensions des pièces existantes.
 
+## Génération 3D — Sculta (Sculpta)
+
+**Sculta est la base de toutes les générations 3D du projet** (décor, accessoires, appareils, pièces sur mesure, côté Godot comme côté Unity) : ne pas construire un nouveau modèle 3D à la main dans le code quand Sculta peut le générer ; garder le repli procédural existant.
+
+- Outil : [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta) v0.4.7 (nom d'origine « Forma », appelé « Sculpta » par l'utilisateur), binaire natif Windows + MCP + `LICENSE` GPL-3.0 dans `tools/sculpta/` (`sculta.exe`, `sculta-mcp.exe`, SHA-256 vérifié dans `tools/sculpta/README.md`).
+- Skill agent : `.agents/skills/sculta/SKILL.md` ; référence du langage : `tools/sculpta/sculta.exe spec`.
+- Recettes : `sculpta/<nom>.sculta` (mètres, Z-up, face avant −Y, pièces nommées séparées) ; sortie : `Godot/assets/sculpta/<nom>.glb`, aperçu `sculpta/<nom>.png`, plan `sculpta/<nom>.svg`.
+- Commande type : `tools/sculpta/sculta.exe eval --strict --critique --scene --out Godot/assets/sculpta/<nom>.glb --render sculpta/<nom>.png --draw sculpta/<nom>.svg sculpta/<nom>.sculta` ; exiger `WT=ok NM=0` sur chaque pièce et `--critique` sans avertissement.
+- Godot : charger avec `Godot/scripts/sculpta_asset_library.gd` (`SculptaAssetLibrary.fitted(nom, max_w, max_d, max_h, yaw)`, `yaw 180` pour tourner la face avant vers la caméra) avec repli procédural, puis ajouter le GLB (et le script) à `export_files` dans `Godot/export_presets.cfg`.
+- Vérifier par capture Vulkan, tests de fumée (258) et galerie (37) avec APPDATA isolé, et démarrage headless ; détails et conventions dans `sculpta/README.md`.
+
 ## Code conventions
 
 - No code comments unless the user asks.

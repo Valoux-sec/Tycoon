@@ -562,6 +562,24 @@ func _test_world_and_hud() -> void:
 		var ch := CharacterVisual.new(str(cs[0]), int(cs[1]), bool(cs[2]))
 		if ch.rig == null or ch.head_root == null or ch.head_root.get_child_count() < 5 or ch.arm_pivots.size() != 2 or ch.leg_pivots.size() != 2 or ch._eye_roots.size() != 2:
 			styles_ok = false
+		# Modèle GLB APK présent pour chaque style et orienté vers l'avant du jeu (-Z)
+		# après l'animation (garde-fou contre un double demi-tour).
+		if not ch.uses_apk_model() or ch.apk_model.get_child_count() < 1 or ch.apk_pose_mat == null:
+			styles_ok = false
+		else:
+			# Le shader de pose doit plier les jambes en position assise.
+			for i in 20:
+				ch.animate(0.05, false, false, true)
+			if float(ch.apk_pose_mat.get_shader_parameter("hip_left")) < 0.8:
+				styles_ok = false
+			ch.animate(0.016, false, false, false)
+			var glb := ch.apk_model.get_child(0) as Node3D
+			if glb == null:
+				styles_ok = false
+			else:
+				var forward: Vector3 = (ch.apk_model.transform.basis * glb.transform.basis) * Vector3(0, 0, 1)
+				if forward.z > -0.9:
+					styles_ok = false
 		ch.free()
 	check(styles_ok, "personnages complets pour chaque style (gérant, technicien H/F, caissier, client, piéton)")
 	var lab_ok := true
@@ -803,15 +821,62 @@ func _test_world_and_hud() -> void:
 	check(hud.confirm_key == "" and not hud.confirm_panel.visible, "barre de confirmation refermée après exécution")
 	check((g.weather_mask & TycoonGame.WEATHER_RAIN) != 0, "pluie activée via le bouton du menu")
 	check(world.rain_particles.emitting, "particules de pluie actives")
+	var rain_alpha_mid: float = world.rain_mat.albedo_color.a
+	check(world._rain_amount > 0.0 and world._rain_amount < 1.0 and world.rain_particles.visible and rain_alpha_mid > 0.0 and rain_alpha_mid < ShopWorld.RAIN_BASE_ALPHA, "pluie en fondu d'apparition (%.0f %%, alpha %.2f)" % [world._rain_amount * 100.0, rain_alpha_mid])
 	hud._on_row_pressed("sys_night", Callable(g, "set_time_of_day").bind("night"), false, false, "Ambiance de nuit", "Nuit", "NUIT")
 	hud._on_row_pressed("sys_night", Callable(g, "set_time_of_day").bind("night"), false, false, "Ambiance de nuit", "Nuit", "NUIT")
 	world._process(0.1)
-	check(g.time_of_day == "night" and world._applied_time == "night", "ambiance nuit appliquée au monde")
-	check(world.sun.light_energy < 0.6, "soleil atténué la nuit (%.2f)" % world.sun.light_energy)
+	check(g.time_of_day == "night" and world._time_target_mode == "night", "ambiance nuit appliquée au monde")
+	check(world._time_transitioning and world.sun.light_energy > 0.6 and world.sun.light_energy < 1.5, "transition d'ambiance en cours vers la nuit (soleil %.2f)" % world.sun.light_energy)
 	hud._on_row_pressed("sys_fog", Callable(g, "toggle_weather").bind(TycoonGame.WEATHER_FOG), false, false, "Brouillard", "Météo", "ACTIVER")
 	hud._on_row_pressed("sys_fog", Callable(g, "toggle_weather").bind(TycoonGame.WEATHER_FOG), false, false, "Brouillard", "Météo", "ACTIVER")
 	world._process(0.1)
 	check(world.env.fog_enabled, "brouillard activé (cumulé avec la pluie)")
+	check(world._fog_amount > 0.0 and world._fog_amount < 1.0 and world.env.fog_density > 0.0 and world.env.fog_density < 0.022, "brouillard en fondu d'apparition (%.0f %%, densité %.4f)" % [world._fog_amount * 100.0, world.env.fog_density])
+	for i in 8:
+		world._process(0.1)
+	check(not world._time_transitioning and world.sun.light_energy < 0.6 and is_equal_approx(world.sun.light_energy, 0.38), "nuit installée après le fondu (soleil %.2f)" % world.sun.light_energy)
+	check(is_equal_approx(world._rain_amount, 1.0) and is_equal_approx(world._fog_amount, 1.0) and is_equal_approx(world.env.fog_density, 0.022) and is_equal_approx(world.rain_mat.albedo_color.a, ShopWorld.RAIN_BASE_ALPHA), "pluie et brouillard complets après le fondu (densité %.3f, alpha %.2f)" % [world.env.fog_density, world.rain_mat.albedo_color.a])
+	# Disparition douce de la pluie, puis réactivation en plein fondu (reprise sans saut).
+	g.toggle_weather(TycoonGame.WEATHER_RAIN)
+	world._process(0.3)
+	var rain_fading: float = world._rain_amount
+	check(not world.rain_particles.emitting and world.rain_particles.visible and rain_fading > 0.0 and rain_fading < 1.0, "pluie en fondu de disparition (%.0f %%)" % [rain_fading * 100.0])
+	g.toggle_weather(TycoonGame.WEATHER_RAIN)
+	world._process(0.1)
+	check(world.rain_particles.emitting and world._rain_target == 1.0 and world._rain_amount > rain_fading, "pluie réactivée en plein fondu : reprise sans saut (%.0f %%)" % [world._rain_amount * 100.0])
+	for i in 3:
+		world._process(0.1)
+	check(is_equal_approx(world._rain_amount, 1.0) and is_equal_approx(world._fog_amount, 1.0) and world.env.fog_enabled, "pluie réinstallée, brouillard conservé")
+	# Disparition douce du brouillard, sans toucher à la pluie.
+	g.toggle_weather(TycoonGame.WEATHER_FOG)
+	world._process(0.3)
+	var fog_fading: float = world._fog_amount
+	check(world.env.fog_enabled and fog_fading > 0.0 and fog_fading < 1.0 and world.env.fog_density < 0.022, "brouillard en fondu de disparition (%.0f %%, densité %.4f)" % [fog_fading * 100.0, world.env.fog_density])
+	world._process(0.4)
+	check(not world.env.fog_enabled and is_equal_approx(world._fog_amount, 0.0) and is_equal_approx(world._rain_amount, 1.0), "brouillard retiré sans toucher à la pluie")
+	# Renversement en plein fondu d'heure : nuit → jour, puis retour vers la nuit.
+	g.set_time_of_day("day")
+	world._process(0.3)
+	var sun_mid: float = world.sun.light_energy
+	g.set_time_of_day("night")
+	world._process(0.1)
+	check(world._time_transitioning and world.sun.light_energy < sun_mid, "heure réorientée en plein fondu : reprise sans saut (soleil %.2f → %.2f)" % [sun_mid, world.sun.light_energy])
+	world._process(0.6)
+	check(not world._time_transitioning and is_equal_approx(world.sun.light_energy, 0.38) and world.sky_mat.sky_top_color.is_equal_approx(Color(0.012, 0.022, 0.075)), "nuit finale après renversement (soleil %.2f, ciel de nuit)" % world.sun.light_energy)
+	# Orage seul (sans pluie cochée) : pluie implicite en fondu, éclair coupé net à l'arrêt.
+	g.toggle_weather(TycoonGame.WEATHER_RAIN)
+	world._process(0.7)
+	g.toggle_weather(TycoonGame.WEATHER_STORM)
+	world._process(0.2)
+	check(world.rain_particles.emitting and world.rain_particles.visible and world._rain_target == 1.0 and world._rain_amount > 0.0 and world._rain_amount < 1.0, "orage seul : pluie implicite en fondu (%.0f %%)" % [world._rain_amount * 100.0])
+	world._lightning_flash = 0.2
+	world.lightning.light_energy = 1.0
+	g.toggle_weather(TycoonGame.WEATHER_STORM)
+	world._process(0.1)
+	check(not world.rain_particles.emitting and is_zero_approx(world._lightning_flash) and is_zero_approx(world.lightning.light_energy) and world._rain_amount > 0.0 and world._rain_amount < 1.0, "orage coupé : éclair éteint net et pluie en fondu de sortie")
+	world._process(0.7)
+	check(not world.rain_particles.visible and is_zero_approx(world._rain_amount), "pluie implicite retirée après le fondu")
 	hud._set_speed(4.0)
 	check(is_equal_approx(g.time_multiplier, 4.0), "vitesse ×4 appliquée")
 	hud._set_speed(1.0)
@@ -866,6 +931,16 @@ func _test_world_and_hud() -> void:
 			if c is Label and str(c.text) == "Test de notification":
 				found_toast = true
 	check(found_toast, "toast affiché (cap %d)" % hud.toast_box.get_child_count())
+	# Chargement d'une sauvegarde nuit + brouillard : état appliqué immédiatement, sans fondu.
+	g.time_of_day = "night"
+	g.weather_mask = TycoonGame.WEATHER_FOG
+	var load_save_ok: bool = g.save_game()
+	g.time_of_day = "day"
+	g.weather_mask = 0
+	g.boot()
+	await process_frame
+	check(load_save_ok and g.time_of_day == "night" and g.weather_mask == TycoonGame.WEATHER_FOG, "sauvegarde nuit + brouillard rechargée")
+	check(world._time_target_mode == "night" and not world._time_transitioning and is_equal_approx(world.sun.light_energy, 0.38) and world.env.fog_enabled and is_equal_approx(world._fog_amount, 1.0) and not world.rain_particles.emitting, "chargement : nuit et brouillard appliqués immédiatement, sans fondu")
 	hud._switch_tab("system")
 	await process_frame
 	var ng_btn := _find_first_button(hud.rows_box.get_node_or_null("Row_system_new_game"))
@@ -889,7 +964,7 @@ func _test_world_and_hud() -> void:
 	check(not hud.room_panel.visible, "panneau pièce fermé après nouvelle partie")
 	check(world.bench_visuals.size() == 1 and world.workers.has("free_agent"), "monde réinitialisé (établi + gérant)")
 	check(world.bench_visuals.has("bench_1") and world.room_nodes.has("storage"), "pièces reconstruites après nouvelle partie")
-	check(world.env.fog_enabled == false and not world.rain_particles.emitting, "météo réinitialisée après nouvelle partie")
+	check(world.env.fog_enabled == false and not world.rain_particles.emitting and not world.rain_particles.visible and is_zero_approx(world._rain_amount) and is_zero_approx(world._fog_amount) and not world._time_transitioning, "météo réinitialisée après nouvelle partie")
 	check(not g.boost_active() and g.daily_last_day == -1 and hud.daily_badge.visible and not hud.daily_popup.visible and not hud.offline_popup.visible, "nouvelle partie : boost, cadeau et popups réinitialisés")
 	hud.queue_free()
 	world.queue_free()

@@ -25,12 +25,15 @@ Ils ne contiennent aucun jeu de tycoon et n'ont donc pas pu servir de référenc
   dump complet avec **Il2CppDumper 6.7.46** (`dump.cs` de 33 Mo, DLL factices, littéraux),
   extraction des `TextAsset` de localisation (XML EN/FR : `EN_UI` 1 112 clés, `EN_ZONES`,
   `EN_TUTORIAL`, `EN_ITEMS`, `EN_CARDS`…) et des bundles Unity (`data.unity3d`,
-  `datapack.unity3d`) avec **UnityPy** : 2 068 285 objets, 6 caméras, 262 textures,
-  230 sprites dans le datapack et 1 689 sprites exportés du bundle de chargement (`data.unity3d`).
+  `datapack.unity3d`) avec **UnityPy** : 2 068 285 objets, 6 caméras ; exportés : 41 textures
+  et 1 690 sprites du bundle de chargement (`data.unity3d`), 261 textures, 230 sprites,
+  532 TextAssets et 10 118 maillages du datapack.
 - **Lumber Inc** : XAPK décompressé (APK de base + `config.armeabi_v7a.apk`), métadonnées
   IL2CPP v39 décodées avec **REA** (28 646 types, 201 001 méthodes, 110 159 champs,
-  28 720 littéraux, 142 images), inspection des données Unity avec UnityPy
-  (202 fichiers, 429 498 objets, 247 textures, 784 sprites, 2 caméras).
+  28 720 littéraux, 142 images), inspection des données Unity de l'APK de base avec
+  UnityPy : 47 sprites, 68 textures, 7 TextAssets, 13 maillages primitifs et 4 Canvas
+  techniques exportés. Le catalogue Addressables (7 720 entrées) pointe vers des bundles
+  distants (`$$url$$/assets/addressables`) absents du XAPK.
 - Les APK n'ont pas été exécutés en jeu : la virtualisation matérielle (VT-x) est
   désactivée dans le micrologiciel de ce PC et l'émulateur en émulation logicielle
   (TCG) plante au démarrage. L'émulateur Android 34.2.16, l'image système Android 11
@@ -220,10 +223,53 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
      en tête de l'onglet **Contrats**.
    Pistes non implémentées (à arbitrer) : rareté de clients avec cartes à collectionner,
    événements saisonniers, prestige et passe de progression.
-5. **Assets extraits des APK** (`base référentielle/_extraits/`) : UnityPy a extrait
-   61 icônes d'interface et les planches de textures de Prison Empire Tycoon, la
-   planche et l'icône de Lumber Inc (voir `_extraits/LISEZ-MOI.md`). Ces images servent
-   de référence visuelle uniquement.
+5. **Assets des APK copiés dans Godot** (`Godot/assets/apk/`, outil
+   `_extraits/outils/extract_apk_assets.py`) : tous les assets extractibles des deux
+   vrais jeux sont copiés en PNG et GLB.
+   - Prison Empire Tycoon : 1 920 sprites UI, 302 textures, 532 textes UI, 10 118 modèles GLB
+     (4 873 115 triangles, 6 636 969 sommets, 132 matériaux, 8 Canvas, 471 Mo).
+   - Idle Lumber Empire : 47 sprites UI, 68 textures, 7 textes, 13 maillages primitifs GLB,
+     4 Canvas, 2,3 Mo ; le contenu de jeu Addressables reste distant (absent du XAPK).
+   - Interfaces : `ui/hierarchy.json` (Prison : 8 Canvas, 276 nœuds, 145 RectTransform)
+     et `ui/text/` (localisations XML, configs JSON) ; 10 textures 0×0 sans pixels listées
+     dans `skipped`.
+   - Import Godot validé : 12 468 `.import`, 0 erreur, cache `.godot/imported` ~337 Mo ignoré.
+   - Galerie autonome : `Godot/scenes/ApkGallery.tscn` + `scripts/apk_gallery.gd`
+     (8 onglets : 2D/UI, modèles 3D, textes et interface par jeu ; recherche, pagination,
+     aperçu 2D agrandi, aperçu 3D réel des GLB, aperçu des TextAssets en lecture seule,
+     arborescence des interfaces avec détail RectTransform et JSON ; test headless
+     `tests/apk_gallery_test.gd`, 37 vérifications).
+   - Intégration dans le jeu principal `Main.tscn` (`scripts/apk_asset_library.gd`) :
+     personnages GLB de Prison Empire Tycoon par rôle (gérant, techniciens H/F, caissiers
+     H/F, clients, piétons ; rig chibi conservé pour le test de fumée, maillages
+     masqués ; GLB animés par déformation procédurale `shaders/character_pose.gdshader` :
+     marche avec pas et genoux, position assise, tapotement au travail, respiration),
+     icônes du HUD (billets, étoile, badge de
+     niveau, personnes, éclair, engrenage, coffre, coche) et fond de bouton bleu nuit
+     `button_dark_blue` des lignes de menu, avec repli procédural automatique si un
+     asset manque. Le décor 3D utilise des **vrais modèles 3D Kenney en CC0**
+     (`scripts/kenney_asset_library.gd`, 81 GLB dans `Godot/assets/kenney/`, 6 packs :
+     Nature Kit, Furniture Kit, City Kit Commercial, City Kit Suburban, City Kit Roads,
+     Car Kit, voir `assets/kenney/README.md`) : arbres, buissons, rochers et fleurs
+     (Nature Kit), immeubles et tours de la skyline (City Kit Commercial), maison de la
+     Salle de pause (City Kit Suburban), cônes et barrières de chantier (City Kit Roads),
+     véhicules de circulation, de parking et de livraison (Car Kit), bâtiments des pièces
+     intérieures verrouillées (Accueil, Bureau, Salle de pause, Laboratoire, Salle premium,
+     Salle d'exposition, Réserve), mobilier acheté et décor fixe des pièces
+     (bibliothèques, bureaux, sièges, canapés, cuisine, lampadaires, tapis, plantes,
+     cartons, corbeilles), avec palettes de matériaux remappées par nom. Les assets APK
+     restent utilisés pour les personnages, le matériel et les décors de boutique et de
+     labo : chaises `P08_visitroom_chair_lvl_01`, présentoirs d'outils
+     `P07_workshop_lab_tools_lvl_05/08`, fenêtres `P08_reception_office_window_wall_01/02`,
+     cadres et affiches, pots `P00_flowerpot_02`, vélos, palettes, fontaine
+     `P08_reception_deco_fountain`, distributeur `P08_reception_decoration_vendingmachine`,
+     étagère `P01_warehouse_shelving`, supercalculateur
+     `P07_workshop_lab_supercomputer_lvl_03`, stations `P07_workshop_lab_science_lvl_09/10`,
+     microscope, et comme repli du mobilier Kenney. Boutique, pièces débloquées, parkings et
+     zone de livraison sont réaménagés (sols dallés, tapis, haies, herbe MultiMesh,
+     mobilier urbain, abribus, marquages, chantier sur les parcelles verrouillées) ; le
+     texte du HUD reste procédural et aucun asset Lumber Inc n'est utilisé dans le jeu
+     principal. Les références `_extraits/` restent en complément.
 6. **Enseignes, plaques et HUD à pictogrammes** (inspirations Prison Empire / Lumber) :
    - `scripts/shop_world.gd` : l'enseigne flottante « ELECTRO FIX » est remplacée par
      un panneau bleu nuit à cadre blanc, liseré orange et ampoules dorées, texte fixe
@@ -287,14 +333,50 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
 ## 6. Vérifications
 
 - Import Godot : 0 erreur ; démarrage headless de `Main.tscn` : sortie 0.
-- Test de fumée : **242 vérifications, 0 échec** (133 vérifications de base + 15 sur
+- Intégration APK : test de fumée **258 vérifications, 0 échec** et test galerie
+  **37 vérifications, 0 échec** inchangés ; contrôle visuel Vulkan 1600×900 de la scène
+  principale (personnages GLB des rôles, bâtiments des pièces verrouillées, icônes du
+  HUD, menu, popup cadeau, popup « Bon retour ! ») ; animation des GLB contrôlée par
+  planches de contact Vulkan (marche, travail, position assise) et en jeu (clients assis,
+  gérant à l'établi, piéton) ; décor 3D refondu contrôlé par captures Vulkan 1600×900
+  (boutique, rue, paysage, parcelles, pièces débloquées meublées, nuit) ; exécutable
+  Windows réexporté en mode sélectif (135 GLB = 54 APK + 81 Kenney, 4 palettes, 9 sprites,
+  environ 108 Mo, vérifié en headless).
+- Passe **modèles 3D Kenney CC0** : 6 packs téléchargés sur kenney.nl (Nature, Furniture,
+  City Commercial, City Suburban, City Roads, Car), 81 GLB gardés dans
+  `Godot/assets/kenney/` (4,99 Mo) et 144 retirés ; `scripts/kenney_asset_library.gd`
+  (échelle uniforme ou emprise imposée, palettes remappées, orientations vérifiées par
+  rendu isolé) ; `scripts/apk_asset_library.gd` allégé (bâtiments, arbres, véhicules et
+  véhicule APK retirés car remplacés). Contrôle visuel Vulkan 1600×900 : vue d'atelier
+  jour/nuit, rue, skyline, parcelles verrouillées et débloquées, 7 pièces meublées,
+  gros plans véhicules, aucun chevauchement ni façade à l'envers. Test de fumée
+  **258 vérifications, 0 échec**, test galerie **37 vérifications, 0 échec**, démarrage
+  headless de `Main.tscn` et de l'exécutable : sortie 0.
+- Passe **Sculta (Sculpta)** : moteur 3D headless pour agents installé dans
+  `tools/sculpta/` (release Windows v0.4.7, SHA-256 vérifié ; skill
+  `.agents/skills/sculta/SKILL.md`), retenu comme base de toutes les générations 3D
+  (`sculpta/README.md`, section de `AGENTS.md`). Premier modèle : présentoir vitré de la
+  Salle d'exposition (`sculpta/showcase_pedestal.sculta` →
+  `Godot/assets/sculpta/showcase_pedestal.glb`, 14 pièces étanches `WT=ok NM=0`,
+  critique sans avertissement, 1,22 × 0,86 × 1,36 m) chargé par
+  `scripts/sculpta_asset_library.gd` avec repli procédural. Contrôle visuel Vulkan
+  1600×900 de la Salle d'exposition (écusson éclair et vitrine côté caméra) ; test de
+  fumée **258 vérifications, 0 échec**, galerie **37 vérifications, 0 échec** ;
+  exécutable réexporté (136 GLB = 54 APK + 81 Kenney + 1 Sculta, 4 palettes, 9 sprites,
+  107 801 200 octets, headless sortie 0).
+- Test de fumée : **258 vérifications, 0 échec** (133 vérifications de base + 15 sur
   les commandes express + 8 vérifications caméra/personnages/placement + 18 de
   l'audit 1 + 12 de l'audit 2 + 3 sur le clic du corps des lignes du menu + 12 sur
   les animations + 22 sur le cadeau quotidien, le boost et le bonus de retour + 12
   sur les boutons et popups du HUD + 7 de l'audit 3 (comptabilité hors ligne
   complète, sauvegarde immédiate du cadeau, ancienne sauvegarde sans `daily_*` ou
   mal typée, décompte par `tick()`, filtre de focus clavier, Échap sur le bonus de
-  retour) : empreinte de la vraie sauvegarde inchangée,
+  retour) + 16 sur les transitions d'heure et de météo (fondu d'apparition et de
+  disparition de la pluie et du brouillard, réactivation en plein fondu, nuit
+  installée après le fondu, renversement d'heure en plein fondu, orage seul avec
+  pluie implicite et éclair coupé net, chargement nuit + brouillard appliqué
+  instantanément, réinitialisation instantanée en nouvelle partie) :
+  empreinte de la vraie sauvegarde inchangée,
   sauvegarde imbriquée mal typée, niveau recalculé depuis l'XP, promotion sans perte
   des gains, hors ligne 20 s ignorées / 45 s utiles / plafond 120, établi en attente
   de caisse non réécrit, commande express plafonnée au chargement, superviseur
@@ -389,6 +471,16 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   ancienne sauvegarde sans `daily_*`, champs mal typés, `tick()` complet, focus,
   Échap, sauvegarde immédiate). Les 65 captures ont été régénérées après ces
   corrections (64 : ligne « Commandes et contrats »).
+- Transitions d'heure et de météo : fondu de 0,6 s (smoothstep) sur le ciel, le
+  soleil (couleur, énergie, rotation par quaternion), les lampes, les vitrines, les
+  phares, l'éclairage intérieur et le brouillard ; la pluie et le brouillard fondent
+  en apparition et en disparition (alpha et densité), avec reprise depuis les valeurs
+  affichées si un changement arrive en plein fondu. Une nouvelle partie ou un
+  chargement applique l'état sans fondu. Les attentes avant chaque capture après un
+  changement laissent toujours les fondus se terminer : les 65 captures ont été
+  contrôlées par une régénération
+  temporaire sans erreur ; leurs états finaux (crépuscule, nuit, pluie, brouillard,
+  orage) sont inchangés et les PNG du dépôt restent les références.
 
 | Constat d'audit | Correction appliquée | Reste connu |
 | --- | --- | --- |
@@ -425,7 +517,7 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
 | Sauts de membres assis/travail → marche, bras en phase | Interpolation des membres et de la hauteur, phase réinitialisée, bras en opposition | — |
 | Lampe et voyant d'établi figés | Respiration de la lampe, clignotement vert, pulsation dorée | — |
 | Véhicules traversant le feu rouge, roues immobiles | Arrêt avant la ligne au rouge/orange, files avec distance de sécurité, redémarrage au vert, roues en rotation | — |
-| Heure, météo et panneaux sans transition | Non corrigé | Changements instantanés documentés dans le README |
+| Heure, météo et panneaux sans transition | Heure et météo : fondu de 0,6 s (ciel, soleil, lampes, intérieur, pluie, brouillard), reprise douce en cas de changement en plein fondu | Panneaux de pièce sans transition ; nouvelle partie et chargement instantanés |
 | Résumé « Bon retour ! » incomplet (commandes/contrats exclus) | Totaux calculés avant/après la boucle hors ligne, ligne « Commandes et contrats » | — |
 | Cadeau quotidien non sauvegardé immédiatement, popups non étanches au clavier | `save_game()` après réclamation, focus du décor désactivé pendant un popup, `Échap` sur le bonus de retour récupère le boost | Boost non sauvegardé ; fermer la fenêtre pendant le popup de retour laisse le boost non accordé |
 
@@ -437,13 +529,30 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   BIOS de ce PC et QEMU en mode TCG plante (code 139). Une fois VT-x activé et le PC
   redémarré, lancer `emulator -avd tycoon_api30` (outils `emulator`, `adb`,
   `apk-install`, `apk-screenshot`, `scrcpy` dans le `PATH`).
-- Les assets graphiques des références n'ont pas été copiés dans `Godot/` : le style
-  est traduit uniquement par la palette, les formes, les pictogrammes dessinés, les
-  personnages procéduraux et la lumière du monde Godot.
+- Les assets graphiques de Prison Empire Tycoon sont copiés dans `Godot/assets/apk/` et
+  partiellement intégrés à `Main.tscn` : personnages GLB, bâtiments des pièces
+  intérieures verrouillées, icônes et fond de bouton du HUD (repli procédural si un
+  fichier manque). Le reste du monde et du HUD demeure procédural ; aucun asset
+  d'Idle Lumber Empire n'est utilisé dans le jeu principal. Les trois APK de 23 Mo ne
+  contiennent aucun jeu ; le contenu Addressables de Lumber Inc est distant ; prefabs
+  UI, animations, squelettes, scripts, polices TTF et audio ne sont pas convertis ;
+  10 textures 0×0 sans pixels sont listées dans `skipped`. Les GLB n'ont pas de
+  squelette : `shaders/character_pose.gdshader` plie jambes, bras et tête autour de
+  pivots fixes proportionnels à la taille du maillage (marche à cadence calée sur la
+  vitesse réelle, position assise, coudes écartés et mains qui tapotent au travail,
+  attente avec regard tournant par la tête) et le rig porte le rebond, l'écrasement au
+  pas et le roulis dans les virages ; la texture et les couleurs de sommets d'origine
+  sont conservées. Si le shader manque, le GLB garde son matériau et une animation
+  rigide.
 - Les captures avec `tools/capture_screens.gd` nécessitent un rendu Vulkan disponible
   (fenêtre 1280×720) ; les tests de fumée et le démarrage headless n'en dépendent pas.
-- Les animations sont procédurales ; les séquences de contrôle ne sont pas conservées
-  dans le dépôt, seules les 65 captures de référence régénérées y figurent.
+- Les animations restent procédurales ; les séquences de contrôle ne sont pas
+  conservées dans le dépôt. Les 65 captures de référence de
+  `_extraits/electro_fix/isometrique/` datent d'avant l'intégration des assets APK et
+  n'ont pas été régénérées dans cette passe.
+- Les transitions d'heure et de météo durent 0,6 s (fondu) ; les panneaux de pièce
+  restent sans transition et une nouvelle partie ou un chargement applique l'état
+  immédiatement.
 - Le cadeau quotidien suit le jour UTC ; le boost ×2 et sa recharge ne sont pas
   sauvegardés (réinitialisés au chargement) ; le bonus de retour n'apparaît qu'au
   chargement après 30 s d'absence minimum avec un établi actif, et son boost n'est

@@ -29,6 +29,7 @@ const C_GHOST := Color(0.085, 0.145, 0.21)
 const C_NAVY_BTN := Color(0.09, 0.14, 0.24)
 const C_BTN_BORDER := Color(0.20, 0.30, 0.46)
 const MENU_REFRESH_INTERVAL := 0.25
+const APK := preload("res://scripts/apk_asset_library.gd")
 
 const TABS := [
 	["shop", "BOUTIQUE"],
@@ -50,8 +51,10 @@ const TAB_ICONS := {
 	"system": ["gear", C_MUTED],
 }
 
-## Pictogrammes vectoriels inspirés des HUD riches des références (pièce, étoile, clients, niveau).
+## Pictogrammes du HUD : sprites extraits de Prison Empire Tycoon (pièce, étoile, clients,
+## niveau, éclair, engrenage, cadeau, coche), avec repli vectoriel si l'asset manque.
 class HudGlyph extends Control:
+	const APK := preload("res://scripts/apk_asset_library.gd")
 	var kind: String = "coin"
 	var color: Color = Color.WHITE
 
@@ -63,6 +66,16 @@ class HudGlyph extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		var apk_tex := APK.icon_texture(kind)
+		if apk_tex != null:
+			var side := minf(size.x, size.y)
+			if side > 0.5:
+				var tex_size := apk_tex.get_size()
+				var draw_size := tex_size * (side / maxf(tex_size.x, tex_size.y))
+				var rect := Rect2((size - draw_size) * 0.5, draw_size)
+				var modulate_col := color if APK.icon_uses_tint(kind) else Color.WHITE
+				draw_texture_rect(apk_tex, rect, false, modulate_col)
+				return
 		var c := size * 0.5
 		var r := minf(size.x, size.y) * 0.5
 		match kind:
@@ -825,9 +838,25 @@ func _row_icon_tile(dim: bool = false) -> PanelContainer:
 	p.custom_minimum_size = Vector2(38, 38)
 	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg := Color(0.09, 0.13, 0.22, 0.95) if dim else Color(accent.r * 0.28, accent.g * 0.28, accent.b * 0.34, 0.96)
-	var border := Color(0.17, 0.27, 0.40, 0.95) if dim else Color(accent.r, accent.g, accent.b, 0.65)
-	p.add_theme_stylebox_override("panel", _sb(bg, border, 2, 10, 7.0, false))
+	var tile_tex: Texture2D = APK.sprite_texture("button_dark_blue")
+	if tile_tex != null:
+		# Fond de bouton bleu nuit arrondi extrait de Prison Empire Tycoon.
+		var sb := StyleBoxTexture.new()
+		sb.texture = tile_tex
+		sb.texture_margin_left = 16.0
+		sb.texture_margin_right = 16.0
+		sb.texture_margin_top = 16.0
+		sb.texture_margin_bottom = 16.0
+		sb.content_margin_left = 3.0
+		sb.content_margin_right = 3.0
+		sb.content_margin_top = 3.0
+		sb.content_margin_bottom = 3.0
+		sb.modulate_color = Color(0.62, 0.68, 0.78, 0.9) if dim else Color.WHITE
+		p.add_theme_stylebox_override("panel", sb)
+	else:
+		var bg := Color(0.09, 0.13, 0.22, 0.95) if dim else Color(accent.r * 0.28, accent.g * 0.28, accent.b * 0.34, 0.96)
+		var border := Color(0.17, 0.27, 0.40, 0.95) if dim else Color(accent.r, accent.g, accent.b, 0.65)
+		p.add_theme_stylebox_override("panel", _sb(bg, border, 2, 10, 7.0, false))
 	p.add_child(HudGlyph.new(str(def[0]), C_MUTED.darkened(0.1) if dim else accent, 22.0))
 	return p
 

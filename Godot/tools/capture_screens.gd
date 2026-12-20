@@ -7,6 +7,7 @@ extends SceneTree
 ## Produit : ambiances, menus (7 onglets + confirmation armée + onglets à l'état complet), galerie de
 ## personnages (studio), gros plans, boutique complète, les 11 panneaux de pièce, panneau verrouillé,
 ## notifications, Laboratoire et Salle premium, popups cadeau du jour et bonus de retour (65 vues).
+## Les attentes avant chaque capture après un changement d'heure ou de météo laissent le fondu de 0,6 s se terminer.
 
 const GALLERY_CENTER := Vector3(14.0, 0.07, 12.0)
 const ISO_RIGHT := Vector3(-0.70710678, 0.0, -0.70710678)

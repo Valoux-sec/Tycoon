@@ -1,11 +1,17 @@
 class_name CharacterVisual
 extends Node3D
-## Personnages chibi procéduraux revus (clients, piétons, techniciens, caissiers, gérant).
-## Style trapu inspiré des ouvriers de Prison Empire Tycoon / Lumber Inc :
-## grosse tête expressive, corps arrondi, tenues et accessoires variés.
+## Personnages du jeu (clients, piétons, techniciens, caissiers, gérant).
+## Le rig chibi procédural reste construit (membres animés, tête, yeux, donut, test de fumée)
+## mais ses maillages sont masqués quand un modèle GLB de Prison Empire Tycoon est disponible.
+## Sans asset APK, le personnage procédural reste entièrement visible (repli).
 
+const APK := preload("res://scripts/apk_asset_library.gd")
 const DONUT_SHADER := preload("res://shaders/donut.gdshader")
+const POSE_SHADER_PATH := "res://shaders/character_pose.gdshader"
 const DONUT_HEIGHT := 2.5
+const POSE_KEYS: Array = ["hip_left", "hip_right", "knee_left", "knee_right", "arm_left", "arm_right", "elbow_left", "elbow_right", "spread_left", "spread_right", "head_pitch", "head_yaw"]
+const LEG_LENGTH := 0.52
+const BASE_STRIDE_AMP := 0.62
 
 const SHIRT_PALETTE: Array = [
 	Color(0.89, 0.32, 0.28), Color(0.96, 0.62, 0.20), Color(0.24, 0.58, 0.88),
@@ -46,6 +52,15 @@ var _idle_time: float = 0.0
 var _blink_time: float = 0.0
 var _donut_visible: bool = false
 var _seed: int = 0
+var apk_model: Node3D
+var apk_pose_mat: ShaderMaterial
+var _pose: Dictionary = {}
+var _pose_target: Dictionary = {}
+var _walk_omega: float = 10.5
+var _stride_amp: float = BASE_STRIDE_AMP
+var _last_yaw: float = 0.0
+var _yaw_rate: float = 0.0
+var _yaw_init: bool = false
 
 func _init(p_style: String = "customer", seed_value: int = 0, p_female: bool = false) -> void:
 	style = p_style
@@ -423,6 +438,59 @@ func _build(seed_value: int) -> void:
 	donut.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	donut.visible = false
 	add_child(donut)
+	_attach_apk_visual()
+
+func uses_apk_model() -> bool:
+	return apk_model != null
+
+func _attach_apk_visual() -> void:
+	# Le gérant (costume) est un peu plus grand ; les autres rôles partagent la même échelle.
+	var target_height := 1.88 if style == "manager" else 1.80
+	var model := APK.character_model(style, _seed, female, target_height)
+	if model == null:
+		return
+	# Masquer le corps procédural avant d'ajouter le GLB (pour ne pas masquer le GLB lui-même).
+	for child in rig.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).visible = false
+	model.name = "ApkCharacter"
+	rig.add_child(model)
+	apk_model = model
+	_setup_apk_pose()
+
+func _setup_apk_pose() -> void:
+	# Le GLB n'a ni squelette ni animation : on remplace son matériau par un shader
+	# qui plie les jambes, les bras et la tête autour de pivots fixes. La texture et
+	# les couleurs de sommets d'origine sont conservées. En cas d'échec, le GLB garde
+	# son matériau et l'animation rigide de repli.
+	var mesh_inst: MeshInstance3D = null
+	for child in apk_model.find_children("*", "MeshInstance3D", true, false):
+		mesh_inst = child as MeshInstance3D
+		break
+	if mesh_inst == null or mesh_inst.mesh == null or mesh_inst.mesh.get_surface_count() == 0:
+		return
+	var base := mesh_inst.mesh.surface_get_material(0) as StandardMaterial3D
+	if base == null or base.albedo_texture == null:
+		return
+	var shader := load(POSE_SHADER_PATH) as Shader
+	if shader == null:
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("albedo_tex", base.albedo_texture)
+	# Hauteurs de pivots proportionnelles au maillage (les 29 GLB utilisés mesurent 1,67 à 1,85 m).
+	mat.set_shader_parameter("body_scale", mesh_inst.get_aabb().size.y / 1.70)
+	mesh_inst.material_override = mat
+	apk_pose_mat = mat
+	for key in POSE_KEYS:
+		_pose[key] = 0.0
+		_pose_target[key] = 0.0
+	_push_pose()
+
+func _push_pose() -> void:
+	if apk_pose_mat == null:
+		return
+	for key in POSE_KEYS:
+		apk_pose_mat.set_shader_parameter(key, float(_pose.get(key, 0.0)))
 
 func _build_hair(head: Node3D, hair: Color, hair_id: int, is_female: bool) -> void:
 	if not is_female and hair_id == 3:
@@ -567,7 +635,7 @@ func set_donut(progress: float, color: Color, show: bool) -> void:
 		donut_mat.set_shader_parameter("progress", clampf(progress, 0.0, 1.0))
 		donut_mat.set_shader_parameter("fill_color", color)
 
-func animate(delta: float, moving: bool, working: bool, seated: bool) -> void:
+func animate(delta: float, moving: bool, working: bool, seated: bool, speed: float = -1.0) -> void:
 	_idle_time += delta
 	var k := clampf(delta * 10.0, 0.0, 1.0)
 	var ky := clampf(delta * 12.0, 0.0, 1.0)
@@ -575,7 +643,15 @@ func animate(delta: float, moving: bool, working: bool, seated: bool) -> void:
 		_walk_time = 0.0
 	_was_moving = moving
 	if moving:
-		_walk_time += delta * 10.5
+		# Cadence calée sur la vitesse réelle : une enjambée complète (deux pas) fait
+		# 4 × longueur de jambe × sin(amplitude). Sans vitesse fournie, cadence par défaut.
+		if speed > 0.05:
+			_stride_amp = clampf(0.48 + 0.075 * speed, 0.50, 0.82)
+			_walk_omega = TAU * speed / maxf(0.2, 4.0 * LEG_LENGTH * sin(_stride_amp))
+		else:
+			_stride_amp = BASE_STRIDE_AMP
+			_walk_omega = 10.5
+		_walk_time += delta * _walk_omega
 		var s := sin(_walk_time)
 		var kw := clampf(delta * 16.0, 0.0, 1.0)
 		# Les membres rejoignent le cycle de marche par interpolation : pas de saut depuis
@@ -626,8 +702,139 @@ func animate(delta: float, moving: bool, working: bool, seated: bool) -> void:
 		if head_root != null:
 			head_root.rotation.x = lerp_angle(head_root.rotation.x, sin(_idle_time * 1.6 + float(_seed % 7)) * 0.03, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, sin(_idle_time * 1.1 + float(_seed % 5)) * 0.03, k)
+	if apk_model != null:
+		_animate_apk(delta, moving, working, seated)
 	if donut != null and _donut_visible:
 		donut.position.y = DONUT_HEIGHT + (0.16 if seated else 0.0)
+
+func _animate_apk(delta: float, moving: bool, working: bool, seated: bool) -> void:
+	# Animation du GLB sans squelette : le shader character_pose plie jambes, bras et tête ;
+	# le rig porte le rebond, l'inclinaison, le roulis (virages) et l'écrasement au pas.
+	# Les cibles sont écrites dans _pose_target (réutilisé) pour éviter une allocation par image.
+	var k := clampf(delta * 14.0, 0.0, 1.0)
+	var ky := clampf(delta * 12.0, 0.0, 1.0)
+	if not _yaw_init:
+		_last_yaw = rotation.y
+		_yaw_init = true
+	var yaw_delta := wrapf(rotation.y - _last_yaw, -PI, PI)
+	_last_yaw = rotation.y
+	if delta > 0.0001:
+		_yaw_rate = lerpf(_yaw_rate, clampf(yaw_delta / delta, -9.0, 9.0), clampf(delta * 8.0, 0.0, 1.0))
+	var bank := clampf(_yaw_rate * 0.022, -0.13, 0.13)
+	var seed_f := float(_seed % 9)
+	var t := _idle_time
+	var body_y := 0.0
+	var body_roll := 0.0
+	var body_pitch := 0.0
+	var body_yaw := 0.0
+	var scale_y := 1.0
+	if moving:
+		var wt := _walk_time
+		var s := sin(wt)
+		var c := cos(wt)
+		var contact := absf(s)
+		var amp := _stride_amp
+		var knee_amp := 0.30 + 0.22 * amp
+		var arm_amp := 0.42 + 0.26 * amp
+		# Pas : jambe avant tendue, jambe arrière pliée au genou, bras en opposition.
+		_pose_target["hip_left"] = s * amp
+		_pose_target["hip_right"] = -s * amp
+		_pose_target["knee_left"] = 0.06 + knee_amp * maxf(0.0, -s)
+		_pose_target["knee_right"] = 0.06 + knee_amp * maxf(0.0, s)
+		_pose_target["arm_left"] = -s * arm_amp
+		_pose_target["arm_right"] = s * arm_amp
+		_pose_target["elbow_left"] = 0.20 + 0.26 * maxf(0.0, s)
+		_pose_target["elbow_right"] = 0.20 + 0.26 * maxf(0.0, -s)
+		_pose_target["spread_left"] = 0.05
+		_pose_target["spread_right"] = 0.05
+		_pose_target["head_pitch"] = 0.05 + 0.025 * sin(wt * 2.0)
+		_pose_target["head_yaw"] = 0.0
+		# Le corps monte au passage des jambes et s'écrase légèrement au contact.
+		body_y = absf(c) * 0.045 - 0.02
+		body_roll = s * 0.065 + bank
+		body_pitch = -0.10
+		body_yaw = s * 0.06
+		scale_y = 1.0 - 0.05 * contact + 0.012 * (1.0 - contact)
+	elif seated:
+		var breathe := sin(t * 1.9 + seed_f * 0.6)
+		var fidget := sin(t * 0.7 + seed_f * 1.3)
+		# Assis : cuisses vers l'avant, tibias vers le bas, mains posées sur les genoux.
+		# Le regard tourne par la tête (head_yaw), le corps reste posé sur la chaise.
+		_pose_target["hip_left"] = 1.30
+		_pose_target["hip_right"] = 1.30
+		_pose_target["knee_left"] = 1.22 + 0.05 * fidget
+		_pose_target["knee_right"] = 1.22 - 0.05 * fidget
+		_pose_target["arm_left"] = 0.22 + 0.03 * breathe
+		_pose_target["arm_right"] = 0.22 - 0.03 * breathe
+		_pose_target["elbow_left"] = 0.72
+		_pose_target["elbow_right"] = 0.72
+		_pose_target["spread_left"] = 0.10
+		_pose_target["spread_right"] = 0.10
+		_pose_target["head_pitch"] = 0.02 + 0.035 * sin(t * 0.9 + seed_f)
+		_pose_target["head_yaw"] = 0.24 * sin(t * 0.6 + seed_f * 0.9)
+		body_y = 0.0
+		body_roll = 0.010 * fidget + bank * 0.4
+		body_pitch = 0.05
+		body_yaw = 0.0
+		scale_y = 1.0 + 0.008 * breathe
+	elif working:
+		var wt := t * 8.5 + seed_f * 0.35
+		var tap := sin(wt)
+		var tap2 := sin(wt * 2.0 + 0.6)
+		var tap_b := sin(wt + 2.1)
+		# Travail : buste penché, coudes écartés et pliés, les deux mains tapotent en
+		# alternance ; le buste et les épaules tournent légèrement pour rester lisibles de dos.
+		_pose_target["hip_left"] = 0.05
+		_pose_target["hip_right"] = -0.05
+		_pose_target["knee_left"] = 0.02
+		_pose_target["knee_right"] = 0.02
+		_pose_target["arm_left"] = 0.34 + 0.13 * tap
+		_pose_target["arm_right"] = 0.42 + 0.13 * tap_b
+		_pose_target["elbow_left"] = 0.98 + 0.30 * tap2
+		_pose_target["elbow_right"] = 0.88 + 0.30 * sin(wt * 2.0 + 2.4)
+		_pose_target["spread_left"] = 0.34 + 0.12 * tap_b
+		_pose_target["spread_right"] = 0.34 + 0.12 * tap
+		_pose_target["head_pitch"] = 0.22 + 0.04 * sin(wt * 0.5)
+		_pose_target["head_yaw"] = 0.06 * sin(wt * 0.5 + 0.4)
+		body_y = 0.012 + 0.012 * tap2
+		body_roll = 0.035 * tap + bank * 0.5
+		body_pitch = -0.11
+		body_yaw = 0.09 * sin(wt * 0.5)
+		scale_y = 1.0 + 0.014 * sin(wt * 2.0 + 0.6)
+	else:
+		var breathe := sin(t * 2.1 + seed_f * 0.37)
+		var sway := sin(t * 0.8 + seed_f * 0.6)
+		var look := sin(t * 0.55 + seed_f * 1.1)
+		# Attente : respiration, léger balancement et regard qui tourne (tête seule).
+		_pose_target["hip_left"] = 0.0
+		_pose_target["hip_right"] = 0.0
+		_pose_target["knee_left"] = 0.0
+		_pose_target["knee_right"] = 0.0
+		_pose_target["arm_left"] = 0.04 + 0.025 * breathe
+		_pose_target["arm_right"] = 0.04 - 0.025 * breathe
+		_pose_target["elbow_left"] = 0.14 + 0.04 * breathe
+		_pose_target["elbow_right"] = 0.14 - 0.04 * breathe
+		_pose_target["spread_left"] = 0.06
+		_pose_target["spread_right"] = 0.06
+		_pose_target["head_pitch"] = 0.03 + 0.02 * sin(t * 0.7 + seed_f * 0.5)
+		_pose_target["head_yaw"] = 0.24 * look
+		body_y = 0.008 + 0.008 * breathe
+		body_roll = 0.02 * sway + bank * 0.5
+		body_pitch = 0.0
+		body_yaw = 0.0
+		scale_y = 1.0 + 0.008 * breathe
+	for key in POSE_KEYS:
+		var cur: float = float(_pose.get(key, 0.0))
+		var goal: float = float(_pose_target.get(key, 0.0))
+		_pose[key] = lerpf(cur, goal, k)
+	_push_pose()
+	rig.position.y = lerpf(rig.position.y, body_y, ky)
+	rig.rotation.z = lerp_angle(rig.rotation.z, body_roll, k)
+	apk_model.rotation.x = lerp_angle(apk_model.rotation.x, body_pitch, k)
+	apk_model.rotation.y = lerp_angle(apk_model.rotation.y, body_yaw, k)
+	apk_model.rotation.z = lerp_angle(apk_model.rotation.z, 0.0, k)
+	var sxz := 1.0 / sqrt(maxf(scale_y, 0.5))
+	apk_model.scale = Vector3(sxz, scale_y, sxz)
 
 func _process(delta: float) -> void:
 	_blink_time += delta

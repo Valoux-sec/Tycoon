@@ -1,9 +1,14 @@
 # Extraits de référence et outils de test APK
 
 Ce dossier rassemble les **références visuelles** extraites des APK de `base référentielle/`
-et les **captures d'écran réelles** du jeu Godot (`Electro Fix`). Ces images servent
-uniquement d'inspiration : **aucun asset des APK n'est copié dans `Godot/`**, dont les
-visuels restent 100 % procéduraux (GDScript).
+et les **captures d'écran réelles** du jeu Godot (`Electro Fix`). Les images de ce
+dossier servent d'inspiration ; depuis la copie demandée, **tous les assets
+extractibles des deux vrais jeux sont aussi copiés dans `Godot/assets/apk/`**
+(interfaces et images 2D en PNG, textes et hiérarchies UI, modèles 3D en GLB,
+manifestes et galerie `Godot/scenes/ApkGallery.tscn`). Le jeu principal `Main.tscn` utilise
+désormais une partie de ces assets (personnages GLB, bâtiments des pièces intérieures
+verrouillées, icônes et fond de bouton du HUD, avec repli procédural) ; la galerie montre
+tout le catalogue copié.
 
 ## Contenu
 
@@ -18,7 +23,8 @@ visuels restent 100 % procéduraux (GDScript).
 | `electro_fix/avant/` | Captures Godot 1280×720 **avant** les améliorations inspirées des assets (6 vues, historique). |
 | `electro_fix/apres/` | Captures Godot 1280×720 **après** ces améliorations (6 vues, historique). |
 | `electro_fix/isometrique/` | **65 captures Godot 1280×720** de la version actuelle : vue isométrique orthographique, ambiances et météo, 7 onglets du menu (OUTILS en haut, au milieu pour les machines, et en bas) et confirmation armée, galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), les 11 panneaux de pièce dont le panneau verrouillé, notifications, **popups cadeau du jour (disponible puis récupéré) et bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet (boutique, établis, employés, formation, contrats, bas de SYSTÈME) — 4 vues sans HUD + 2 panneaux de pièce. |
-| `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste). |
+| `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste) et `extract_apk_assets.py` (extraction complète vers PNG + GLB + manifeste). |
+| `../../../Godot/assets/apk/` | **Assets copiés** : `prison_empire/` (1 920 sprites UI, 302 textures, 532 textes, 10 118 modèles GLB, 132 matériaux) et `lumber_inc/` (47 sprites, 68 textures, 7 textes, 13 modèles), leurs hiérarchies UI, `manifest.json` et `README.md`. |
 
 ### Ce qui a été retenu des références
 
@@ -47,6 +53,48 @@ visuels restent 100 % procéduraux (GDScript).
   recharge 180 s) sur les réparations et l'accueil, bonus de retour hors ligne offrant
   le boost et affichant les gains réellement crédités ; décor non focusable au
   clavier pendant un popup.
+- **Transitions d'ambiance** : les changements d'heure (ciel, soleil, lampes,
+  lumière intérieure) et de météo (pluie, brouillard) se font par un fondu de 0,6 s ;
+  les 65 captures de référence montrent les états finaux.
+
+## Copie des assets dans Godot
+
+L'outil `outils/extract_apk_assets.py` relit les APK et écrit les formats utilisables
+par Godot :
+
+```bash
+python "base référentielle/_extraits/outils/extract_apk_assets.py" prison \
+  --apk "base référentielle/prison-empire-tycoon-mod_4.6.1-an1.com.apk" \
+  --out "Godot/assets/apk/prison_empire"
+python "base référentielle/_extraits/outils/extract_apk_assets.py" lumber \
+  --apk "base référentielle/Idle+Lumber+Empire_+Tycoon+Inc_1.13.4_APKPure.xapk" \
+  --out "Godot/assets/apk/lumber_inc"
+```
+
+- **Prison Empire Tycoon** : 1 920 sprites UI (`ui/sprites/`), 302 textures
+  (`textures/`), 532 textes (`ui/text/`), 10 118 modèles GLB (`models/`, 4 873 115 triangles)
+  et 132 matériaux, avec 8 Canvas / 276 nœuds / 145 RectTransform dans
+  `ui/hierarchy.json` ; l'atlas `tx_prison_atlas` est référencé par les GLB.
+  3 textures 0×0 sans pixels sont listées dans `skipped`.
+- **Idle Lumber Empire** : 47 sprites UI, 68 textures, 7 textes, 13 maillages primitifs
+  GLB, 4 Canvas techniques (27 nœuds, 538 RectTransform), 7 textures 0×0 dans `skipped`.
+  Le contenu de jeu Addressables (7 720 entrées de catalogue vers
+  `$$url$$/assets/addressables`) est téléchargé à la demande et absent du XAPK.
+- **Faux APK** : `hotel-empire-tycoon.apk`, `idle-police-tycoon.apk` et
+  `police-chief.apk` sont identiques (SHA-256 `65752217…`) et contiennent
+  l'application Aptoide Games, pas un jeu : aucun asset de tycoon à copier.
+- **Non converti** : prefabs UI (seule la hiérarchie est exportée), animations,
+  squelettes, scripts IL2CPP, polices TTF, audio (clips FMOD illisibles sans le lecteur
+  d'origine).
+- **Import Godot** : 12 468 fichiers `.import` générés, 0 erreur (cache `.godot/imported`
+  d'environ 337 Mo, ignoré par Git).
+- **Galerie Godot** : `godot --path Godot res://scenes/ApkGallery.tscn` (8 onglets :
+  images/textures, modèles 3D, textes et interfaces pour chaque jeu ; recherche,
+  pagination, aperçu 2D agrandi, aperçu 3D, aperçu des TextAssets en lecture seule,
+  arborescence des interfaces avec détail RectTransform/JSON, `Échap` pour fermer
+  l'aperçu). Test headless : `godot --headless --path Godot --script
+  res://tests/apk_gallery_test.gd` (37 vérifications). Détail dans
+  `Godot/assets/apk/README.md`.
 
 ## Outils installés sur ce poste
 
