@@ -180,8 +180,9 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
 | Zoom | Pincement/molette borné, focus animé 0.5 s | Molette bornée **0.10–1.50** (défaut 1.0), focus pièce 0.86/0.66 et `focus_camera_on(point, zoom)` lissés |
 | Focus pièce | Zoom caméra + fiche, retour à la fermeture | Clic pièce → zoom + décalage panneau → Échap recentre |
 | Commandes | Emplacements + recharge + auto-commande (Lumber) | **Commandes express** : 2 emplacements, recharge 35 s, superviseur 5 000 € (+10 %, relance immédiate des commandes livrées ou expirées) |
-| Hors ligne | Revenus idle plafonnés | Progression hors ligne calculée au chargement (plafond 4 h) |
+| Hors ligne | Revenus idle plafonnés | Progression hors ligne calculée au chargement (plafond 4 h et 120 réparations ; 30 s minimum donnent au moins 1 réparation) |
 | Méta | Cartes, passes, prestige, managers | 7 onglets, 11 pièces, formations, contrats, objectifs, météo/heure |
+| Rétention / relance | Cadeaux quotidiens, popups de retour, boosts | Cadeau du jour 7 jours avec série (sauvegardé), popup « Bon retour ! » + boost ×2 offert, boost ×2 (60 s, recharge 180 s) |
 
 ## 5. Inspirations appliquées au projet Godot
 
@@ -202,8 +203,8 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
 3. **UI « candy »** (`scripts/hud.gd`) : palette bleu nuit plus profonde, accents
    cyan/orange vifs, panneaux à coins plus arrondis, **boutons à bordure épaisse (2 px)
    et coins arrondis 11 px**, bouton principal `AMÉLIORATIONS` en **orange vif à texte
-   et bordure clairs**, boutons d'action bleu vif, états actifs orange/vert, onglets
-   et vitesse sélectionnés en orange.
+   foncé** (contraste renforcé après audit), boutons d'action bleu vif, états actifs
+   orange/vert, onglets et vitesse sélectionnés en orange.
 4. **Gameplay — commandes express** (`scripts/game.gd`, `tests/smoke_test.gd`) :
    système inspiré des commandes à emplacements/cooldown/auto-
    commande de Lumber Inc et du superviseur de Prison Empire Tycoon.
@@ -241,7 +242,7 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
      chapeaux, lunettes, barbe, sacs, casques audio, jupes, sweats, imprimés).
 7. **Enseigne compacte et lisibilité en isométrique** : l'enseigne « ELECTRO FIX »
    est réduite et surépaulée par deux poteaux au-dessus de l'auvent pour ne plus
-   masquer le comptoir et les personnages ; les caissiers sont espacés de 0,72 unité
+   masquer le comptoir et les personnages ; les caissiers sont espacés de 0,84 unité
    derrière le comptoir.
 8. **Laboratoire et Salle premium — établis repositionnés** (`scripts/content.gd`,
    `scripts/bench_visual.gd`) : après captures réelles, les établis 7 à 10
@@ -254,24 +255,179 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
    (-4,8 ; 2,2) et « Oscilloscope » en (-4,9 ; -2,6). Les libellés d'établis
    flottent au-dessus du panneau arrière (0 ; 2,08 ; 0,28, 0,0036, police 30) pour
    ne plus recouvrir les techniciens dans les gros plans.
+9. **Interface « candy » avancée** (`scripts/hud.gd`, inspirations Prison Empire
+   Tycoon / Lumber Inc) :
+   - barre supérieure en **pastilles de ressources** teintées (argent or, réputation
+     menthe, niveau et clients cyan) avec bord coloré et coins arrondis, logo éclair
+     orange à gauche ;
+   - boutons **`BOOST ×2`** (vert prêt, or actif avec compte à rebours, gris en
+     recharge) et **`CADEAU`** (or avec pastille rouge « ! » quand le cadeau est
+     disponible, gris sinon) ;
+   - **icônes vectorielles** sur chaque ligne du menu (`HudGlyph` : étoile, éclair,
+     personnes, chevrons, engrenage, pièce ; tuile colorée par onglet, version grisée
+     pour les lignes verrouillées) ;
+   - carte objectif : étoile de titre, **récompense affichée** (« +150 € · +2 rép. »)
+     et minuterie qui passe en rouge sous 30 s ; titre « COMMANDES » sur l'aide ;
+   - popups modaux avec fond assombri : **« CADEAU DU JOUR »** (7 tuiles jour,
+     icônes pièce/étoile/cadeau, récompenses, états « AUJOURD'HUI », « RÉCUPÉRÉ »,
+     « À VENIR », bouton `RÉCUPÉRER` puis `DÉJÀ RÉCUPÉRÉ`) et **« BON RETOUR ! »**
+     (butin doré, détails d'absence, encart « BONUS DE RETOUR » avec le boost ×2).
+10. **Gameplay de rétention et de relance** (`scripts/game.gd`, inspirations des
+    tycoons idle) :
+    - **cadeau quotidien** sur 7 jours : 120 € / +1 rép. au jour 1 → 1 200 € / +6 rép.
+      au jour 7, série conservée si le joueur revient le lendemain, remise à zéro
+      après un jour manqué, boucle au 8e jour, horloge reculée refusée ; jour et série
+      sauvegardés (jour UTC) ;
+    - **boost ×2** pendant 60 s sur les réparations (temps d'établi) et l'accueil
+      (intake, checkout), non cumulable, recharge de 180 s, non sauvegardé ;
+    - **bonus de retour** : le résumé hors ligne (durée, réparations, contrats, argent,
+      réputation, XP) est présenté dans le popup « Bon retour ! » ; les récompenses
+      sont déjà créditées et `RÉCUPÉRER` (ou `Échap`) offre un boost ×2 de 60 s.
 
 ## 6. Vérifications
 
 - Import Godot : 0 erreur ; démarrage headless de `Main.tscn` : sortie 0.
-- Test de fumée : **156 vérifications, 0 échec** (133 vérifications de base + 15 sur
-  les commandes express + 8 nouvelles vérifications : caméra orthographique isométrique — projection, axe,
-  bornes de zoom min/max —, personnages chibi — complétude d'un client puis de
-  chaque style : gérant, technicien H/F, caissier, client, piéton —, placement des
-  établis 7 à 12 dans leur pièce avec espacement minimal, et mobilier du Laboratoire
-  et de la Salle premium dans les murs sans chevauchement avec les établis).
-- Captures réelles Vulkan Forward+ 1280×720 : **41 vues** dans
+- Test de fumée : **242 vérifications, 0 échec** (133 vérifications de base + 15 sur
+  les commandes express + 8 vérifications caméra/personnages/placement + 18 de
+  l'audit 1 + 12 de l'audit 2 + 3 sur le clic du corps des lignes du menu + 12 sur
+  les animations + 22 sur le cadeau quotidien, le boost et le bonus de retour + 12
+  sur les boutons et popups du HUD + 7 de l'audit 3 (comptabilité hors ligne
+  complète, sauvegarde immédiate du cadeau, ancienne sauvegarde sans `daily_*` ou
+  mal typée, décompte par `tick()`, filtre de focus clavier, Échap sur le bonus de
+  retour) : empreinte de la vraie sauvegarde inchangée,
+  sauvegarde imbriquée mal typée, niveau recalculé depuis l'XP, promotion sans perte
+  des gains, hors ligne 20 s ignorées / 45 s utiles / plafond 120, établi en attente
+  de caisse non réécrit, commande express plafonnée au chargement, superviseur
+  relançant immédiatement un emplacement en recharge, armement des achats de pièce,
+  clic sur le corps d'une ligne qui arme puis confirme sans débit avant confirmation,
+  transition assis → marche progressive, traversée de la porte centrale sur 4 cibles
+  et 2 sorties, orientation réelle et théorique des clients, lampes et voyants
+  d'établi animés, arrêt des véhicules au feu rouge et redémarrage au vert, cadeau
+  quotidien sur 7 jours — série, boucle, interruption, horloge reculée, sauvegarde et
+  réinitialisation, ancienne sauvegarde sans champs `daily_*` ou mal typés —, boost ×2
+  accélérant effectivement réparation et accueil, non cumulable, rechargé après
+  180 s et décompté par `tick()`, résumé hors ligne égal aux gains réellement
+  crédités (commandes express incluses, part « Commandes et contrats » séparée),
+  bonus de retour récupéré une seule fois, popups cadeau et bon retour, boutons
+  boost/cadeau et pastille, sauvegarde immédiate du cadeau, décor non focusable
+  pendant un popup, fermeture par Échap (cadeau) et récupération par Échap (bonus de
+  retour), réinitialisation en nouvelle partie). Le test utilise son
+  propre fichier `user://savegame_test.json` et ne touche jamais la sauvegarde réelle
+  du joueur.
+- Captures réelles Vulkan Forward+ 1280×720 : **65 vues** dans
   `base référentielle/_extraits/electro_fix/isometrique/` (ambiances et météo en vue
-  isométrique, gros plans, panneau de pièce, 6 onglets du menu (sur 7), galerie studio des
+  isométrique, gros plans, **7 onglets du menu** (OUTILS en haut, au milieu pour les
+  machines, et en bas) et état armé avec barre `CONFIRMER`, galerie studio des
   20 personnages et 5 gros plans, boutique complète aménagée avec équipe et clients
-  en jour, crépuscule et nuit pluvieuse, **Laboratoire et Salle premium avec les
-  établis repositionnés** : 4 vues sans HUD et 2 panneaux de pièce), générées par
-  `tools/capture_screens.gd` avec sauvegardes isolées. Les 6 vues avant/après
-  précédentes restent dans `electro_fix/{avant,apres}/`.
+  en jour, crépuscule et nuit pluvieuse, **les 11 panneaux de pièce** dont le panneau
+  verrouillé, notifications, **popups cadeau du jour (disponible puis récupéré) et
+  bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**,
+  menus en état complet : boutique, établis, employés, formation, contrats et bas de
+  SYSTÈME), générées par `tools/capture_screens.gd` avec sauvegarde dédiée
+  `user://capture_save.json` et `APPDATA` isolé ; l'outil échoue en sortie 1 si une
+  étape de préparation rate. Les 6 vues avant/après précédentes restent dans
+  `electro_fix/{avant,apres}/`.
+- Audit complet (captures + relecture simulation, interface, monde 3D, sauvegarde,
+  parité Unity, documentation) : corrections appliquées — clients de la rangée nord
+  tournés vers la pièce, employés face à leur établi ou au comptoir, piétons séparés
+  des sapins, établis et personnages des salles annexes posés sur le sol (y = 0,11),
+  chevauchements de mobilier corrigés, garantie rendue atteignable, libellés des
+  bonus de pièce alignés sur les effets réels, bonus téléphone des caissiers actif,
+  prérequis Formation PC ajouté au contrat Apple Corps, temps restant des contrats
+  affiché, pluriels et virgule décimale dans l'interface, onglets alignés en grille,
+  panneau de pièce non reconstruit chaque seconde, focus clavier conservé, sauvegarde
+  `.bak` protégée et test de fumée isolé de la vraie sauvegarde.
+- Deuxième audit complet (10 sous-agents d'analyse sur 61 captures et le code, puis
+  62 captures finales) : corrections appliquées — établi en attente de caisse qui
+  écrasait la réparation terminée et bloquait le client, promotion qui remettait les
+  gains de niveau à zéro, membres des personnages tournés vers l'arrière, bonus de
+  caisse ignoré sans caissier, clics perdus pendant la reconstruction du menu,
+  contrastes insuffisants (texte blanc sur orange/bleu, boutons désactivés, lignes
+  actives), lignes d'employés indistinctes et titres d'établis sans nom, panneau
+  verrouillé « 0/0 » et marqueurs ASCII, achats de pièce en deux temps, textes
+  (prix météo, « — EN COURS », « 600s », « Douze établis », plafonds de techniciens),
+  barre de progression des commandes express, chargement express borné et relance
+  immédiate par le superviseur, feux de circulation orientés et cycliques,
+  véhicules et piétons sans chevauchement, sauvegarde durcie (validation imbriquée,
+  niveau recalculé depuis l'XP, bornes, nettoyage des réparations orphelines ou en
+  double, `.bak` invalide retiré, `.bak.tmp` supprimé par Nouvelle partie, hors
+  ligne 30–79 s réparé), outil de captures isolé et bloquant en cas d'étape ratée,
+  documentation corrigée (aménagements et achats de machines/recherches déjà
+  présents dans Unity ou ajouts Godot selon le cas, écarts numériques documentés).
+- Revue des animations (séquences d'images réelles Vulkan 1280×720 : poses, cycle de
+  marche, travail, position assise, comptoir, attente, établi, rue sur un cycle
+  complet de feux, orage, textes flottants et notifications) : corrections
+  appliquées — clients bloqués en oscillation devant la porte d'entrée quand leur
+  cible n'était pas dans l'axe (passage par les deux points de porte, constantes
+  `DOOR_*` dans `content.gd`), clients de la file et du comptoir tournés vers le
+  comptoir au lieu de l'extérieur, transitions de marche interpolées depuis la
+  position assise ou le travail (plus de saut de membres), phase de marche
+  réinitialisée au départ, bras en opposition de phase pendant le travail,
+  respiration et clignements désynchronisés par personnage, position assise ajustée
+  (jambes 1,18 rad), lampes et voyants d'établi animés (respiration, clignotement
+  vert, pulsation dorée en fin de réparation), apparition des clients tournée vers la
+  boutique, et véhicules qui ralentissent puis s'arrêtent avant le passage piéton au
+  feu orange/rouge, gardent une distance de sécurité, redémarrent au vert et dont les
+  roues tournent. Les 65 captures de référence ont été régénérées après ces
+  corrections et la passe interface/gameplay tycoon.
+- Passe interface et gameplay tycoon (inspirations Prison Empire Tycoon / Lumber
+  Inc) : pastilles de ressources et logo éclair dans la barre supérieure, boutons
+  `BOOST ×2` et `CADEAU` (pastille rouge), icônes vectorielles sur les lignes du menu,
+  récompense d'objectif affichée et minuterie rouge sous 30 s, popups « CADEAU DU
+  JOUR » (7 tuiles, série) et « BON RETOUR ! » (butin, détails, bonus), cadeau
+  quotidien sauvegardé, boost ×2 effectif sur les réparations et l'accueil (recharge
+  180 s), bonus de retour offrant le boost. Captures 01, 10, 11, 42, 51, 55, 56, 59,
+  63, 64 et 65 contrôlées en 1280×720 réels.
+- Audit 3 (passe interface/gameplay tycoon) : corrections appliquées — résumé
+  « BON RETOUR ! » aligné sur les gains réellement crédités (commandes express et
+  contrats inclus, ligne « Commandes et contrats »), sauvegarde immédiate du cadeau
+  quotidien, décor rendu non focusable au clavier pendant un popup (`Tab`/`Entrée`),
+  `Échap` sur le bonus de retour qui récupère le boost, garde d'ouverture du cadeau
+  si le bonus de retour est visible, suppression du code mort (`_modal_open_kind`,
+  panneaux membres inutiles, appels de rafraîchissement sans effet), palette
+  `C_*` réutilisée dans `TAB_ICONS`, tests ajoutés (comptabilité hors ligne,
+  ancienne sauvegarde sans `daily_*`, champs mal typés, `tick()` complet, focus,
+  Échap, sauvegarde immédiate). Les 65 captures ont été régénérées après ces
+  corrections (64 : ligne « Commandes et contrats »).
+
+| Constat d'audit | Correction appliquée | Reste connu |
+| --- | --- | --- |
+| Clients nord dos au mur, employés face au mur | Orientation corrigée (vers la pièce, l'établi ou le comptoir) | — |
+| Établis et personnages des annexes enfoncés | Sol des annexes à y = 0,11 pour les établis et les techniciens | — |
+| Piétons dans les sapins | Sapins côté intérieur du trottoir, piétons côté bordure | — |
+| Étagère/armoire et double plante qui se chevauchent | Positions corrigées dans `content.gd` | — |
+| Bonus de pièce mal libellés | Textes alignés sur `_room_bonuses` | — |
+| Garantie inatteignable | Seuils 3,4 / 3,3 (Unity : 3,1) | — |
+| Bonus téléphone ignoré | `phone_bonus()` appliqué au téléphone et aux clients | — |
+| Contrat Apple Corps sans prérequis | Formation PC ajoutée aux prérequis | — |
+| `.bak` écrasé par un fichier principal corrompu | Rotation sûre, repli `.bak` puis `.tmp`, validation structurelle et imbriquée, `.bak` invalide retiré | Copies de secours en erreur : avertissement dans le journal, pas de test forcé |
+| Test de fumée écrasant la vraie sauvegarde | Fichier `savegame_test.json` isolé | — |
+| Interface reconstruite chaque seconde, focus perdu | Signature du panneau de pièce, focus clavier conservé | — |
+| Pluriels, virgules, onglets mal alignés | `_plur`, `fmt_num`, grille 4 colonnes, espace avant `%` | — |
+| Documentation inexacte (tailles, onglets, tests) | README, ANALYSE et LISEZ-MOI alignés | — |
+| Monde 3D : brouillard au 1er rendu, orage sans pluie | Garde sur la 1re image, pluie forcée en orage | Anneaux sans test de profondeur, libellés coupés en haut, enseigne masquant des caissiers en gros plan, pluie visible dans les pièces sans toit |
+| Employés traversant les murs au changement d'établi | Non corrigé | Déplacement en ligne droite documenté dans le README |
+| Job terminé écrasé par une nouvelle réparation quand la caisse est occupée | Établi verrouillé tant que `bench_completed` attend la caisse | — |
+| Promotion remettant vitesse, qualité et salaire à la base du rôle | Écarts de niveau conservés lors de la promotion | — |
+| Mains et jambes tournées vers l'arrière, donut qui sautait | Signes des membres corrigés, décalage du donut limité à la position assise | Anneaux du donut sans test de profondeur |
+| Bonus de caisse ignoré sans caissier | `_reception_duration` applique le bonus de la pièce et de la caisse | — |
+| Clics perdus pendant la reconstruction du menu | Reconstruction suspendue tant que le bouton gauche est enfoncé | — |
+| Contrastes faibles (texte blanc sur orange/bleu, boutons désactivés) | Orange avec texte foncé, bleu assombri, boutons désactivés éclaircis | — |
+| Lignes d'employés identiques, titres d'établis sans nom, prix seuls sur lignes verrouillées | Numéro d'ordre (« Stagiaire n°1 »), titres complets, mention « Prix : … » | — |
+| Panneau verrouillé « 0/0 », marqueurs ASCII, achats en un clic | Contenu verrouillé lisible, puces, confirmation en deux temps | — |
+| Textes et plafonds incohérents (prix météo, « — EN COURS », « 600s », « Douze établis ») | Prix masqué hors météo, titres et pluriels corrigés, plafonds effectifs affichés | — |
+| Clic sur le corps d'une ligne du menu sans effet (seul le bouton répondait) | Toute la carte de ligne arme puis confirme l'action (curseur main, lignes bloquées sans effet) | — |
+| Progression express invisible, machines non capturées | Barre de progression dans la ligne active, capture 62 de l'onglet OUTILS | — |
+| Feux statiques mal orientés, véhicules qui se rattrapent, piétons qui se chevauchent | Cycles vert/orange/rouge, orientations corrigées, vitesses et voies séparées | — |
+| Sauvegarde peu validée, niveau non recalculé, hors ligne 30–79 s sans réparation | Validation imbriquée et bornes, niveau recalculé depuis l'XP, minimum 1 réparation | — |
+| Clients bloqués en oscillation devant la porte d'entrée | Traversée par les deux points de porte (entrée et sortie), cible atteinte | — |
+| Clients de la file et du comptoir dos au comptoir | Orientation PI vers le comptoir et la pièce ; sièges ouest -PI/2, nord 0 | — |
+| Sauts de membres assis/travail → marche, bras en phase | Interpolation des membres et de la hauteur, phase réinitialisée, bras en opposition | — |
+| Lampe et voyant d'établi figés | Respiration de la lampe, clignotement vert, pulsation dorée | — |
+| Véhicules traversant le feu rouge, roues immobiles | Arrêt avant la ligne au rouge/orange, files avec distance de sécurité, redémarrage au vert, roues en rotation | — |
+| Heure, météo et panneaux sans transition | Non corrigé | Changements instantanés documentés dans le README |
+| Résumé « Bon retour ! » incomplet (commandes/contrats exclus) | Totaux calculés avant/après la boucle hors ligne, ligne « Commandes et contrats » | — |
+| Cadeau quotidien non sauvegardé immédiatement, popups non étanches au clavier | `save_game()` après réclamation, focus du décor désactivé pendant un popup, `Échap` sur le bonus de retour récupère le boost | Boost non sauvegardé ; fermer la fenêtre pendant le popup de retour laisse le boost non accordé |
 
 ## 7. Limites
 
@@ -286,3 +442,11 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   personnages procéduraux et la lumière du monde Godot.
 - Les captures avec `tools/capture_screens.gd` nécessitent un rendu Vulkan disponible
   (fenêtre 1280×720) ; les tests de fumée et le démarrage headless n'en dépendent pas.
+- Les animations sont procédurales ; les séquences de contrôle ne sont pas conservées
+  dans le dépôt, seules les 65 captures de référence régénérées y figurent.
+- Le cadeau quotidien suit le jour UTC ; le boost ×2 et sa recharge ne sont pas
+  sauvegardés (réinitialisés au chargement) ; le bonus de retour n'apparaît qu'au
+  chargement après 30 s d'absence minimum avec un établi actif, et son boost n'est
+  accordé qu'à la récupération du popup (`RÉCUPÉRER` ou `Échap`) : fermer la fenêtre
+  pendant le popup laisse le boost non accordé (les récompenses hors ligne sont déjà
+  créditées). Les popups ne sont pas testés à d'autres tailles que 1280×720.

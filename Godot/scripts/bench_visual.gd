@@ -12,6 +12,7 @@ var _device_id: String = ""
 var _working: bool = false
 var _complete: bool = false
 var _tier_idx: int = -1
+var _anim_time: float = 0.0
 
 func _init(p_label: String = "Établi") -> void:
 	slot_label = p_label
@@ -104,3 +105,15 @@ func set_state(working: bool, complete: bool) -> void:
 		else:
 			led_mat.albedo_color = Color(0.4, 0.45, 0.5)
 			led_mat.emission_energy_multiplier = 0.0
+
+func _process(delta: float) -> void:
+	if lamp_mat == null or led_mat == null:
+		return
+	_anim_time += delta
+	if _working:
+		# Lampe de travail : légère respiration ; voyant vert : clignotement doux.
+		lamp_mat.emission_energy_multiplier = 2.55 + sin(_anim_time * 5.2) * 0.22
+		led_mat.emission_energy_multiplier = 1.85 + sin(_anim_time * 7.0) * 0.55
+	elif _complete:
+		# Réparation terminée : le voyant doré pulse pour attirer l'œil.
+		led_mat.emission_energy_multiplier = 1.75 + sin(_anim_time * 4.2) * 0.65

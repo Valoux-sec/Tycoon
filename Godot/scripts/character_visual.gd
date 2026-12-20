@@ -41,6 +41,7 @@ var donut: MeshInstance3D
 var donut_mat: ShaderMaterial
 var _eye_roots: Array = []
 var _walk_time: float = 0.0
+var _was_moving: bool = false
 var _idle_time: float = 0.0
 var _blink_time: float = 0.0
 var _donut_visible: bool = false
@@ -569,42 +570,54 @@ func set_donut(progress: float, color: Color, show: bool) -> void:
 func animate(delta: float, moving: bool, working: bool, seated: bool) -> void:
 	_idle_time += delta
 	var k := clampf(delta * 10.0, 0.0, 1.0)
+	var ky := clampf(delta * 12.0, 0.0, 1.0)
+	if moving and not _was_moving:
+		_walk_time = 0.0
+	_was_moving = moving
 	if moving:
 		_walk_time += delta * 10.5
 		var s := sin(_walk_time)
-		arm_pivots[0].rotation.x = s * 0.72
-		arm_pivots[1].rotation.x = -s * 0.72
-		leg_pivots[0].rotation.x = -s * 0.70
-		leg_pivots[1].rotation.x = s * 0.70
-		rig.position.y = absf(s) * 0.05
+		var kw := clampf(delta * 16.0, 0.0, 1.0)
+		# Les membres rejoignent le cycle de marche par interpolation : pas de saut depuis
+		# la position assise, le travail ou l'attente.
+		arm_pivots[0].rotation.x = lerp_angle(arm_pivots[0].rotation.x, s * 0.72, kw)
+		arm_pivots[1].rotation.x = lerp_angle(arm_pivots[1].rotation.x, -s * 0.72, kw)
+		leg_pivots[0].rotation.x = lerp_angle(leg_pivots[0].rotation.x, -s * 0.70, kw)
+		leg_pivots[1].rotation.x = lerp_angle(leg_pivots[1].rotation.x, s * 0.70, kw)
+		rig.position.y = lerpf(rig.position.y, absf(s) * 0.05, ky)
 		rig.rotation.z = lerp_angle(rig.rotation.z, s * 0.03, k)
 		if head_root != null:
 			head_root.rotation.x = lerp_angle(head_root.rotation.x, 0.03, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, -s * 0.035, k)
 	elif seated:
-		rig.position.y = -0.15
+		rig.position.y = lerpf(rig.position.y, -0.15, ky)
 		rig.rotation.z = lerp_angle(rig.rotation.z, 0.0, k)
+		# Le modèle regarde vers -Z local : une rotation X positive amène jambes et bras vers l'avant.
 		for i in leg_pivots.size():
-			leg_pivots[i].rotation.x = lerp_angle(leg_pivots[i].rotation.x, -1.28, clampf(delta * 12.0, 0.0, 1.0))
+			leg_pivots[i].rotation.x = lerp_angle(leg_pivots[i].rotation.x, 1.18, clampf(delta * 12.0, 0.0, 1.0))
 		for i in arm_pivots.size():
-			var a := -0.52 + (0.12 if i == 0 else -0.12)
+			var a := 0.52 + (0.12 if i == 0 else -0.12)
 			arm_pivots[i].rotation.x = lerp_angle(arm_pivots[i].rotation.x, a, k)
 		if head_root != null:
 			head_root.rotation.x = lerp_angle(head_root.rotation.x, 0.04, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, 0.03 if int(_seed) % 2 == 0 else -0.03, k * 0.5)
 	elif working:
-		rig.position.y = sin(_idle_time * 7.0) * 0.018
+		rig.position.y = lerpf(rig.position.y, sin(_idle_time * 7.0) * 0.018, ky)
 		rig.rotation.z = lerp_angle(rig.rotation.z, 0.0, k)
-		var target_arm := -1.12 + sin(_idle_time * 8.5) * 0.22
+		# Geste de travail : les deux bras oscillent en opposition de phase.
+		var t := _idle_time * 8.5 + float(_seed % 5) * 0.35
+		var target_arm := 1.12 + sin(t) * 0.22
+		var target_arm_b := 1.22 + sin(t + 2.5) * 0.22
 		arm_pivots[0].rotation.x = lerp_angle(arm_pivots[0].rotation.x, target_arm, k)
-		arm_pivots[1].rotation.x = lerp_angle(arm_pivots[1].rotation.x, target_arm - 0.18, k)
+		arm_pivots[1].rotation.x = lerp_angle(arm_pivots[1].rotation.x, target_arm_b, k)
 		for p in leg_pivots:
 			p.rotation.x = lerp_angle(p.rotation.x, 0.0, k)
 		if head_root != null:
 			head_root.rotation.x = lerp_angle(head_root.rotation.x, 0.18 + sin(_idle_time * 5.0) * 0.03, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, 0.0, k)
 	else:
-		rig.position.y = sin(_idle_time * 2.1) * 0.012
+		var breath := sin(_idle_time * 2.1 + float(_seed % 11) * 0.37) * 0.012
+		rig.position.y = lerpf(rig.position.y, breath, ky)
 		rig.rotation.z = lerp_angle(rig.rotation.z, 0.0, k)
 		for p in arm_pivots:
 			p.rotation.x = lerp_angle(p.rotation.x, 0.06, clampf(delta * 8.0, 0.0, 1.0))
@@ -614,7 +627,7 @@ func animate(delta: float, moving: bool, working: bool, seated: bool) -> void:
 			head_root.rotation.x = lerp_angle(head_root.rotation.x, sin(_idle_time * 1.6 + float(_seed % 7)) * 0.03, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, sin(_idle_time * 1.1 + float(_seed % 5)) * 0.03, k)
 	if donut != null and _donut_visible:
-		donut.position.y = DONUT_HEIGHT + (0.16 if (seated or rig.position.y < 0.0) else 0.0)
+		donut.position.y = DONUT_HEIGHT + (0.16 if seated else 0.0)
 
 func _process(delta: float) -> void:
 	_blink_time += delta

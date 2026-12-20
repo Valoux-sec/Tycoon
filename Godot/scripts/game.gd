@@ -18,7 +18,8 @@ signal toast_requested(text: String, kind: String)
 signal review_added(text: String, rating: float)
 signal offline_report(text: String)
 
-const SAVE_PATH := "user://savegame.json"
+## Chemin de sauvegarde (surchargeable par les tests pour ne jamais toucher la vraie partie).
+static var save_path: String = "user://savegame.json"
 const SAVE_VERSION := 1
 const FREE_AGENT := "free_agent"
 const WEATHER_RAIN := 1
@@ -38,6 +39,8 @@ const OFFLINE_CAP_SECONDS := 14400.0
 const MAX_SEATS := 12
 const QUEUE_SPOTS := 6
 const OBJECTIVE_DURATION := 300.0
+const OBJECTIVE_REWARD_MONEY := 150.0
+const OBJECTIVE_REWARD_REP := 2.0
 const MARKET_EVENT_INTERVAL := 240.0
 const MARKET_EVENT_DURATION := 120.0
 # Commandes express (inspiration Lumber Inc : emplacements + recharge + superviseur)
@@ -48,6 +51,20 @@ const EXPRESS_ORDER_TIME := 150.0
 const EXPRESS_COOLDOWN := 35.0
 const EXPRESS_MIN_REQUIRED := 3
 const EXPRESS_MAX_REQUIRED := 10
+# Cadeau quotidien et boost (inspiration tycoons idle : récompense de connexion, coup de pouce)
+const DAY_SECONDS := 86400.0
+const DAILY_REWARDS: Array = [
+	{"money": 120.0, "rep": 1.0},
+	{"money": 180.0, "rep": 1.0},
+	{"money": 260.0, "rep": 2.0},
+	{"money": 360.0, "rep": 2.0},
+	{"money": 520.0, "rep": 3.0},
+	{"money": 750.0, "rep": 4.0},
+	{"money": 1200.0, "rep": 6.0},
+]
+const BOOST_DURATION := 60.0
+const BOOST_COOLDOWN := 180.0
+const BOOST_MULT := 2.0
 
 var c: Dictionary = {}
 var rng := RandomNumberGenerator.new()
@@ -77,6 +94,10 @@ var contracts_active: Dictionary = {}
 var contracts_completed: Dictionary = {}
 var express_slots: Array = []
 var express_auto: bool = false
+var daily_last_day: int = -1
+var daily_streak: int = 0
+var boost_remaining: float = 0.0
+var boost_cooldown: float = 0.0
 
 # Employés et clients
 var employees: Array = []
@@ -107,6 +128,7 @@ var customer_counter: int = 0
 var job_counter: int = 0
 var _loaded_with_changes: bool = false
 var _pending_offline_text: String = ""
+var last_offline_summary: Dictionary = {}
 
 func _init() -> void:
 	rng.randomize()
@@ -168,6 +190,11 @@ func _init_fresh_state() -> void:
 	contracts_completed = {}
 	express_auto = false
 	express_slots = [_new_express_order(), _express_waiting_slot()]
+	daily_last_day = -1
+	daily_streak = 0
+	boost_remaining = 0.0
+	boost_cooldown = 0.0
+	last_offline_summary = {}
 	employees = []
 	customers = []
 	intakes = []
@@ -219,8 +246,29 @@ func fmt_money(v: float) -> String:
 func _price(v: float) -> String:
 	return "Gratuit" if v <= 0.0 else fmt_money(v)
 
+func fmt_num(v: float, digits: int = 1) -> String:
+	return (("%." + str(digits) + "f") % v).replace(".", ",")
+
 func fmt_rep(v: float) -> String:
-	return "%.1f" % v
+	return _group_number(fmt_num(v, 1))
+
+func _group_number(s: String) -> String:
+	var neg := s.begins_with("-")
+	if neg:
+		s = s.substr(1)
+	var parts := s.split(".")
+	var head := parts[0]
+	var out := ""
+	while head.length() > 3:
+		out = " " + head.right(3) + out
+		head = head.left(head.length() - 3)
+	var res := head + out
+	if parts.size() > 1:
+		res += "," + parts[1]
+	return ("-" if neg else "") + res
+
+func _plur(n: int, singular: String, plural: String = "") -> String:
+	return "%d %s" % [n, singular if n <= 1 else (plural if plural != "" else singular + "s")]
 
 func _find_def(list: Array, id: String) -> Dictionary:
 	for d in list:
@@ -266,6 +314,14 @@ func next_cash_desk() -> Dictionary:
 
 func max_cashiers() -> int:
 	return min(int(current_shop().max_cashiers), int(cash_desk().max_cashiers))
+
+func phone_bonus() -> float:
+	## Meilleur bonus téléphone entre la caisse et les caissiers embauchés.
+	var bonus := float(cash_desk().phone_bonus)
+	for emp in cashier_employees():
+		var role := _role_for_employee(emp)
+		bonus = maxf(bonus, float(role.get("phone_bonus", 0.0)))
+	return bonus
 
 func room_def(room_id: String) -> Dictionary:
 	return _find_def(c.rooms, room_id)
@@ -507,16 +563,27 @@ func _promote_employee(employee_id: String, target_role_id: String, role_type: S
 		_toast("Fonds insuffisants pour cette promotion.", "warning")
 		return false
 	_add_money_no_notify(-cost)
+	# La promotion conserve les gains acquis en montant de niveau (vitesse, qualité, salaire).
+	var old_speed := float(emp.speed)
+	var old_quality := float(emp.get("quality", 1.0))
+	var old_wage := float(emp.daily_wage)
+	var is_cashier_role := role_type == "cashier"
+	var old_base_speed := float(current.get("intake_speed", 1.0)) if is_cashier_role else float(current.get("speed", 1.0))
+	var old_base_quality := 1.0 if is_cashier_role else float(current.get("quality", 1.0))
+	var old_base_wage := float(current.get("wage", old_wage))
+	var bonus_speed := maxf(0.0, old_speed - old_base_speed)
+	var bonus_quality := maxf(0.0, old_quality - old_base_quality)
+	var bonus_wage := maxf(0.0, old_wage - old_base_wage)
 	emp.role_id = target.id
 	emp.name = target.name
-	emp.daily_wage = float(target.promo_wage)
-	if role_type == "cashier":
-		emp.speed = float(target.intake_speed)
+	emp.daily_wage = float(target.promo_wage) + bonus_wage
+	if is_cashier_role:
+		emp.speed = float(target.intake_speed) + bonus_speed
 		emp.quality = 1.0
 	else:
 		emp.level = max(int(emp.level), int(target.min_level))
-		emp.speed = float(target.speed)
-		emp.quality = float(target.quality)
+		emp.speed = float(target.speed) + bonus_speed
+		emp.quality = float(target.quality) + bonus_quality
 		emp.spec = str(target.spec)
 	_notify()
 	_toast("%s promu(e) : %s" % [emp.name, target.name], "success")
@@ -569,6 +636,8 @@ func _fire_employee(emp: Dictionary, reason: String) -> void:
 		if bench_staff[bid] == emp_id:
 			bench_staff[bid] = ""
 			bench_present.erase(bid)
+			# La réparation en cours retourne en file : un autre technicien peut la reprendre.
+			bench_jobs[bid] = null
 	employees_count = employees.size()
 	ensure_all_techs_assigned()
 	_toast("%s quitte l'atelier (%s)." % [emp.name, reason], "warning")
@@ -811,7 +880,7 @@ func room_unlock_issues(room_id: String) -> Array:
 	if money < float(room.cost):
 		issues.append("Il manque %s." % fmt_money(float(room.cost) - money))
 	if reputation < float(room.rep):
-		issues.append("Réputation %d requise (actuelle : %.1f)." % [int(room.rep), reputation])
+		issues.append("Réputation %d requise (actuelle : %s)." % [int(room.rep), fmt_num(reputation, 1)])
 	var req_room := str(room.required_room)
 	if req_room != "":
 		if not unlocked_rooms.has(req_room):
@@ -1037,7 +1106,7 @@ func _express_waiting_slot(cooldown: float = 0.0) -> Dictionary:
 	return {"active": false, "cooldown": cooldown}
 
 func _new_express_order() -> Dictionary:
-	var required := clampi(rng.randi_range(EXPRESS_MIN_REQUIRED, 6) + shop_level_index / 2, EXPRESS_MIN_REQUIRED, EXPRESS_MAX_REQUIRED)
+	var required := clampi(rng.randi_range(EXPRESS_MIN_REQUIRED, 7) + shop_level_index / 2, EXPRESS_MIN_REQUIRED, EXPRESS_MAX_REQUIRED)
 	return {
 		"active": true,
 		"required": required,
@@ -1049,13 +1118,13 @@ func _new_express_order() -> Dictionary:
 
 func _load_express_slot(raw_slot) -> Dictionary:
 	if typeof(raw_slot) == TYPE_DICTIONARY and bool(raw_slot.get("active", false)):
-		var req := maxi(1, int(raw_slot.get("required", EXPRESS_MIN_REQUIRED)))
+		var req := clampi(int(raw_slot.get("required", EXPRESS_MIN_REQUIRED)), 1, EXPRESS_MAX_REQUIRED)
 		return {
 			"active": true, "required": req,
 			"progress": clampi(int(raw_slot.get("progress", 0)), 0, req),
 			"remaining": maxf(1.0, float(raw_slot.get("remaining", EXPRESS_ORDER_TIME))),
-			"reward": maxf(1.0, float(raw_slot.get("reward", 100.0))),
-			"rep": maxf(0.0, float(raw_slot.get("rep", 1.0))),
+			"reward": clampf(float(raw_slot.get("reward", 100.0)), 1.0, 5000.0),
+			"rep": clampf(float(raw_slot.get("rep", 1.0)), 0.0, 10.0),
 		}
 	var cd := maxf(0.0, float(raw_slot.get("cooldown", 0.0))) if typeof(raw_slot) == TYPE_DICTIONARY else 0.0
 	return _express_waiting_slot(cd)
@@ -1106,7 +1175,7 @@ func _report_express_progress(silent: bool = false) -> void:
 		_add_xp_no_notify(int(slot.required) * 4)
 		notify = true
 		if not silent:
-			_toast("Commande express livrée : +%s · +%.1f rép." % [fmt_money(payout), float(slot.rep)], "reward")
+			_toast("Commande express livrée : +%s · +%s rép." % [fmt_money(payout), fmt_num(float(slot.rep), 1)], "reward")
 		express_slots[i] = _new_express_order() if express_auto else _express_waiting_slot(EXPRESS_COOLDOWN)
 	if notify and not silent:
 		_notify()
@@ -1122,6 +1191,12 @@ func purchase_express_supervisor() -> bool:
 		return false
 	_add_money_no_notify(-EXPRESS_SUPERVISOR_COST)
 	express_auto = true
+	# Relance immédiate des emplacements en recharge.
+	while express_slots.size() < EXPRESS_SLOT_COUNT:
+		express_slots.append(_express_waiting_slot())
+	for i in EXPRESS_SLOT_COUNT:
+		if _express_slot_unlocked(i) and not bool(express_slots[i].get("active", false)):
+			express_slots[i] = _new_express_order()
 	_toast("Superviseur de commandes embauché : relance immédiate et +%d %% de récompense." % _express_bonus_percent(), "success")
 	_notify()
 	return true
@@ -1136,12 +1211,15 @@ func _rows_express() -> Array:
 		var key := "express_slot_%d" % (i + 1)
 		var title := "Emplacement %d" % (i + 1)
 		if not _express_slot_unlocked(i):
-			rows.append(_locked_row(key, title + " — verrouillé", "Débloquez la pièce Bureau pour ouvrir la 2e commande express.", "", "Bloqué"))
+			rows.append(_locked_row(key, title + " — verrouillé", "Débloquez la pièce Bureau pour ouvrir la commande express suivante.", "", "Bloqué"))
 		elif bool(slot.get("active", false)):
 			var req := int(slot.get("required", 1))
 			var desc := "Commande express · Progression %d/%d · %s restantes" % [int(slot.get("progress", 0)), req, _fmt_short_time(float(slot.get("remaining", 0.0)))]
-			var reward_txt := "Récompense : %s · +%.1f rép." % [fmt_money(float(slot.get("reward", 0.0))), float(slot.get("rep", 0.0))]
-			rows.append(_locked_row(key, title + " — Réparer %d appareils" % req, desc, reward_txt, "En cours"))
+			var reward_txt := "Récompense : %s · +%s rép." % [fmt_money(float(slot.get("reward", 0.0))), fmt_num(float(slot.get("rep", 0.0)), 1)]
+			var express_row := _locked_row(key, title + " — Réparer %d appareils" % req, desc, reward_txt, "En cours")
+			express_row["express_progress"] = int(slot.get("progress", 0))
+			express_row["express_required"] = req
+			rows.append(express_row)
 		else:
 			rows.append(_locked_row(key, title + " — Recharge", "Nouvelle commande express dans %s." % _fmt_short_time(float(slot.get("cooldown", 0.0))), "", "Recharge"))
 	var bonus_txt := "+%d %% de récompense" % _express_bonus_percent()
@@ -1158,6 +1236,100 @@ func _rows_express() -> Array:
 		var subtitle := "Relance immédiate des commandes livrées ou expirées · " + bonus_txt
 		rows.append(_action_row("express_auto", "Superviseur de commandes", subtitle, fmt_money(EXPRESS_SUPERVISOR_COST), Callable(self, "purchase_express_supervisor"), can_buy, reason, {"button": "EMBAUCHER"}))
 	return rows
+
+# ───────────────────────────── Cadeau quotidien, boost & bonus de retour ─────────────────────────────
+
+func _today_number(day_number: int = -1) -> int:
+	if day_number >= 0:
+		return day_number
+	return int(floor(Time.get_unix_time_from_system() / DAY_SECONDS))
+
+func daily_available(day_number: int = -1) -> bool:
+	return _today_number(day_number) > daily_last_day
+
+func daily_upcoming_day(day_number: int = -1) -> int:
+	var today := _today_number(day_number)
+	if today > daily_last_day:
+		if daily_last_day >= 0 and today == daily_last_day + 1 and daily_streak > 0:
+			return (daily_streak % DAILY_REWARDS.size()) + 1
+		return 1
+	return clampi(daily_streak, 1, DAILY_REWARDS.size())
+
+func daily_reward_for_day(day_idx: int) -> Dictionary:
+	return DAILY_REWARDS[clampi(day_idx, 1, DAILY_REWARDS.size()) - 1]
+
+func daily_claimed_days(day_number: int = -1) -> int:
+	var today := _today_number(day_number)
+	if today > daily_last_day:
+		var next_day := daily_upcoming_day(day_number)
+		return next_day - 1 if next_day > 1 else 0
+	return clampi(daily_streak, 0, DAILY_REWARDS.size())
+
+func claim_daily_reward(day_number: int = -1) -> bool:
+	var today := _today_number(day_number)
+	if today <= daily_last_day:
+		_toast("Cadeau du jour déjà récupéré — revenez demain.", "info")
+		return false
+	var day_idx := daily_upcoming_day(day_number)
+	var reward := daily_reward_for_day(day_idx)
+	var bonus := float(reward.get("money", 0.0))
+	var rep := float(reward.get("rep", 0.0))
+	_add_money_no_notify(bonus)
+	_add_rep_no_notify(rep)
+	daily_last_day = today
+	daily_streak = day_idx
+	_toast("Cadeau du jour %d/%d : +%s · +%d rép." % [day_idx, DAILY_REWARDS.size(), fmt_money(bonus), int(rep)], "reward")
+	_notify()
+	return true
+
+func boost_active() -> bool:
+	return boost_remaining > 0.0
+
+func boost_available() -> bool:
+	return boost_remaining <= 0.0 and boost_cooldown <= 0.0
+
+func boost_multiplier() -> float:
+	return BOOST_MULT if boost_active() else 1.0
+
+func activate_boost(silent: bool = false) -> bool:
+	if boost_active():
+		return false
+	if boost_cooldown > 0.0:
+		if not silent:
+			_toast("Boost en recharge (%s)." % _fmt_short_time(boost_cooldown), "info")
+		return false
+	boost_remaining = BOOST_DURATION
+	boost_cooldown = 0.0
+	if not silent:
+		_toast("Boost ×2 activé : réparations et accueil accélérés pendant %d s !" % int(BOOST_DURATION), "reward")
+	_notify()
+	return true
+
+func grant_boost() -> void:
+	boost_remaining = maxf(boost_remaining, BOOST_DURATION)
+	boost_cooldown = 0.0
+	_notify()
+
+func _tick_boost(delta: float) -> void:
+	if boost_remaining > 0.0:
+		boost_remaining = maxf(0.0, boost_remaining - delta)
+		if boost_remaining <= 0.0:
+			boost_cooldown = BOOST_COOLDOWN
+			_toast("Boost terminé — de nouveau disponible dans %d min." % int(BOOST_COOLDOWN / 60.0), "info")
+			_notify()
+	elif boost_cooldown > 0.0:
+		boost_cooldown = maxf(0.0, boost_cooldown - delta)
+		if boost_cooldown <= 0.0:
+			_toast("Boost ×2 de nouveau disponible !", "success")
+			_notify()
+
+func claim_offline_bonus() -> bool:
+	if last_offline_summary.is_empty():
+		return false
+	last_offline_summary = {}
+	grant_boost()
+	_toast("Bonus de retour : boost ×2 activé pendant %d s !" % int(BOOST_DURATION), "reward")
+	return true
 
 # ───────────────────────────── Opérations / avis / objectifs ─────────────────────────────
 
@@ -1207,9 +1379,9 @@ func _complete_objective() -> void:
 	ops.objective_cycle = int(ops.objective_cycle) + 1
 	ops.objective_progress = 0
 	ops.objective_remaining = OBJECTIVE_DURATION
-	_add_money_no_notify(150.0)
-	_add_rep_no_notify(2.0)
-	_toast("Objectif atteint : +150 € · +2 rép.", "reward")
+	_add_money_no_notify(OBJECTIVE_REWARD_MONEY)
+	_add_rep_no_notify(OBJECTIVE_REWARD_REP)
+	_toast("Objectif atteint : +%s · +%d rép." % [fmt_money(OBJECTIVE_REWARD_MONEY), int(OBJECTIVE_REWARD_REP)], "reward")
 
 func _resolve_warranty() -> void:
 	if int(ops.pending_warranty) <= 0:
@@ -1233,7 +1405,7 @@ func _report_repair_operations(device: Dictionary, quality_mod: float, customer_
 		tone = "Excellent travail, je recommande vivement cet atelier."
 	elif rating >= 3.5:
 		tone = "Réparation correcte et accueil agréable."
-	var rating_label := "%.1f/5" % rating
+	var rating_label := fmt_num(rating, 1) + "/5"
 	ops.last_review_rating = rating_label
 	ops.last_review_text = tone
 	ops.review_history.push_front({"rating": rating, "text": tone, "category": device.category, "device_id": device_id})
@@ -1247,16 +1419,18 @@ func _report_repair_operations(device: Dictionary, quality_mod: float, customer_
 	if rating >= 4.2:
 		ops.word_of_mouth_count = int(ops.word_of_mouth_count) + 1
 		ops.word_of_mouth_remaining = 90.0
-	if rating < 3.1:
+	# Le pire avis possible vaut 3,26 (qualité 0,80, patience nulle) : les anciens seuils
+	# 3,1 et 2,5 étaient inatteignables et le système de garantie ne se déclenchait jamais.
+	if rating < 3.4:
 		ops.pending_warranty = int(ops.pending_warranty) + 1
 		if float(ops.warranty_timer) <= 0.0:
 			ops.warranty_timer = 45.0
 	elif rating >= 4.5:
 		_add_rep_no_notify(0.15)
-	if rating < 2.5:
+	if rating < 3.3:
 		_add_rep_no_notify(-0.25)
 	review_added.emit("%s · %s" % [rating_label, tone], rating)
-	_toast("Avis client : %.1f/5 · %s" % [rating, tone], "success" if rating >= 4.3 else ("warning" if rating < 3.2 else "info"))
+	_toast("Avis client : %s/5 · %s" % [fmt_num(rating, 1), tone], "success" if rating >= 4.3 else ("warning" if rating < 3.2 else "info"))
 	if int(ops.objective_progress) >= int(ops.objective_target):
 		_complete_objective()
 
@@ -1527,7 +1701,9 @@ func _try_auto_assign(bench_id: String) -> bool:
 	var emp_id := bench_assigned_employee(bench_id)
 	if is_employee_busy(emp_id):
 		return false
-	if bench_completed.get(bench_id) != null and not _has_hired_cashier():
+	# Un établi dont la réparation attend l'encaissement ne peut pas être réutilisé :
+	# sinon le job terminé serait écrasé et le client resterait bloqué en attente de caisse.
+	if bench_completed.get(bench_id) != null:
 		return false
 	for cust in customers:
 		if not bool(cust.arrived):
@@ -1638,7 +1814,7 @@ func _lose_customer_at(index: int) -> void:
 	_add_rep_no_notify(-2.0)
 	ops.satisfaction = clampf(float(ops.satisfaction) - 0.025, 0.0, 1.0)
 	_add_rep_no_notify(-0.15)
-	_toast("%s a perdu patience et quitté l'atelier (-2 rép.)." % cust.name, "warning")
+	_toast("%s a perdu patience et quitté l'atelier (-2,15 rép.)." % cust.name, "warning")
 	_notify()
 
 func _tick_customers(delta: float) -> void:
@@ -1662,7 +1838,7 @@ func _tick_spawn(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer > 0.0:
 		return
-	var cashier_mult := 1.0 + hired_cashier_count() * 0.15 + float(cash_desk().phone_bonus)
+	var cashier_mult := 1.0 + hired_cashier_count() * 0.15 + phone_bonus()
 	var raw_interval := effective_spawn_interval() / maxf(1.0, demand_multiplier() * cashier_mult)
 	spawn_timer = maxf(MIN_ARRIVAL_GAP, raw_interval)
 	try_spawn_customer()
@@ -1728,9 +1904,8 @@ func set_bench_present(bench_id: String, present: bool) -> void:
 
 func _reception_duration(base: float, emp: Dictionary) -> float:
 	var speed := maxf(0.2, float(emp.get("speed", 1.0)))
-	var mult := 1.0
-	if _has_hired_cashier():
-		mult = maxf(0.2, float(cash_desk().intake_speed) * (1.0 + _room_bonus("reception_speed")))
+	# La caisse et le bonus de réception s'appliquent aussi quand un technicien ou le gérant tient l'accueil.
+	var mult := maxf(0.2, float(cash_desk().intake_speed) * (1.0 + _room_bonus("reception_speed")))
 	return base / (speed * mult)
 
 func _idle_reception_workers() -> Array:
@@ -1814,11 +1989,12 @@ func _start_intake(emp: Dictionary, cust: Dictionary) -> void:
 func _tick_reception(delta: float) -> void:
 	_assign_checkouts()
 	_assign_intakes()
+	var rdelta := delta * boost_multiplier()
 	for i in range(intakes.size() - 1, -1, -1):
 		var task: Dictionary = intakes[i]
 		if not _worker_ready_at_counter(task.employee_id) or not _customer_at_counter(str(task.customer_id)):
 			continue
-		task.remaining = float(task.remaining) - delta
+		task.remaining = float(task.remaining) - rdelta
 		if float(task.remaining) <= 0.0:
 			intakes.remove_at(i)
 			var cust := customer_by_id(task.customer_id)
@@ -1835,11 +2011,11 @@ func _tick_reception(delta: float) -> void:
 			checkouts.remove_at(i)
 			continue
 		if not bool(cust.get("checkout_ready", false)):
-			cust.checkout_timer = float(cust.get("checkout_timer", 0.0)) - delta
+			cust.checkout_timer = float(cust.get("checkout_timer", 0.0)) - rdelta
 			if float(cust.checkout_timer) <= 0.0:
 				cust.checkout_ready = true
 			continue
-		task.remaining = float(task.remaining) - delta
+		task.remaining = float(task.remaining) - rdelta
 		if float(task.remaining) <= 0.0:
 			checkouts.remove_at(i)
 			cust.checkout_pending = false
@@ -1854,7 +2030,7 @@ func _tick_phone(delta: float) -> void:
 	if phone_timer > 0.0:
 		return
 	var cashiers := hired_cashier_count()
-	var bonus := float(cash_desk().phone_bonus)
+	var bonus := phone_bonus()
 	var interval := maxf(MIN_PHONE_INTERVAL, BASE_PHONE_INTERVAL / maxf(0.2, 1.0 + cashiers * 0.2 + bonus * 2.0))
 	phone_timer = interval
 	if _has_idle_cashier():
@@ -1887,7 +2063,7 @@ func _tick_benches(delta: float) -> void:
 		var emp := bench_operator(bench_id)
 		var tier := bench_tier(bench_id)
 		var emp_speed := float(emp.get("speed", 1.0)) if not emp.is_empty() else 1.0
-		var modifier := maxf(0.1, 1.0 + total_speed_bonus() + (emp_speed - 1.0) + (float(tier.speed) - 1.0))
+		var modifier := maxf(0.1, 1.0 + total_speed_bonus() + (emp_speed - 1.0) + (float(tier.speed) - 1.0)) * boost_multiplier()
 		job.remaining = float(job.remaining) - delta * modifier
 		if float(job.remaining) <= 0.0:
 			_complete_repair(bench_id)
@@ -1937,6 +2113,7 @@ func tick(delta: float) -> void:
 	_tick_express(delta)
 	_tick_operations(delta)
 	_tick_salaries(delta)
+	_tick_boost(delta)
 
 
 # ───────────────────────────── Actions système ─────────────────────────────
@@ -2019,22 +2196,36 @@ func get_menu_rows(tab: String) -> Array:
 		"system": return _rows_system()
 	return []
 
+func _missing_reason(cost: float, rep_req: float) -> String:
+	var parts: Array = []
+	if money < cost:
+		parts.append("Fonds insuffisants")
+	if reputation < rep_req:
+		parts.append("réputation insuffisante (%d requise)" % int(rep_req))
+	if parts.is_empty():
+		return ""
+	return " et ".join(parts) + "."
+
 func _rows_shop() -> Array:
 	var rows: Array = []
 	var cur := current_shop()
+	var cur_tech_cap := mini(int(cur.max_techs), int(cur.max_benches))
 	rows.append(_section("BOUTIQUE ACTUELLE"))
-	rows.append(_info_row("%s — niveau %d" % [cur.name, shop_level_index + 1], "%d établis max · %d techniciens max · %d caissiers max · %d places d'attente" % [int(cur.max_benches), int(cur.max_techs), int(cur.max_cashiers), active_seats()]))
+	rows.append(_info_row("%s — niveau %d" % [cur.name, shop_level_index + 1], "%s max · %s max · %s max · %s d'attente" % [_plur(int(cur.max_benches), "établi"), _plur(cur_tech_cap, "technicien"), _plur(max_cashiers(), "caissier"), _plur(active_seats(), "place")]))
 	var nxt := next_shop()
 	if nxt.is_empty():
 		rows.append(_locked_row("shop_max", "Niveau maximum atteint", "Votre atelier est au sommet de son développement.", "", "Niveau max"))
 		return rows
 	rows.append(_section("PROCHAIN LOCAL"))
 	var unlocked_room := get_room_unlocked_at_shop(shop_level_index + 1)
-	var subtitle := "%d établis · %d techniciens · %d caissiers · %d places" % [int(nxt.max_benches), int(nxt.max_techs), int(nxt.max_cashiers), int(nxt.seats)]
+	var nxt_seats := clampi(int(nxt.seats) + int(round(_room_bonus("seats"))), 1, MAX_SEATS)
+	var nxt_cashiers := mini(int(nxt.max_cashiers), int(cash_desk().max_cashiers))
+	var nxt_tech_cap := mini(int(nxt.max_techs), int(nxt.max_benches))
+	var subtitle := "%s · %s · %s · %s" % [_plur(int(nxt.max_benches), "établi"), _plur(nxt_tech_cap, "technicien"), _plur(nxt_cashiers, "caissier"), _plur(nxt_seats, "place")]
 	if not unlocked_room.is_empty():
 		subtitle = "Débloque la pièce « %s » · %s" % [unlocked_room.name, subtitle]
 	var can_act := money >= float(nxt.cost) and reputation >= float(nxt.rep)
-	var reason := "Fonds insuffisants." if money < float(nxt.cost) else "Réputation insuffisante (%d requise)." % int(nxt.rep)
+	var reason := _missing_reason(float(nxt.cost), float(nxt.rep))
 	rows.append(_action_row("shop_upgrade", "Passer à : %s" % nxt.name, subtitle, "Rép. %d · %s" % [int(nxt.rep), fmt_money(float(nxt.cost))], Callable(self, "upgrade_shop"), can_act, reason, {"button": "AMÉLIORER"}))
 	return rows
 
@@ -2050,10 +2241,10 @@ func _rows_workbenches() -> Array:
 			var tier: Dictionary = c.bench_tiers[lvl]
 			var nxt := next_bench_tier(sid)
 			if nxt.is_empty():
-				rows.append(_locked_row("bench_max_" + sid, "%s — %s" % [slot.label, tier.name], "Niv. %d/%d · vitesse ×%.2f · qualité ×%.2f" % [lvl + 1, c.bench_tiers.size(), float(tier.speed), float(tier.quality)], "", "Niveau max"))
+				rows.append(_locked_row("bench_max_" + sid, "%s — %s" % [slot.label, tier.name], "Niv. %d/%d · vitesse ×%s · qualité ×%s" % [lvl + 1, c.bench_tiers.size(), fmt_num(float(tier.speed), 2), fmt_num(float(tier.quality), 2)], "", "Niveau max"))
 			else:
 				var cost := float(nxt.cost)
-				var sub := "Niv. %d → %d · vitesse ×%.2f · qualité ×%.2f" % [lvl + 1, lvl + 2, float(nxt.speed), float(nxt.quality)]
+				var sub := "Niv. %d → %d · vitesse ×%s · qualité ×%s" % [lvl + 1, lvl + 2, fmt_num(float(nxt.speed), 2), fmt_num(float(nxt.quality), 2)]
 				rows.append(_action_row("bench_upgrade_" + sid, "Améliorer %s → %s" % [slot.label, nxt.name], sub, fmt_money(cost), Callable(self, "upgrade_workbench").bind(sid), money >= cost, "Fonds insuffisants.", {"button": "AMÉLIORER"}))
 		elif not next_slot.is_empty() and sid == str(next_slot.id):
 			if bench_levels.size() >= max_benches():
@@ -2066,52 +2257,59 @@ func _rows_workbenches() -> Array:
 				var reason := "Débloquez d'abord la pièce « %s »." % gating.name if not room_ok else "Fonds insuffisants."
 				rows.append(_action_row("bench_buy", "Acheter un nouvel établi basique", sub, fmt_money(new_cost), Callable(self, "purchase_workbench"), can_act, reason, {"button": "ACHETER"}))
 	if bench_levels.size() == c.bench_slots.size():
-		rows.append(_info_row("Tous les emplacements sont occupés", "Douze établis au maximum."))
+		rows.append(_info_row("Tous les emplacements sont occupés", "%s au maximum." % _plur(c.bench_slots.size(), "établi")))
 	return rows
 
-func _chain_rows(rows: Array, emp: Dictionary, role_type: String) -> void:
+func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int = 1) -> void:
 	var list: Array = c.cashier_roles if role_type == "cashier" else c.tech_roles
 	var role := _role_for_employee(emp)
 	var nxt := _next_role(list, str(role.id))
 	var prefix := "cashier_" if role_type == "cashier" else "tech_"
 	var eid := str(emp.id)
-	var sub := "Niv. %d · Salaire %s/jour · vitesse ×%.2f" % [int(emp.level), fmt_money(float(emp.daily_wage)), float(emp.speed)]
+	var sub := "Niv. %d · Salaire %s/jour · vitesse ×%s" % [int(emp.level), fmt_money(float(emp.daily_wage)), fmt_num(float(emp.speed), 2)]
 	if role_type != "cashier":
-		sub += " · qualité ×%.2f" % float(emp.quality)
+		sub += " · qualité ×%s" % fmt_num(float(emp.quality), 2)
+	# Numéro d'ordre du salarié : distingue les lignes d'un même rôle (le nom seul est le nom du rôle).
+	var who := "%s n°%d" % [role.name, ordinal]
 	if not nxt.is_empty():
 		var promo_cost := float(nxt.promo_cost)
-		rows.append(_action_row(prefix + "promo_" + eid, "%s → %s" % [role.name, nxt.name], sub, fmt_money(promo_cost), Callable(self, "promote_" + role_type).bind(str(nxt.id), eid), money >= promo_cost, "Fonds insuffisants pour cette promotion.", {"button": "PROMOUVOIR"}))
+		rows.append(_action_row(prefix + "promo_" + eid, "%s → %s" % [who, nxt.name], sub, fmt_money(promo_cost), Callable(self, "promote_" + role_type).bind(str(nxt.id), eid), money >= promo_cost, "Fonds insuffisants pour cette promotion.", {"button": "PROMOUVOIR"}))
 	elif int(emp.level) < int(role.max_level):
 		var lvl_cost := level_up_cost(emp)
-		rows.append(_action_row(prefix + "level_" + eid, "%s — Niv. %d → %d" % [role.name, int(emp.level), int(emp.level) + 1], sub, fmt_money(lvl_cost), Callable(self, "upgrade_" + role_type).bind(eid), money >= lvl_cost, "Fonds insuffisants.", {"button": "AMÉLIORER"}))
+		rows.append(_action_row(prefix + "level_" + eid, "%s — Niv. %d → %d" % [who, int(emp.level), int(emp.level) + 1], sub, fmt_money(lvl_cost), Callable(self, "upgrade_" + role_type).bind(eid), money >= lvl_cost, "Fonds insuffisants.", {"button": "AMÉLIORER"}))
 	else:
-		rows.append(_locked_row(prefix + "max_" + eid, "%s — Niv. %d" % [role.name, int(emp.level)], sub, "", "Niveau max"))
+		rows.append(_locked_row(prefix + "max_" + eid, "%s — Niv. %d" % [who, int(emp.level)], sub, "", "Niveau max"))
 
 func _rows_employees() -> Array:
 	var rows: Array = []
-	rows.append(_section("TECHNICIENS (%d / %d)" % [hired_tech_count(), max_technicians()]))
+	var tech_cap := mini(max_technicians(), c.bench_slots.size())
+	rows.append(_section("TECHNICIENS (%d / %d)" % [hired_tech_count(), tech_cap]))
+	var tech_ord := 0
 	for emp in tech_employees():
-		_chain_rows(rows, emp, "technician")
+		tech_ord += 1
+		_chain_rows(rows, emp, "technician", tech_ord)
 	var base_tech := _base_role(c.tech_roles)
-	var max_techs := hired_tech_count() >= max_technicians()
+	var max_techs := hired_tech_count() >= tech_cap
 	var no_bench := hired_tech_count() >= bench_levels.size()
 	if max_techs or no_bench:
 		var why := "Limite de techniciens atteinte pour ce niveau de boutique." if max_techs else "Tous les établis sont occupés : achetez un établi."
 		rows.append(_locked_row("tech_hire", "Embaucher un %s" % base_tech.name, why, _price(float(base_tech.hiring_cost)), "Bloqué"))
 	else:
-		var sub := "Salaire %s/jour · %d établi(s) libre(s)" % [fmt_money(float(base_tech.wage)), bench_levels.size() - hired_tech_count()]
+		var sub := "Salaire %s/jour · %s" % [fmt_money(float(base_tech.wage)), _plur(bench_levels.size() - hired_tech_count(), "établi libre", "établis libres")]
 		rows.append(_action_row("tech_hire", "Embaucher un %s" % base_tech.name, sub, _price(float(base_tech.hiring_cost)), Callable(self, "hire_technician").bind(str(base_tech.id)), money >= float(base_tech.hiring_cost), "Fonds insuffisants.", {"button": "EMBAUCHER"}))
 	rows.append(_section("RÉCEPTION & CAISSIERS (%d / %d)" % [hired_cashier_count(), max_cashiers()]))
 	var nxt_desk := next_cash_desk()
 	if nxt_desk.is_empty():
-		rows.append(_locked_row("desk_max", "Caisse : %s" % cash_desk().name, "La caisse est au niveau maximum.", "", "Niveau max"))
+		rows.append(_locked_row("desk_max", str(cash_desk().name), "La caisse est au niveau maximum.", "", "Niveau max"))
 	else:
 		var can_act := money >= float(nxt_desk.cost) and reputation >= float(nxt_desk.rep)
-		var reason := "Fonds insuffisants." if money < float(nxt_desk.cost) else "Réputation insuffisante (%d requise)." % int(nxt_desk.rep)
-		var sub := "%s · %d caissier(s) max · vitesse ×%.2f" % [nxt_desk.description, int(nxt_desk.max_cashiers), float(nxt_desk.intake_speed)]
+		var reason := _missing_reason(float(nxt_desk.cost), float(nxt_desk.rep))
+		var sub := "%s · %s max · vitesse ×%s" % [str(nxt_desk.description).trim_suffix("."), _plur(mini(int(nxt_desk.max_cashiers), int(current_shop().max_cashiers)), "caissier"), fmt_num(float(nxt_desk.intake_speed), 2)]
 		rows.append(_action_row("desk_upgrade", "Réception → %s" % nxt_desk.name, sub, "Rép. %d · %s" % [int(nxt_desk.rep), fmt_money(float(nxt_desk.cost))], Callable(self, "upgrade_cash_desk"), can_act, reason, {"button": "AMÉLIORER"}))
+	var cash_ord := 0
 	for emp in cashier_employees():
-		_chain_rows(rows, emp, "cashier")
+		cash_ord += 1
+		_chain_rows(rows, emp, "cashier", cash_ord)
 	var base_cashier := _base_role(c.cashier_roles)
 	if hired_cashier_count() >= max_cashiers():
 		rows.append(_locked_row("cashier_hire", "Embaucher un %s" % base_cashier.name, "Capacité d'accueil atteinte (caisse ou boutique).", _price(float(base_cashier.hiring_cost)), "Bloqué"))
@@ -2126,11 +2324,11 @@ func _rows_training() -> Array:
 	var blocked: Array = []
 	var done: Array = []
 	for t in c.trainings:
-		var sub := "%s · +%d%% vitesse · +%d%% qualité" % [t.description, int(round(float(t.speed) * 100.0)), int(round(float(t.quality) * 100.0))]
+		var sub := "%s · +%d %% vitesse · +%d %% qualité" % [t.description, int(round(float(t.speed) * 100.0)), int(round(float(t.quality) * 100.0))]
 		if completed_trainings.has(t.id):
 			done.append(_locked_row("training_" + str(t.id), t.name, sub, "", "Validée"))
 		elif not training_prereqs_met(t):
-			blocked.append(_locked_row("training_" + str(t.id), t.name, "%s · Requiert : %s" % [sub, _prereq_names(t.req)], fmt_money(float(t.cost)), "Bloqué"))
+			blocked.append(_locked_row("training_" + str(t.id), t.name, "%s · Requiert : %s" % [sub, _prereq_names(t.req)], "Prix : %s" % fmt_money(float(t.cost)), "Bloqué"))
 		else:
 			available.append(_action_row("training_" + str(t.id), t.name, sub, fmt_money(float(t.cost)), Callable(self, "complete_training").bind(str(t.id)), money >= float(t.cost), "Fonds insuffisants.", {"button": "SE FORMER"}))
 	rows.append_array(available)
@@ -2142,33 +2340,33 @@ func _rows_tools() -> Array:
 	var rows: Array = []
 	rows.append(_section("OUTILS"))
 	for d in c.tools:
-		var sub := "%s · +%d%% vitesse · +%d%% qualité" % [d.description, int(round(float(d.speed) * 100.0)), int(round(float(d.quality) * 100.0))]
+		var sub := "%s · +%d %% vitesse · +%d %% qualité" % [d.description, int(round(float(d.speed) * 100.0)), int(round(float(d.quality) * 100.0))]
 		if purchased_ids.has(d.id):
 			rows.append(_locked_row("tool_" + str(d.id), d.name, sub, "", "Possédé"))
 		elif not _prereqs_met(d.req):
-			rows.append(_locked_row("tool_" + str(d.id), d.name, "%s · Requiert : %s" % [sub, _prereq_names(d.req)], fmt_money(float(d.cost)), "Bloqué"))
+			rows.append(_locked_row("tool_" + str(d.id), d.name, "%s · Requiert : %s" % [sub, _prereq_names(d.req)], "Prix : %s" % fmt_money(float(d.cost)), "Bloqué"))
 		else:
 			rows.append(_action_row("tool_" + str(d.id), d.name, sub, fmt_money(float(d.cost)), Callable(self, "purchase_tool").bind(str(d.id)), money >= float(d.cost), "Fonds insuffisants.", {"button": "ACHETER"}))
 	rows.append(_section("MACHINES"))
 	for d in c.machines:
-		var sub := "%s · +%d%% vitesse · +%d%% qualité" % [d.description, int(round(float(d.speed) * 100.0)), int(round(float(d.quality) * 100.0))]
+		var sub := "%s · +%d %% vitesse · +%d %% qualité" % [d.description, int(round(float(d.speed) * 100.0)), int(round(float(d.quality) * 100.0))]
 		if not d.unlock_categories.is_empty():
 			sub += " · débloque " + ", ".join(d.unlock_categories)
 		if purchased_ids.has(d.id):
 			rows.append(_locked_row("machine_" + str(d.id), d.name, sub, "", "Installée"))
 		elif not _prereqs_met(d.req):
-			rows.append(_locked_row("machine_" + str(d.id), d.name, "%s · Requiert : %s" % [sub, _prereq_names(d.req)], fmt_money(float(d.cost)), "Bloqué"))
+			rows.append(_locked_row("machine_" + str(d.id), d.name, "%s · Requiert : %s" % [sub, _prereq_names(d.req)], "Prix : %s" % fmt_money(float(d.cost)), "Bloqué"))
 		else:
 			rows.append(_action_row("machine_" + str(d.id), d.name, sub, fmt_money(float(d.cost)), Callable(self, "purchase_machine").bind(str(d.id)), money >= float(d.cost), "Fonds insuffisants.", {"button": "ACHETER"}))
 	rows.append(_section("RECHERCHE"))
 	for d in c.research:
-		var sub := "%s · +%d%% vitesse · +%d%% qualité" % [d.description, int(round(float(d.speed) * 100.0)), int(round(float(d.quality) * 100.0))]
+		var sub := "%s · +%d %% vitesse · +%d %% qualité" % [d.description, int(round(float(d.speed) * 100.0)), int(round(float(d.quality) * 100.0))]
 		if not d.unlock_categories.is_empty():
 			sub += " · débloque " + ", ".join(d.unlock_categories)
 		if purchased_ids.has(d.id):
 			rows.append(_locked_row("research_" + str(d.id), d.name, sub, "", "Terminée"))
 		elif not _prereqs_met(d.req):
-			rows.append(_locked_row("research_" + str(d.id), d.name, "%s · Requiert : %s" % [sub, _prereq_names(d.req)], fmt_money(float(d.cost)), "Bloqué"))
+			rows.append(_locked_row("research_" + str(d.id), d.name, "%s · Requiert : %s" % [sub, _prereq_names(d.req)], "Prix : %s" % fmt_money(float(d.cost)), "Bloqué"))
 		else:
 			rows.append(_action_row("research_" + str(d.id), d.name, sub, fmt_money(float(d.cost)), Callable(self, "purchase_research").bind(str(d.id)), money >= float(d.cost), "Fonds insuffisants.", {"button": "RECHERCHER"}))
 	return rows
@@ -2185,15 +2383,15 @@ func _rows_contracts() -> Array:
 			continue
 		if contracts_active.has(cid):
 			var data: Dictionary = contracts_active[cid]
-			var row := _locked_row("contract_active_" + cid, "%s — EN COURS" % def.title, "%s · Progression %d/%d" % [def.description, int(data.progress), int(def.required)], "Récompense : %s · +%d rép." % [fmt_money(float(def.money)), int(def.rep)], "En cours")
+			var row := _locked_row("contract_active_" + cid, str(def.title), "%s · Progression %d/%d · %s restantes" % [def.description, int(data.progress), int(def.required), _fmt_short_time(float(data.remaining))], "Récompense : %s · +%d rép." % [fmt_money(float(def.money)), int(def.rep)], "En cours")
 			row["contract_id"] = cid
 			row["contract_progress"] = int(data.progress)
 			active_rows.append(row)
 		elif not contract_prereqs_met(def):
 			locked.append(_locked_row("contract_" + cid, def.title, "%s · Requiert : %s" % [def.description, _prereq_names(def.req)], "Rép. %d · Gratuit" % int(def.rep_req), "Bloqué"))
 		else:
-			var sub := "%s · %d réparations · %ds" % [def.description, int(def.required), int(def.time)]
-			available.append(_action_row("contract_" + cid, def.title, sub, "Rép. %d · Gratuit" % int(def.rep_req), Callable(self, "start_contract").bind(cid), reputation >= float(def.rep_req), "Réputation insuffisante (%.1f/%d)." % [reputation, int(def.rep_req)], {"button": "ACTIVER"}))
+			var sub := "%s · %d réparations · %d s" % [def.description, int(def.required), int(def.time)]
+			available.append(_action_row("contract_" + cid, def.title, sub, "Rép. %d · Gratuit" % int(def.rep_req), Callable(self, "start_contract").bind(cid), reputation >= float(def.rep_req), "Réputation insuffisante (%s/%d)." % [fmt_num(reputation, 1), int(def.rep_req)], {"button": "ACTIVER"}))
 	rows.append_array(active_rows)
 	rows.append_array(available)
 	rows.append_array(locked)
@@ -2211,9 +2409,9 @@ func _rows_system() -> Array:
 	var rain := (weather_mask & WEATHER_RAIN) != 0
 	var fog := (weather_mask & WEATHER_FOG) != 0
 	var storm := (weather_mask & WEATHER_STORM) != 0
-	rows.append(_action_row("sys_rain", "Pluie", "Activée · cumulable" if rain else "Désactivée", "Météo", Callable(self, "toggle_weather").bind(WEATHER_RAIN), true, "", {"button": "DÉSACTIVER" if rain else "ACTIVER", "active": rain}))
-	rows.append(_action_row("sys_fog", "Brouillard", "Activé · cumulable" if fog else "Désactivé", "Météo", Callable(self, "toggle_weather").bind(WEATHER_FOG), true, "", {"button": "DÉSACTIVER" if fog else "ACTIVER", "active": fog}))
-	rows.append(_action_row("sys_storm", "Orage", "Activé · cumulable" if storm else "Désactivé", "Météo", Callable(self, "toggle_weather").bind(WEATHER_STORM), true, "", {"button": "DÉSACTIVER" if storm else "ACTIVER", "active": storm}))
+	rows.append(_action_row("sys_rain", "Pluie", "Activée · cumulable" if rain else "Désactivée", "", Callable(self, "toggle_weather").bind(WEATHER_RAIN), true, "", {"button": "DÉSACTIVER" if rain else "ACTIVER", "active": rain}))
+	rows.append(_action_row("sys_fog", "Brouillard", "Activé · cumulable" if fog else "Désactivé", "", Callable(self, "toggle_weather").bind(WEATHER_FOG), true, "", {"button": "DÉSACTIVER" if fog else "ACTIVER", "active": fog}))
+	rows.append(_action_row("sys_storm", "Orage", "Activé · cumulable" if storm else "Désactivé", "", Callable(self, "toggle_weather").bind(WEATHER_STORM), true, "", {"button": "DÉSACTIVER" if storm else "ACTIVER", "active": storm}))
 	rows.append(_section("SAUVEGARDE & PARTIE"))
 	rows.append(_action_row("system_save", "Sauvegarder la partie", "Écriture immédiate", "", Callable(self, "manual_save"), true, "", {"button": "SAUVEGARDER", "no_autosave": true}))
 	rows.append(_action_row("system_new_game", "Nouvelle partie", "La sauvegarde actuelle sera supprimée", "", Callable(self, "new_game"), true, "", {"button": "RECOMMENCER", "danger": true, "no_autosave": true}))
@@ -2228,7 +2426,7 @@ func _abs(path: String) -> String:
 	return ProjectSettings.globalize_path(path)
 
 func delete_save_files() -> void:
-	for path in [SAVE_PATH, SAVE_PATH + ".bak", SAVE_PATH + ".tmp"]:
+	for path in [save_path, save_path + ".bak", save_path + ".bak.tmp", save_path + ".tmp"]:
 		var ap := _abs(path)
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ap)
@@ -2258,6 +2456,8 @@ func save_game() -> bool:
 		"contracts_completed": contracts_completed.keys(),
 		"express_slots": express_slots.duplicate(true),
 		"express_auto": express_auto,
+		"daily_last_day": daily_last_day,
+		"daily_streak": daily_streak,
 		"weather_mask": weather_mask,
 		"time_of_day": time_of_day,
 		"ops": ops.duplicate(true),
@@ -2265,25 +2465,55 @@ func save_game() -> bool:
 		"job_counter": job_counter,
 	}
 	var json := JSON.stringify(data, "\t")
-	var tmp_path := SAVE_PATH + ".tmp"
+	var tmp_path := save_path + ".tmp"
 	var tmp_abs := _abs(tmp_path)
-	var main_abs := _abs(SAVE_PATH)
-	var bak_abs := _abs(SAVE_PATH + ".bak")
+	var main_abs := _abs(save_path)
+	var bak_abs := _abs(save_path + ".bak")
+	DirAccess.make_dir_recursive_absolute(main_abs.get_base_dir())
 	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
 		push_warning("[Save] Impossible d'ouvrir le fichier temporaire : %s" % error_string(FileAccess.get_open_error()))
 		return false
 	f.store_string(json)
+	var write_err := f.get_error()
 	f.close()
-	DirAccess.make_dir_recursive_absolute(main_abs.get_base_dir())
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.copy_absolute(main_abs, bak_abs)
-		DirAccess.remove_absolute(main_abs)
+	if write_err != OK:
+		push_warning("[Save] Écriture du fichier temporaire incomplète : %s" % error_string(write_err))
+		DirAccess.remove_absolute(tmp_abs)
+		return false
+	# Relit le fichier temporaire avant de toucher à la sauvegarde principale.
+	if _read_save_file(tmp_path).is_empty():
+		push_warning("[Save] Fichier temporaire invalide, sauvegarde annulée.")
+		DirAccess.remove_absolute(tmp_abs)
+		return false
+	# Ne remplace le .bak que si la sauvegarde principale est saine : un fichier
+	# principal corrompu ne doit jamais écraser la dernière bonne sauvegarde.
+	if FileAccess.file_exists(save_path):
+		if _read_save_file(save_path).is_empty():
+			# Principal illisible : on retire aussi un .bak invalide pour ne pas garder un repli corrompu.
+			if FileAccess.file_exists(save_path + ".bak") and _read_save_file(save_path + ".bak").is_empty():
+				DirAccess.remove_absolute(bak_abs)
+		else:
+			var bak_tmp_abs := bak_abs + ".tmp"
+			DirAccess.remove_absolute(bak_tmp_abs)
+			if DirAccess.copy_absolute(main_abs, bak_tmp_abs) == OK:
+				DirAccess.remove_absolute(bak_abs)
+				if DirAccess.rename_absolute(bak_tmp_abs, bak_abs) != OK:
+					DirAccess.remove_absolute(bak_tmp_abs)
+					if DirAccess.copy_absolute(main_abs, bak_abs) != OK:
+						push_warning("[Save] Copie de secours .bak impossible.")
+			else:
+				DirAccess.remove_absolute(bak_tmp_abs)
+		if DirAccess.remove_absolute(main_abs) != OK and FileAccess.file_exists(save_path):
+			# Ancien fichier principal verrouillé : on abandonne sans l'écraser.
+			DirAccess.remove_absolute(tmp_abs)
+			return false
 	var err := DirAccess.rename_absolute(tmp_abs, main_abs)
 	if err != OK:
 		push_warning("[Save] Renommage impossible : %s" % error_string(err))
-		if FileAccess.file_exists(SAVE_PATH + ".bak"):
-			DirAccess.copy_absolute(bak_abs, main_abs)
+		if FileAccess.file_exists(save_path + ".bak") and DirAccess.copy_absolute(bak_abs, main_abs) != OK:
+			push_warning("[Save] Restauration du principal depuis .bak impossible.")
+		DirAccess.remove_absolute(tmp_abs)
 		return false
 	return true
 
@@ -2307,30 +2537,86 @@ func _read_save_file(path: String) -> Dictionary:
 	var parsed: Dictionary = json.data
 	if not bool(parsed.get("godot_port", false)):
 		return {}
-	if int(parsed.get("save_version", 0)) <= 0 or int(parsed.get("save_version", 0)) > SAVE_VERSION:
+	# Validation structurelle : un fichier tronqué ou mal typé déclenche le repli .bak.
+	var raw_version = parsed.get("save_version")
+	if typeof(raw_version) != TYPE_INT and typeof(raw_version) != TYPE_FLOAT:
+		return {}
+	var version := int(raw_version)
+	if version <= 0 or version > SAVE_VERSION:
+		return {}
+	for key in ["money", "reputation", "shop_level_index", "cash_desk_level"]:
+		var t: int = typeof(parsed.get(key))
+		if t != TYPE_FLOAT and t != TYPE_INT:
+			return {}
+	for key in ["purchased_ids", "completed_trainings", "unlocked_rooms", "employees", "customers", "contracts_completed"]:
+		if typeof(parsed.get(key)) != TYPE_ARRAY:
+			return {}
+	for key in ["room_items", "bench_levels", "bench_staff", "bench_jobs", "bench_completed", "contracts_active", "ops"]:
+		if typeof(parsed.get(key)) != TYPE_DICTIONARY:
+			return {}
+	var ri_check = parsed.get("room_items", {})
+	for k in ri_check.keys():
+		if typeof(ri_check[k]) != TYPE_ARRAY:
+			return {}
+	var bl_check = parsed.get("bench_levels", {})
+	for k in bl_check.keys():
+		var lt: int = typeof(bl_check[k])
+		if lt != TYPE_INT and lt != TYPE_FLOAT:
+			return {}
+	var bs_check = parsed.get("bench_staff", {})
+	for k in bs_check.keys():
+		if typeof(bs_check[k]) != TYPE_STRING:
+			return {}
+	for key in ["employees", "customers"]:
+		for entry in parsed.get(key, []):
+			if typeof(entry) != TYPE_DICTIONARY:
+				return {}
+	for key in ["bench_jobs", "bench_completed"]:
+		var jobs_check = parsed.get(key, {})
+		for k in jobs_check.keys():
+			if jobs_check[k] != null and typeof(jobs_check[k]) != TYPE_DICTIONARY:
+				return {}
+	if typeof(parsed.get("express_slots", [])) != TYPE_ARRAY:
 		return {}
 	return parsed
 
 func load_game() -> bool:
-	var data := _read_save_file(SAVE_PATH)
+	var data := _read_save_file(save_path)
+	var from_backup := false
 	if data.is_empty():
-		data = _read_save_file(SAVE_PATH + ".bak")
+		data = _read_save_file(save_path + ".bak")
 		if not data.is_empty():
 			push_warning("[Save] Sauvegarde principale illisible, restauration depuis .bak.")
+			from_backup = true
+	if data.is_empty():
+		data = _read_save_file(save_path + ".tmp")
+		if not data.is_empty():
+			push_warning("[Save] Sauvegarde principale et .bak illisibles, restauration depuis .tmp.")
+			from_backup = true
 	if data.is_empty():
 		return false
 	if c.is_empty():
 		c = GameContent.build_content()
 	_init_fresh_state()
 	_loaded_with_changes = false
+	boost_remaining = 0.0
+	boost_cooldown = 0.0
+	last_offline_summary = {}
+	_pending_offline_text = ""
+	var raw_daily_day = data.get("daily_last_day", -1)
+	var raw_daily_streak = data.get("daily_streak", 0)
+	daily_last_day = int(raw_daily_day) if (typeof(raw_daily_day) == TYPE_INT or typeof(raw_daily_day) == TYPE_FLOAT) else -1
+	daily_streak = clampi(int(raw_daily_streak), 0, DAILY_REWARDS.size()) if (typeof(raw_daily_streak) == TYPE_INT or typeof(raw_daily_streak) == TYPE_FLOAT) else 0
+	if daily_streak <= 0:
+		daily_last_day = -1
 	# Statistiques de base
-	money = float(data.get("money", 750.0))
-	reputation = float(data.get("reputation", 10.0))
-	xp = int(data.get("xp", 0))
+	money = maxf(0.0, float(data.get("money", 750.0)))
+	reputation = maxf(0.0, float(data.get("reputation", 10.0)))
+	xp = maxi(0, int(data.get("xp", 0)))
 	level = 1 + int(xp / 100)
-	workshops_count = int(data.get("workshops_count", 1))
-	clients_served = int(data.get("clients_served", 0))
-	repairs_completed = int(data.get("repairs_completed", 0))
+	workshops_count = maxi(1, int(data.get("workshops_count", 1)))
+	clients_served = maxi(0, int(data.get("clients_served", 0)))
+	repairs_completed = maxi(0, int(data.get("repairs_completed", 0)))
 	shop_level_index = clampi(int(data.get("shop_level_index", 0)), 0, c.shop_levels.size() - 1)
 	cash_desk_level = clampi(int(data.get("cash_desk_level", 0)), 0, c.cash_desk_levels.size() - 1)
 	for id in data.get("purchased_ids", []):
@@ -2396,7 +2682,7 @@ func load_game() -> bool:
 			"role_type": "cashier" if str(raw.get("role_type", "technician")) == "cashier" else "technician",
 			"name": str(raw.get("name", raw.get("id", "Employé"))),
 			"level": max(1, int(raw.get("level", 1))),
-			"daily_wage": float(raw.get("daily_wage", 25.0)),
+			"daily_wage": maxf(0.0, float(raw.get("daily_wage", 25.0))),
 			"speed": max(0.1, float(raw.get("speed", 1.0))),
 			"quality": max(0.1, float(raw.get("quality", 1.0))),
 			"spec": str(raw.get("spec", "Smartphone")),
@@ -2430,7 +2716,10 @@ func load_game() -> bool:
 		cust["budget"] = max(0.1, float(cust.get("budget", 1.0)))
 		cust["patience_mult"] = max(0.1, float(cust.get("patience_mult", 1.0)))
 		cust["rep_mult"] = max(0.1, float(cust.get("rep_mult", 1.0)))
-		cust["device_ids"] = cust.get("device_ids", [])
+		if typeof(cust.get("device_ids")) != TYPE_ARRAY:
+			cust["device_ids"] = []
+		if typeof(cust.get("place")) != TYPE_DICTIONARY:
+			cust["place"] = {}
 		cust["is_in_intake"] = false
 		cust["intake_complete"] = bool(cust.get("intake_complete", false))
 		cust["checkout_pending"] = bool(cust.get("checkout_pending", false))
@@ -2444,7 +2733,13 @@ func load_game() -> bool:
 		var suffix := str(cust.id).replace("cust_", "")
 		if suffix.is_valid_int():
 			customer_counter = max(customer_counter, int(suffix))
-	job_counter = int(data.get("job_counter", 0))
+	job_counter = maxi(0, int(data.get("job_counter", 0)))
+	for bid in bench_jobs.keys():
+		for j in [bench_jobs[bid], bench_completed.get(bid)]:
+			if typeof(j) == TYPE_DICTIONARY:
+				var jid := str(j.get("job_id", ""))
+				if jid.begins_with("job_") and jid.substr(4).is_valid_int():
+					job_counter = maxi(job_counter, int(jid.substr(4)))
 	# Contrats (terminés d'abord pour filtrer les contrats actifs cohérents)
 	contracts_completed = {}
 	for id in data.get("contracts_completed", []):
@@ -2500,22 +2795,35 @@ func load_game() -> bool:
 	# Progression hors ligne.
 	if apply_offline_progress(float(data.get("saved_at", 0.0))):
 		_loaded_with_changes = true
+	# Une sauvegarde restaurée depuis .bak ou .tmp est réécrite saine au prochain boot.
+	if from_backup:
+		_loaded_with_changes = true
 	return true
 
 func _cleanup_loaded_jobs() -> void:
 	var valid_customer_ids: Dictionary = {}
 	for cust in customers:
 		valid_customer_ids[cust.id] = true
+	var seen_job_customers: Dictionary = {}
 	for bid in bench_levels.keys():
 		var job = bench_jobs.get(bid)
 		if job != null:
-			if typeof(job) != TYPE_DICTIONARY or not valid_customer_ids.has(job.get("customer_id", "")) or device_by_id(str(job.get("device_id", ""))).is_empty():
+			if typeof(job) != TYPE_DICTIONARY or not valid_customer_ids.has(job.get("customer_id", "")) or device_by_id(str(job.get("device_id", ""))).is_empty() or not is_bench_staffed(bid) or seen_job_customers.has(str(job.get("customer_id", ""))):
 				bench_jobs[bid] = null
 			else:
+				seen_job_customers[str(job.get("customer_id", ""))] = true
 				if not job.has("base_time") or float(job.get("base_time", 0.0)) <= 0.0:
 					var dev := device_by_id(str(job.get("device_id", "")))
 					job["base_time"] = float(dev.get("repair_time", 10.0))
 				job["remaining"] = max(0.1, float(job.get("remaining", job.base_time)))
+				var job_dev := device_by_id(str(job.get("device_id", "")))
+				var job_price := float(job.get("price", 0.0))
+				if job_price <= 0.0:
+					job_price = float(job_dev.get("price", 10.0))
+				job["price"] = maxf(0.0, job_price)
+				var job_quoted := float(job.get("quoted", 0.0))
+				job["quoted"] = maxf(0.0, job_quoted if job_quoted > 0.0 else job_price)
+				job["material_cost"] = maxf(0.0, float(job.get("material_cost", 0.0)))
 				job["state"] = "in_progress"
 		var cjob = bench_completed.get(bid)
 		if cjob != null:
@@ -2523,6 +2831,18 @@ func _cleanup_loaded_jobs() -> void:
 				bench_completed[bid] = null
 			else:
 				cjob["state"] = "completed"
+				var cjob_dev := device_by_id(str(cjob.get("device_id", "")))
+				var cjob_price := float(cjob.get("price", 0.0))
+				if cjob_price <= 0.0:
+					cjob_price = float(cjob_dev.get("price", 10.0))
+				cjob["price"] = maxf(0.0, cjob_price)
+				var cjob_quoted := float(cjob.get("quoted", 0.0))
+				cjob["quoted"] = maxf(0.0, cjob_quoted if cjob_quoted > 0.0 else cjob_price)
+				cjob["material_cost"] = maxf(0.0, float(cjob.get("material_cost", 0.0)))
+				var ccust := customer_by_id(str(cjob.get("customer_id", "")))
+				if not ccust.is_empty():
+					ccust["checkout_pending"] = true
+					ccust["intake_complete"] = true
 	# Un client en attente de caisse sans travail terminé associé serait bloqué pour toujours.
 	for cust in customers:
 		if bool(cust.get("checkout_pending", false)) and _bench_with_completed_job(str(cust.id)) == "":
@@ -2540,9 +2860,14 @@ func apply_offline_progress(saved_at: float) -> bool:
 	var staffed := staffed_bench_count()
 	if staffed <= 0:
 		return false
-	var repairs := int(minf(120.0, floorf(capped / 60.0 * staffed * 0.75)))
+	var repairs := int(minf(120.0, maxf(1.0, floorf(capped / 60.0 * staffed * 0.75))))
 	if repairs <= 0:
 		return false
+	# Soldes avant la boucle : les récompenses de contrats et de commandes express
+	# livrées hors ligne sont incluses dans le résumé affiché au joueur.
+	var money_before := money
+	var rep_before := reputation
+	var xp_before := xp
 	var offline_contracts := 0
 	for _i in repairs:
 		repairs_completed += 1
@@ -2556,15 +2881,26 @@ func apply_offline_progress(saved_at: float) -> bool:
 				_complete_contract(cid)
 				offline_contracts += 1
 		_report_express_progress(true)
-	var offline_money := repairs * 35.0
-	var offline_rep := repairs * 0.08
-	var offline_xp := int(round(repairs * 4.0))
-	_add_money_no_notify(offline_money)
-	_add_rep_no_notify(offline_rep)
-	_add_xp_no_notify(offline_xp)
-	ops.offline = {"repairs": repairs, "clients": repairs, "money": offline_money, "reputation": offline_rep, "contracts": offline_contracts, "xp": offline_xp, "elapsed": capped, "staffed_benches": staffed}
-	var duration := "%.1f h" % (capped / 3600.0) if capped >= 3600.0 else "%d min" % int(capped / 60.0)
-	_pending_offline_text = "Hors ligne (%s) : %d réparation(s) · +%s · +%.1f rép. · +%d XP" % [duration, repairs, fmt_money(offline_money), offline_rep, offline_xp]
+	var base_money := repairs * 35.0
+	var base_rep := repairs * 0.08
+	var base_xp := int(round(repairs * 4.0))
+	_add_money_no_notify(base_money)
+	_add_rep_no_notify(base_rep)
+	_add_xp_no_notify(base_xp)
+	var offline_money := maxf(0.0, money - money_before)
+	var offline_rep := maxf(0.0, reputation - rep_before)
+	var offline_xp := maxi(0, xp - xp_before)
+	var extra_money := maxf(0.0, offline_money - base_money)
+	var extra_rep := maxf(0.0, offline_rep - base_rep)
+	var extra_xp := maxi(0, offline_xp - base_xp)
+	ops.offline = {
+		"repairs": repairs, "clients": repairs, "money": offline_money, "reputation": offline_rep,
+		"contracts": offline_contracts, "xp": offline_xp, "elapsed": capped, "staffed_benches": staffed,
+		"extra_money": extra_money, "extra_rep": extra_rep, "extra_xp": extra_xp,
+	}
+	last_offline_summary = ops.offline.duplicate(true)
+	var duration := fmt_num(capped / 3600.0, 1) + " h" if capped >= 3600.0 else "%d min" % int(capped / 60.0)
+	_pending_offline_text = "Hors ligne (%s) : %d %s · +%s · +%s rép. · +%d XP" % [duration, repairs, _plur(repairs, "réparation"), fmt_money(offline_money), fmt_num(offline_rep, 1), offline_xp]
 	offline_report.emit(_pending_offline_text)
 	return true
 

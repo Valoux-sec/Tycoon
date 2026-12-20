@@ -32,6 +32,15 @@ const COL_DARK_METAL := Color(0.18, 0.21, 0.26)
 const COL_NAVY := Color(0.07, 0.11, 0.19)
 const COL_ORANGE := Color(0.98, 0.58, 0.16)
 
+## Circulation décorative : boucle de 68 unités (de -32 à 36), lignes d'arrêt avant le passage piéton.
+const TRAFFIC_LOOP_MIN_X := -32.0
+const TRAFFIC_LOOP_MAX_X := 36.0
+const TRAFFIC_LOOP_LENGTH := 68.0
+const TRAFFIC_STOP_LINE_EAST_X := 5.1
+const TRAFFIC_STOP_LINE_WEST_X := 10.9
+const TRAFFIC_WHEEL_RADIUS := 0.27
+const TRAFFIC_FOLLOW_GAP := 0.9
+
 var game: TycoonGame
 var cam: Camera3D
 var cam_target: Vector3 = CAM_HOME_TARGET
@@ -87,6 +96,8 @@ var leaving_customers: Array = []
 var floats: Array = []
 var vehicles: Array = []
 var pedestrians: Array = []
+var traffic_lights: Array = []
+var _traffic_light_clock: float = 0.0
 
 # ───────────────────────────── Initialisation ─────────────────────────────
 
@@ -242,7 +253,8 @@ func focus_room(room_id: String) -> void:
 	var zoom_t := 0.86 if room_id == "main_workshop" else 0.66
 	var base := Vector3(room.pos.x, 0.5, room.pos.y + 0.15)
 	var vis_h := ISO_VIEW_HEIGHT * zoom_t
-	var shift := (_panel_inset / 720.0) * vis_h
+	var view_h := maxf(1.0, get_viewport().get_visible_rect().size.y)
+	var shift := (_panel_inset / view_h) * vis_h
 	# Droite écran de la caméra isométrique : déplacer la cible ainsi fait glisser la scène à gauche.
 	var screen_right := Vector3(ISO_OFFSET.z, 0.0, -ISO_OFFSET.x).normalized()
 	cam_focus_target = _clamp_cam_xz(base + screen_right * shift)
@@ -329,7 +341,7 @@ func _build_shop_shell() -> void:
 		add_child(node)
 		seat_nodes.append(node)
 	# Plantes et déco fixe
-	for p in [Vector3(-6.2, 0.0, 3.35), Vector3(6.2, 0.0, 3.35), Vector3(-5.6, 0.0, -3.4)]:
+	for p in [Vector3(-6.2, 0.0, 3.35), Vector3(6.2, 0.0, 3.35), Vector3(-5.2, 0.0, 3.35)]:
 		var plant := PropFactory.create_room_prop("plant", Color(0.22, 0.58, 0.33), Vector3(0.72, 0.72, 0.72))
 		plant.position = p
 		add_child(plant)
@@ -407,7 +419,7 @@ func _build_room_colliders() -> void:
 		body.set_meta("room_id", str(room.id))
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(13.8, 0.3, 7.8)
+		box.size = Vector3(13.9, 0.3, 7.9)
 		shape.shape = box
 		body.add_child(shape)
 		add_child(body)
@@ -449,16 +461,18 @@ func _build_exterior() -> void:
 	for x in [-6.0, 16.0]:
 		PropFactory.cyl(exterior_root, 0.38, 0.38, 0.025, Vector3(x, 0.026, -11.2), Color(0.08, 0.09, 0.11), Vector3.ZERO, null, 16)
 	# Trottoirs et arbres (dégagés devant la Réserve et les autres salles de l'aile est)
-	for x in [-11.0, 9.0, -22.0, 26.5]:
-		_make_tree(Vector3(x, 0.04, -7.9))
+	# Sapins côté intérieur du trottoir, piétons côté bordure (côté caméra) : les
+	# piétons restent visibles et ne traversent plus le feuillage.
+	for x in [-11.0, 9.0, -22.0, 21.0]:
+		_make_tree(Vector3(x, 0.04, -6.4))
 	for x in [-15.0, -1.5, 12.0, 24.0]:
-		_make_tree(Vector3(x, -0.02, -16.9), 0.85)
+		_make_tree(Vector3(x, -0.02, -16.0), 0.85)
 	# Réverbères
 	for x in [-27.0, -15.0, -6.5, 3.0, 26.0, 32.5]:
 		_make_street_lamp(x, -6.15)
-	# Feux tricolores face au trafic
-	_make_traffic_light(Vector3(5.55, 0.03, -9.55), 90.0)
-	_make_traffic_light(Vector3(10.45, 0.03, -15.25), -90.0)
+	# Feux tricolores face au trafic : lentilles vers l'ouest (voie +X) et vers l'est (voie -X).
+	_make_traffic_light(Vector3(5.55, 0.03, -9.55), -90.0)
+	_make_traffic_light(Vector3(10.45, 0.03, -15.25), 90.0)
 	# Grands immeubles en arrière-plan (nord) : façades pastel façon décor cartoon
 	var blds := [[-25.0, 8.0, 6.5, Color(0.36, 0.55, 0.80)], [-15.0, 9.0, 9.0, Color(0.88, 0.58, 0.40)], [-5.0, 9.0, 7.0, Color(0.42, 0.67, 0.62)], [5.0, 9.0, 11.0, Color(0.72, 0.55, 0.82)], [15.0, 9.0, 8.0, Color(0.90, 0.70, 0.36)], [25.0, 9.0, 10.0, Color(0.40, 0.62, 0.84)], [34.0, 8.0, 7.0, Color(0.80, 0.48, 0.46)]]
 	for b in blds:
@@ -522,10 +536,13 @@ func _make_traffic_light(pos: Vector3, yaw_deg: float) -> void:
 	PropFactory.box(root, Vector3(0.34, 0.12, 0.34), Vector3(0, 0.06, 0), Color(0.15, 0.17, 0.2))
 	PropFactory.cyl(root, 0.055, 0.075, 3.1, Vector3(0, 1.55, 0), Color(0.16, 0.18, 0.22), Vector3.ZERO, null, 10)
 	PropFactory.box(root, Vector3(0.30, 0.82, 0.26), Vector3(0, 3.12, 0.06), Color(0.08, 0.10, 0.12))
+	var lens_mats: Array = []
 	for i in 3:
 		var col: Color = [Color(0.95, 0.22, 0.18), Color(0.95, 0.72, 0.22), Color(0.25, 0.82, 0.45)][i]
-		var em := 1.8 if i == 0 else 0.12
-		PropFactory.sphere(root, 0.075, Vector3(0, 3.36 - i * 0.24, 0.20), col, Vector3.ONE, PropFactory.mat(col, em))
+		var lens_mat := PropFactory.unique_mat(col, 0.03, 0.4)
+		lens_mats.append(lens_mat)
+		PropFactory.sphere(root, 0.075, Vector3(0, 3.36 - i * 0.24, 0.20), col, Vector3.ONE, lens_mat)
+	traffic_lights.append(lens_mats)
 
 func _make_vehicle(kind: int, color: Color, lane_z: float, dir: int, start_x: float, speed: float) -> void:
 	var root := Node3D.new()
@@ -564,36 +581,47 @@ func _make_vehicle(kind: int, color: Color, lane_z: float, dir: int, start_x: fl
 		PropFactory.box(root, Vector3(cabin_len, cabin_h, width * 0.88), Vector3(cab_x, 0.30 + body_h + cabin_h * 0.42, 0), Color(0.11, 0.15, 0.21))
 		PropFactory.box(root, Vector3(cabin_len * 0.86, 0.08, width * 0.84), Vector3(cab_x, 0.30 + body_h + cabin_h * 0.92, 0), color.lightened(0.12))
 		PropFactory.box(root, Vector3(0.06, cabin_h * 0.62, width * 0.9), Vector3(cab_x + cabin_len * 0.5, 0.30 + body_h + cabin_h * 0.42, 0), color)
+	var wheels: Array = []
 	for wx in [-length * 0.31, length * 0.31]:
 		for wz in [-width * 0.5, width * 0.5]:
-			PropFactory.cyl(root, wheel_r, wheel_r, 0.18, Vector3(wx, wheel_r, wz), Color(0.06, 0.065, 0.075), Vector3(90, 0, 0), null, 12)
+			var wheel := Node3D.new()
+			wheel.position = Vector3(wx, wheel_r, wz)
+			root.add_child(wheel)
+			PropFactory.cyl(wheel, wheel_r, wheel_r, 0.18, Vector3.ZERO, Color(0.06, 0.065, 0.075), Vector3(90, 0, 0), null, 12)
+			# Branche claire sur la face extérieure : la rotation du pivot reste visible.
+			var face_z := 0.094 if wz > 0.0 else -0.094
+			PropFactory.box(wheel, Vector3(0.06, wheel_r * 1.5, 0.022), Vector3(0, 0, face_z), Color(0.62, 0.66, 0.70))
+			wheels.append(wheel)
 	# Phares et feux arrière
 	for wz in [-width * 0.32, width * 0.32]:
 		PropFactory.box(root, Vector3(0.055, 0.13, 0.22), Vector3(length * 0.475, 0.62 if kind != 3 else 0.72, wz), Color.WHITE, Vector3.ZERO, headlight_mat)
 		PropFactory.box(root, Vector3(0.055, 0.11, 0.20), Vector3(-length * 0.475, 0.64 if kind != 3 else 0.74, wz), Color(0.9, 0.18, 0.14), Vector3.ZERO, taillight_mat)
 	PropFactory.box(root, Vector3(0.08, 0.13, width * 0.95), Vector3(length * 0.49, 0.36, 0), Color(0.16, 0.18, 0.21))
 	PropFactory.box(root, Vector3(0.08, 0.13, width * 0.95), Vector3(-length * 0.49, 0.36, 0), Color(0.16, 0.18, 0.21))
-	vehicles.append({"node": root, "dir": dir, "speed": speed, "x": start_x})
+	vehicles.append({"node": root, "dir": dir, "cruise": speed, "v": speed, "x": start_x, "length": length, "wheels": wheels})
 
 func _build_traffic() -> void:
 	traffic_root = Node3D.new()
 	traffic_root.name = "Traffic"
 	exterior_root.add_child(traffic_root)
-	_make_vehicle(0, Color(0.80, 0.25, 0.22), -10.85, 1, -23.0, 5.4)
-	_make_vehicle(2, Color(0.86, 0.88, 0.9), -10.85, 1, -6.0, 4.6)
-	_make_vehicle(1, Color(0.22, 0.55, 0.82), -10.85, 1, 13.0, 6.0)
-	_make_vehicle(3, Color(0.88, 0.66, 0.22), -13.75, -1, 25.0, 4.4)
-	_make_vehicle(0, Color(0.25, 0.66, 0.56), -13.75, -1, 7.0, 5.6)
-	_make_vehicle(1, Color(0.65, 0.40, 0.78), -13.75, -1, -11.0, 5.0)
+	# Même vitesse pour tous les véhicules d'une voie : aucun rattrapage ni superposition.
+	_make_vehicle(0, Color(0.80, 0.25, 0.22), -10.85, 1, -23.0, 5.2)
+	_make_vehicle(2, Color(0.86, 0.88, 0.9), -10.85, 1, -6.0, 5.2)
+	_make_vehicle(1, Color(0.22, 0.55, 0.82), -10.85, 1, 13.0, 5.2)
+	_make_vehicle(3, Color(0.88, 0.66, 0.22), -13.75, -1, 25.0, 4.9)
+	_make_vehicle(0, Color(0.25, 0.66, 0.56), -13.75, -1, 7.0, 4.9)
+	_make_vehicle(1, Color(0.65, 0.40, 0.78), -13.75, -1, -11.0, 4.9)
 
 func _build_pedestrians() -> void:
 	pedestrians_root = Node3D.new()
 	pedestrians_root.name = "Pedestrians"
 	exterior_root.add_child(pedestrians_root)
+	# Décalage latéral par piéton : deux piétons qui se croisent ne se superposent plus.
+	var z_offsets := [-0.35, 0.0, 0.35, -0.25, 0.25]
 	for i in 5:
 		var node := CharacterVisual.new("pedestrian", 300 + i * 37, i % 2 == 1)
 		var south := i >= 3
-		var z := -16.85 if south else -7.75
+		var z := (-17.55 if south else -8.2) + float(z_offsets[i])
 		var x := -20.0 + i * 10.3
 		node.position = Vector3(x, 0.04 if not south else 0.0, z)
 		var dir := 1 if i % 2 == 0 else -1
@@ -645,11 +673,17 @@ func _build_room_node(room: Dictionary) -> Node3D:
 		lock.rotation_degrees.y = 145.0
 		root.add_child(lock)
 		var lock_mat := PropFactory.mat(Color(0.98, 0.72, 0.24), 0.18, 0.45, 0.2)
-		PropFactory.box(lock, Vector3(0.66, 0.48, 0.20), Vector3.ZERO, Color.WHITE, Vector3.ZERO, lock_mat)
-		PropFactory.box(lock, Vector3(0.15, 0.26, 0.20), Vector3(-0.18, 0.35, 0), Color.WHITE, Vector3.ZERO, lock_mat)
-		PropFactory.box(lock, Vector3(0.15, 0.26, 0.20), Vector3(0.18, 0.35, 0), Color.WHITE, Vector3.ZERO, lock_mat)
-		PropFactory.box(lock, Vector3(0.51, 0.15, 0.20), Vector3(0, 0.48, 0), Color.WHITE, Vector3.ZERO, lock_mat)
-		PropFactory.box(lock, Vector3(0.11, 0.16, 0.22), Vector3(0, 0.02, 0), Color(0.24, 0.17, 0.08))
+		var keyhole_mat := PropFactory.mat(Color(0.24, 0.17, 0.08))
+		for part in [
+			[Vector3(0.66, 0.48, 0.20), Vector3.ZERO, lock_mat],
+			[Vector3(0.15, 0.26, 0.20), Vector3(-0.18, 0.35, 0), lock_mat],
+			[Vector3(0.15, 0.26, 0.20), Vector3(0.18, 0.35, 0), lock_mat],
+			[Vector3(0.51, 0.15, 0.20), Vector3(0, 0.48, 0), lock_mat],
+			[Vector3(0.11, 0.16, 0.22), Vector3(0, 0.02, 0), keyhole_mat],
+		]:
+			var lock_part := PropFactory.box(lock, part[0], part[1], Color.WHITE, Vector3.ZERO, part[2])
+			# Le cadenas flotte au-dessus du sol : ne pas projeter d'ombre isolée dessous.
+			lock_part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var hint := game.fmt_money(float(room.cost)) if float(room.cost) > 0.0 else "Accès libre"
 		var lbl := PropFactory.label(root, "%s\n%s" % [str(room.name).to_upper(), hint], Vector3(0, 0.96, 0), Color(0.96, 0.89, 0.72), 0.0046, 44, true, false)
 		lbl.outline_size = 10
@@ -675,7 +709,7 @@ func _build_room_node(room: Dictionary) -> Node3D:
 			PropFactory.box(root, Vector3(13.4, 0.03, 0.22), Vector3(0, 0.13, -3.56), Color(0.98, 0.74, 0.24))
 			for i in 9:
 				PropFactory.box(root, Vector3(0.62, 0.012, 0.23), Vector3(-5.9 + i * 1.48, 0.148, -3.56), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0))
-			PropFactory.label(root, "PARKING", Vector3(0, 1.1, -3.2), Color(0.78, 0.88, 0.98), 0.0055, 48, true, false)
+			PropFactory.label(root, "PARKING 1" if str(room.id) == "parking_part_1" else "PARKING 2", Vector3(0, 1.1, -3.2), Color(0.78, 0.88, 0.98), 0.0055, 48, true, false)
 		else:
 			for i in 5:
 				PropFactory.box(root, Vector3(0.38, 0.025, 5.6), Vector3(-4.0 + i * 2.0, 0.125, 0.4), Color(0.90, 0.62, 0.22), Vector3(0, 26, 0))
@@ -684,7 +718,7 @@ func _build_room_node(room: Dictionary) -> Node3D:
 				crate.position = Vector3(-4.4 + i * 1.05, 0.12, 2.2)
 				crate.rotation_degrees.y = 8 + i * 13
 				root.add_child(crate)
-			PropFactory.label(root, "LIVRAISONS", Vector3(0, 1.1, -3.2), Color(0.98, 0.82, 0.5), 0.0055, 46, true, false)
+			PropFactory.label(root, "ZONE DE LIVRAISON", Vector3(0, 1.1, -3.2), Color(0.98, 0.82, 0.5), 0.0055, 42, true, false)
 	else:
 		# Murs bas de pièce
 		var wall_col := Color(0.30, 0.36, 0.44).lerp(floor_col, 0.18)
@@ -754,7 +788,8 @@ func _sync_benches() -> void:
 			benches_root.add_child(node)
 			bench_visuals[bench_id] = node
 		var bv: BenchVisual = bench_visuals[bench_id]
-		bv.position = Vector3(slot.pos.x, 0.0, slot.pos.y)
+		var floor_y := 0.0 if str(slot.get("gating_room", "")) == "main_workshop" else 0.11
+		bv.position = Vector3(slot.pos.x, floor_y, slot.pos.y)
 		var tier := game.bench_tier(bench_key)
 		bv.set_tier(game.bench_tier_index(bench_key), str(tier.name), tier.color)
 
@@ -786,6 +821,7 @@ func _sync_workers() -> void:
 		characters_root.add_child(node)
 		var info := _worker_target(id)
 		node.global_position = info.target
+		node.rotation.y = PI if (not bool(info.is_cashier) and not bool(info.busy) and str(info.bench_id) != "") else 0.0
 		workers[id] = node
 
 func _worker_target(id: String) -> Dictionary:
@@ -813,7 +849,10 @@ func _worker_target(id: String) -> Dictionary:
 		return {"target": GameContent.tech_counter_point(tidx), "bench_id": bench_id, "busy": true, "is_cashier": false}
 	if bench_id != "":
 		var slot := game.slot_def(bench_id)
-		return {"target": GameContent.bench_work_point(slot.pos), "bench_id": bench_id, "busy": false, "is_cashier": false}
+		var work_point := GameContent.bench_work_point(slot.pos)
+		if str(slot.get("gating_room", "")) != "main_workshop":
+			work_point.y = 0.11
+		return {"target": work_point, "bench_id": bench_id, "busy": false, "is_cashier": false}
 	return {"target": GameContent.WORKER_IDLE_POINT + Vector3(tidx * 0.7, 0.0, 0.0), "bench_id": "", "busy": false, "is_cashier": false}
 
 func _sync_all_customers(inside: bool) -> void:
@@ -838,10 +877,12 @@ func _ensure_customer_visual(cust: Dictionary, inside: bool) -> Dictionary:
 	if inside:
 		var info := game.customer_target_info(cust)
 		node.global_position = info.point
-		node.rotation.y = PI
+		var seat_idx := int(cust.get("place", {}).get("index", 0))
+		node.rotation.y = customer_facing_yaw(bool(info.seated), seat_idx)
 	else:
 		node.global_position = Vector3(GameContent.SPAWN_OUTSIDE.x + rng.randf_range(-2.2, 2.2), 0.0, GameContent.SPAWN_OUTSIDE.z)
-		node.rotation.y = 0.0
+		# Arrivée depuis le sud : regard tourné vers le hall et la boutique (+Z).
+		node.rotation.y = PI
 	var entry := {"node": node, "entered": inside}
 	customer_vis[cust.id] = entry
 	return entry
@@ -889,14 +930,14 @@ func _on_customer_removed(cust: Dictionary, reason: String) -> void:
 		return
 	var entry: Dictionary = customer_vis[cust.id]
 	customer_vis.erase(cust.id)
+	if game != null:
+		game.set_customer_at_counter(str(cust.get("id", "")), false)
 	var node: CharacterVisual = entry.node
 	if not is_instance_valid(node):
 		return
 	node.set_donut(0.0, Color.WHITE, false)
-	if game != null:
-		game.set_customer_at_counter(str(cust.get("id", "")), false)
 	if reason == "lost":
-		spawn_floating_text("-2 rép.", node.global_position + Vector3(0, 2.55, 0), Color(1.0, 0.42, 0.38), 0.0065)
+		spawn_floating_text("-2,15 rép.", node.global_position + Vector3(0, 2.55, 0), Color(1.0, 0.42, 0.38), 0.0065)
 	leaving_customers.append({"node": node, "stage": 0, "timer": 0.0, "exit_x": rng.randf_range(-6.0, 6.0)})
 
 func _on_repair_paid(bench_id: String, payout: float, rep: float, _xp: int, _customer_name: String, _device_name: String) -> void:
@@ -905,7 +946,7 @@ func _on_repair_paid(bench_id: String, payout: float, rep: float, _xp: int, _cus
 		return
 	var pos := Vector3(slot.pos.x, 2.92, slot.pos.y - 0.2)
 	spawn_floating_text("+%d €" % int(round(payout)), pos, COL_GOLD, 0.0085)
-	spawn_floating_text("+%.1f rép." % rep, pos + Vector3(0, 0.42, 0), COL_MINT, 0.0068)
+	spawn_floating_text("+%s rép." % game.fmt_num(rep, 1), pos + Vector3(0, 0.42, 0), COL_MINT, 0.0068)
 
 func _on_level_up(new_level: int) -> void:
 	spawn_floating_text("NIVEAU %d !" % new_level, Vector3(0.0, 3.3, -2.4), COL_CYAN, 0.008)
@@ -1026,7 +1067,7 @@ func _apply_time_of_day(mode: String) -> void:
 func _update_fog() -> void:
 	if env == null:
 		return
-	var fog_on: bool = (_applied_weather & GameContent.WEATHER_FOG) != 0
+	var fog_on: bool = _applied_weather >= 0 and (_applied_weather & GameContent.WEATHER_FOG) != 0
 	env.fog_enabled = fog_on
 	if not fog_on:
 		return
@@ -1038,7 +1079,8 @@ func _update_fog() -> void:
 func _apply_weather(mask: int) -> void:
 	_applied_weather = mask
 	if rain_particles != null:
-		rain_particles.emitting = (mask & GameContent.WEATHER_RAIN) != 0
+		# L'orage implique la pluie, même si elle n'est pas cochée séparément.
+		rain_particles.emitting = (mask & (GameContent.WEATHER_RAIN | GameContent.WEATHER_STORM)) != 0
 	if (mask & GameContent.WEATHER_STORM) == 0:
 		_lightning_flash = 0.0
 		if lightning != null:
@@ -1148,6 +1190,19 @@ func _process(delta: float) -> void:
 	_process_weather_fx(delta)
 	_process_floats(delta)
 
+func _floor_y_at(x: float, z: float) -> float:
+	## Hauteur du sol sous (x, z) : atelier principal à 0, pièces annexes surélevées à 0,11.
+	if absf(x) <= 7.05 and absf(z) <= 4.05:
+		return 0.0
+	if game != null:
+		for room in game.c.rooms:
+			if str(room.id) == "main_workshop":
+				continue
+			var rp: Vector2 = room.pos
+			if absf(x - rp.x) <= 7.0 and absf(z - rp.y) <= 4.0:
+				return 0.11
+	return 0.0
+
 func _move_character(node: CharacterVisual, target: Vector3, delta: float, speed: float) -> bool:
 	if not is_instance_valid(node):
 		return true
@@ -1155,25 +1210,35 @@ func _move_character(node: CharacterVisual, target: Vector3, delta: float, speed
 	var flat_pos := Vector3(pos.x, 0.0, pos.z)
 	var flat_target := Vector3(target.x, 0.0, target.z)
 	var dist := flat_pos.distance_to(flat_target)
+	var y_k := clampf(delta * 12.0, 0.0, 1.0)
 	if dist > 0.07:
 		var step := minf(dist, speed * delta)
 		var new_pos := flat_pos.move_toward(flat_target, step)
-		node.global_position = Vector3(new_pos.x, target.y, new_pos.z)
+		# La hauteur suit le sol de la zone traversée (annexes surélevées, atelier principal, extérieur).
+		node.global_position = Vector3(new_pos.x, lerpf(pos.y, _floor_y_at(new_pos.x, new_pos.z), y_k), new_pos.z)
 		var dir := flat_target - flat_pos
 		if dir.length_squared() > 0.0001:
 			dir = dir.normalized()
 			var desired_yaw := atan2(-dir.x, -dir.z)
 			node.rotation.y = lerp_angle(node.rotation.y, desired_yaw, clampf(delta * 11.0, 0.0, 1.0))
 		return flat_pos.move_toward(flat_target, step).distance_to(flat_target) <= 0.07
-	node.global_position = Vector3(flat_target.x, target.y, flat_target.z)
+	node.global_position = Vector3(flat_target.x, lerpf(pos.y, _floor_y_at(flat_target.x, flat_target.z), y_k), flat_target.z)
 	return true
 
 func _customer_walk(node: CharacterVisual, target: Vector3, delta: float, speed: float) -> bool:
 	var p := node.global_position
-	var crosses := (p.z > -4.0 and target.z < -4.0) or (p.z < -4.0 and target.z > -4.0)
-	if crosses and (absf(p.x) > 0.8 or absf(target.x) > 0.8):
-		var door := Vector3(0.0, 0.0, -3.78 if p.z > -4.0 else -4.68)
-		if not _move_character(node, door, delta, speed):
+	var outside := p.z < GameContent.DOOR_WALL_Z
+	var target_outside := target.z < GameContent.DOOR_WALL_Z
+	if outside != target_outside:
+		# Franchissement du mur d'entrée : rejoindre le couloir de la porte (x≈0), puis traverser
+		# vers le point opposé. Sans ce point de passage, un client visant un siège latéral
+		# rebroussait chemin indéfiniment devant la porte.
+		if absf(p.x) > GameContent.DOOR_CORRIDOR_HALF_WIDTH:
+			var near_door: Vector3 = GameContent.DOOR_OUTSIDE if outside else GameContent.DOOR_INSIDE
+			if not _move_character(node, near_door, delta, speed):
+				return false
+		var far_door: Vector3 = GameContent.DOOR_INSIDE if outside else GameContent.DOOR_OUTSIDE
+		if not _move_character(node, far_door, delta, speed):
 			return false
 	return _move_character(node, target, delta, speed)
 
@@ -1189,8 +1254,12 @@ func _process_workers(delta: float) -> void:
 		var arrived := _move_character(node, info.target, delta, 4.0)
 		var is_cashier: bool = info.is_cashier
 		var busy: bool = info.busy
-		game.set_worker_at_counter(id, arrived and (is_cashier or busy))
 		var bench_id := str(info.bench_id)
+		if arrived:
+			# Face au comptoir (clients au sud) ou face à l'établi (au nord).
+			var face_yaw := PI if (bench_id != "" and not is_cashier and not busy) else 0.0
+			node.rotation.y = lerp_angle(node.rotation.y, face_yaw, clampf(delta * 10.0, 0.0, 1.0))
+		game.set_worker_at_counter(id, arrived and (is_cashier or busy))
 		if bench_id != "":
 			game.set_bench_present(bench_id, arrived and not is_cashier and not busy)
 		var task := game.get_worker_progress(id)
@@ -1209,6 +1278,13 @@ func _process_workers(delta: float) -> void:
 				prog = float(task.progress)
 		node.animate(delta, not arrived, working, false)
 		node.set_donut(prog, col, donut)
+
+func customer_facing_yaw(seated: bool, seat_idx: int) -> float:
+	# Modèle tourné vers -Z local : PI = face au comptoir et à la pièce (+Z),
+	# -PI/2 = sièges du rang ouest face à l'est, 0 = rangée nord face au sud.
+	if not seated:
+		return PI
+	return -PI * 0.5 if seat_idx < 7 else 0.0
 
 func _process_customers(delta: float) -> void:
 	var seen: Dictionary = {}
@@ -1235,10 +1311,8 @@ func _process_customers(delta: float) -> void:
 		var needs_counter: bool = bool(cust.get("checkout_pending", false)) or bool(cust.get("is_in_intake", false))
 		game.set_customer_at_counter(str(cust.id), arrived and needs_counter)
 		if arrived:
-			var face_yaw := 0.0
-			if seated:
-				var seat_idx := int(cust.get("place", {}).get("index", 0))
-				face_yaw = -PI * 0.5 if seat_idx < 7 else PI
+			var seat_idx := int(cust.get("place", {}).get("index", 0))
+			var face_yaw := customer_facing_yaw(seated, seat_idx)
 			node.rotation.y = lerp_angle(node.rotation.y, face_yaw, clampf(delta * 9.0, 0.0, 1.0))
 		node.animate(delta, not arrived, false, seated)
 		node.set_donut(0.0, Color.WHITE, false)
@@ -1292,17 +1366,89 @@ func _process_benches() -> void:
 			bv.set_state(job != null and present, cjob != null)
 
 func _process_traffic(delta: float) -> void:
-	for v in vehicles:
-		var node = v.node
-		if not is_instance_valid(node):
+	# Cycle décoratif des feux : vert 5,5 s, orange 1,2 s, rouge 5,3 s.
+	_traffic_light_clock = fmod(_traffic_light_clock + delta, 12.0)
+	var active_lens := 2
+	if _traffic_light_clock >= 6.7:
+		active_lens = 0
+	elif _traffic_light_clock >= 5.5:
+		active_lens = 1
+	for mats in traffic_lights:
+		for i in 3:
+			var lens_mat: StandardMaterial3D = mats[i]
+			lens_mat.emission_energy_multiplier = 2.2 if i == active_lens else 0.03
+	_update_vehicles(delta, active_lens)
+
+func _update_vehicles(delta: float, active_lens: int) -> void:
+	if delta <= 0.0:
+		return
+	var accel := 4.5
+	var brake := 8.0
+	var loop_len := TRAFFIC_LOOP_LENGTH
+	for lane_dir in [1, -1]:
+		# Position curviligne p dans le sens de circulation, triée sur la boucle.
+		var lane: Array = []
+		for v in vehicles:
+			if int(v.dir) != int(lane_dir) or not is_instance_valid(v.node):
+				continue
+			var raw_p := (float(v.x) - TRAFFIC_LOOP_MIN_X) if int(lane_dir) > 0 else (TRAFFIC_LOOP_MAX_X - float(v.x))
+			lane.append({"v": v, "p": fposmod(raw_p, loop_len)})
+		if lane.is_empty():
 			continue
-		var x: float = float(v.x) + float(v.dir) * float(v.speed) * delta
-		if int(v.dir) > 0 and x > 32.0:
-			x = -31.0
-		elif int(v.dir) < 0 and x < -31.0:
-			x = 32.0
-		v.x = x
-		node.position.x = x
+		lane.sort_custom(func(a, b): return float(a.p) < float(b.p))
+		var line_p := (TRAFFIC_STOP_LINE_EAST_X - TRAFFIC_LOOP_MIN_X) if int(lane_dir) > 0 else (TRAFFIC_LOOP_MAX_X - TRAFFIC_STOP_LINE_WEST_X)
+		var stop_p := line_p - 0.3
+		var count := lane.size()
+		var updates: Array = []
+		for i in count:
+			var v: Dictionary = lane[i].v
+			var p: float = float(lane[i].p)
+			var half_len := float(v.length) * 0.5
+			var p_front := p + half_len
+			var cruise := float(v.cruise)
+			var cur_v := float(v.v)
+			var d_line := fposmod(stop_p - p_front, loop_len)
+			var stop_required := false
+			if active_lens == 0:
+				stop_required = true
+			elif active_lens == 1:
+				# Orange : franchir si le véhicule est trop près pour s'arrêter en douceur.
+				stop_required = d_line > cur_v * cur_v / (2.0 * brake) + 0.35
+			var allowed := cruise
+			var advance_limit := loop_len
+			if stop_required:
+				allowed = minf(allowed, sqrt(2.0 * brake * maxf(0.0, d_line)))
+				advance_limit = d_line
+			if count > 1:
+				# Distance circulaire au véhicule de devant, avec marge de sécurité.
+				var leader: Dictionary = lane[(i + 1) % count].v
+				var diff := fposmod(float(lane[(i + 1) % count].p) - p, loop_len)
+				var gap := diff - half_len - float(leader.length) * 0.5 - TRAFFIC_FOLLOW_GAP if diff > 0.0001 else 0.0
+				var gap_avail := maxf(0.0, gap)
+				allowed = minf(allowed, sqrt(2.0 * brake * gap_avail))
+				advance_limit = minf(advance_limit, gap_avail)
+			var next_v := cur_v
+			if next_v > allowed:
+				next_v = maxf(allowed, next_v - brake * delta)
+			else:
+				next_v = minf(allowed, next_v + accel * delta)
+			var advance := next_v * delta
+			if advance > advance_limit:
+				advance = maxf(0.0, advance_limit)
+				next_v = advance / delta
+			updates.append({"v": v, "next_p": fposmod(p + advance, loop_len), "v_next": next_v, "advance": advance})
+		for u in updates:
+			var v: Dictionary = u.v
+			var node = v.node
+			var next_p: float = float(u.next_p)
+			var new_x := (next_p + TRAFFIC_LOOP_MIN_X) if int(lane_dir) > 0 else (TRAFFIC_LOOP_MAX_X - next_p)
+			v.x = new_x
+			v.v = float(u.v_next)
+			node.position.x = new_x
+			if float(u.advance) > 0.0:
+				for wheel in v.wheels:
+					if is_instance_valid(wheel):
+						wheel.rotation.z -= float(u.advance) / TRAFFIC_WHEEL_RADIUS
 
 func _process_pedestrians(delta: float) -> void:
 	for p in pedestrians:
@@ -1310,10 +1456,10 @@ func _process_pedestrians(delta: float) -> void:
 		if not is_instance_valid(node):
 			continue
 		var x: float = node.position.x + float(p.dir) * float(p.speed) * delta
-		if x > 27.0:
-			x = -24.0
-		elif x < -24.0:
-			x = 27.0
+		if x > 36.0:
+			x = -32.0
+		elif x < -32.0:
+			x = 36.0
 		node.position.x = x
 		node.animate(delta, true, false, false)
 

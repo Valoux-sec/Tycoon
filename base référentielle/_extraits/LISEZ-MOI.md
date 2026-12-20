@@ -17,7 +17,7 @@ visuels restent 100 % procéduraux (GDScript).
 | `lumber_inc/icone.png` | Icône d'application (style isométrique cyan/bleu, machine orange). |
 | `electro_fix/avant/` | Captures Godot 1280×720 **avant** les améliorations inspirées des assets (6 vues, historique). |
 | `electro_fix/apres/` | Captures Godot 1280×720 **après** ces améliorations (6 vues, historique). |
-| `electro_fix/isometrique/` | **41 captures Godot 1280×720** de la version actuelle : vue isométrique orthographique, ambiances et météo, menus, galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), panneaux de pièces, **Laboratoire et Salle premium avec les établis repositionnés** (4 vues sans HUD + 2 panneaux de pièce). |
+| `electro_fix/isometrique/` | **65 captures Godot 1280×720** de la version actuelle : vue isométrique orthographique, ambiances et météo, 7 onglets du menu (OUTILS en haut, au milieu pour les machines, et en bas) et confirmation armée, galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), les 11 panneaux de pièce dont le panneau verrouillé, notifications, **popups cadeau du jour (disponible puis récupéré) et bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet (boutique, établis, employés, formation, contrats, bas de SYSTÈME) — 4 vues sans HUD + 2 panneaux de pièce. |
 | `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste). |
 
 ### Ce qui a été retenu des références
@@ -38,6 +38,15 @@ visuels restent 100 % procéduraux (GDScript).
   compacts pour les pièces verrouillées ; pictogrammes vectoriels dans la barre
   supérieure (pièce €, étoile, clients, chevrons de niveau) ; tapis d'entrée bleu
   nuit/cyan/orange, fontaine à eau, corbeille et bandes de sécurité des parkings.
+- **Passe interface et gameplay tycoon** (mêmes références) : barre supérieure en
+  pastilles de ressources teintées avec logo éclair, icônes vectorielles sur chaque
+  ligne du menu, récompense d'objectif affichée, boutons `BOOST ×2` et `CADEAU`
+  (pastille rouge), popups « CADEAU DU JOUR » (7 tuiles, série, `RÉCUPÉRER`) et
+  « BON RETOUR ! » (butin, détails, bonus, ligne « Commandes et contrats »).
+  Gameplay : cadeau quotidien 7 jours sauvegardé immédiatement, boost ×2 (60 s,
+  recharge 180 s) sur les réparations et l'accueil, bonus de retour hors ligne offrant
+  le boost et affichant les gains réellement crédités ; décor non focusable au
+  clavier pendant un popup.
 
 ## Outils installés sur ce poste
 
@@ -102,15 +111,23 @@ dans un APK de configuration séparé).
 
 ## Captures d'écran du jeu Godot
 
-Outil : `Godot/tools/capture_screens.gd` (Vulkan réel, 1280×720, **41 vues** :
-jour, crépuscule, nuit, pluie, brouillard, orage, gros plans de jeu, panneau Atelier,
-6 onglets du menu (sur 7), galerie studio des 20 personnages (équipe, clients, piétons,
-tous ensemble), 5 gros plans de personnages, boutique complète aménagée (jour,
-grand vue, équipe, caisse, clients en attente, Réserve, parkings), **Laboratoire et
-Salle premium avec les établis repositionnés** (4 vues sans HUD et 2 panneaux de
-pièce), crépuscule et nuit pluvieuse). Il isole les sauvegardes avec `APPDATA` pour
-ne pas toucher aux parties de l'utilisateur. Les 41 captures de la version actuelle
-sont dans `electro_fix/isometrique/`.
+Outil : `Godot/tools/capture_screens.gd` (Vulkan réel, 1280×720, **65 vues** :
+jour, crépuscule, nuit, pluie, brouillard, orage, gros plans de jeu, panneaux de pièce
+dont le panneau verrouillé, 7 onglets du menu (OUTILS en haut, au milieu pour les
+machines, et en bas) et état armé (barre `CONFIRMER`), galerie studio des
+20 personnages (équipe, clients, piétons, tous ensemble), 5 gros plans de
+personnages, boutique complète aménagée (jour, grande vue, équipe, caisse, clients
+en attente, parkings), **les 11 panneaux de pièce**, notifications (toasts),
+**popups cadeau du jour (disponible puis récupéré) et bonus de retour**,
+**Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet
+(boutique, établis, employés, formation, contrats, bas de SYSTÈME) — 4 vues sans HUD
+et 2 panneaux de pièce). Il écrit dans un fichier dédié `user://capture_save.json`
+et isole `APPDATA` pour ne pas toucher aux parties de l'utilisateur ; il s'arrête en
+sortie 1 si une étape de préparation échoue. Les 65 captures de la version actuelle
+sont dans `electro_fix/isometrique/` ; elles ont été régénérées après la revue des
+animations (orientation des clients, traversée de la porte, position assise, établi,
+circulation arrêtée aux feux) et la passe interface/gameplay tycoon (pastilles,
+icônes de lignes, popups cadeau et bon retour).
 
 ```bash
 # Git Bash, depuis la racine du projet. Le dossier de sortie doit être un chemin
@@ -118,7 +135,7 @@ sont dans `electro_fix/isometrique/`.
 export APPDATA='C:\Users\valou\AppData\Local\Temp\godot_capture_appdata'
 godot --path Godot --rendering-driver vulkan --resolution 1280x720 \
   --script res://tools/capture_screens.gd -- \
-  "C:/Users/valou/Projets/Tycoon/base référentielle/_extraits/electro_fix/isometrique"
+  "C:/chemin/Tycoon/base référentielle/_extraits/electro_fix/isometrique"
 ```
 
 Remplacer `godot` par le chemin de l'exécutable Godot 4.8 si la commande n'est pas

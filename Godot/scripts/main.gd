@@ -33,7 +33,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if game == null or world == null or hud == null:
 		return
-	world.input_locked = hud.menu_open
+	world.input_locked = hud.blocks_world_input()
 	world.game_speed = game.time_multiplier
 	game.tick(delta * game.time_multiplier)
 	_autosave_timer += delta

@@ -20,6 +20,12 @@ func _clean_saves() -> void:
 	cleaner.delete_save_files()
 	cleaner.free()
 
+func _walk_to(world: ShopWorld, walker: CharacterVisual, target: Vector3, delta: float, speed: float, max_steps: int) -> bool:
+	for i in max_steps:
+		if world._customer_walk(walker, target, delta, speed):
+			return walker.global_position.distance_to(target) < 0.08
+	return false
+
 func _find_first_button(node: Node) -> Button:
 	if node == null:
 		return null
@@ -33,13 +39,21 @@ func _find_first_button(node: Node) -> Button:
 
 func _run() -> void:
 	print("=== Smoke test — Electronics Repair Tycoon (Godot) ===")
+	var real_save := "user://savegame.json"
+	var real_save_before := FileAccess.get_file_as_string(real_save) if FileAccess.file_exists(real_save) else ""
+	# Les tests utilisent leur propre fichier : la sauvegarde réelle du joueur n'est jamais touchée.
+	TycoonGame.save_path = "user://savegame_test.json"
 	_clean_saves()
 	_test_pure_simulation()
 	_test_save_load()
 	_test_progression_and_actions()
 	_test_express_orders()
+	_test_audit_regressions()
+	_test_tycoon_meta()
 	await _test_world_and_hud()
 	_clean_saves()
+	var real_save_after := FileAccess.get_file_as_string(real_save) if FileAccess.file_exists(real_save) else ""
+	check(real_save_after == real_save_before, "vraie sauvegarde du joueur inchangée (savegame.json)")
 	print("=== %d vérifications, %d échec(s) ===" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -90,7 +104,7 @@ func _test_pure_simulation() -> void:
 
 func _test_save_load() -> void:
 	print("[2] Sauvegarde / chargement")
-	var save_path := TycoonGame.SAVE_PATH
+	var save_path := TycoonGame.save_path
 	_clean_saves()
 	var g := TycoonGame.new()
 	g.setup(101)
@@ -98,7 +112,7 @@ func _test_save_load() -> void:
 	g.money = 4321.5
 	g.reputation = 42.25
 	g.xp = 260
-	g.level = 3
+	g.level = 7
 	g.repairs_completed = 17
 	g.clients_served = 19
 	g.time_of_day = "dusk"
@@ -127,7 +141,7 @@ func _test_save_load() -> void:
 	check(g2.load_game(), "chargement réussi")
 	check(absf(g2.money - 4321.5) < 0.01, "argent restauré")
 	check(absf(g2.reputation - 42.25) < 0.01, "réputation restaurée")
-	check(g2.xp == 260 and g2.level == 3, "XP / niveau restaurés (%d / %d)" % [g2.xp, g2.level])
+	check(g2.xp == 260 and g2.level == 3, "XP restaurée et niveau recalculé depuis l'XP (%d / %d)" % [g2.xp, g2.level])
 	check(g2.repairs_completed == 17 and g2.clients_served == 19, "statistiques restaurées")
 	check(g2.time_of_day == "dusk" and g2.weather_mask == 3, "heure et météo restaurées")
 	check(g2.completed_trainings.has("training_android") and g2.purchased_ids.has("tool_screwdriver"), "achats / formations restaurés")
@@ -136,6 +150,13 @@ func _test_save_load() -> void:
 	check(g2.contracts_active.has("contract_start") and int(g2.contracts_active["contract_start"].progress) == 7, "contrat actif restauré")
 	check(g2.contracts_completed.has("contract_tablets") and not g2.contracts_active.has("contract_tablets"), "contrat terminé non rechargé comme actif")
 	check(str(g2.bench_staff.get("bench_1", "")) == TycoonGame.FREE_AGENT, "gérant gratuit réassigné sans technicien")
+	# Une sauvegarde supplémentaire met à jour le .bak avec l'état précédent.
+	g.money = 5555.5
+	check(g.save_game(), "troisième sauvegarde (.bak mis à jour)")
+	var g_bak := TycoonGame.new()
+	g_bak.setup(5)
+	check(absf(float(g_bak._read_save_file(save_path + ".bak").get("money", 0.0)) - 4321.5) < 0.01, ".bak contient l'état précédent")
+	g_bak.free()
 	check(g2.express_auto, "superviseur de commandes restauré")
 	check(g2.express_slots.size() == 2 and int(g2.express_slots[0].get("progress", -1)) == 2 and int(g2.express_slots[0].get("required", 0)) == 4 and is_equal_approx(float(g2.express_slots[1].get("cooldown", 0.0)), 12.0), "commandes express restaurées (2/4, recharge 12 s)")
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
@@ -149,11 +170,54 @@ func _test_save_load() -> void:
 	var before_repairs := g3.repairs_completed
 	var offline_ok := g3.apply_offline_progress(Time.get_unix_time_from_system() - 3600.0)
 	check(offline_ok and g3.repairs_completed > before_repairs and g3.money > before_money, "progression hors ligne appliquée (+%d réparations)" % (g3.repairs_completed - before_repairs))
-	g3.delete_save_files()
+	# Un fichier principal corrompu ne doit jamais écraser le .bak valide lors d'une sauvegarde.
+	check(g3.save_game(), "sauvegarde acceptée après repli sur .bak")
+	var g4 := TycoonGame.new()
+	g4.setup(6)
+	check(g4.load_game() and absf(g4.money - g3.money) < 0.01, "sauvegarde saine après repli sur .bak")
+	check(not g4._read_save_file(save_path + ".bak").is_empty(), "fichier .bak préservé après repli")
+	var f_struct := FileAccess.open(save_path, FileAccess.WRITE)
+	f_struct.store_string("{\"godot_port\": true, \"save_version\": 1}")
+	f_struct.close()
+	var g5 := TycoonGame.new()
+	g5.setup(7)
+	check(g5.load_game() and absf(g5.money - 4321.5) < 0.01, "sauvegarde mal structurée : repli sur .bak")
+	# Valeur imbriquée mal typée (room_items non tableau) : repli sur .bak au lieu d'une erreur.
+	var f_nested := FileAccess.open(save_path, FileAccess.WRITE)
+	f_nested.store_string("{\"godot_port\": true, \"save_version\": 1, \"money\": 10, \"reputation\": 10, \"shop_level_index\": 0, \"cash_desk_level\": 0, \"purchased_ids\": [], \"completed_trainings\": [], \"unlocked_rooms\": [], \"employees\": [], \"customers\": [], \"contracts_completed\": [], \"room_items\": {\"main_workshop\": \"oups\"}, \"bench_levels\": {}, \"bench_staff\": {}, \"bench_jobs\": {}, \"bench_completed\": {}, \"contracts_active\": {}, \"ops\": {}}")
+	f_nested.close()
+	var g8 := TycoonGame.new()
+	g8.setup(10)
+	check(g8.load_game() and absf(g8.money - 4321.5) < 0.01, "sauvegarde imbriquée mal typée : repli sur .bak")
+	g8.free()
+	# Repli sur .tmp quand le principal et le .bak manquent, et ménage des fichiers temporaires.
+	var g6 := TycoonGame.new()
+	g6.setup(8)
+	g6.start_fresh(false)
+	g6.money = 7777.5
+	check(g6.save_game(), "sauvegarde témoin pour .tmp")
+	var tmp_text := FileAccess.get_file_as_string(save_path)
+	g6.delete_save_files()
+	var ftmp := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
+	ftmp.store_string(tmp_text)
+	ftmp.close()
+	var g7 := TycoonGame.new()
+	g7.setup(9)
+	check(g7.load_game() and absf(g7.money - 7777.5) < 0.01, "sauvegarde .tmp : repli sur .tmp")
+	var fb := FileAccess.open(save_path + ".bak.tmp", FileAccess.WRITE)
+	fb.store_string("x")
+	fb.close()
+	g7.delete_save_files()
+	check(not FileAccess.file_exists(save_path) and not FileAccess.file_exists(save_path + ".tmp") and not FileAccess.file_exists(save_path + ".bak.tmp"), "ménage .tmp et .bak.tmp")
+	g6.free()
+	g7.free()
+	g4.delete_save_files()
 	check(not FileAccess.file_exists(save_path), "fichiers de sauvegarde nettoyés")
 	g.free()
 	g2.free()
 	g3.free()
+	g4.free()
+	g5.free()
 
 func _test_progression_and_actions() -> void:
 	print("[3] Progression, achats, contrats, météo")
@@ -175,6 +239,15 @@ func _test_progression_and_actions() -> void:
 	check(g.bench_levels.size() == benches_before + 1 and g.bench_levels.has("bench_2"), "bench_2 présent")
 	check(g.hire_technician("tech_intern"), "embauche d'un technicien stagiaire")
 	check(g.hired_tech_count() == 1, "1 technicien embauché")
+	# La promotion conserve les gains de niveau (vitesse, qualité, salaire).
+	var promo_emp: Dictionary = g.tech_employees()[0]
+	for i in 5:
+		g.upgrade_technician(str(promo_emp.id))
+	var promo_speed_before := float(promo_emp.speed)
+	var promo_quality_before := float(promo_emp.quality)
+	var promo_level_before := int(promo_emp.level)
+	check(g.promote_technician("tech_regular", str(promo_emp.id)), "promotion du technicien stagiaire")
+	check(float(promo_emp.speed) >= promo_speed_before - 0.001 and float(promo_emp.quality) >= promo_quality_before - 0.001 and int(promo_emp.level) == promo_level_before, "promotion : gains de niveau conservés (vitesse %.2f, qualité %.2f, salaire %s)" % [float(promo_emp.speed), float(promo_emp.quality), g.fmt_money(float(promo_emp.daily_wage))])
 	check(not g.bench_staff.values().has(TycoonGame.FREE_AGENT), "le gérant gratuit est remplacé par le technicien")
 	check(g.upgrade_workbench("bench_1"), "amélioration de l'établi 1")
 	check(g.bench_tier_index("bench_1") == 1, "établi 1 au niveau 2")
@@ -202,6 +275,15 @@ func _test_progression_and_actions() -> void:
 	check(g.bench_completed.get("bench_2") == null, "job terminé avec appareil inconnu nettoyé")
 	check(not bool(orphan.get("checkout_pending", false)), "client en checkout orphelin libéré")
 	g.customers.erase(orphan)
+	# Une réparation sans prix ni devis récupère le prix de l'appareil.
+	var price_cust := {"id": "cust_price", "name": "Test Prix", "arrived": true, "checkout_pending": false, "checkout_ready": false, "checkout_timer": 0.0, "intake_complete": true, "device_ids": [], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0}
+	g.customers.append(price_cust)
+	var dev_price := float(g.c.devices[0].price)
+	g.bench_jobs["bench_1"] = {"job_id": "job_price", "customer_id": "cust_price", "device_id": str(g.c.devices[0].id), "base_time": 10.0, "remaining": 5.0}
+	g._cleanup_loaded_jobs()
+	check(absf(float(g.bench_jobs["bench_1"].get("price", 0.0)) - dev_price) < 0.01 and absf(float(g.bench_jobs["bench_1"].get("quoted", 0.0)) - dev_price) < 0.01, "réparation sans prix : prix de l'appareil rétabli")
+	g.bench_jobs["bench_1"] = null
+	g.customers.erase(price_cust)
 	check(g.set_time_of_day("night") and g.time_of_day == "night", "passage en nuit")
 	check(not g.set_time_of_day("invalid"), "mode d'heure invalide refusé")
 	g.toggle_weather(TycoonGame.WEATHER_RAIN)
@@ -213,6 +295,42 @@ func _test_progression_and_actions() -> void:
 	check(emp_rows.size() > 5, "onglet employés riche après embauche (%d lignes)" % emp_rows.size())
 	var contract_rows: Array = g.get_menu_rows("contracts")
 	check(contract_rows.size() >= 2, "onglet contrats non vide")
+	check(g.contract_by_id("contract_macs").req.has("training_pc"), "contrat Apple Corps : prérequis Formation PC")
+	# Garantie : un avis très bas doit déclencher un retour sous garantie.
+	var w := TycoonGame.new()
+	w.setup(404)
+	w.start_fresh(false)
+	w.ops.objective_target = 999
+	var dev0: Dictionary = w.c.devices[0]
+	w._report_repair_operations(dev0, 0.80, 0.0, str(dev0.id))
+	check(int(w.ops.pending_warranty) == 1, "avis très bas : retour sous garantie déclenché")
+	var w2 := TycoonGame.new()
+	w2.setup(405)
+	w2.start_fresh(false)
+	w2.ops.objective_target = 999
+	w2._report_repair_operations(dev0, 1.15, 1.0, str(dev0.id))
+	check(int(w2.ops.pending_warranty) == 0, "bonne réparation : aucun retour sous garantie")
+	w.free()
+	w2.free()
+	# Un technicien licencié libère sa réparation en cours (reprise possible par un autre établi).
+	var tech_id := ""
+	for emp in g.employees:
+		if str(emp.role_type) == "technician":
+			tech_id = str(emp.id)
+			break
+	var tech_emp := g.employee_by_id(tech_id)
+	var tech_bench := g._assigned_bench_of(tech_id)
+	g.bench_jobs[tech_bench] = {"job_id": "job_fire", "customer_id": "cust_fire", "device_id": str(g.c.devices[0].id), "base_time": 10.0, "remaining": 5.0, "price": 10.0, "quoted": 10.0, "material_cost": 0.0}
+	g._fire_employee(tech_emp, "test")
+	check(g.bench_jobs.get(tech_bench) == null, "technicien licencié : réparation en cours libérée")
+	# Bonus téléphone du rôle caissier pris en compte.
+	g.hire_cashier("cashier_starter")
+	var cash_id := ""
+	for emp in g.employees:
+		if str(emp.role_type) == "cashier":
+			cash_id = str(emp.id)
+			break
+	check(g.promote_cashier("cashier_regular", cash_id) and g.phone_bonus() >= 0.1, "bonus téléphone du rôle caissier appliqué")
 	g.delete_save_files()
 	g.free()
 
@@ -242,8 +360,10 @@ func _test_express_orders() -> void:
 	g.unlocked_rooms["office"] = true
 	g.add_full_money()
 	var before_sup := g.money
+	g.express_slots[0] = {"active": false, "cooldown": 10.0}
 	check(g.purchase_express_supervisor() and g.express_auto, "superviseur de commandes embauché avec le Bureau")
 	check(absf(before_sup - g.money - TycoonGame.EXPRESS_SUPERVISOR_COST) < 0.01, "coût du superviseur débité (5 000 €)")
+	check(bool(g.express_slots[0].get("active", false)), "superviseur : relance immédiate de l'emplacement en recharge")
 	g._tick_express(0.1)
 	check(bool(g.express_slots[1].get("active", false)), "emplacement 2 activé après déblocage du Bureau")
 	g.express_slots[0] = {"active": true, "required": 3, "progress": 0, "remaining": 100.0, "reward": 200.0, "rep": 1.0}
@@ -257,8 +377,147 @@ func _test_express_orders() -> void:
 	g.express_slots[1] = {"active": true, "required": 3, "progress": 0, "remaining": 1.0, "reward": 200.0, "rep": 1.0}
 	g._tick_express(2.0)
 	check(not bool(g.express_slots[1].get("active", true)) and is_equal_approx(float(g.express_slots[1].get("cooldown", 0.0)), TycoonGame.EXPRESS_COOLDOWN), "commande expirée : emplacement en recharge")
+	g.shop_level_index = 6
+	var max_req := 0
+	for i in 200:
+		var order := g._new_express_order()
+		max_req = maxi(max_req, int(order.required))
+	check(max_req == 10, "commande express : besoin maximal de 10 atteignable")
+
+func _test_audit_regressions() -> void:
+	print("[3c] Garde-fous d'audit (caisse, hors ligne, express)")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(77)
+	g.start_fresh(false)
+	check(not g.apply_offline_progress(Time.get_unix_time_from_system() - 20.0), "hors ligne : 20 s ignorées")
+	var g_off := TycoonGame.new()
+	g_off.setup(31)
+	g_off.start_fresh(false)
+	check(g_off.apply_offline_progress(Time.get_unix_time_from_system() - 45.0) and int(g_off.ops.offline.repairs) >= 1, "hors ligne : 45 s donnent au moins 1 réparation")
+	g_off.free()
+	var g_cap := TycoonGame.new()
+	g_cap.setup(32)
+	g_cap.start_fresh(false)
+	check(g_cap.apply_offline_progress(Time.get_unix_time_from_system() - 36000.0) and int(g_cap.ops.offline.repairs) == 120, "hors ligne : plafond de 120 réparations")
+	g_cap.free()
+	# Établi en attente de caisse : pas de nouvelle réparation (pas d'écrasement du job terminé).
+	g.add_full_money()
+	g.hire_cashier("cashier_starter")
+	g.customers.clear()
+	var dev_id := str(g.c.devices[0].id)
+	var cust_a := {"id": "cust_a", "name": "A", "arrived": true, "is_in_intake": false, "intake_complete": true, "checkout_pending": false, "device_ids": [dev_id], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0, "budget": 1.0, "rep_mult": 1.0, "patience_mult": 1.0}
+	g.customers.append(cust_a)
+	g.bench_jobs["bench_1"] = {"job_id": "job_g1", "customer_id": "cust_a", "device_id": dev_id, "base_time": 10.0, "remaining": 0.5, "price": 100.0, "quoted": 100.0, "material_cost": 0.0, "state": "in_progress"}
+	g._complete_repair("bench_1")
+	g.customers.append({"id": "cust_b", "name": "B", "arrived": true, "is_in_intake": false, "intake_complete": true, "checkout_pending": false, "device_ids": [dev_id], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0, "budget": 1.0, "rep_mult": 1.0, "patience_mult": 1.0})
+	check(not g._try_auto_assign("bench_1") and g.bench_completed.get("bench_1") != null and g.bench_jobs.get("bench_1") == null, "établi en attente de caisse : pas de nouvelle réparation")
+	# Commandes express : besoin, progression et récompense plafonnés au chargement.
+	var clamped: Dictionary = g._load_express_slot({"active": true, "required": 999, "progress": 999, "remaining": 100.0, "reward": 999999.0, "rep": 999.0})
+	check(int(clamped.required) == TycoonGame.EXPRESS_MAX_REQUIRED and int(clamped.progress) <= int(clamped.required) and float(clamped.reward) <= 5000.0 and float(clamped.rep) <= 10.0, "commande express chargée : besoin, progression et récompense plafonnés")
 	g.delete_save_files()
 	g.free()
+
+func _test_tycoon_meta() -> void:
+	print("[3d] Cadeau quotidien, boost et bonus de retour")
+	TycoonGame.save_path = "user://savegame_test.json"
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(88)
+	g.start_fresh(false)
+	check(g.daily_available(1000) and g.daily_upcoming_day(1000) == 1 and g.daily_claimed_days(1000) == 0, "cadeau du jour : disponible au jour 1")
+	var m0 := g.money
+	var r0 := g.reputation
+	var reward1: Dictionary = g.daily_reward_for_day(1)
+	check(g.claim_daily_reward(1000) and is_equal_approx(g.money, m0 + float(reward1.money)) and is_equal_approx(g.reputation, r0 + float(reward1.rep)), "cadeau du jour 1 : argent et réputation crédités")
+	check(not g.daily_available(1000) and not g.claim_daily_reward(1000) and g.daily_streak == 1, "cadeau du jour : un seul cadeau par jour")
+	check(g.daily_available(1001) and g.daily_upcoming_day(1001) == 2 and g.daily_claimed_days(1001) == 1, "cadeau du jour : série au jour 2 le lendemain")
+	for d in range(1001, 1007):
+		g.claim_daily_reward(d)
+	check(g.daily_streak == 7, "cadeau du jour : série complète de 7 jours")
+	check(g.daily_upcoming_day(1007) == 1 and float(g.daily_reward_for_day(7).money) > float(g.daily_reward_for_day(1).money), "cadeau du jour : jour 7 plus gros et série bouclée au 8e jour")
+	check(g.claim_daily_reward(1007) and g.daily_streak == 1, "cadeau du jour : nouvelle série après le jour 7")
+	check(g.daily_available(1009) and g.daily_upcoming_day(1009) == 1 and g.daily_claimed_days(1009) == 0, "cadeau du jour : série interrompue remise à zéro")
+	check(g.claim_daily_reward(1009) and not g.daily_available(1008) and not g.claim_daily_reward(1008), "cadeau du jour : horloge reculée refusée")
+	g.save_game()
+	var g_load := TycoonGame.new()
+	g_load.setup(1)
+	check(g_load.load_game() and g_load.daily_last_day == 1009 and g_load.daily_streak == 1, "cadeau du jour : jour et série sauvegardés")
+	g_load.start_fresh(false)
+	check(g_load.daily_last_day == -1 and g_load.daily_streak == 0 and g_load.daily_available(), "cadeau du jour : réinitialisé en nouvelle partie")
+	g_load.free()
+	# Sauvegarde ancienne sans champs daily_* : valeurs par défaut.
+	var saved_data: Dictionary = g._read_save_file(TycoonGame.save_path)
+	saved_data.erase("daily_last_day")
+	saved_data.erase("daily_streak")
+	var fw := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(saved_data))
+	fw.close()
+	var g_old := TycoonGame.new()
+	g_old.setup(2)
+	check(g_old.load_game() and g_old.daily_last_day == -1 and g_old.daily_streak == 0 and g_old.daily_available(50), "cadeau du jour : ancienne sauvegarde sans champs daily_* tolérée")
+	g_old.free()
+	# Champs daily_* mal typés : valeurs par défaut sûres.
+	saved_data["daily_last_day"] = "hier"
+	saved_data["daily_streak"] = {"x": 1}
+	fw = FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(saved_data))
+	fw.close()
+	var g_bad := TycoonGame.new()
+	g_bad.setup(3)
+	check(g_bad.load_game() and g_bad.daily_last_day == -1 and g_bad.daily_streak == 0, "cadeau du jour : champs daily_* mal typés ignorés")
+	g_bad.free()
+	g.delete_save_files()
+	g.free()
+	# Boost ×2 : réparations et accueil accélérés, recharge après expiration.
+	var gb := TycoonGame.new()
+	gb.setup(89)
+	gb.start_fresh(false)
+	check(gb.boost_available() and not gb.boost_active() and is_equal_approx(gb.boost_multiplier(), 1.0), "boost : prêt au départ")
+	var dev_id := str(gb.c.devices[0].id)
+	var base_job := {"job_id": "job_b", "customer_id": "cust_b", "device_id": dev_id, "base_time": 10.0, "remaining": 10.0, "price": 50.0, "quoted": 50.0, "material_cost": 0.0, "state": "in_progress"}
+	gb.bench_jobs["bench_1"] = base_job.duplicate(true)
+	gb._tick_benches(1.0)
+	var drop_normal := 10.0 - float(gb.bench_jobs["bench_1"].remaining)
+	gb.bench_jobs["bench_1"] = base_job.duplicate(true)
+	check(gb.activate_boost(), "boost : activation immédiate")
+	check(gb.boost_active() and is_equal_approx(gb.boost_multiplier(), 2.0) and not gb.activate_boost(), "boost : ×2 actif et non cumulable")
+	gb._tick_benches(1.0)
+	var drop_boost := 10.0 - float(gb.bench_jobs["bench_1"].remaining)
+	check(drop_normal > 0.0 and drop_boost > drop_normal * 1.9, "boost : réparation accélérée ×2 (%.2f → %.2f par seconde)" % [drop_normal, drop_boost])
+	gb.customers.append({"id": "cust_b", "name": "B", "arrived": true, "is_in_intake": true, "intake_complete": false, "checkout_pending": false, "device_ids": [dev_id], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0, "budget": 1.0, "rep_mult": 1.0, "patience_mult": 1.0})
+	gb.intakes = [{"customer_id": "cust_b", "employee_id": TycoonGame.FREE_AGENT, "remaining": 10.0, "total": 10.0}]
+	gb._tick_reception(1.0)
+	var intake_drop := 10.0 - float(gb.intakes[0].remaining)
+	check(intake_drop > 1.9, "boost : accueil (intake) accéléré ×2 (%.2f s retirées)" % intake_drop)
+	gb._tick_boost(TycoonGame.BOOST_DURATION + 0.01)
+	check(not gb.boost_active() and gb.boost_cooldown > 0.0 and not gb.activate_boost(), "boost : fin du boost et recharge engagée")
+	gb._tick_boost(TycoonGame.BOOST_COOLDOWN + 0.01)
+	check(gb.boost_available() and is_equal_approx(gb.boost_multiplier(), 1.0), "boost : de nouveau disponible après recharge")
+	gb.free()
+	var gc := TycoonGame.new()
+	gc.setup(91)
+	gc.start_fresh(false)
+	gc.activate_boost()
+	var rem_tick := gc.boost_remaining
+	gc.tick(0.5)
+	check(gc.boost_active() and gc.boost_remaining < rem_tick - 0.49, "boost : décompte via tick() complet (%.2f s restantes)" % gc.boost_remaining)
+	gc.free()
+	# Bonus de retour hors ligne (popup « Bon retour ! »).
+	var go := TycoonGame.new()
+	go.setup(90)
+	go.start_fresh(false)
+	check(go.last_offline_summary.is_empty() and not go.claim_offline_bonus(), "bonus de retour : indisponible sans absence")
+	var off_m_before := go.money
+	var off_r_before := go.reputation
+	var off_xp_before := go.xp
+	check(go.apply_offline_progress(Time.get_unix_time_from_system() - 3600.0), "bonus de retour : progression hors ligne appliquée")
+	var off_sum: Dictionary = go.last_offline_summary
+	check(not off_sum.is_empty() and float(off_sum.get("money", 0.0)) > 0.0 and int(off_sum.get("repairs", 0)) > 0, "bonus de retour : résumé hors ligne enregistré")
+	check(is_equal_approx(float(off_sum.get("money", 0.0)), go.money - off_m_before) and absf(float(off_sum.get("reputation", 0.0)) - (go.reputation - off_r_before)) < 0.01 and int(off_sum.get("xp", 0)) == go.xp - off_xp_before, "bonus de retour : gains affichés = gains crédités (commandes et contrats inclus)")
+	check(float(off_sum.get("extra_money", 0.0)) > 0.0 and is_equal_approx(float(off_sum.money) - float(off_sum.extra_money), float(off_sum.repairs) * 35.0), "bonus de retour : part commandes/contrats séparée du butin de base")
+	check(go.claim_offline_bonus() and go.boost_active() and go.last_offline_summary.is_empty() and not go.claim_offline_bonus(), "bonus de retour : récupéré une fois et boost ×2 offert")
+	go.free()
 
 func _test_world_and_hud() -> void:
 	print("[4] Monde 3D + HUD (headless)")
@@ -289,6 +548,13 @@ func _test_world_and_hud() -> void:
 	world.reset_camera()
 	var probe_char := CharacterVisual.new("customer", 7, false)
 	check(probe_char.rig != null and probe_char.head_root != null and probe_char.arm_pivots.size() == 2 and probe_char.leg_pivots.size() == 2 and probe_char._eye_roots.size() == 2, "personnage chibi complet (rig, tête, membres, yeux)")
+	probe_char.animate(0.016, false, false, true)
+	for i in 30:
+		probe_char.animate(0.016, false, false, true)
+	var seated_leg: float = probe_char.leg_pivots[0].rotation.x
+	probe_char.animate(0.016, true, false, false)
+	var leg_jump: float = absf(probe_char.leg_pivots[0].rotation.x - seated_leg)
+	check(leg_jump < 0.45, "transition assis → marche progressive (saut de jambe %.2f rad)" % leg_jump)
 	probe_char.free()
 	var styles_ok := true
 	var style_specs := [["manager", 3, false], ["tech", 11, false], ["tech", 22, true], ["cashier", 71, true], ["customer", 20, false], ["pedestrian", 33, true]]
@@ -330,6 +596,81 @@ func _test_world_and_hud() -> void:
 	check(furn_ok, "mobilier du Laboratoire et de la Salle premium dans les murs et sans chevauchement avec les établis")
 	check(world.bench_visuals.size() == 1 and world.bench_visuals.has("bench_1"), "1 établi visuel (bench_1)")
 	check(world.workers.has("free_agent"), "gérant gratuit présent dans le monde")
+	world._process(0.2)
+	var free_node: CharacterVisual = world.workers.get("free_agent")
+	check(free_node != null and absf(angle_difference(free_node.rotation.y, PI)) < 0.05, "gérant tourné vers l'établi 1")
+	# Traversée de la porte centrale : plusieurs cibles, pas de temps et vitesses variés.
+	var walker := CharacterVisual.new("customer", 31, false)
+	root.add_child(walker)
+	var door_cases := [
+		[Vector3(3.4, 0.0, GameContent.SPAWN_OUTSIDE.z), Vector3(-5.82, 0.0, -2.5), 1.0 / 60.0, 3.55, 900, "siège ouest, 60 i/s"],
+		[Vector3(-2.0, 0.0, GameContent.SPAWN_OUTSIDE.z), Vector3(-4.8, 0.0, 3.24), 0.1, 3.55, 200, "siège nord, pas 0,1 s"],
+		[Vector3(2.5, 0.0, GameContent.SPAWN_OUTSIDE.z), Vector3(1.18, 0.0, -3.44), 0.4, 3.55, 80, "file d'attente, pas 0,4 s"],
+		[Vector3(-1.5, 0.0, GameContent.SPAWN_OUTSIDE.z), Vector3(-5.82, 0.0, -1.65), 1.0 / 60.0, 3.55 * 4.0, 900, "vitesse ×4"],
+	]
+	for dc in door_cases:
+		walker.global_position = dc[0]
+		var ok_door := _walk_to(world, walker, dc[1], float(dc[2]), float(dc[3]), int(dc[4]))
+		check(ok_door, "client entrant : porte centrale traversée sans oscillation (%s)" % str(dc[5]))
+	walker.global_position = Vector3(-5.82, 0.0, -2.5)
+	check(_walk_to(world, walker, GameContent.LOBBY_POINT, 1.0 / 60.0, 3.75, 900), "client sortant : retraverse la porte centrale jusqu'au hall")
+	walker.global_position = Vector3(-4.8, 0.0, 3.24)
+	check(_walk_to(world, walker, GameContent.LOBBY_POINT, 0.1, 3.75, 200), "client sortant du rang nord : retraverse la porte (pas 0,1 s)")
+	# Orientation réelle via _process_customers : un client au comptoir fait face au caissier.
+	var face_cust := {"id": "cust_face_probe", "name": "Sonde", "arrived": true, "is_in_intake": true, "intake_complete": false, "checkout_pending": false, "device_ids": [], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0, "place": {"kind": "seat", "index": 0}}
+	g.customers.append(face_cust)
+	var face_entry: Dictionary = world._ensure_customer_visual(face_cust, true)
+	face_entry.entered = true
+	face_entry.node.global_position = GameContent.COUNTER_FRONT
+	face_entry.node.rotation.y = 0.0
+	for i in 70:
+		world._process_customers(1.0 / 60.0)
+	var face_real_ok: bool = absf(angle_difference(face_entry.node.rotation.y, PI)) < 0.05
+	g.customers.pop_back()
+	world.customer_vis.erase("cust_face_probe")
+	g.set_customer_at_counter("cust_face_probe", false)
+	face_entry.node.queue_free()
+	check(face_real_ok, "client au comptoir (_process_customers) : orientation réelle vers le caissier (PI)")
+	walker.queue_free()
+	check(is_equal_approx(world.customer_facing_yaw(false, 0), PI) and is_equal_approx(world.customer_facing_yaw(true, 0), -PI * 0.5) and is_equal_approx(world.customer_facing_yaw(true, 8), 0.0), "orientation client : face au comptoir (PI), sièges ouest (-PI/2), sièges nord (0)")
+	# Établi : la lampe respire et le voyant doré pulse.
+	var bench_probe := BenchVisual.new("Sonde")
+	root.add_child(bench_probe)
+	bench_probe.set_state(true, false)
+	var lamp0: float = bench_probe.lamp_mat.emission_energy_multiplier
+	bench_probe._process(0.3)
+	var lamp1: float = bench_probe.lamp_mat.emission_energy_multiplier
+	bench_probe.set_state(false, true)
+	var led0: float = bench_probe.led_mat.emission_energy_multiplier
+	bench_probe._process(0.37)
+	var led1: float = bench_probe.led_mat.emission_energy_multiplier
+	check(lamp0 > 2.0 and absf(lamp1 - lamp0) > 0.01 and led0 > 1.0 and absf(led1 - led0) > 0.01, "établi animé : lampe qui respire et voyant doré qui pulse")
+	bench_probe.queue_free()
+	# Circulation : arrêt avant le passage piéton au feu rouge, puis redémarrage au vert.
+	world._traffic_light_clock = 6.7
+	for i in 240:
+		world._process_traffic(1.0 / 60.0)
+	var stopped_ok := true
+	var stopped: Array = []
+	for v in world.vehicles:
+		if float(v.v) < 0.1:
+			stopped.append(v)
+			var half_len := float(v.length) * 0.5
+			if int(v.dir) > 0:
+				if float(v.x) + half_len > ShopWorld.TRAFFIC_STOP_LINE_EAST_X + 0.02:
+					stopped_ok = false
+			else:
+				if float(v.x) - half_len < ShopWorld.TRAFFIC_STOP_LINE_WEST_X - 0.02:
+					stopped_ok = false
+	check(stopped_ok and stopped.size() >= 2, "feux rouges : %d véhicule(s) arrêté(s) avant leur ligne" % stopped.size())
+	world._traffic_light_clock = 0.0
+	for i in 90:
+		world._process_traffic(1.0 / 60.0)
+	var restarted := 0
+	for v in stopped:
+		if float(v.v) > 0.5:
+			restarted += 1
+	check(stopped.size() >= 2 and restarted == stopped.size(), "feu vert : les véhicules arrêtés redémarrent (%d/%d)" % [restarted, stopped.size()])
 	check(world.room_nodes.has("storage") and world.room_nodes.has("parking_part_1"), "pièces construites (%d)" % world.room_nodes.size())
 	check(world.seat_nodes.size() == 12, "12 chaises construites")
 	var visible_seats := 0
@@ -374,8 +715,14 @@ func _test_world_and_hud() -> void:
 	await process_frame
 	hud._on_unlock_pressed("storage")
 	await process_frame
+	check(not g.unlocked_rooms.has("storage") and hud._room_armed == "unlock:storage", "déblocage de pièce : premier clic = armement, aucun débit")
+	hud._on_unlock_pressed("storage")
+	await process_frame
 	check(g.unlocked_rooms.has("storage"), "Réserve débloquée via le panneau")
 	check(world.room_nodes.has("storage") and is_instance_valid(world.room_nodes["storage"]), "pièce Réserve reconstruite dans le monde")
+	hud._on_buy_item_pressed("storage")
+	await process_frame
+	check(not g.room_items.get("storage", {}).has("storage_shelves") and hud._room_armed == "buy:storage", "achat d'équipement : premier clic = armement, aucun débit")
 	hud._on_buy_item_pressed("storage")
 	await process_frame
 	check(g.room_items.get("storage", {}).has("storage_shelves"), "équipement acheté via le panneau")
@@ -387,6 +734,7 @@ func _test_world_and_hud() -> void:
 	check(world.bench_visuals.size() == 2 and world.bench_visuals.has("bench_2"), "2e établi construit dans le monde")
 	var b2 = world.bench_visuals.get("bench_2")
 	check(b2 != null and absf(b2.position.x - 20.5) < 0.05 and absf(b2.position.z - 0.8) < 0.05, "établi 2 placé dans la Réserve (20.5, 0.8)")
+	check(b2 != null and absf(b2.position.y - 0.11) < 0.01, "établi 2 posé sur le sol de la Réserve (y = 0,11)")
 	check(world.workers.size() == 3, "3 personnages employés dans le monde (2 techniciens + 1 caissier)")
 	hud._set_menu_open(false)
 	var baseline_repairs := g.repairs_completed
@@ -411,6 +759,32 @@ func _test_world_and_hud() -> void:
 		await process_frame
 		var expected: int = g.get_menu_rows(tab).size()
 		check(expected > 0 and hud.rows_box.get_child_count() == expected, "onglet %s : %d lignes affichées" % [tab, hud.rows_box.get_child_count()])
+	# Clic sur le corps d'une ligne (hors bouton) : arme puis confirme l'action, comme le bouton.
+	hud._switch_tab("tools")
+	await process_frame
+	var body_card: Control = null
+	for ch in hud.rows_box.get_children():
+		if ch is Control and str(ch.name).begins_with("Row_tool_"):
+			var cand_btn := _find_first_button(ch)
+			if cand_btn != null and not cand_btn.disabled:
+				body_card = ch as Control
+				break
+	check(body_card != null, "ligne d'outil actionnable trouvée pour le clic corps de ligne")
+	if body_card != null:
+		var body_money := g.money
+		var body_click := InputEventMouseButton.new()
+		body_click.button_index = MOUSE_BUTTON_LEFT
+		body_click.pressed = true
+		body_card.gui_input.emit(body_click)
+		await process_frame
+		check(hud.confirm_key != "" and hud.confirm_panel.visible and is_equal_approx(g.money, body_money), "clic sur le corps de la ligne : action armée sans débit")
+		var armed_card := hud.rows_box.get_node_or_null("Row_" + hud.confirm_key) as Control
+		if armed_card != null:
+			armed_card.gui_input.emit(body_click)
+		else:
+			hud._confirm_armed()
+		await process_frame
+		check(hud.confirm_key == "" and g.money < body_money, "second clic sur le corps de la ligne : achat confirmé")
 	hud._switch_tab("system")
 	await process_frame
 	var rain_btn := _find_first_button(hud.rows_box.get_node_or_null("Row_sys_rain"))
@@ -441,6 +815,49 @@ func _test_world_and_hud() -> void:
 	hud._set_speed(4.0)
 	check(is_equal_approx(g.time_multiplier, 4.0), "vitesse ×4 appliquée")
 	hud._set_speed(1.0)
+	# Popups et boutons tycoon : boost, cadeau quotidien, bonus de retour.
+	await process_frame
+	check(hud.boost_button != null and hud.boost_button.text == "BOOST ×2", "HUD : bouton boost prêt (BOOST ×2)")
+	check(hud.daily_button != null and hud.daily_badge.visible and hud.daily_button.text == "CADEAU", "HUD : bouton cadeau avec pastille de notification")
+	hud.boost_button.pressed.emit()
+	await process_frame
+	check(g.boost_active() and str(hud.boost_button.text).begins_with("×2  "), "HUD : boost activé et compte à rebours affiché (%s)" % hud.boost_button.text)
+	hud.daily_button.pressed.emit()
+	await process_frame
+	check(hud.daily_popup.visible and hud.is_modal_open() and hud.blocks_world_input() and hud.daily_tiles_box.get_child_count() == TycoonGame.DAILY_REWARDS.size(), "HUD : popup cadeau du jour ouvert avec 7 tuiles")
+	check(not hud.daily_claim_button.disabled and hud.daily_claim_button.text == "RÉCUPÉRER" and hud.boost_button.focus_mode == Control.FOCUS_NONE, "HUD : cadeau du jour disponible à récupérer et décor non focusable")
+	var before_daily := g.money
+	var day1_reward := float(g.daily_reward_for_day(1).get("money", 0.0))
+	hud.daily_claim_button.pressed.emit()
+	await process_frame
+	check(is_equal_approx(g.money, before_daily + day1_reward) and hud.daily_claim_button.disabled and not hud.daily_badge.visible, "HUD : cadeau récupéré, bouton désactivé et pastille masquée")
+	var saved_after_daily: Dictionary = g._read_save_file(TycoonGame.save_path)
+	check(int(saved_after_daily.get("daily_last_day", -1)) == g.daily_last_day and int(saved_after_daily.get("daily_streak", 0)) == 1, "HUD : cadeau du jour sauvegardé immédiatement")
+	check(str(hud.daily_claim_button.text) == "DÉJÀ RÉCUPÉRÉ" and hud.daily_tiles_box.get_child_count() == 7, "HUD : popup cadeau passé à l'état récupéré")
+	hud._unhandled_input(esc)
+	await process_frame
+	check(not hud.daily_popup.visible and not hud.is_modal_open() and hud.boost_button.focus_mode == Control.FOCUS_ALL, "HUD : Échap ferme le popup cadeau et rend le focus au décor")
+	# Neutralise le boost du bouton pour vérifier que le bonus de retour l'accorde bien.
+	g.boost_remaining = 0.0
+	g.boost_cooldown = 0.0
+	hud._refresh_top_bar()
+	g.last_offline_summary = {"repairs": 12, "clients": 12, "money": 515.0, "reputation": 1.16, "contracts": 1, "xp": 67, "elapsed": 1800.0, "staffed_benches": 1, "extra_money": 95.0, "extra_rep": 0.2, "extra_xp": 19}
+	hud._on_offline_report("test")
+	await process_frame
+	await process_frame
+	check(hud.offline_popup.visible and hud.offline_body.get_child_count() >= 3 and hud.blocks_world_input() and hud.boost_button.focus_mode == Control.FOCUS_NONE, "HUD : popup bonus de retour affiché avec détails et décor non focusable")
+	check(hud.offline_claim_button.text == "RÉCUPÉRER" and not g.last_offline_summary.is_empty(), "HUD : bonus de retour prêt à récupérer")
+	hud.offline_claim_button.pressed.emit()
+	await process_frame
+	check(not hud.offline_popup.visible and g.last_offline_summary.is_empty() and g.boost_active() and hud.boost_button.focus_mode == Control.FOCUS_ALL, "HUD : bonus de retour récupéré, popup fermé, boost actif et focus rendu")
+	g.boost_remaining = 0.0
+	g.boost_cooldown = 0.0
+	g.last_offline_summary = {"repairs": 1, "clients": 1, "money": 35.0, "reputation": 0.08, "contracts": 0, "xp": 4, "elapsed": 60.0, "staffed_benches": 1, "extra_money": 0.0, "extra_rep": 0.0, "extra_xp": 0}
+	hud._open_offline_popup()
+	await process_frame
+	hud._unhandled_input(esc)
+	await process_frame
+	check(not hud.offline_popup.visible and g.boost_active() and g.last_offline_summary.is_empty() and hud.boost_button.focus_mode == Control.FOCUS_ALL, "HUD : Échap sur le bonus de retour récupère le boost et ferme le popup")
 	hud._on_toast("Test de notification", "info")
 	await process_frame
 	var found_toast := false
@@ -473,6 +890,7 @@ func _test_world_and_hud() -> void:
 	check(world.bench_visuals.size() == 1 and world.workers.has("free_agent"), "monde réinitialisé (établi + gérant)")
 	check(world.bench_visuals.has("bench_1") and world.room_nodes.has("storage"), "pièces reconstruites après nouvelle partie")
 	check(world.env.fog_enabled == false and not world.rain_particles.emitting, "météo réinitialisée après nouvelle partie")
+	check(not g.boost_active() and g.daily_last_day == -1 and hud.daily_badge.visible and not hud.daily_popup.visible and not hud.offline_popup.visible, "nouvelle partie : boost, cadeau et popups réinitialisés")
 	hud.queue_free()
 	world.queue_free()
 	g.queue_free()

@@ -12,6 +12,10 @@ const WEATHER_STORM := 4
 const COUNTER_FRONT := Vector3(0.0, 0.0, -3.08)
 const COUNTER_CHECKOUT := Vector3(0.88, 0.0, -2.98)
 const LOBBY_POINT := Vector3(0.0, 0.0, -5.1)
+const DOOR_WALL_Z := -4.0
+const DOOR_CORRIDOR_HALF_WIDTH := 0.8
+const DOOR_OUTSIDE := Vector3(0.0, 0.0, -4.68)
+const DOOR_INSIDE := Vector3(0.0, 0.0, -3.78)
 const SPAWN_OUTSIDE := Vector3(3.4, 0.0, -7.2)
 const EXIT_OUTSIDE := Vector3(-4.2, 0.0, -7.2)
 const COUNTER_CENTER := Vector3(0.0, 0.0, -2.35)
@@ -120,8 +124,8 @@ static func _cash_desk_levels() -> Array:
 static func _trainings() -> Array:
 	return [
 		{"id": "training_android", "name": "Formation Smartphones Android", "description": "Maîtrisez la réparation des smartphones Android.", "cost": 400.0, "speed": 0.10, "quality": 0.10, "category": "", "devices": ["PhoneScreen", "PhoneBattery"], "req": []},
-		{"id": "training_apple", "name": "Formation Apple", "description": "Déverrouillez la réparation des écrans et batteries Apple.", "cost": 1200.0, "speed": 0.15, "quality": 0.15, "category": "Tablette", "devices": ["TabletScreen"], "req": ["training_android"]},
-		{"id": "training_console", "name": "Formation Console", "description": "Soudez, dessoudez, réparez toutes les consoles.", "cost": 1500.0, "speed": 0.10, "quality": 0.20, "category": "Console", "devices": ["ConsoleDisk"], "req": ["training_android"]},
+		{"id": "training_apple", "name": "Formation Apple", "description": "Spécialisez-vous sur les écrans et batteries Apple.", "cost": 1200.0, "speed": 0.15, "quality": 0.15, "category": "Tablette", "devices": ["TabletScreen"], "req": ["training_android"]},
+		{"id": "training_console", "name": "Formation Console", "description": "Micro-soudure et réparation avancée des consoles.", "cost": 1500.0, "speed": 0.10, "quality": 0.20, "category": "Console", "devices": ["ConsoleDisk"], "req": ["training_android"]},
 		{"id": "training_pc", "name": "Formation PC", "description": "Diagnostic et réparation de PC fixes et portables.", "cost": 2000.0, "speed": 0.15, "quality": 0.15, "category": "PC", "devices": ["LaptopMotherboard", "PCDiagnostics"], "req": ["training_android"]},
 		{"id": "training_soldering", "name": "Formation Soudure", "description": "Maîtrisez la micro-soudure et le reballing BGA.", "cost": 3000.0, "speed": 0.10, "quality": 0.30, "category": "", "devices": [], "req": ["training_console"]},
 		{"id": "training_diagnostic", "name": "Formation Diagnostic", "description": "Techniques avancées de diagnostic électronique.", "cost": 2500.0, "speed": 0.20, "quality": 0.10, "category": "", "devices": ["PCDiagnostics"], "req": ["training_pc"]},
@@ -200,7 +204,7 @@ static func _contracts() -> Array:
 		{"id": "contract_tablets", "title": "Vague de Tablettes", "description": "Une école vous confie 20 tablettes à réparer.", "required": 20, "category": "Tablette", "any": false, "money": 2000.0, "rep": 20.0, "time": 900.0, "rep_req": 10.0, "req": ["training_apple"]},
 		{"id": "contract_gamers", "title": "Sauvez le Tournoi", "description": "Un tournoi e-sport compte sur vous pour réparer 10 consoles.", "required": 10, "category": "Console", "any": false, "money": 3000.0, "rep": 25.0, "time": 600.0, "rep_req": 15.0, "req": ["training_console"]},
 		{"id": "contract_business_pcs", "title": "Parc Informatique", "description": "Une PME vous engage pour réparer 25 PC.", "required": 25, "category": "PC", "any": false, "money": 6000.0, "rep": 35.0, "time": 1200.0, "rep_req": 25.0, "req": ["training_pc"]},
-		{"id": "contract_macs", "title": "Apple Corps", "description": "Réparer 10 MacBook pour une startup branchée.", "required": 10, "category": "Laptop", "any": false, "money": 5000.0, "rep": 30.0, "time": 900.0, "rep_req": 30.0, "req": ["training_apple", "tool_bga"]},
+		{"id": "contract_macs", "title": "Apple Corps", "description": "Réparer 10 MacBook pour une startup branchée.", "required": 10, "category": "Laptop", "any": false, "money": 5000.0, "rep": 30.0, "time": 900.0, "rep_req": 30.0, "req": ["training_apple", "tool_bga", "training_pc"]},
 		{"id": "contract_tvs", "title": "Écrans Géants", "description": "Un hôtel vous confie 5 TV à réparer.", "required": 5, "category": "TV", "any": false, "money": 4500.0, "rep": 25.0, "time": 900.0, "rep_req": 35.0, "req": ["training_tv"]},
 		{"id": "contract_drones", "title": "Flotte de Drones", "description": "Une entreprise de livraison vous confie 15 drones.", "required": 15, "category": "Drone", "any": false, "money": 8000.0, "rep": 40.0, "time": 1200.0, "rep_req": 50.0, "req": ["training_drone", "machine_calibration"]},
 		{"id": "contract_prestige", "title": "Contrat Prestige", "description": "Réparer 50 appareils de toutes catégories. Le défi ultime.", "required": 50, "category": "", "any": true, "money": 25000.0, "rep": 100.0, "time": 1800.0, "rep_req": 100.0, "req": ["research_ai_diagnostics"]},
@@ -232,28 +236,28 @@ static func _room_items() -> Dictionary:
 			_room_item("workbench", "Établi de réparation", "Le premier poste de travail de l'atelier.", 0.0, "+1 poste de réparation", "bench", 3.5, 0.8, Vector3(1, 1, 1), Color(0.35, 0.42, 0.50)),
 			_room_item("chair", "Chaise technicien", "Un siège confortable pour travailler efficacement.", 250.0, "+2 % vitesse de réparation", "chair", 2.3, 0.3, Vector3(1, 1, 1), Color(0.30, 0.34, 0.40)),
 			_room_item("tool_cabinet", "Armoire à outils", "Les outils restent rangés et accessibles.", 600.0, "+5 % qualité", "cabinet", 0.9, 3.55, Vector3(1, 1, 1), Color(0.25, 0.35, 0.45)),
-			_room_item("computer", "Ordinateur de diagnostic", "Aide à identifier les pannes plus rapidement.", 900.0, "+5 % vitesse de diagnostic", "monitor", 1.35, 2.3, Vector3(1, 1, 1), Color(0.12, 0.50, 0.82)),
-			_room_item("machine", "Machine de diagnostic", "Un équipement avancé pour les réparations complexes.", 2500.0, "+15 % efficacité", "machine", 1.9, 2.9, Vector3(1, 1, 1), Color(0.18, 0.58, 0.82)),
-			_room_item("shelf", "Étagère", "Stocke les composants du quotidien.", 450.0, "+5 % qualité", "shelf", 1.9, 3.55, Vector3(1, 1, 1), Color(0.72, 0.48, 0.22)),
+			_room_item("computer", "Ordinateur de diagnostic", "Aide à identifier les pannes plus rapidement.", 900.0, "+5 % vitesse de réparation", "monitor", 1.35, 2.3, Vector3(1, 1, 1), Color(0.12, 0.50, 0.82)),
+			_room_item("machine", "Machine de diagnostic", "Un équipement avancé pour les réparations complexes.", 2500.0, "+15 % vitesse de réparation", "machine", 1.9, 2.9, Vector3(1, 1, 1), Color(0.18, 0.58, 0.82)),
+			_room_item("shelf", "Étagère", "Stocke les composants du quotidien.", 450.0, "+2 % qualité, +3 s patience", "shelf", 2.0, 3.55, Vector3(1, 1, 1), Color(0.72, 0.48, 0.22)),
 			_room_item("plant", "Décoration végétale", "Un atelier plus agréable pour tous.", 300.0, "+1 réputation", "plant", -6.2, -3.45, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"storage": [
 			# Équipements regroupés dans la moitié ouest de la Réserve (positions locales
 			# ajustées par rapport à Unity) pour ne pas toucher les établis 2 à 6.
-			_room_item("storage_shelves", "Étagères de stockage", "Range les pièces détachées et augmente la capacité de réserve.", 450.0, "+10 capacité de composants", "shelf", -4.0, 0.0, Vector3(1.2, 1.2, 1.2), Color(0.80, 0.52, 0.20)),
-			_room_item("storage_boxes", "Cartons de composants", "Un premier stock de pièces détachées.", 300.0, "+5 capacité de composants", "box", -3.0, -1.3, Vector3(1, 1, 1), Color(0.64, 0.42, 0.20)),
-			_room_item("storage_worktable", "Table de préparation", "Prépare les commandes plus efficacement.", 900.0, "+5 % efficacité logistique", "table", -1.5, 2.2, Vector3(1, 1, 1), Color(0.35, 0.40, 0.48)),
-			_room_item("storage_inventory", "Armoire d'inventaire", "Centralise le suivi des composants.", 1600.0, "+10 capacité de composants", "cabinet", -1.2, -2.3, Vector3(1, 1, 1), Color(0.25, 0.35, 0.45)),
+			_room_item("storage_shelves", "Étagères de stockage", "Range les pièces détachées et augmente la capacité de réserve.", 450.0, "+4 s de patience des clients", "shelf", -4.0, 0.0, Vector3(1.2, 1.2, 1.2), Color(0.80, 0.52, 0.20)),
+			_room_item("storage_boxes", "Cartons de composants", "Un premier stock de pièces détachées.", 300.0, "+3 s de patience des clients", "box", -3.0, -1.3, Vector3(1, 1, 1), Color(0.64, 0.42, 0.20)),
+			_room_item("storage_worktable", "Table de préparation", "Prépare les commandes plus efficacement.", 900.0, "+5 % vitesse de réparation", "table", -1.5, 2.2, Vector3(1, 1, 1), Color(0.35, 0.40, 0.48)),
+			_room_item("storage_inventory", "Armoire d'inventaire", "Centralise le suivi des composants.", 1600.0, "+3 % vitesse de réparation", "cabinet", -1.2, -2.3, Vector3(1, 1, 1), Color(0.25, 0.35, 0.45)),
 		],
 		"reception": [
 			_room_item("reception_counter", "Comptoir d'accueil", "Le point central de la prise en charge client.", 1000.0, "+1 place d'attente", "counter", 0.0, 1.5, Vector3(1.4, 1, 1), Color(0.18, 0.42, 0.58)),
 			_room_item("reception_seats", "Zone d'attente", "Des sièges confortables pour les clients.", 650.0, "+2 places d'attente", "chair", -2.2, -1.6, Vector3(1, 1, 1), Color(0.30, 0.35, 0.42)),
 			_room_item("reception_register", "Caisse", "Accélère la gestion des paiements.", 1200.0, "+10 % vitesse de réception", "monitor", 2.2, 1.1, Vector3(1, 1, 1), Color(0.15, 0.70, 0.65)),
-			_room_item("reception_decor", "Décoration d'accueil", "Une ambiance plus chaleureuse pour les clients.", 500.0, "+2 réputation", "plant", 5.0, -2.4, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
+			_room_item("reception_decor", "Décoration d'accueil", "Une ambiance plus chaleureuse pour les clients.", 500.0, "+2 réputation, +2 % satisfaction", "plant", 5.0, -2.4, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"laboratory": [
 			_room_item("lab_diagnostic", "Poste de diagnostic", "Analyse les appareils complexes.", 2200.0, "+15 % qualité de réparation", "machine", -4.8, 2.2, Vector3(1.2, 1.2, 1.2), Color(0.18, 0.58, 0.82)),
-			_room_item("lab_oscilloscope", "Oscilloscope", "Permet de détecter les signaux défaillants.", 1800.0, "+10 % vitesse de diagnostic", "monitor", -4.9, -2.6, Vector3(1, 1, 1), Color(0.20, 0.75, 0.95)),
+			_room_item("lab_oscilloscope", "Oscilloscope", "Permet de détecter les signaux défaillants.", 1800.0, "+10 % vitesse de réparation", "monitor", -4.9, -2.6, Vector3(1, 1, 1), Color(0.20, 0.75, 0.95)),
 			_room_item("lab_cleanroom", "Zone propre", "Un espace protégé pour les réparations sensibles.", 3500.0, "+10 % qualité de réparation", "table", 0.0, -0.2, Vector3(1, 1, 1), Color(0.60, 0.72, 0.82)),
 		],
 		"office": [
@@ -263,13 +267,13 @@ static func _room_items() -> Dictionary:
 		],
 		"premium_lab": [
 			_room_item("premium_bench", "Établi premium", "Une station haut de gamme pour les appareils délicats.", 5000.0, "+20 % qualité de réparation", "bench", -1.0, -0.6, Vector3(1, 1, 1), Color(0.72, 0.42, 0.85)),
-			_room_item("premium_microscope", "Microscope professionnel", "Travaille sur les composants les plus fins.", 4200.0, "+15 % précision", "monitor", -3.2, 0.6, Vector3(1, 1, 1), Color(0.72, 0.52, 0.95)),
+			_room_item("premium_microscope", "Microscope professionnel", "Travaille sur les composants les plus fins.", 4200.0, "+15 % qualité, +5 % vitesse", "monitor", -3.2, 0.6, Vector3(1, 1, 1), Color(0.72, 0.52, 0.95)),
 			_room_item("premium_decor", "Finition premium", "Une présentation à la hauteur des clients exigeants.", 2500.0, "+5 réputation", "plant", -4.5, -2.4, Vector3(1, 1, 1), Color(0.70, 0.32, 0.85)),
 		],
 		"break_room": [
-			_room_item("break_sofa", "Canapé de repos", "Un canapé pour que les techniciens se détendent.", 900.0, "+5 % satisfaction", "table", -2.5, -2.0, Vector3(1.8, 0.6, 1.0), Color(0.50, 0.32, 0.20)),
+			_room_item("break_sofa", "Canapé de repos", "Un canapé pour que les techniciens se détendent.", 900.0, "+5 % satisfaction, +5 s patience", "table", -2.5, -2.0, Vector3(1.8, 0.6, 1.0), Color(0.50, 0.32, 0.20)),
 			_room_item("break_table", "Table de pause", "Un coin repas pour les pauses.", 600.0, "+5 % satisfaction", "table", 2.0, 1.0, Vector3(1.2, 1, 1.2), Color(0.45, 0.38, 0.28)),
-			_room_item("break_coffee", "Machine à café", "Un bon café remonte le moral des équipes.", 800.0, "+10 % moral des employés", "cabinet", 0.0, -1.8, Vector3(1, 1, 1), Color(0.35, 0.24, 0.18)),
+			_room_item("break_coffee", "Machine à café", "Un bon café remonte le moral des équipes.", 800.0, "+5 % vitesse de réparation, +10 s patience", "cabinet", 0.0, -1.8, Vector3(1, 1, 1), Color(0.35, 0.24, 0.18)),
 			_room_item("break_plant", "Plante détente", "Un peu de verdure pour décompresser.", 400.0, "+3 réputation", "plant", 5.0, 2.4, Vector3(1, 1, 1), Color(0.25, 0.65, 0.35)),
 		],
 		"showroom": [
@@ -344,10 +348,10 @@ static func queue_points() -> Array:
 	]
 
 static func cashier_stand_point(index: int) -> Vector3:
-	return Vector3(-0.72 + index * 0.72, 0.0, -1.58)
+	return Vector3(-0.84 + index * 0.84, 0.0, -1.58)
 
 static func tech_counter_point(index: int) -> Vector3:
-	return Vector3(-0.55 - min(index, 2) * 0.62, 0.0, -1.66)
+	return Vector3(-min(index, 2) * 0.8, 0.0, -1.66)
 
 static func bench_work_point(slot_pos: Vector2) -> Vector3:
 	return Vector3(slot_pos.x, 0.0, slot_pos.y - 0.72)
