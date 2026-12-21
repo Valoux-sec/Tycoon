@@ -1,15 +1,17 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
-// Déformation procédurale des personnages GLB (un seul maillage, sans squelette).
+// Déformation procédurale des personnages GLB (maillages low-poly sans squelette).
 // Les jambes, les bras et la tête sont pliés autour de pivots fixes pour donner
 // une marche, une pose assise et un geste de travail lisibles. La texture et les
 // couleurs de sommets d'origine sont conservées à l'identique.
 // Les hauteurs de pivots sont proportionnelles à la taille du maillage (body_scale,
-// calculé depuis l'AABB du GLB) ; les seuils horizontaux correspondent au gabarit
-// chibi commun aux personnages de Prison Empire Tycoon.
+// calculé depuis l'AABB du GLB). Les pièces de bras sont repérées par le masque UV2
+// (x = bras +X, y = bras -X, 1 = sommet du bras) construit par ApkAssetLibrary ;
+// sans ce masque (uv2_mask = 0), les bras restent à leur pose de repos.
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform float body_scale = 1.0;
+uniform float uv2_mask = 0.0;
 uniform float hip_left : hint_range(-1.6, 1.6) = 0.0;
 uniform float hip_right : hint_range(-1.6, 1.6) = 0.0;
 uniform float knee_left : hint_range(0.0, 2.0) = 0.0;
@@ -69,27 +71,30 @@ void vertex() {
 		p = mix(p, moved, leg_w);
 	}
 
-	// ── Bras : écartement latéral puis rotation à l'épaule, coude inclus ──
-	float ax = abs(p.x);
-	float arm_w = smoothstep(0.300, 0.330, ax);
-	float hand_band = smoothstep(0.275, 0.300, ax)
-		* smoothstep(0.52 * hs, 0.56 * hs, p.y) * (1.0 - smoothstep(0.63 * hs, 0.70 * hs, p.y));
-	float shoulder_band = smoothstep(0.275, 0.305, ax)
-		* smoothstep(1.16 * hs, 1.23 * hs, p.y) * (1.0 - smoothstep(1.29 * hs, 1.35 * hs, p.y));
-	arm_w = max(arm_w, max(hand_band, shoulder_band));
-	arm_w *= 1.0 - smoothstep(1.30 * hs, 1.36 * hs, p.y);
+	// ── Bras : chaque sommet porte dans UV2 son appartenance à une pièce de bras
+	//    (x = bras +X, y = bras -X). Les pièces de bras sont des maillages séparés :
+	//    elles tournent en bloc autour de l'épaule, sans étirer le buste. Le bas du bras
+	//    (main, avant-bras ou bas de manche) se plie vers l'avant autour du coude.
+	float arm_w = 0.0;
+	float right = 0.0;
+	if (uv2_mask > 0.5) {
+		float wr = step(0.5, UV2.x);
+		float wl = step(0.5, UV2.y);
+		arm_w = max(wr, wl);
+		right = wr / max(arm_w, 0.0001);
+	}
 	if (arm_w > 0.001) {
-		float side = smoothstep(-0.02, 0.02, p.x);
-		float arm = mix(arm_left, arm_right, side);
-		float spread = mix(spread_left, spread_right, side) * mix(-1.0, 1.0, side);
-		vec3 shoulder_p = vec3(sign(p.x) * 0.33, shoulder_y, 0.0);
-		vec3 rel = rot_z(p - shoulder_p, spread);
+		// Calcul depuis VERTEX (et non p déjà plié par les jambes) : les mains basses
+		// ne reçoivent jamais la rotation des hanches.
+		float arm = mix(arm_left, arm_right, right);
+		float spread = mix(spread_left, spread_right, right) * mix(-1.0, 1.0, right);
+		vec3 shoulder_p = vec3(sign(VERTEX.x) * 0.33, shoulder_y, 0.0);
+		vec3 rel = rot_z(VERTEX - shoulder_p, spread);
 		vec3 moved = shoulder_p + rot_x(rel, -arm);
-		// Coude : le bas du bras se plie vers l'avant sans modifier l'épaule.
-		float elbow_w = 1.0 - smoothstep(0.88 * hs, 0.98 * hs, p.y);
+		float elbow_w = 1.0 - smoothstep(0.90 * hs, 1.02 * hs, VERTEX.y);
 		if (elbow_w > 0.001) {
-			float elbow = mix(elbow_left, elbow_right, side);
-			vec3 elbow_rest = vec3(sign(p.x) * 0.40, 0.90 * hs, 0.0);
+			float elbow = mix(elbow_left, elbow_right, right);
+			vec3 elbow_rest = vec3(sign(VERTEX.x) * 0.33, 0.96 * hs, 0.0);
 			vec3 elbow_rel = rot_z(elbow_rest - shoulder_p, spread);
 			vec3 elbow_p = shoulder_p + rot_x(elbow_rel, -arm);
 			moved = mix(moved, elbow_p + rot_x(moved - elbow_p, -elbow), elbow_w);

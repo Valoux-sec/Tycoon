@@ -838,10 +838,15 @@ func upgrade_workbench(bench_id: String) -> bool:
 # ───────────────────────────── Pièces ─────────────────────────────
 
 func get_room_unlocked_at_shop(shop_idx: int) -> Dictionary:
+	# Priorite aux pieces interieures (l'Accueil, la Reserve...) sur les parcelles exterieures.
+	var fallback := {}
 	for room in c.rooms:
 		if int(room.shop_level) == shop_idx and room.id != "main_workshop":
-			return room
-	return {}
+			if not bool(room.get("exterior", false)):
+				return room
+			if fallback.is_empty():
+				fallback = room
+	return fallback
 
 func room_build_items(room_id: String) -> Array:
 	return c.room_items.get(room_id, [])

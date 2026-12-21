@@ -1,0 +1,9 @@
+# FONTAINE A EAU (prop dynamique, face avant -Y, pose au sol, 0,44 x 0,42 x 1,49 m).
+body = box(0.44, 0.42, 0.95, at=(0, 0, 0.475)) | mat("wc_body", color=(0.82, 0.86, 0.90), roughness=0.5)
+tray = box(0.36, 0.30, 0.06, at=(0, 0, 0.98)) | mat("wc_dark", color=(0.20, 0.26, 0.34), roughness=0.55)
+bottle = cyl(0.15, 0.44, segs=14, at=(0, 0, 1.23)) | mat("wc_bottle", color=(0.38, 0.78, 0.95), alpha=0.62, roughness=0.15)
+neck = cyl(0.07, 0.09, segs=10, at=(0, 0, 1.495)) | mat("wc_cap", color=(0.30, 0.62, 0.80), roughness=0.4)
+front_panel = box(0.30, 0.03, 0.20, at=(0, -0.225, 0.70)) | mat("wc_dark", color=(0.20, 0.26, 0.34), roughness=0.55)
+spout = box(0.06, 0.04, 0.05, at=(0, -0.26, 0.72)) | mat("wc_tap", color=(0.36, 0.40, 0.46), metallic=0.6, roughness=0.3)
+drip = box(0.28, 0.06, 0.20, at=(0, -0.24, 0.34)) | mat("wc_dark", color=(0.20, 0.26, 0.34), roughness=0.55)
+band = box(0.44, 0.02, 0.09, at=(0, -0.22, 0.52)) | mat("wc_band", color=(0.20, 0.69, 0.90), roughness=0.45)

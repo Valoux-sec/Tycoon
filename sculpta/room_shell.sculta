@@ -1,0 +1,30 @@
+# PIECE DEBLOQUEE (coque modulaire, locale a la piece, 14 x 8 m, jointe aux voisines).
+# Sol damier + bordures d'accent + murs bas + bandeau d'accent. Toutes les pieces restent
+# dans l'emprise 14 x 8 pour que les modules du complexe soient colles sans jeu ni couloir.
+# Palette recolorable cote Godot : floor_base, floor_a, floor_b, accent, wall, wall_dark,
+#   accent_band. Le nom de la piece (plaque) et le decor sont ajoutes par shop_world.gd.
+def gb(sx, sz, h, gx, gz, z0) = box(sx, sz, h, at=(gx, -gz, z0 + h * 0.5))
+
+plinth = gb(13.9, 7.9, 0.10, 0, 0, -0.10) | mat("wall_dark", color=(0.16, 0.18, 0.22), roughness=0.8)
+floor_base = gb(13.9, 7.9, 0.103, 0, 0, 0.0) | mat("floor_base", color=(0.11, 0.13, 0.17), roughness=0.7)
+
+tiles_a = box(1.56, 1.76, 0.016, at=[(-5.95 + ix * 1.70, 2.85, 0.111) for ix in range(0, 8, 2)] + [(-5.95 + ix * 1.70, 0.95, 0.111) for ix in range(1, 8, 2)] + [(-5.95 + ix * 1.70, -0.95, 0.111) for ix in range(0, 8, 2)] + [(-5.95 + ix * 1.70, -2.85, 0.111) for ix in range(1, 8, 2)]) | mat("floor_a", color=(0.31, 0.37, 0.44), roughness=0.48)
+tiles_b = box(1.56, 1.76, 0.016, at=[(-5.95 + ix * 1.70, 2.85, 0.111) for ix in range(1, 8, 2)] + [(-5.95 + ix * 1.70, 0.95, 0.111) for ix in range(0, 8, 2)] + [(-5.95 + ix * 1.70, -0.95, 0.111) for ix in range(1, 8, 2)] + [(-5.95 + ix * 1.70, -2.85, 0.111) for ix in range(0, 8, 2)]) | mat("floor_b", color=(0.26, 0.31, 0.38), roughness=0.48)
+
+borders = [
+  gb(0.07, 7.46, 0.020, 6.765, 0, 0.103), gb(0.07, 7.46, 0.020, -6.765, 0, 0.103),
+  gb(13.46, 0.07, 0.020, 0, -3.765, 0.103),
+] | mat("accent", color=(0.20, 0.62, 0.82), roughness=0.5)
+
+back_wall = gb(14.0, 0.20, 1.536, 0, 3.90, 0.103) | mat("wall", color=(0.34, 0.40, 0.47), roughness=0.8)
+baseboard = gb(13.6, 0.07, 0.22, 0, 3.765, 0.103) | mat("wall_dark", color=(0.16, 0.18, 0.22), roughness=0.8)
+accent_band = gb(14.0, 0.12, 0.18, 0, 3.74, 1.459) | mat("accent_band", color=(0.20, 0.62, 0.82), roughness=0.5)
+
+side_walls = [
+  gb(0.20, 7.60, 0.72, 6.90, 0.0, 0.103), gb(0.20, 7.60, 0.72, -6.90, 0.0, 0.103),
+  gb(14.0, 0.20, 0.24, 0, -3.90, 0.103),
+] | mat("wall", color=(0.34, 0.40, 0.47), roughness=0.8)
+
+side_caps = [
+  gb(0.24, 7.60, 0.10, 6.88, 0.0, 0.823), gb(0.24, 7.60, 0.10, -6.88, 0.0, 0.823),
+] | mat("accent_band", color=(0.20, 0.62, 0.82), roughness=0.5)

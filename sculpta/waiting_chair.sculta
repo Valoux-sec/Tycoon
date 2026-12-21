@@ -1,0 +1,17 @@
+# Chaise d'attente (remplace P08_visitroom_chair_lvl_01, taches retirees).
+# Face avant : -Y (Godot +Z) ; yaw 180 = face au sud (-Z), yaw 90 = face a l'est (+X).
+# Emprise 0,62 x 0,55 x 0,88 m, point de siege au centre (assise a 0,52 m).
+frame = [
+  box(0.04, 0.04, 0.60, at=(-0.27, -0.20, 0.30)), box(0.04, 0.04, 0.60, at=(0.27, -0.20, 0.30)),
+  box(0.04, 0.04, 0.80, at=(-0.27, 0.22, 0.40)), box(0.04, 0.04, 0.80, at=(0.27, 0.22, 0.40)),
+  box(0.06, 0.44, 0.04, at=(-0.28, -0.02, 0.62)), box(0.06, 0.44, 0.04, at=(0.28, -0.02, 0.62)),
+  box(0.50, 0.04, 0.04, at=(0, -0.20, 0.24)), box(0.50, 0.04, 0.04, at=(0, 0.22, 0.24)),
+  box(0.50, 0.03, 0.36, at=(0, 0.285, 0.70)),
+] | mat("chair_frame", color=(0.20, 0.26, 0.34), metallic=0.55, roughness=0.38)
+
+_seat = box(0.50, 0.42, 0.10, at=(0, -0.04, 0.47))
+_back = box(0.50, 0.09, 0.38, at=(0, 0.225, 0.69))
+cushion = [_seat, _back] | mat("chair_cushion", color=(0.26, 0.52, 0.66), roughness=0.72)
+
+pads = [box(0.055, 0.40, 0.025, at=(-0.28, -0.02, 0.6525)), box(0.055, 0.40, 0.025, at=(0.28, -0.02, 0.6525))]
+pads = pads | mat("chair_pad", color=(0.66, 0.45, 0.26), roughness=0.5)

@@ -17,8 +17,8 @@ const ISO_CAM_DISTANCE := 44.0
 const ISO_VIEW_HEIGHT := 21.0
 const CAM_HOME_TARGET := Vector3(0.8, 0.5, 0.9)
 const CAM_ZOOM_MIN := 0.10
-const CAM_ZOOM_MAX := 1.5
-const CAM_BOUNDS_MIN := Vector3(-19.0, 0.0, -5.5)
+const CAM_ZOOM_MAX := 1.8
+const CAM_BOUNDS_MIN := Vector3(-41.0, 0.0, -5.5)
 const CAM_BOUNDS_MAX := Vector3(23.0, 3.5, 27.5)
 const CAM_PAN_Y := 0.5
 
@@ -288,7 +288,10 @@ func focus_room(room_id: String) -> void:
 # ───────────────────────────── Boutique (coque principale) ─────────────────────────────
 
 func _build_shop_shell() -> void:
-	# Sol : dalles en damier légèrement espacées sur lit de joint sombre, finition satinée
+	var shell := SC.raw("map_shop")
+	if shell != null:
+		_build_shop_shell_sculpted(shell)
+		return
 	PropFactory.box(self, Vector3(14.0, 0.10, 8.0), Vector3(0, -0.055, 0), Color(0.12, 0.17, 0.25))
 	var tile_a := PropFactory.mat(Color(0.31, 0.41, 0.54), 0.0, 0.42)
 	var tile_b := PropFactory.mat(Color(0.39, 0.50, 0.64), 0.0, 0.42)
@@ -433,6 +436,76 @@ func _build_shop_shell() -> void:
 	interior_light.shadow_enabled = false
 	add_child(interior_light)
 
+func _build_shop_shell_sculpted(shell: Node3D) -> void:
+	## Coque de boutique generee avec Sculta (sculpta/map_shop.sculta) : sol damier, murs,
+	## porte, enseigne (cadre + ampoules), auvent, comptoir, caisse, tapis, mur d'outils,
+	## horloge, cadres et fenetres. Seuls les textes restent des labels 3D.
+	shell.name = "ShopShell"
+	add_child(shell)
+	# Enseigne : textes fixes devant le panneau bleu nuit (z local -0.175 = face avant du panneau)
+	var sign_root := Node3D.new()
+	sign_root.name = "ShopSign"
+	sign_root.position = Vector3(0, 3.42, -4.16)
+	add_child(sign_root)
+	var sign_title := PropFactory.label(sign_root, "ELECTRO FIX", Vector3(0, 0.10, -0.175), Color(0.50, 0.90, 1.0), 0.0052, 92, false, false, "ShopSignTitle")
+	sign_title.rotation_degrees.y = 180.0
+	sign_title.outline_size = 8
+	var sign_sub := PropFactory.label(sign_root, "RÉPARATION ÉLECTRONIQUE", Vector3(0, -0.22, -0.175), COL_GOLD, 0.0024, 44, false, false, "ShopSignSubtitle")
+	sign_sub.rotation_degrees.y = 180.0
+	sign_sub.outline_size = 6
+	# Plaque ACCUEIL fixe sur la facade du comptoir (plus de billboard flottant)
+	var accueil := PropFactory.label(self, "ACCUEIL", Vector3(0, 0.44, -2.675), Color(0.92, 0.97, 1.0), 0.0062, 46, false, false, "CounterLabel")
+	accueil.rotation_degrees.y = 180.0
+	accueil.outline_size = 5
+	# Chaises d'attente (12)
+	seat_nodes.clear()
+	for chair in GameContent.seat_chairs():
+		var node := _make_chair(Vector3(chair.pos.x, 0.0, chair.pos.z), str(chair.facing))
+		add_child(node)
+		seat_nodes.append(node)
+	# Plantes d'intérieur (Sculta)
+	for p in [Vector3(-6.35, 0.0, 3.32), Vector3(-6.3, 0.0, -3.35)]:
+		var plant := _make_potted_plant(Color(0.24, 0.62, 0.34), 1.05, absi(int(p.z * 10.0)) % 2)
+		plant.position = p
+		add_child(plant)
+	var corner_plant := _make_potted_plant(Color(0.28, 0.68, 0.38), 0.95, 1)
+	corner_plant.position = Vector3(6.6, 0.0, 3.42)
+	add_child(corner_plant)
+	# Fontaine à eau (Sculta) et corbeille dans le coin sud-est
+	var cooler := SC.fitted("water_cooler", 0.0, 0.0, 1.54, 180.0)
+	if cooler != null:
+		cooler.position = Vector3(6.35, 0.0, -3.35)
+		add_child(cooler)
+	else:
+		var cooler_fb := Node3D.new()
+		cooler_fb.name = "WaterCooler"
+		cooler_fb.position = Vector3(6.35, 0.0, -3.35)
+		add_child(cooler_fb)
+		PropFactory.box(cooler_fb, Vector3(0.44, 0.95, 0.42), Vector3(0, 0.475, 0), Color(0.82, 0.86, 0.90))
+		PropFactory.box(cooler_fb, Vector3(0.36, 0.10, 0.30), Vector3(0, 0.98, 0), Color(0.20, 0.26, 0.34))
+		PropFactory.cyl(cooler_fb, 0.15, 0.15, 0.46, Vector3(0, 1.30, 0), Color(0.38, 0.78, 0.95), Vector3.ZERO, PropFactory.mat(Color(0.38, 0.78, 0.95), 0.08), 14)
+	PropFactory.cyl(self, 0.19, 0.15, 0.48, Vector3(5.72, 0.24, -3.48), Color(0.18, 0.34, 0.44), Vector3.ZERO, null, 12)
+	PropFactory.cyl(self, 0.21, 0.21, 0.05, Vector3(5.72, 0.50, -3.48), Color(0.12, 0.22, 0.30), Vector3.ZERO, null, 12)
+	# Étagères d'outils APK sur le panneau (matériel acheté, conservé)
+	_place_apk_fit(self, "P07_workshop_lab_tools_lvl_05", 1.90, 0.24, 1.54, 180.0, Vector3(1.62, 1.10, 3.70))
+	_place_apk_fit(self, "P07_workshop_lab_tools_lvl_08", 1.90, 0.24, 1.54, 180.0, Vector3(3.68, 1.10, 3.70))
+	# Distributeur automatique (Sculta) dans le coin nord-est
+	var vending := SC.fitted("vending_machine", 0.0, 0.0, 2.12, 180.0)
+	if vending != null:
+		vending.position = Vector3(5.52, 0.0, 3.36)
+		add_child(vending)
+	else:
+		_place_apk_fit(self, "P08_reception_decoration_vendingmachine", 0.82, 0.72, 2.05, 180.0, Vector3(5.52, 0.0, 3.50))
+	# Éclairage intérieur
+	interior_light = OmniLight3D.new()
+	interior_light.position = Vector3(0.0, 3.3, 0.6)
+	interior_light.light_color = Color(1.0, 0.90, 0.76)
+	interior_light.light_energy = 0.55
+	interior_light.omni_range = 16.0
+	interior_light.omni_attenuation = 1.1
+	interior_light.shadow_enabled = false
+	add_child(interior_light)
+
 func _place_apk_fit(parent: Node3D, model_name: String, w: float, d: float, h: float, yaw_deg: float, bottom_center: Vector3) -> Node3D:
 	## Place un GLB APK à emprise imposée : bottom_center = centre au sol (y = bas du modèle).
 	var model := APK.boxed_model(model_name, w, d, h, yaw_deg)
@@ -455,6 +528,12 @@ func _make_chair(pos: Vector3, facing: String) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
 	var yaw := 90.0 if facing == "east" else 180.0
+	var sculpted := SC.fitted("waiting_chair", 0.0, 0.0, 0.92, yaw)
+	if sculpted != null:
+		# Assise decalee vers le mur : le point de siege reste au bord du coussin.
+		sculpted.position = Vector3(-0.15, 0.0, 0.0) if facing == "east" else Vector3(0.0, 0.0, 0.0)
+		root.add_child(sculpted)
+		return root
 	var chair := APK.boxed_model("P08_visitroom_chair_lvl_01", 0.62, 0.58, 0.92, yaw)
 	if chair != null:
 		# Assise décalée vers le mur : le client assis (point de siège) reste au bord du coussin.
@@ -478,10 +557,18 @@ func _make_chair(pos: Vector3, facing: String) -> Node3D:
 	return root
 
 func _make_potted_plant(color: Color, sc: float = 1.0, variant: int = 0) -> Node3D:
-	## Plante d'intérieur : pot céramique et feuillage Kenney (Furniture Kit), variantes par échelle/lacet.
+	## Plante d'intérieur : modele Sculta (sculpta/potted_plant.sculta) recoloré (feuillage + pot),
+	## repli Kenney puis procedural si le GLB manque.
 	var root := Node3D.new()
 	root.name = "PottedPlant"
 	var v := absi(variant)
+	var pot_hex := SC.fitted("potted_plant", 0.0, 0.0, 1.24 * sc, float((v * 73) % 360))
+	if pot_hex != null:
+		var pot_col := Color(0.80, 0.84, 0.88) if v % 2 == 0 else Color(0.58, 0.36, 0.26)
+		SC.apply_palette(pot_hex, {"leaf": color, "pot": pot_col, "pot_rim": pot_col.darkened(0.18)})
+		root.scale = Vector3.ONE * lerpf(0.88, 1.10, float(v % 3) * 0.5)
+		root.add_child(pot_hex)
+		return root
 	var plant := KN.fitted("furniture", "pottedPlant", 0.0, 0.0, 1.24 * sc, float((v * 73) % 360))
 	if plant != null:
 		root.add_child(plant)
@@ -520,19 +607,102 @@ func _build_exterior() -> void:
 	window_mat = PropFactory.unique_mat(Color(1.0, 0.84, 0.56), 0.05)
 	headlight_mat = PropFactory.unique_mat(Color(0.95, 0.95, 0.85), 0.15)
 	taillight_mat = PropFactory.unique_mat(Color(0.9, 0.18, 0.14), 0.4)
-	_build_ground()
-	_build_ground_cover()
-	_build_road_and_sidewalks()
-	_build_shop_forecourt()
-	_build_street_furniture()
-	_build_landscaping()
-	_build_alley()
-	_build_skyline()
-	# Feux tricolores face au trafic : lentilles vers l'ouest (voie +X) et vers l'est (voie -X).
-	_make_traffic_light(Vector3(5.55, 0.03, -9.55), -90.0)
-	_make_traffic_light(Vector3(10.45, 0.03, -15.25), 90.0)
+	# Carte Sculta : couches statiques en coordonnees monde (une par theme, placees a l'origine).
+	var layers: Array[Node3D] = [
+		_add_map_layer("map_ground", "MapGround"),
+		_add_map_layer("map_greenery", "MapGreenery"),
+		_add_map_layer("map_street", "MapStreet"),
+		_add_map_layer("map_skyline", "MapSkyline"),
+	]
+	# Tout ou rien : la carte Sculta remplace l'ancien decor procedural complet, ou rien.
+	# Un etat mixte dupliquerait des elements (arbres, bancs, bacs) ou en perdrait.
+	var map_ok := true
+	for layer in layers:
+		if layer == null:
+			map_ok = false
+	if map_ok:
+		_scatter_map_props()
+		_add_street_lights_and_labels()
+	else:
+		for layer in layers:
+			if layer != null:
+				layer.get_parent().remove_child(layer)
+				layer.queue_free()
+		_build_ground()
+		_build_ground_cover()
+		_build_road_and_sidewalks()
+		_build_shop_forecourt()
+		_build_street_furniture()
+		_build_landscaping()
+		_build_skyline()
+	# Feux tricolores sur les trottoirs, face au trafic : lentilles vers l'ouest (voie +X) et vers l'est (voie -X).
+	_make_traffic_light(Vector3(4.75, 0.043, -8.55), -90.0)
+	_make_traffic_light(Vector3(11.15, 0.043, -16.0), 90.0)
 	_build_traffic()
 	_build_pedestrians()
+
+func _add_map_layer(model_name: String, node_name: String) -> Node3D:
+	## Ajoute une couche de carte Sculta telle quelle (coordonnees monde). null si le GLB manque.
+	var layer := SC.raw(model_name)
+	if layer == null:
+		return null
+	layer.name = node_name
+	exterior_root.add_child(layer)
+	return layer
+
+func _scatter_map_props() -> void:
+	## Mobilier dynamique de la carte Sculta : ardoise OUVERT, ratelier a velos, pots de fleurs
+	## du parvis. Repli sur les anciens modeles si un GLB manque.
+	var aframe := SC.fitted("aframe_sign", 0.0, 0.0, 0.97, 194.0)
+	if aframe != null:
+		aframe.position = Vector3(-5.6, 0.045, -4.62)
+		exterior_root.add_child(aframe)
+	else:
+		_make_a_frame_sign(Vector3(-5.6, 0.045, -4.62), 14.0)
+	var rack := SC.fitted("bike_rack", 0.0, 0.0, 1.0, 180.0)
+	if rack != null:
+		rack.position = Vector3(5.4, 0.045, -4.75)
+		exterior_root.add_child(rack)
+	else:
+		_make_bike_parking(Vector3(5.4, 0.045, -4.62))
+	for sx in [-1.92, 1.92]:
+		var pot := SC.fitted("potted_plant", 0.0, 0.0, 0.94, 0.0)
+		if pot != null:
+			SC.apply_palette(pot, {"leaf": Color(0.26, 0.64, 0.35)})
+			pot.position = Vector3(float(sx), 0.045, -4.70)
+			exterior_root.add_child(pot)
+		else:
+			_place_apk_fit(exterior_root, "P00_flowerpot_02", 0.34, 0.34, 0.94, 0.0, Vector3(float(sx), 0.05, -4.70))
+
+func _add_street_light(pos: Vector3, light_range: float = 10.5, attenuation: float = 1.15) -> void:
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = Color(1.0, 0.82, 0.56)
+	l.omni_range = light_range
+	l.omni_attenuation = attenuation
+	l.light_energy = 0.0
+	l.shadow_enabled = false
+	exterior_root.add_child(l)
+	street_lights.append(l)
+
+func _add_street_lights_and_labels() -> void:
+	## Les luminaires sont dans map_street (Sculta) : on ne recree que les sources ponctuelles
+	## (mêmes reglages que _make_street_lamp) et les textes lisibles (BUS, lignes, POSTE).
+	for x in [-27.0, -15.0, -6.5, 3.0, 12.6, 26.0, 32.5]:
+		_add_street_light(Vector3(float(x), 4.063, -8.75 - 1.02))
+	for x in [-21.5, 4.0, 19.5, 33.5]:
+		_add_street_light(Vector3(float(x), 4.063, -16.05 + 1.02))
+	# Lumignon sous le toit de l'abribus (l'axe de la rue est deja couvert par le lampadaire a x = 12,6).
+	_add_street_light(Vector3(12.75, 2.3, -6.85), 5.5, 1.3)
+	var bus_lbl := PropFactory.label(exterior_root, "BUS", Vector3(15.15, 2.42, -6.56), Color(0.98, 0.98, 1.0), 0.0042, 48, false, false, "BusSignLabel")
+	bus_lbl.rotation_degrees.y = 180.0
+	bus_lbl.outline_size = 4
+	var lignes := PropFactory.label(exterior_root, "LIGNES 12 · 34", Vector3(12.01, 1.973, -6.455), Color(0.98, 0.98, 1.0), 0.0019, 30, false, false, "BusStopLignes")
+	lignes.rotation_degrees.y = 180.0
+	lignes.outline_size = 2
+	var poste := PropFactory.label(exterior_root, "POSTE", Vector3(-8.3, 0.72, -6.305), Color(0.96, 0.96, 0.9), 0.0026, 30, false, false, "MailboxLabel")
+	poste.rotation_degrees.y = 180.0
+	poste.outline_size = 3
 
 func _build_ground() -> void:
 	# Prairie de base, plus douce que l'ancien vert néon
@@ -570,7 +740,9 @@ func _build_ground_cover() -> void:
 		var z := rng_g.randf_range(-20.0, 46.0)
 		if z > -19.3 and z < -4.9:
 			continue
-		if x > -22.9 and x < 25.9 and z > -5.0 and z < 29.4:
+		# Emprise réelle du complexe (rangée z=-4..4, bande z=4..12 à l'est de x=-21,
+		# colonne est x=-7..21 au nord de z=12) : le coin nord-ouest et la pelouse ouest restent engazonnés.
+		if (z > -6.0 and z < 4.1 and x > -35.5 and x < 21.5) or (z >= 4.1 and z < 12.3 and x > -21.2 and x < 21.5) or (z >= 12.3 and z < 28.5 and x > -7.5 and x < 21.5):
 			continue
 		buckets[rng_g.randi() % 4].append(Vector2(x, z))
 	tries = 0
@@ -580,7 +752,7 @@ func _build_ground_cover() -> void:
 		var fz := rng_g.randf_range(-19.0, 45.0)
 		if fz > -19.3 and fz < -4.9:
 			continue
-		if fx > -22.9 and fx < 25.9 and fz > -5.0 and fz < 29.4:
+		if (fz > -6.0 and fz < 4.1 and fx > -35.5 and fx < 21.5) or (fz >= 4.1 and fz < 12.3 and fx > -21.2 and fx < 21.5) or (fz >= 12.3 and fz < 28.5 and fx > -7.5 and fx < 21.5):
 			continue
 		flower_buckets[rng_g.randi() % 3].append(Vector2(fx, fz))
 	for bi in 4:
@@ -679,42 +851,61 @@ func _build_sidewalk_strip(center_z: float, width: float, rows: int) -> void:
 			PropFactory.box(exterior_root, Vector3(1.64, 0.014, row_h - 0.05), Vector3(tx, 0.036, tz), col)
 
 func _build_shop_forecourt() -> void:
-	# Parvis de la boutique : dalles claires, joints et liserés
-	PropFactory.box(exterior_root, Vector3(18.6, 0.08, 1.85), Vector3(0, 0.0, -4.97), Color(0.55, 0.58, 0.62))
-	for i in 11:
-		PropFactory.box(exterior_root, Vector3(0.04, 0.012, 1.83), Vector3(-9.0 + i * 1.8, 0.044, -4.97), Color(0.40, 0.44, 0.50))
-	PropFactory.box(exterior_root, Vector3(18.6, 0.012, 0.045), Vector3(0, 0.044, -4.97), Color(0.40, 0.44, 0.50))
-	# Allée centrale en dalles claires, de la porte au trottoir
-	PropFactory.box(exterior_root, Vector3(3.3, 0.086, 1.9), Vector3(0, 0.007, -4.95), Color(0.74, 0.76, 0.79))
-	for i in 3:
-		PropFactory.box(exterior_root, Vector3(0.045, 0.012, 1.86), Vector3(-1.1 + i * 1.1, 0.054, -4.95), Color(0.52, 0.56, 0.62))
+	# Repli procédural aligné sur map_ground.sculta : socle continu en trois blocs, parvis
+	# continu de la boutique et de l'Accueil, rampe unique devant les parcelles ouest.
+	var socle_col := Color(0.16, 0.18, 0.22)
+	var socles := [
+		["SocleRow0", Vector3(28.1, 0.09, 8.0), Vector3(-21.05, -0.055, 0.1)],
+		["SoclePark2", Vector3(14.1, 0.09, 8.0), Vector3(-14.05, -0.055, 8.1)],
+		["SocleEast", Vector3(28.1, 0.09, 32.0), Vector3(7.05, -0.055, 12.1)],
+	]
+	for s in socles:
+		var socle := PropFactory.box(exterior_root, s[1], s[2], socle_col)
+		socle.name = str(s[0])
+	var fore_col := Color(0.55, 0.58, 0.62)
+	var joint_col := Color(0.40, 0.44, 0.50)
+	# Parvis de la boutique (x -6,9..9,3) et de l'Accueil (x 9,3..21,0), z -5,85..-4,05
+	var forecourt := PropFactory.box(exterior_root, Vector3(16.2, 0.144, 1.8), Vector3(1.2, -0.028, -4.95), fore_col)
+	forecourt.name = "FallbackForecourt"
+	for jx in [-6.6, -4.8, -3.0, -1.95, 1.95, 3.75, 5.55, 7.35, 9.15]:
+		PropFactory.box(exterior_root, Vector3(0.04, 0.010, 1.8), Vector3(float(jx), 0.049, -4.95), joint_col)
+	PropFactory.box(exterior_root, Vector3(5.10, 0.004, 0.045), Vector3(-4.33, 0.056, -4.95), joint_col)
+	PropFactory.box(exterior_root, Vector3(7.50, 0.004, 0.045), Vector3(5.53, 0.056, -4.95), joint_col)
+	var apron := PropFactory.box(exterior_root, Vector3(11.7, 0.144, 1.8), Vector3(15.15, -0.028, -4.95), fore_col)
+	apron.name = "FallbackAccueilApron"
+	for i in 7:
+		PropFactory.box(exterior_root, Vector3(0.04, 0.010, 1.8), Vector3(10.0 + float(i) * 1.75, 0.049, -4.95), joint_col)
+	var apron_fill := PropFactory.box(exterior_root, Vector3(13.7, 0.144, 0.15), Vector3(14.15, -0.028, -3.975), fore_col)
+	apron_fill.name = "FallbackApronFill"
+	# Allée centrale claire et liserés cyan devant la porte de l'atelier
+	PropFactory.box(exterior_root, Vector3(3.3, 0.014, 1.8), Vector3(0, 0.051, -4.95), Color(0.74, 0.76, 0.79))
 	for sx in [-1.72, 1.72]:
-		PropFactory.box(exterior_root, Vector3(0.11, 0.09, 1.92), Vector3(sx, 0.012, -4.95), COL_ACCENT.darkened(0.22))
-	# Tapis de bienvenue devant la porte
-	PropFactory.box(exterior_root, Vector3(2.6, 0.010, 0.95), Vector3(0, 0.056, -5.15), COL_NAVY)
-	PropFactory.box(exterior_root, Vector3(2.2, 0.006, 0.64), Vector3(0, 0.060, -5.15), COL_NAVY.lightened(0.14))
-	PropFactory.box(exterior_root, Vector3(2.2, 0.006, 0.08), Vector3(0, 0.062, -5.53), COL_ORANGE)
-	PropFactory.box(exterior_root, Vector3(2.2, 0.006, 0.08), Vector3(0, 0.062, -4.77), COL_ACCENT)
-	# Bacs à plantes fleuris le long de la vitrine
+		PropFactory.box(exterior_root, Vector3(0.11, 0.013, 1.8), Vector3(sx, 0.0505, -4.95), COL_ACCENT.darkened(0.0))
+	for jx in [-1.1, 0.0, 1.1]:
+		PropFactory.box(exterior_root, Vector3(0.045, 0.004, 0.625), Vector3(float(jx), 0.060, -4.3625), joint_col)
+		PropFactory.box(exterior_root, Vector3(0.045, 0.004, 0.225), Vector3(float(jx), 0.060, -5.7375), joint_col)
+	# Tapis de bienvenue devant la porte de l'atelier
+	PropFactory.box(exterior_root, Vector3(2.6, 0.008, 0.95), Vector3(0, 0.062, -5.15), COL_NAVY)
+	PropFactory.box(exterior_root, Vector3(2.2, 0.006, 0.64), Vector3(0, 0.069, -5.15), COL_NAVY.lightened(0.14))
+	PropFactory.box(exterior_root, Vector3(2.2, 0.004, 0.07), Vector3(0, 0.068, -5.51), COL_ORANGE)
+	PropFactory.box(exterior_root, Vector3(2.2, 0.004, 0.07), Vector3(0, 0.068, -4.79), COL_ACCENT)
+	# Bacs à plantes fleuris devant la vitrine
 	for sx in [-2.95, 2.95]:
-		_make_planter_bed(Vector3(sx, 0.04, -4.48), 1.25, 0.68, 0.46, true)
+		_make_planter_bed(Vector3(sx, 0.044, -4.56), 1.25, 0.68, 0.42, true)
 	# Plantes en pot APK de part et d'autre de la porte
-	_place_apk_fit(exterior_root, "P00_flowerpot_02", 0.34, 0.34, 0.98, 0.0, Vector3(-1.92, 0.05, -4.62))
-	_place_apk_fit(exterior_root, "P00_flowerpot_02", 0.34, 0.34, 0.92, 180.0, Vector3(1.92, 0.05, -4.62))
+	for sx in [-1.92, 1.92]:
+		_place_apk_fit(exterior_root, "P00_flowerpot_02", 0.34, 0.34, 0.94, 0.0, Vector3(float(sx), 0.045, -4.70))
 	# Ardoise « OUVERT » près de l'entrée
-	_make_a_frame_sign(Vector3(-4.35, 0.045, -4.62), 14.0)
-	# Accès enrobé des parkings et de la zone de livraison jusqu'à la rue
-	PropFactory.box(exterior_root, Vector3(14.2, 0.09, 1.88), Vector3(-14.0, 0.0, -4.96), Color(0.32, 0.35, 0.40))
-	for ex in [-21.05, -6.95]:
-		PropFactory.box(exterior_root, Vector3(0.14, 0.012, 1.86), Vector3(ex, 0.046, -4.96), Color(0.92, 0.76, 0.28))
-	PropFactory.box(exterior_root, Vector3(13.9, 0.012, 0.12), Vector3(-14.0, 0.046, -5.83), Color(0.92, 0.76, 0.28))
-	# Haie fleurie devant la Réserve (colonne est)
-	for hx in [14.2, 19.8]:
-		_make_hedge_block(Vector3(hx, 0.0, -4.55), 5.0, 0.55, 0.56, true)
-	_make_rounded_tree(Vector3(12.4, -0.02, -4.62), 0.72, 0)
-	_make_rounded_tree(Vector3(22.2, -0.02, -4.62), 0.68, 1)
+	_make_a_frame_sign(Vector3(-5.6, 0.045, -4.62), 14.0)
+	# Rampe unique en enrobé devant les parkings et la livraison (x -35,2..-6,9), collée au complexe
+	var ramp := PropFactory.box(exterior_root, Vector3(28.3, 0.145, 1.95), Vector3(-21.05, -0.0275, -4.875), Color(0.25, 0.29, 0.36))
+	ramp.name = "FallbackRamp"
+	var ramp_yellow := Color(1.0, 0.80, 0.25)
+	for ex in [-6.965, -35.135]:
+		PropFactory.box(exterior_root, Vector3(0.14, 0.012, 1.95), Vector3(float(ex), 0.051, -4.875), ramp_yellow)
+	PropFactory.box(exterior_root, Vector3(28.3, 0.012, 0.12), Vector3(-21.05, 0.051, -5.79), ramp_yellow)
 	# Râtelier à vélos devant la boutique
-	_make_bike_parking(Vector3(5.4, 0.045, -4.62))
+	_make_bike_parking(Vector3(5.4, 0.045, -4.75))
 
 func _make_a_frame_sign(pos: Vector3, yaw_deg: float) -> void:
 	var root := Node3D.new()
@@ -920,29 +1111,6 @@ func _make_street_tree(x: float, z: float, sc: float = 1.0, variant: int = 0) ->
 		PropFactory.box(exterior_root, Vector3(1.30, 0.03, 0.09), Vector3(x, 0.052, z + bx), Color(0.46, 0.50, 0.56))
 	_make_rounded_tree(Vector3(x, 0.052, z), sc, variant)
 
-func _make_park_lamp(pos: Vector3, height: float = 3.0) -> void:
-	## Lampadaire de parc : mât fin, lanterne sphérique émissive et source chaude.
-	var root := Node3D.new()
-	root.position = pos
-	exterior_root.add_child(root)
-	var metal := Color(0.15, 0.18, 0.23)
-	PropFactory.cyl(root, 0.16, 0.22, 0.18, Vector3(0, 0.09, 0), metal, Vector3.ZERO, null, 10)
-	PropFactory.cyl(root, 0.045, 0.07, height, Vector3(0, 0.18 + height * 0.5, 0), metal, Vector3.ZERO, null, 10)
-	var top_y := 0.18 + height
-	PropFactory.cyl(root, 0.05, 0.16, 0.12, Vector3(0, top_y + 0.02, 0), metal, Vector3.ZERO, null, 10)
-	PropFactory.sphere(root, 0.17, Vector3(0, top_y + 0.16, 0), Color.WHITE, Vector3(1.0, 1.15, 1.0), street_lamp_mat)
-	PropFactory.cyl(root, 0.02, 0.20, 0.15, Vector3(0, top_y + 0.36, 0), metal, Vector3.ZERO, null, 10)
-	PropFactory.sphere(root, 0.035, Vector3(0, top_y + 0.47, 0), metal)
-	var l := OmniLight3D.new()
-	l.position = Vector3(0, top_y + 0.12, 0)
-	l.light_color = Color(1.0, 0.82, 0.56)
-	l.omni_range = 8.5
-	l.omni_attenuation = 1.2
-	l.light_energy = 0.0
-	l.shadow_enabled = false
-	root.add_child(l)
-	street_lights.append(l)
-
 func _make_street_lamp(x: float, z: float, south: bool = false) -> void:
 	## Réverbère urbain : mât fonte, bras cintré, lanterne à vitrage chaud et source omni.
 	var dir := 1.0 if south else -1.0
@@ -1110,34 +1278,34 @@ func _make_bus_stop(x: float, z: float) -> void:
 
 func _build_street_furniture() -> void:
 	# Réverbères de rue : côté boutique (bras vers la rue, -Z) et côté sud (bras vers +Z)
-	for x in [-27.0, -15.0, -6.5, 3.0, 26.0, 32.5]:
-		_make_street_lamp(x, -6.28, false)
+	for x in [-27.0, -15.0, -6.5, 3.0, 12.6, 26.0, 32.5]:
+		_make_street_lamp(x, -8.75, false)
 	for x in [-21.5, 4.0, 19.5, 33.5]:
-		_make_street_lamp(x, -16.42, true)
+		_make_street_lamp(x, -16.05, true)
 	# Arbres arrondis dans des fosses de trottoir
-	var north_trees := [[-22.0, 1.05], [-11.0, 0.98], [10.6, 1.0], [21.4, 0.96], [35.5, 0.9]]
+	var north_trees := [[-30.0, 1.05], [-11.0, 0.98], [10.6, 1.0], [21.4, 0.96], [35.5, 0.9]]
 	for i in north_trees.size():
 		_make_street_tree(float(north_trees[i][0]), -6.42, float(north_trees[i][1]), i + 1)
 	var south_trees := [[-27.0, 0.86], [-15.0, 0.88], [-1.5, 0.84], [12.0, 0.88], [24.0, 0.86], [31.0, 0.82]]
 	for i in south_trees.size():
 		_make_street_tree(float(south_trees[i][0]), -16.12, float(south_trees[i][1]), i + 3)
 	# Bancs, corbeilles, bornes d'incendie, boîte aux lettres
-	_make_bench(Vector3(-17.8, 0.043, -6.5), 0.0)
+	_make_bench(Vector3(-17.4, 0.043, -6.5), 0.0)
 	_make_bench(Vector3(-3.9, 0.043, -6.5), 0.0)
 	_make_bench(Vector3(24.1, 0.043, -6.5), 0.0)
 	_make_bin(-16.1, -6.46)
 	_make_bin(-2.0, -6.46)
-	_make_bin(12.7, -6.46)
+	_make_bin(15.85, -6.46)
 	_make_bin(-24.0, -16.56)
 	_make_bin(10.25, -16.56)
-	_make_hydrant(-13.2, -6.16)
-	_make_hydrant(28.7, -6.16)
-	_make_mailbox(1.15, -6.12)
-	# Abribus et arrêt de bus
-	_make_bus_stop(15.25, -6.88)
-	_make_bus_sign(17.25, -6.42)
+	_make_hydrant(-13.2, -8.62)
+	_make_hydrant(28.7, -8.62)
+	_make_mailbox(-8.3, -6.12)
+	# Abribus et arrêt de bus (décalés à l'ouest de l'entrée vitrée de l'Accueil)
+	_make_bus_stop(12.75, -6.88)
+	_make_bus_sign(15.15, -6.42)
 	# Bacs à fleurs sur les trottoirs
-	for px in [-20.15, 19.3, 30.25]:
+	for px in [-19.2, 19.3, 30.25]:
 		_make_planter_bed(Vector3(px, 0.043, -6.28), 1.32, 0.54, 0.36, true)
 	for px in [-9.0, 17.9, 27.6]:
 		_make_planter_bed(Vector3(px, 0.043, -16.3), 1.32, 0.54, 0.36, true)
@@ -1177,14 +1345,15 @@ func _make_flower_patch(x: float, z: float, w: float, d: float) -> void:
 
 func _build_landscaping() -> void:
 	# Haies taillées autour du parc d'activités (côté ouest, est et nord)
+	for hz in [17.0, 23.0]:
+		_make_hedge_block(Vector3(-22.35, -0.10, hz), 6.0, 0.62, 0.66, hz == 23.0, true)
 	for hz in [-0.8, 5.8, 12.4, 19.0, 25.6]:
-		_make_hedge_block(Vector3(-22.35, -0.10, hz), 6.0, 0.62, 0.66, hz == 12.4, true)
 		_make_hedge_block(Vector3(25.35, -0.10, hz), 6.0, 0.62, 0.66, hz == 5.8, true)
 	for hx in [-18.6, -11.8, -5.0, 1.8, 14.4, 21.2]:
 		_make_hedge_block(Vector3(hx, -0.10, 29.25), 6.2, 0.62, 0.66, hx == -5.0 or hx == 14.4, false)
 	# Arbres : pré fleuri à l'ouest, bosquets à l'est et rideau d'arbres au nord
 	var trees := [
-		[-27.5, -1.0, 1.15, 0], [-31.0, 3.5, 1.0, 1], [-25.2, 6.5, 0.95, 0], [-29.5, 10.5, 1.2, 0],
+		[-37.8, 16.0, 1.0, 1], [-36.5, 26.0, 1.1, 0],
 		[-33.5, 15.0, 1.05, 1], [-26.5, 18.5, 1.0, 0], [-31.5, 23.5, 1.15, 0], [-25.6, 27.5, 0.9, 1],
 		[-29.0, 32.0, 1.1, 0], [-34.0, 35.5, 1.0, 1], [-27.0, 38.5, 1.0, 0],
 		[29.0, -1.5, 1.05, 0], [34.0, 2.5, 1.1, 1], [28.2, 6.5, 0.95, 0], [36.0, 10.5, 1.15, 0],
@@ -1200,9 +1369,14 @@ func _build_landscaping() -> void:
 			_make_rounded_tree(Vector3(float(t[0]), -0.10, float(t[1])), float(t[2]), i + 1)
 		else:
 			_make_pine(Vector3(float(t[0]), -0.10, float(t[1])), float(t[2]))
+	# Arbres de devanture proches de la réserve (est du complexe)
+	var front_trees := [[25.6, -4.9, 0.78], [25.7, 1.6, 0.74]]
+	for i in front_trees.size():
+		var ft: Array = front_trees[i]
+		_make_rounded_tree(Vector3(float(ft[0]), -0.10, float(ft[1])), float(ft[2]), 37 + i)
 	# Buissons fleuris
 	var bushes := [
-		[-24.5, 2.0, 1.0, true], [-28.0, 6.0, 0.9, false], [-25.0, 12.0, 1.1, true], [-32.0, 20.0, 1.0, false],
+		[-37.8, 14.2, 0.9, false], [-32.0, 20.0, 1.0, false],
 		[-24.8, 24.0, 0.9, true], [-33.0, 28.5, 1.05, false], [-28.0, 35.0, 1.0, true], [27.0, 2.0, 1.0, false],
 		[31.5, 8.5, 0.95, true], [26.8, 12.5, 1.05, false], [34.0, 16.0, 1.0, false], [27.0, 20.5, 0.95, true],
 		[33.5, 24.5, 1.0, false], [27.2, 31.0, 1.05, true], [35.5, 36.0, 1.0, false], [-15.0, 31.0, 1.0, true],
@@ -1211,54 +1385,13 @@ func _build_landscaping() -> void:
 	for b in bushes:
 		_make_bush_cluster(float(b[0]), float(b[1]), float(b[2]), bool(b[3]))
 	# Rochers APK
-	var rocks := [[-23.9, 0.3, 1.0], [-30.5, 7.8, 0.9], [-24.3, 15.6, 1.05], [-31.0, 27.2, 0.95], [-26.0, 34.6, 1.0], [26.6, 0.5, 0.95], [33.0, 9.0, 1.0], [26.4, 17.3, 0.9], [34.6, 29.0, 1.05], [27.6, 36.8, 1.0], [12.8, 30.8, 0.9], [-12.4, 31.4, 0.95]]
+	var rocks := [[-38.0, 22.5, 0.9], [-24.3, 15.6, 1.05], [-31.0, 27.2, 0.95], [-26.0, 34.6, 1.0], [26.6, 0.5, 0.95], [33.0, 9.0, 1.0], [26.4, 17.3, 0.9], [34.6, 29.0, 1.05], [27.6, 36.8, 1.0], [12.8, 30.8, 0.9], [-12.4, 31.4, 0.95]]
 	for i in rocks.size():
 		var r: Array = rocks[i]
 		_make_rock_spots(float(r[0]), float(r[1]), float(r[2]), i)
 	# Massifs de fleurs sauvages
-	for fp in [[-24.2, 4.8, 1.8, 2.6], [-24.0, 21.0, 1.6, 2.2], [26.9, 4.2, 1.6, 2.4], [27.0, 18.6, 1.8, 2.6], [-9.0, 30.1, 2.4, 1.2], [17.0, 30.2, 2.6, 1.2]]:
+	for fp in [[-24.0, 21.0, 1.6, 2.2], [26.9, 4.2, 1.6, 2.4], [27.0, 18.6, 1.8, 2.6], [-9.0, 30.1, 2.4, 1.2], [17.0, 30.2, 2.6, 1.2]]:
 		_make_flower_patch(float(fp[0]), float(fp[1]), float(fp[2]), float(fp[3]))
-
-func _build_alley() -> void:
-	## Allée piétonne dallée entre les deux colonnes de parcelles (x ≈ 8,5).
-	PropFactory.box(exterior_root, Vector3(2.9, 0.09, 34.6), Vector3(8.5, -0.005, 11.45), Color(0.48, 0.52, 0.58))
-	for r in 25:
-		for c in 2:
-			var tz := -5.4 + float(r) * 1.38
-			var tx := 7.86 + float(c) * 1.28
-			var shade := 0.70 + 0.03 * float((r * 2 + c * 3) % 3)
-			PropFactory.box(exterior_root, Vector3(1.22, 0.014, 1.32), Vector3(tx, 0.045, tz), Color(shade, shade + 0.02, shade + 0.05))
-	for bx in [7.12, 9.88]:
-		PropFactory.box(exterior_root, Vector3(0.12, 0.09, 34.6), Vector3(bx, 0.0, 11.45), Color(0.36, 0.40, 0.46))
-	# Bacs plantés et arbres arrondis le long de l'allée
-	var planters := [[9.32, 1.2, 0.84, 0], [7.68, 7.4, 0.98, 1], [9.32, 13.6, 0.80, 0], [7.68, 19.8, 0.94, 0], [9.32, 25.9, 0.82, 1]]
-	for pl in planters:
-		var px: float = pl[0]
-		var pz: float = pl[1]
-		var ps: float = pl[2]
-		var pv: int = pl[3]
-		PropFactory.box(exterior_root, Vector3(0.72, 0.34, 0.72), Vector3(px, 0.21, pz), Color(0.56, 0.59, 0.63))
-		PropFactory.box(exterior_root, Vector3(0.80, 0.06, 0.80), Vector3(px, 0.40, pz), Color(0.70, 0.73, 0.76))
-		PropFactory.box(exterior_root, Vector3(0.58, 0.04, 0.58), Vector3(px, 0.425, pz), Color(0.23, 0.17, 0.12))
-		_make_rounded_tree(Vector3(px, 0.44, pz), ps * 0.82, pv + 2)
-		for j in 3:
-			var fa := float(j) * 2.1 + ps * 5.0
-			PropFactory.sphere(exterior_root, 0.26, Vector3(px + cos(fa) * 0.27, 0.53, pz + sin(fa) * 0.27), Color(0.28, 0.62, 0.33), Vector3(1.0, 0.7, 1.0))
-			PropFactory.sphere(exterior_root, 0.055, Vector3(px + cos(fa) * 0.30, 0.70, pz + sin(fa) * 0.30), [Color(1.0, 0.86, 0.35), Color(0.98, 0.56, 0.68), Color(0.96, 0.96, 0.92)][j % 3])
-	# Bancs et lampadaires de parc
-	_make_bench(Vector3(7.44, 0.04, 4.35), -90.0)
-	_make_bench(Vector3(9.56, 0.04, 16.7), 90.0)
-	_make_park_lamp(Vector3(7.72, 0.04, -2.6), 2.9)
-	_make_park_lamp(Vector3(7.72, 0.04, 10.5), 3.0)
-	_make_park_lamp(Vector3(9.28, 0.04, 22.6), 3.0)
-	# Jardinières fleuries à l'entrée de l'allée
-	for ez in [-4.9, 28.1]:
-		for ex in [7.42, 9.58]:
-			PropFactory.box(exterior_root, Vector3(0.55, 0.36, 0.55), Vector3(ex, 0.22, ez), Color(0.58, 0.61, 0.65))
-			PropFactory.box(exterior_root, Vector3(0.62, 0.06, 0.62), Vector3(ex, 0.42, ez), Color(0.72, 0.75, 0.78))
-			for j in 2:
-				PropFactory.sphere(exterior_root, 0.22, Vector3(ex + (float(j) - 0.5) * 0.2, 0.48, ez), Color(0.27, 0.62, 0.33), Vector3(1.0, 0.8, 1.0))
-				PropFactory.sphere(exterior_root, 0.05, Vector3(ex + (float(j) - 0.5) * 0.2, 0.66, ez - 0.05), [Color(0.98, 0.56, 0.68), Color(1.0, 0.86, 0.35)][j])
 
 func _build_skyline() -> void:
 	## Front bâti au nord : immeubles et tours Kenney (City Kit Commercial) à l'échelle,
@@ -1438,21 +1571,28 @@ func _sync_rooms(force: bool = false) -> void:
 		rooms_root.add_child(node)
 		room_nodes[room.id] = node
 
-func _build_locked_room_building(root: Node3D, room_id: String) -> float:
-	## Remplace la dalle plate d'une pièce verrouillée par un ou plusieurs bâtiments Kenney
-	## (City Kit Commercial / Suburban). Renvoie la hauteur du toit (0 si aucun modèle chargé).
-	var top := 0.0
-	var placed := 0
-	for entry in KN.room_building_layout(room_id):
-		var model := KN.fitted(str(entry[0]), str(entry[1]), float(entry[2]), float(entry[3]), float(entry[4]), float(entry[5]))
-		if model == null:
-			continue
-		model.position = Vector3(float(entry[6]), 0.11, float(entry[7]))
-		root.add_child(model)
-		var msize: Vector3 = model.get_meta("model_size", Vector3(0.0, 3.0, 0.0))
-		top = maxf(top, 0.11 + msize.y)
-		placed += 1
-	return top if placed > 0 else 0.0
+func _build_locked_room_shell(root: Node3D, accent: Color) -> float:
+	## Repli procédural de room_locked.sculta : coque de chantier ouverte dans l'emprise
+	## stricte 14 × 8 (plinthe, dalle brute, joints en croix, murs bas, bandeau d'accent).
+	## Renvoie la hauteur totale mesurée par aabb (plinthe -0,10 incluse : 1,739 m), comme
+	## SC.aabb_size(room_locked) dans le chemin Sculta (cadenas et libellé à la même hauteur).
+	var wall_dark := Color(0.16, 0.18, 0.22)
+	var base_col := Color(0.36, 0.39, 0.44)
+	var wall_col := Color(0.42, 0.45, 0.50)
+	PropFactory.box(root, Vector3(13.9, 0.10, 7.9), Vector3(0, -0.05, 0), wall_dark)
+	PropFactory.box(root, Vector3(13.9, 0.103, 7.9), Vector3(0, 0.0515, 0), base_col)
+	PropFactory.box(root, Vector3(0.06, 0.004, 7.46), Vector3(0, 0.105, 0), wall_dark)
+	for sx in [-3.365, 3.365]:
+		PropFactory.box(root, Vector3(6.67, 0.004, 0.06), Vector3(sx, 0.105, 0), wall_dark)
+	PropFactory.box(root, Vector3(14.0, 1.536, 0.20), Vector3(0, 0.871, 3.90), wall_col)
+	PropFactory.box(root, Vector3(13.6, 0.22, 0.07), Vector3(0, 0.213, 3.765), wall_dark)
+	PropFactory.box(root, Vector3(14.0, 0.18, 0.12), Vector3(0, 1.549, 3.74), accent)
+	for sx in [-6.90, 6.90]:
+		PropFactory.box(root, Vector3(0.20, 0.72, 7.60), Vector3(sx, 0.463, 0), wall_col)
+	PropFactory.box(root, Vector3(14.0, 0.24, 0.20), Vector3(0, 0.223, -3.90), wall_col)
+	for sx in [-6.88, 6.88]:
+		PropFactory.box(root, Vector3(0.24, 0.10, 7.60), Vector3(sx, 0.873, 0), accent)
+	return 1.739
 
 func _build_room_node(room: Dictionary) -> Node3D:
 	var root := Node3D.new()
@@ -1464,25 +1604,18 @@ func _build_room_node(room: Dictionary) -> Node3D:
 	if not unlocked:
 		var room_top := 0.0
 		var room_id := str(room.id)
+		var sc_locked: Node3D = null if exterior else SC.raw("room_locked")
 		if exterior:
 			room_top = _build_lot_slab(root, room_id, accent, false)
+		elif sc_locked != null:
+			# Batiment verrouille modulaire (Sculta) : bandeau d'accent recolore par la palette de la piece.
+			root.add_child(sc_locked)
+			SC.apply_palette(sc_locked, {"accent": {"color": accent, "roughness": 0.5}})
+			_add_construction_clutter(root, str(room.id))
+			room_top = SC.aabb_size(sc_locked).y
 		else:
-			PropFactory.box(root, Vector3(13.7, 0.10, 7.7), Vector3(0, 0.04, 0), Color(0.24, 0.27, 0.32))
-			PropFactory.box(root, Vector3(12.9, 0.05, 6.9), Vector3(0, 0.10, 0), Color(0.35, 0.38, 0.42))
-			for i in 3:
-				PropFactory.box(root, Vector3(3.4, 0.012, 2.1), Vector3(-3.6 + float(i) * 3.5, 0.122, -1.6 + float((i * 2) % 3) * 1.7), Color(0.32, 0.35, 0.39) if i % 2 == 0 else Color(0.39, 0.42, 0.46))
-			room_top = _build_locked_room_building(root, room_id)
-			var has_building := room_top > 0.0
-			if has_building:
-				_add_construction_clutter(root, room_id)
-			else:
-				for sx in [-6.75, 6.75]:
-					for sz in [-3.75, 3.75]:
-						PropFactory.box(root, Vector3(0.15, 1.05, 0.15), Vector3(sx, 0.525, sz), accent.darkened(0.35))
-			for edge in [[Vector3(13.7, 0.06, 0.15), Vector3(0, 0.115, -3.75)], [Vector3(13.7, 0.06, 0.15), Vector3(0, 0.115, 3.75)], [Vector3(0.15, 0.06, 7.7), Vector3(-6.75, 0.115, 0)], [Vector3(0.15, 0.06, 7.7), Vector3(6.75, 0.115, 0)]]:
-				PropFactory.box(root, edge[0], edge[1], accent.darkened(0.28))
-			if not has_building:
-				room_top = 0.90
+			room_top = _build_locked_room_shell(root, accent)
+			_add_construction_clutter(root, room_id)
 		# Cadenas doré et libellé compact sur deux lignes (moins de texte flottant).
 		var tall := room_top > 2.6
 		var lock := Node3D.new()
@@ -1510,45 +1643,64 @@ func _build_room_node(room: Dictionary) -> Node3D:
 	if exterior:
 		_build_lot_slab(root, str(room.id), accent, true)
 		return root
-	# Sol intérieur : dalle + carrelage en damier discret et joints sombres
+	# Coque de piece Sculta (sol damier, bordures d'accent, murs bas, bandeau d'accent) recolorée.
 	var floor_col: Color = room.floor
-	PropFactory.box(root, Vector3(13.9, 0.112, 7.9), Vector3(0, 0.054, 0), floor_col.darkened(0.10))
-	var cols_n := 8
-	var rows_n := 4
-	for ix in cols_n:
-		for iz in rows_n:
-			var tx := -6.95 + (float(ix) + 0.5) * (13.9 / float(cols_n))
-			var tz := -3.95 + (float(iz) + 0.5) * (7.9 / float(rows_n))
-			var tc := floor_col.lightened(0.15) if (ix + iz) % 2 == 0 else floor_col.lightened(0.05)
-			PropFactory.box(root, Vector3(13.9 / float(cols_n) - 0.06, 0.016, 7.9 / float(rows_n) - 0.06), Vector3(tx, 0.111, tz), tc, Vector3.ZERO, PropFactory.mat(tc, 0.0, 0.48))
-	# Bordure d'accent
-	for edge in [[Vector3(13.95, 0.055, 0.18), Vector3(0, 0.115, -3.88)], [Vector3(13.95, 0.055, 0.18), Vector3(0, 0.115, 3.88)], [Vector3(0.18, 0.055, 7.9), Vector3(-6.9, 0.115, 0)], [Vector3(0.18, 0.055, 7.9), Vector3(6.9, 0.115, 0)]]:
-		PropFactory.box(root, edge[0], edge[1], accent.darkened(0.10))
-	# Murs bas de pièce + plinthes et liseré lumineux
 	var wall_col := Color(0.34, 0.40, 0.47).lerp(floor_col.lightened(0.2), 0.20)
-	PropFactory.box(root, Vector3(14.1, 1.55, 0.20), Vector3(0, 0.86, 3.92), wall_col)
-	PropFactory.box(root, Vector3(14.2, 0.22, 0.26), Vector3(0, 0.24, 3.90), wall_col.darkened(0.22))
-	PropFactory.box(root, Vector3(14.15, 0.18, 0.24), Vector3(0, 1.64, 3.90), accent.darkened(0.05))
-	PropFactory.box(root, Vector3(13.9, 0.035, 0.06), Vector3(0, 1.555, 3.795), Color.WHITE, Vector3.ZERO, PropFactory.mat(accent.lightened(0.25), 0.55, 0.4))
-	PropFactory.box(root, Vector3(0.20, 0.72, 8.1), Vector3(-6.98, 0.47, 0), wall_col.darkened(0.08))
-	PropFactory.box(root, Vector3(0.20, 0.72, 8.1), Vector3(6.98, 0.47, 0), wall_col.darkened(0.08))
-	PropFactory.box(root, Vector3(0.24, 0.10, 8.15), Vector3(-6.98, 0.86, 0), accent.darkened(0.15))
-	PropFactory.box(root, Vector3(0.24, 0.10, 8.15), Vector3(6.98, 0.86, 0), accent.darkened(0.15))
-	PropFactory.box(root, Vector3(13.95, 0.24, 0.20), Vector3(0, 0.23, -3.92), wall_col.lightened(0.04))
+	var shell := SC.raw("room_shell")
+	if shell != null:
+		root.add_child(shell)
+		SC.apply_palette(shell, {
+			"floor_base": floor_col.darkened(0.55),
+			"floor_a": {"color": floor_col.lightened(0.15), "metallic": 0.0, "roughness": 0.48},
+			"floor_b": {"color": floor_col.lightened(0.05), "metallic": 0.0, "roughness": 0.48},
+			"accent": {"color": accent.darkened(0.10), "roughness": 0.5},
+			"accent_band": {"color": accent.darkened(0.05), "roughness": 0.5},
+			"wall": {"color": wall_col, "roughness": 0.8},
+			"wall_dark": {"color": wall_col.darkened(0.30), "roughness": 0.8},
+		})
+	else:
+		# Repli procédural identique à room_shell.sculta : emprise stricte 14 × 8, plinthe,
+		# dalle, damier 8 × 4, bordures d'accent, murs bas, plinthe murale et bandeau.
+		var shell_wall_dark := wall_col.darkened(0.30)
+		PropFactory.box(root, Vector3(13.9, 0.10, 7.9), Vector3(0, -0.05, 0), shell_wall_dark)
+		PropFactory.box(root, Vector3(13.9, 0.103, 7.9), Vector3(0, 0.0515, 0), floor_col.darkened(0.55))
+		var tile_a_mat := PropFactory.mat(floor_col.lightened(0.15), 0.0, 0.48)
+		var tile_b_mat := PropFactory.mat(floor_col.lightened(0.05), 0.0, 0.48)
+		for ix in 8:
+			for iz in 4:
+				var tx := -5.95 + float(ix) * 1.70
+				var tz := -2.85 + float(iz) * 1.90
+				var is_a := (ix + iz) % 2 == 0
+				PropFactory.box(root, Vector3(1.56, 0.016, 1.76), Vector3(tx, 0.111, tz), Color.WHITE, Vector3.ZERO, tile_a_mat if is_a else tile_b_mat)
+		for sx in [-6.765, 6.765]:
+			PropFactory.box(root, Vector3(0.07, 0.020, 7.46), Vector3(sx, 0.113, 0), accent.darkened(0.10))
+		PropFactory.box(root, Vector3(13.46, 0.020, 0.07), Vector3(0, 0.113, -3.765), accent.darkened(0.10))
+		PropFactory.box(root, Vector3(14.0, 1.536, 0.20), Vector3(0, 0.871, 3.90), wall_col)
+		PropFactory.box(root, Vector3(13.6, 0.22, 0.07), Vector3(0, 0.213, 3.765), shell_wall_dark)
+		PropFactory.box(root, Vector3(14.0, 0.18, 0.12), Vector3(0, 1.549, 3.74), accent.darkened(0.05))
+		for sx in [-6.90, 6.90]:
+			PropFactory.box(root, Vector3(0.20, 0.72, 7.60), Vector3(sx, 0.463, 0), wall_col)
+		PropFactory.box(root, Vector3(14.0, 0.24, 0.20), Vector3(0, 0.223, -3.90), wall_col)
+		for sx in [-6.88, 6.88]:
+			PropFactory.box(root, Vector3(0.24, 0.10, 7.60), Vector3(sx, 0.873, 0), accent.darkened(0.05))
 	# Plaque de pièce vissée sur le mur nord (texte fixe, style enseigne).
+	# Même pose que sur la coque Sculta : sous le bandeau d'accent, mur à z = 3,80.
 	var room_name := str(room.name).to_upper()
 	var plaque_w := clampf(room_name.length() * 0.17 + 0.75, 2.1, 5.4)
-	PropFactory.box(root, Vector3(plaque_w + 0.16, 0.62, 0.07), Vector3(0, 1.24, 3.80), COL_TRIM.darkened(0.06))
-	PropFactory.box(root, Vector3(plaque_w, 0.48, 0.08), Vector3(0, 1.24, 3.78), COL_NAVY)
-	PropFactory.box(root, Vector3(plaque_w, 0.06, 0.09), Vector3(0, 1.03, 3.77), accent.lightened(0.15))
-	var plaque_label := PropFactory.label(root, room_name, Vector3(0, 1.26, 3.735), Color(0.95, 0.98, 1.0), 0.0046, 44, false, false, "RoomPlaque")
+	var plaque_y := 1.05
+	PropFactory.box(root, Vector3(plaque_w + 0.16, 0.62, 0.06), Vector3(0, plaque_y, 3.79), COL_TRIM.darkened(0.06))
+	PropFactory.box(root, Vector3(plaque_w, 0.48, 0.06), Vector3(0, plaque_y, 3.73), COL_NAVY)
+	PropFactory.box(root, Vector3(plaque_w, 0.06, 0.01), Vector3(0, plaque_y - 0.21, 3.695), accent.lightened(0.15))
+	var plaque_label := PropFactory.label(root, room_name, Vector3(0, plaque_y + 0.02, 3.685), Color(0.95, 0.98, 1.0), 0.0046, 44, false, false, "RoomPlaque")
 	plaque_label.rotation_degrees.y = 180.0
 	plaque_label.outline_size = 4
 	# Cadres muraux APK de part et d'autre de la plaque
 	var art_models := ["P00_office_picture_02", "P08_maintenance_poster", "P07_visitroom_picture_06_lvl_04-05"]
 	var art_pick := absi(str(room.id).hash()) % art_models.size()
-	_place_apk_fit(root, str(art_models[art_pick]), 0.82, 0.09, 0.70, 180.0, Vector3(-4.95, 0.98, 3.79))
-	_place_apk_fit(root, str(art_models[(art_pick + 1) % art_models.size()]), 0.82, 0.09, 0.70, 180.0, Vector3(4.95, 0.98, 3.79))
+	var art_y := 0.95
+	var art_z := 3.75
+	_place_apk_fit(root, str(art_models[art_pick]), 0.82, 0.09, 0.70, 180.0, Vector3(-4.95, art_y, art_z))
+	_place_apk_fit(root, str(art_models[(art_pick + 1) % art_models.size()]), 0.82, 0.09, 0.70, 180.0, Vector3(4.95, art_y, art_z))
 	var l := OmniLight3D.new()
 	l.position = Vector3(0, 2.9, 0.2)
 	l.light_color = Color(1.0, 0.90, 0.76).lerp(accent.lightened(0.25), 0.25)
@@ -1606,41 +1758,51 @@ func _build_lot_slab(root: Node3D, room_id: String, accent: Color, unlocked: boo
 	## Renvoie la hauteur au-dessus de laquelle placer cadenas et libellé.
 	var is_parking := room_id.begins_with("parking")
 	var base_col := Color(0.23, 0.26, 0.31) if is_parking else Color(0.37, 0.39, 0.42)
-	PropFactory.box(root, Vector3(13.9, 0.14, 7.9), Vector3(0, 0.035, 0), accent.darkened(0.35))
-	PropFactory.box(root, Vector3(13.3, 0.03, 7.3), Vector3(0, 0.095, 0), base_col)
-	for i in 3:
-		PropFactory.box(root, Vector3(3.2, 0.006, 2.0), Vector3(-3.8 + float(i) * 3.7, 0.113, -1.7 + float((i * 2) % 3) * 1.8), base_col.lightened(0.035 if i % 2 == 0 else -0.03))
+	var sc_lot := SC.raw("lot_parking" if is_parking else "lot_delivery")
+	if sc_lot != null:
+		# Parcelle generee avec Sculta : bordure recolorée par l'accent de la piece.
+		root.add_child(sc_lot)
+		SC.apply_palette(sc_lot, {"accent": {"color": accent, "roughness": 0.7}})
+	else:
+		PropFactory.box(root, Vector3(13.9, 0.14, 7.9), Vector3(0, 0.035, 0), accent.darkened(0.35))
+		PropFactory.box(root, Vector3(13.3, 0.03, 7.3), Vector3(0, 0.095, 0), base_col)
+		for i in 3:
+			PropFactory.box(root, Vector3(3.2, 0.006, 2.0), Vector3(-3.8 + float(i) * 3.7, 0.113, -1.7 + float((i * 2) % 3) * 1.8), base_col.lightened(0.035 if i % 2 == 0 else -0.03))
 	if is_parking:
-		# Quatre places en bataille ; entrée au sud (côté rue)
-		for i in 5:
-			PropFactory.box(root, Vector3(0.10, 0.014, 5.9), Vector3(-5.1 + float(i) * 2.55, 0.116, 0.12), Color(0.88, 0.90, 0.93))
-		PropFactory.box(root, Vector3(10.2, 0.014, 0.10), Vector3(0, 0.116, 3.05), Color(0.88, 0.90, 0.93))
+		# Repli sans GLB : trois places ouvertes à l'est, bande jaune hachurée à l'ouest.
+		if sc_lot == null:
+			for i in 4:
+				PropFactory.box(root, Vector3(5.75, 0.010, 0.10), Vector3(-3.575, 0.116, [-3.7, -1.225, 1.225, 3.7][i]), Color(0.88, 0.90, 0.93))
+			PropFactory.box(root, Vector3(0.10, 0.010, 7.50), Vector3(-0.70, 0.116, 0.0), Color(0.88, 0.90, 0.93))
+			PropFactory.box(root, Vector3(0.45, 0.016, 7.3), Vector3(-6.42, 0.116, 0.0), Color(0.98, 0.74, 0.24))
+			for i in 9:
+				PropFactory.box(root, Vector3(0.55, 0.012, 0.18), Vector3(-6.42, 0.130, 3.4 - float(i) * 0.85), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0))
+		_make_lot_planter(root, Vector3(-6.08, 0.11, 3.2), accent)
+		_make_lot_planter(root, Vector3(-6.08, 0.11, -3.2), accent)
+		_make_lot_sign(root, Vector3(6.35, 0.11, 3.3), "P", Color(0.12, 0.44, 0.82))
+		# Trois places ouvertes cote est (allee) : nez des vehicules vers l'ouest (yaw 180).
+		var kinds_locked: Array = ["van", "sedan"] if room_id == "parking_part_1" else ["ambulance", "taxi"]
+		var bays := [-2.45, 0.0, 2.45]
+		for i in kinds_locked.size():
+			_park_vehicle(root, str(kinds_locked[i]), Vector3(-3.6, 0.112, float(bays[i])), 180.0, 0.94)
+		if unlocked:
+			var extra := "suv" if room_id == "parking_part_1" else "luxury"
+			_park_vehicle(root, extra, Vector3(-3.6, 0.112, float(bays[2])), 180.0, 0.92)
+		return 1.92
+	# Zone de livraison : béton, marquage jaune, palette et fourgon
+	if sc_lot == null:
+		PropFactory.box(root, Vector3(4.6, 0.014, 0.12), Vector3(-3.4, 0.116, -1.55), Color(0.98, 0.76, 0.26))
+		PropFactory.box(root, Vector3(4.6, 0.014, 0.12), Vector3(-3.4, 0.116, 2.75), Color(0.98, 0.76, 0.26))
+		PropFactory.box(root, Vector3(0.12, 0.014, 4.3), Vector3(-5.7, 0.116, 0.6), Color(0.98, 0.76, 0.26))
 		PropFactory.box(root, Vector3(13.2, 0.022, 0.24), Vector3(0, 0.118, -3.42), Color(0.98, 0.74, 0.24))
 		for i in 9:
 			PropFactory.box(root, Vector3(0.60, 0.012, 0.25), Vector3(-5.8 + float(i) * 1.45, 0.134, -3.42), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0))
-		_make_lot_sign(root, Vector3(6.15, 0.11, -3.1), "P", Color(0.12, 0.44, 0.82))
-		_make_lot_planter(root, Vector3(-6.12, 0.11, 3.28), accent)
-		_make_lot_planter(root, Vector3(6.12, 0.11, 3.28), accent)
-		var kinds_locked: Array = ["van", "sedan"] if room_id == "parking_part_1" else ["ambulance", "taxi"]
-		var bays := [-3.82, 1.27, 3.82]
-		for i in kinds_locked.size():
-			_park_vehicle(root, str(kinds_locked[i]), Vector3(float(bays[i]), 0.112, 0.15), 90.0, 0.96)
-		if unlocked:
-			var extra := "suv" if room_id == "parking_part_1" else "luxury"
-			_park_vehicle(root, extra, Vector3(float(bays[2]), 0.112, 0.15), 90.0, 0.94)
-		return 1.92
-	# Zone de livraison : béton, marquage jaune, palette et fourgon
-	PropFactory.box(root, Vector3(4.6, 0.014, 0.12), Vector3(-3.4, 0.116, -1.55), Color(0.98, 0.76, 0.26))
-	PropFactory.box(root, Vector3(4.6, 0.014, 0.12), Vector3(-3.4, 0.116, 2.75), Color(0.98, 0.76, 0.26))
-	PropFactory.box(root, Vector3(0.12, 0.014, 4.3), Vector3(-5.7, 0.116, 0.6), Color(0.98, 0.76, 0.26))
-	PropFactory.box(root, Vector3(13.2, 0.022, 0.24), Vector3(0, 0.118, -3.42), Color(0.98, 0.74, 0.24))
-	for i in 9:
-		PropFactory.box(root, Vector3(0.60, 0.012, 0.25), Vector3(-5.8 + float(i) * 1.45, 0.134, -3.42), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0))
-	_park_vehicle(root, "delivery", Vector3(3.50, 0.112, 0.25), 90.0, 0.98)
-	_place_apk_fit(root, "P06_building_brick_pallet", 1.05, 0.95, 0.92, 0.0, Vector3(-4.55, 0.11, 1.75))
-	_place_apk_fit(root, "P00_building_cement_pallet_b", 1.05, 0.78, 0.70, 0.0, Vector3(-3.15, 0.11, 2.1))
+	# Camion gare le long du cote ouest (nez au nord), dechargement vers l'aire jaune a l'est.
+	_park_vehicle(root, "delivery", Vector3(-4.35, 0.112, 0.3), -90.0, 0.96)
+	_place_apk_fit(root, "P06_building_brick_pallet", 1.05, 0.95, 0.92, 0.0, Vector3(2.55, 0.11, 2.05))
+	_place_apk_fit(root, "P00_building_cement_pallet_b", 1.05, 0.78, 0.70, 0.0, Vector3(2.45, 0.11, 0.75))
 	for ci in 3:
-		var cz: Array = [[-4.85, -1.35, 0.90, 6.0], [-4.05, -1.6, 0.74, -12.0], [-4.6, -0.78, 0.64, 24.0]][ci]
+		var cz: Array = [[2.95, -0.85, 0.88, 6.0], [2.05, -1.6, 0.72, -12.0], [3.05, -2.05, 0.62, 24.0]][ci]
 		var box := KN.fitted("furniture", "cardboardBoxClosed" if ci != 1 else "cardboardBoxOpen", float(cz[2]), float(cz[2]), float(cz[2]), float(cz[3]))
 		if box != null:
 			box.position = Vector3(float(cz[0]), 0.11, float(cz[1]))
@@ -1650,12 +1812,12 @@ func _build_lot_slab(root: Node3D, room_id: String, accent: Color, unlocked: boo
 			crate.position = Vector3(float(cz[0]), 0.11, float(cz[1]))
 			crate.rotation_degrees.y = float(cz[3])
 			root.add_child(crate)
-	_make_cone(root, Vector3(-1.75, 0.11, -3.0))
-	_make_cone(root, Vector3(-0.6, 0.11, 2.95))
+	_make_cone(root, Vector3(1.25, 0.11, 3.15))
+	_make_cone(root, Vector3(1.25, 0.11, -2.55))
 	if unlocked:
-		_place_apk_fit(root, "P00_building_cement_pallet_b", 0.95, 0.72, 0.64, 90.0, Vector3(-5.15, 0.11, 0.05))
-		_make_cone(root, Vector3(-1.2, 0.11, -2.7))
-		_make_lot_planter(root, Vector3(-6.18, 0.11, 3.3), accent)
+		_place_apk_fit(root, "P00_building_cement_pallet_b", 0.95, 0.72, 0.64, 90.0, Vector3(2.6, 0.11, 3.1))
+		_make_cone(root, Vector3(1.2, 0.11, 1.6))
+		_make_lot_planter(root, Vector3(-6.15, 0.11, 3.25), accent)
 	return 1.92
 
 func _add_construction_clutter(root: Node3D, room_id: String) -> void:
@@ -1700,6 +1862,7 @@ func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color
 	## placé dans les coins pour ne pas gêner le mobilier acheté ni les établis.
 	match room_id:
 		"reception":
+			# Accueil : espace interieur integre au complexe, sans entree vitree sur le parvis.
 			var p := _make_potted_plant(Color(0.25, 0.63, 0.35), 0.95, 0)
 			p.position = Vector3(-6.05, 0.12, 3.12)
 			root.add_child(p)
@@ -1710,19 +1873,19 @@ func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color
 			_make_room_rug(root, Vector3(0, 0, -1.3), 4.8, 2.1, accent.darkened(0.52), accent.lightened(0.12))
 		"office":
 			var p := _make_potted_plant(Color(0.26, 0.64, 0.36), 0.88, 1)
-			p.position = Vector3(-6.05, 0.12, -3.02)
+			p.position = Vector3(-6.15, 0.12, 1.6)
 			root.add_child(p)
-			_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(-5.55, 0.12, 3.45))
+			_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(-5.55, 0.12, 3.50))
 			_place_kenney_fit(root, "furniture", "lampRoundFloor", 0.42, 0.42, 1.72, 0.0, Vector3(5.95, 0.12, 3.10))
-			_place_kenney_fit(root, "furniture", "trashcan", 0.42, 0.44, 0.72, 0.0, Vector3(6.05, 0.12, -3.15))
+			_place_kenney_fit(root, "furniture", "trashcan", 0.42, 0.44, 0.72, 0.0, Vector3(6.2, 0.12, 2.2))
 			_make_room_rug(root, Vector3(0, 0, 0.45), 3.8, 2.5, accent.darkened(0.55), accent.lightened(0.12))
 		"break_room":
 			var p := _make_potted_plant(Color(0.27, 0.65, 0.37), 0.86, 2)
-			p.position = Vector3(-6.05, 0.12, -3.02)
+			p.position = Vector3(-6.1, 0.12, 3.0)
 			root.add_child(p)
 			_place_kenney_fit(root, "furniture", "kitchenFridgeLarge", 1.0, 0.85, 2.05, 180.0, Vector3(6.05, 0.12, 3.18))
 			_place_kenney_fit(root, "furniture", "kitchenCabinetDrawer", 0.86, 0.82, 0.92, 180.0, Vector3(4.98, 0.12, 3.30))
-			_make_room_rug(root, Vector3(-1.2, 0, -0.5), 3.4, 2.4, accent.darkened(0.58), accent.lightened(0.14))
+			_make_room_rug(root, Vector3(-0.3, 0, 1.0), 3.4, 2.4, accent.darkened(0.58), accent.lightened(0.14))
 		"showroom":
 			var p1 := _make_potted_plant(Color(0.25, 0.66, 0.38), 0.95, 0)
 			p1.position = Vector3(-6.05, 0.12, 3.10)
@@ -1738,8 +1901,8 @@ func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color
 			var p := _make_potted_plant(Color(0.24, 0.62, 0.36), 0.90, 1)
 			p.position = Vector3(-6.05, 0.12, 3.12)
 			root.add_child(p)
-			_place_kenney_fit(root, "furniture", "lampSquareFloor", 0.40, 0.40, 1.72, 0.0, Vector3(-6.05, 0.12, -3.05))
-			_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(6.05, 0.12, -3.40))
+			_place_kenney_fit(root, "furniture", "lampSquareFloor", 0.40, 0.40, 1.72, 0.0, Vector3(-6.15, 0.12, 0.4))
+			_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(6.25, 0.12, 3.35))
 		"premium_lab":
 			var p := _make_potted_plant(Color(0.30, 0.58, 0.48), 0.92, 2)
 			p.position = Vector3(6.05, 0.12, 3.12)
@@ -1749,11 +1912,11 @@ func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color
 			_make_room_rug(root, Vector3(0.2, 0, 0.6), 3.2, 2.2, accent.darkened(0.58), accent.lightened(0.16))
 		"storage":
 			var p := _make_potted_plant(Color(0.26, 0.60, 0.34), 0.84, 0)
-			p.position = Vector3(-6.05, 0.12, 3.12)
+			p.position = Vector3(-6.15, 0.12, 3.12)
 			root.add_child(p)
-			_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.92, 0.86, 0.88, 8.0, Vector3(-5.35, 0.12, 3.30))
-			_place_kenney_fit(root, "furniture", "cardboardBoxOpen", 0.72, 0.66, 0.62, -16.0, Vector3(-5.38, 0.12, 2.42))
-			_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.66, 0.62, 0.62, 30.0, Vector3(-4.65, 0.12, 3.34))
+			_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.92, 0.86, 0.88, 8.0, Vector3(-6.3, 0.12, 2.3))
+			_place_kenney_fit(root, "furniture", "cardboardBoxOpen", 0.72, 0.66, 0.62, -16.0, Vector3(-6.28, 0.12, 1.45))
+			_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.66, 0.62, 0.62, 30.0, Vector3(-6.3, 0.12, 0.65))
 
 func _create_shop_counter(sc: Vector3, color: Color) -> Node3D:
 	## Comptoir d'accueil sur mesure : caisson laqué à panneaux, plan bois, cloche et bandeau lumineux.
@@ -1841,6 +2004,13 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Item_" + id
 	match type:
+		"bench":
+			# Etabli premium genere avec Sculta (sculpta/premium_bench.sculta), laque recolorée.
+			var premium := SC.fitted("premium_bench", 0.0, 0.0, 1.83, 180.0)
+			if premium != null:
+				SC.apply_palette(premium, {"bench_lacquer": color.darkened(0.35), "bench_mat": color.darkened(0.62)})
+				root.add_child(premium)
+				return root
 		"shelf":
 			if id == "storage_shelves":
 				var rack := APK.boxed_model("P01_warehouse_shelving", 1.55 * clampf(sc.x, 1.0, 1.15), 0.55, 1.78, 180.0)

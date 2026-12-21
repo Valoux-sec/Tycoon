@@ -1,0 +1,11 @@
+# PLANTE EN POT (prop dynamique, pose au sol, 0,48 x 0,48 x 1,64 m).
+# Palette recolorable cote Godot : pot (ceramique), leaf (feuillage), trunk, soil.
+pot = cyl(0.20, 0.44, segs=14, at=(0, 0, 0.22)) | mat("pot", color=(0.80, 0.84, 0.88), roughness=0.45)
+rim = cyl(0.24, 0.06, segs=14, at=(0, 0, 0.47)) | mat("pot_rim", color=(0.62, 0.66, 0.70), roughness=0.45)
+soil = cyl(0.17, 0.02, segs=14, at=(0, 0, 0.51)) | mat("soil", color=(0.23, 0.17, 0.12), roughness=0.9)
+trunk = cyl(0.035, 0.36, segs=8, at=(0, 0, 0.70)) | mat("trunk", color=(0.38, 0.27, 0.17), roughness=0.8)
+foliage = [
+  sphere(0.34, segs=12, rings=8, at=(0, 0, 1.22)),
+  sphere(0.24, segs=10, rings=6, at=(0.16, 0.05, 1.42)),
+  sphere(0.22, segs=10, rings=6, at=(-0.17, -0.04, 1.36)),
+] | mat("leaf", color=(0.24, 0.62, 0.34), roughness=0.75)

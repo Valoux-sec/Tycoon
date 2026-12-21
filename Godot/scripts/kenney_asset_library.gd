@@ -67,22 +67,6 @@ const VEHICLES := {
 	"ambulance": ["ambulance", 1.92],
 }
 
-## Bâtiments Kenney des pièces encore verrouillées (remplacent la dalle de chantier).
-## Entrée : [pack, modèle, largeur max, profondeur max, hauteur max, lacet °, x, z].
-const ROOM_LAYOUTS := {
-	"default": [["commercial", "building-f", 9.2, 6.4, 5.0, 0.0, 0.0, 0.0]],
-	"reception": [["commercial", "building-j", 10.4, 6.6, 5.0, 0.0, 0.0, 0.2]],
-	"office": [["commercial", "building-i", 9.2, 6.4, 5.4, 0.0, 0.0, 0.0]],
-	"break_room": [["suburban", "building-type-e", 9.6, 6.2, 5.2, 0.0, 0.0, 0.2]],
-	"storage": [
-		["commercial", "building-b", 5.4, 5.2, 4.4, 0.0, -3.3, 0.3],
-		["commercial", "building-c", 5.4, 5.2, 4.2, 0.0, 3.1, -0.2],
-	],
-	"laboratory": [["commercial", "building-n", 9.6, 6.6, 6.0, 0.0, 0.0, 0.0]],
-	"premium_lab": [["commercial", "building-l", 8.2, 6.4, 6.8, 0.0, -0.6, 0.0]],
-	"showroom": [["commercial", "building-k", 10.6, 6.6, 5.4, 0.0, 0.0, 0.0]],
-}
-
 static var _scene_cache: Dictionary = {}
 static var _palette_cache: Dictionary = {}
 static var _missing: Dictionary = {}
@@ -285,8 +269,3 @@ static func _collect_wheels(wrapper: Node3D) -> Array:
 		for child in node.get_children():
 			stack.append(child)
 	return out
-
-static func room_building_layout(room_id: String) -> Array:
-	if ROOM_LAYOUTS.has(room_id):
-		return ROOM_LAYOUTS[room_id] as Array
-	return ROOM_LAYOUTS["default"] as Array

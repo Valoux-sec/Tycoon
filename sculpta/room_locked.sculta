@@ -1,0 +1,26 @@
+# EMPLACEMENT VERROUILLE (coque de chantier ouverte, locale a la piece, 14 x 8 m, jointe aux voisines).
+# Meme emprise et memes murs bas que room_shell : dalle brute, murs beton, bandeau d'accent.
+# Palette recolorable cote Godot : wall_dark, base, wall, accent. Le cadenas, le libelle et
+# le mobilier de chantier sont ajoutes par shop_world.gd.
+def gb(sx, sz, h, gx, gz, z0) = box(sx, sz, h, at=(gx, -gz, z0 + h * 0.5))
+
+plinth = gb(13.9, 7.9, 0.10, 0, 0, -0.10) | mat("wall_dark", color=(0.16, 0.18, 0.22), roughness=0.8)
+base = gb(13.9, 7.9, 0.103, 0, 0, 0.0) | mat("base", color=(0.36, 0.39, 0.44), roughness=0.85)
+
+# Joints de dalle : croix affleurante (futur cloisonnement de la piece).
+joints = [
+  gb(0.06, 7.46, 0.004, 0.0, 0.0, 0.103),
+  gb(6.67, 0.06, 0.004, 3.365, 0.0, 0.103), gb(6.67, 0.06, 0.004, -3.365, 0.0, 0.103),
+] | mat("wall_dark", color=(0.16, 0.18, 0.22), roughness=0.8)
+
+# Murs bas alignes sur room_shell : mur nord haut, cotes, muret sud.
+back_wall = gb(14.0, 0.20, 1.536, 0, 3.90, 0.103) | mat("wall", color=(0.42, 0.45, 0.50), roughness=0.8)
+baseboard = gb(13.6, 0.07, 0.22, 0, 3.765, 0.103) | mat("wall_dark", color=(0.16, 0.18, 0.22), roughness=0.8)
+accent_band = gb(14.0, 0.12, 0.18, 0, 3.74, 1.459) | mat("accent", color=(0.25, 0.70, 0.90), roughness=0.5)
+side_walls = [
+  gb(0.20, 7.60, 0.72, 6.90, 0.0, 0.103), gb(0.20, 7.60, 0.72, -6.90, 0.0, 0.103),
+  gb(14.0, 0.20, 0.24, 0, -3.90, 0.103),
+] | mat("wall", color=(0.42, 0.45, 0.50), roughness=0.8)
+side_caps = [
+  gb(0.24, 7.60, 0.10, 6.88, 0.0, 0.823), gb(0.24, 7.60, 0.10, -6.88, 0.0, 0.823),
+] | mat("accent", color=(0.25, 0.70, 0.90), roughness=0.5)

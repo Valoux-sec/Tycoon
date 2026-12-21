@@ -51,6 +51,7 @@ func _run() -> void:
 	_test_audit_regressions()
 	_test_tycoon_meta()
 	await _test_world_and_hud()
+	await _test_sculpta_fallback()
 	_clean_saves()
 	var real_save_after := FileAccess.get_file_as_string(real_save) if FileAccess.file_exists(real_save) else ""
 	check(real_save_after == real_save_before, "vraie sauvegarde du joueur inchangée (savegame.json)")
@@ -88,6 +89,7 @@ func _test_pure_simulation() -> void:
 	g4.start_fresh(false)
 	g4.add_full_money()
 	g4.add_full_reputation()
+	g4.upgrade_shop()
 	g4.upgrade_shop()
 	g4.unlock_room("storage")
 	g4.purchase_workbench()
@@ -230,6 +232,10 @@ func _test_progression_and_actions() -> void:
 	check(not g.unlock_room("storage"), "Réserve verrouillée avant amélioration de la boutique")
 	check(g.upgrade_shop(), "amélioration boutique → Petit Atelier")
 	check(g.shop_level_index == 1, "niveau de boutique = 1")
+	check(not g.unlock_room("storage"), "Réserve verrouillée au niveau Petit Atelier")
+	check(g.unlock_room("reception"), "l'Accueil est la première pièce à débloquer")
+	check(g.unlocked_rooms.has("reception"), "Accueil débloqué")
+	check(g.upgrade_shop(), "amélioration boutique → Atelier Moderne")
 	check(g.unlock_room("storage"), "déblocage de la Réserve")
 	check(g.unlocked_rooms.has("storage"), "Réserve débloquée")
 	check(g.purchase_room_item("storage"), "achat de la première installation de la Réserve")
@@ -572,6 +578,25 @@ func _test_world_and_hud() -> void:
 				ch.animate(0.05, false, false, true)
 			if float(ch.apk_pose_mat.get_shader_parameter("hip_left")) < 0.8:
 				styles_ok = false
+			# Les pièces de bras doivent porter leur masque UV2 (rotation en bloc, pas de déchirure).
+			if float(ch.apk_pose_mat.get_shader_parameter("uv2_mask")) < 0.5:
+				styles_ok = false
+			var arm_mesh_ok := false
+			for mi in ch.apk_model.find_children("*", "MeshInstance3D", true, false):
+				var arm_mesh := (mi as MeshInstance3D).mesh
+				if arm_mesh == null or arm_mesh.get_surface_count() == 0:
+					continue
+				var arm_uv2 = arm_mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+				if arm_uv2 == null:
+					continue
+				var arm_verts := 0
+				for uv in (arm_uv2 as PackedVector2Array):
+					if uv.x > 0.5 or uv.y > 0.5:
+						arm_verts += 1
+				if arm_verts >= 20:
+					arm_mesh_ok = true
+			if not arm_mesh_ok:
+				styles_ok = false
 			ch.animate(0.016, false, false, false)
 			var glb := ch.apk_model.get_child(0) as Node3D
 			if glb == null:
@@ -581,7 +606,42 @@ func _test_world_and_hud() -> void:
 				if forward.z > -0.9:
 					styles_ok = false
 		ch.free()
-	check(styles_ok, "personnages complets pour chaque style (gérant, technicien H/F, caissier, client, piéton)")
+	# Masque UV2 des pièces de bras sur les 29 modèles GLB de rôle : au moins 20 sommets
+	# par bras, autant à droite qu'à gauche, et des sommets de buste hors masque.
+	var arm_models := {}
+	for role_key in ApkAssetLibrary.CHARACTERS.keys():
+		for model_name in ApkAssetLibrary.CHARACTERS[role_key]:
+			arm_models[str(model_name)] = true
+	for model_name in arm_models.keys():
+		var mw := ApkAssetLibrary.fitted_model(str(model_name), 0.0, 0.0, 1.8, 180.0)
+		if mw == null:
+			styles_ok = false
+			continue
+		var arm_ok := false
+		for mi in mw.find_children("*", "MeshInstance3D", true, false):
+			var src_mesh := (mi as MeshInstance3D).mesh
+			var weighted := ApkAssetLibrary.arm_weighted_mesh(src_mesh)
+			if weighted == null or weighted.get_surface_count() == 0:
+				continue
+			var mask = weighted.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+			if mask == null:
+				continue
+			var right_n := 0
+			var left_n := 0
+			var body_n := 0
+			for uv in (mask as PackedVector2Array):
+				if uv.x > 0.5:
+					right_n += 1
+				elif uv.y > 0.5:
+					left_n += 1
+				else:
+					body_n += 1
+			if right_n >= 20 and left_n >= 20 and right_n == left_n and body_n >= 20:
+				arm_ok = true
+		if not arm_ok:
+			styles_ok = false
+		mw.free()
+	check(styles_ok, "personnages complets pour chaque style (gérant, technicien H/F, caissier, client, piéton) et masque de bras UV2 des 29 modèles")
 	var lab_ok := true
 	for bid in ["bench_7", "bench_8", "bench_9", "bench_10", "bench_11", "bench_12"]:
 		var sd: Dictionary = g.slot_def(bid)
@@ -594,6 +654,38 @@ func _test_world_and_hud() -> void:
 		if a.pos.distance_to(b.pos) < 2.25:
 			lab_ok = false
 	check(lab_ok, "établis 7 à 12 dans leur pièce et espacés (Laboratoire, Salle premium)")
+	var plan_ok := true
+	var interior_cells := {}
+	var exterior_cells := {}
+	for room in g.c.rooms:
+		var rp: Vector2 = room.pos
+		var ix := roundi(rp.x / 14.0)
+		var iz := roundi(rp.y / 8.0)
+		if absf(rp.x - float(ix) * 14.0) > 0.001 or absf(rp.y - float(iz) * 8.0) > 0.001:
+			plan_ok = false
+		var cell := Vector2i(ix, iz)
+		if bool(room.exterior):
+			if exterior_cells.has(cell) or ix >= 0:
+				plan_ok = false
+			exterior_cells[cell] = true
+		else:
+			if interior_cells.has(cell) or (ix != 0 and ix != 1) or iz < 0 or iz > 3:
+				plan_ok = false
+			interior_cells[cell] = true
+	for ix in 2:
+		for iz in 4:
+			if not interior_cells.has(Vector2i(ix, iz)):
+				plan_ok = false
+	if exterior_cells.size() != 3 or not exterior_cells.has(Vector2i(-2, 0)) or not exterior_cells.has(Vector2i(-1, 0)) or not exterior_cells.has(Vector2i(-1, 1)):
+		plan_ok = false
+	check(plan_ok, "plan du complexe : 8 pièces intérieures jointives en 2×4 et 3 parcelles collées au flanc ouest (trame 14 × 8)")
+	var slots_ok := true
+	for bi in range(1, 13):
+		var bd: Dictionary = g.slot_def("bench_%d" % bi)
+		var brd: Dictionary = g.room_def(str(bd.gating_room))
+		if absf(bd.pos.x - float(brd.pos.x)) > 6.2 or absf(bd.pos.y - float(brd.pos.y)) > 3.3:
+			slots_ok = false
+	check(slots_ok, "établis 1 à 12 dans leur pièce (trame du complexe)")
 	var furn_ok := true
 	var item_sizes := {"table": Vector2(1.1, 0.72), "monitor": Vector2(1.0, 0.62), "machine": Vector2(0.85, 0.6), "bench": Vector2(1.2, 0.65), "plant": Vector2(0.84, 0.84)}
 	for rid in ["laboratory", "premium_lab"]:
@@ -728,6 +820,7 @@ func _test_world_and_hud() -> void:
 	g.add_full_money()
 	g.add_full_reputation()
 	g.upgrade_shop()
+	g.upgrade_shop()
 	await process_frame
 	hud.open_room("storage")
 	await process_frame
@@ -751,7 +844,8 @@ func _test_world_and_hud() -> void:
 	await process_frame
 	check(world.bench_visuals.size() == 2 and world.bench_visuals.has("bench_2"), "2e établi construit dans le monde")
 	var b2 = world.bench_visuals.get("bench_2")
-	check(b2 != null and absf(b2.position.x - 20.5) < 0.05 and absf(b2.position.z - 0.8) < 0.05, "établi 2 placé dans la Réserve (20.5, 0.8)")
+	var storage_pos: Vector2 = g.room_def("storage").pos
+	check(b2 != null and absf(b2.position.x - (storage_pos.x + 1.4)) < 0.05 and absf(b2.position.z - (storage_pos.y + 0.6)) < 0.05, "établi 2 placé dans la Réserve (local 1.4, 0.6)")
 	check(b2 != null and absf(b2.position.y - 0.11) < 0.01, "établi 2 posé sur le sol de la Réserve (y = 0,11)")
 	check(world.workers.size() == 3, "3 personnages employés dans le monde (2 techniciens + 1 caissier)")
 	hud._set_menu_open(false)
@@ -970,3 +1064,113 @@ func _test_world_and_hud() -> void:
 	world.queue_free()
 	g.queue_free()
 	await process_frame
+
+func _room_mesh_aabb(room_root: Node3D) -> AABB:
+	var out := AABB()
+	var has := false
+	var stack: Array = []
+	for ch in room_root.get_children():
+		if str(ch.name) == "LockIcon":
+			continue
+		stack.append(ch)
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+			var mi := node as MeshInstance3D
+			var xf := Transform3D.IDENTITY
+			var cur: Node = mi
+			while cur != room_root and cur != null:
+				if cur is Node3D:
+					xf = (cur as Node3D).transform * xf
+				cur = cur.get_parent()
+			var box: AABB = xf * mi.get_aabb()
+			if has:
+				out = out.merge(box)
+			else:
+				out = box
+				has = true
+		for c in node.get_children():
+			stack.append(c)
+	return out
+
+func _test_sculpta_fallback() -> void:
+	print("[5] Repli procédural sans GLB Sculta")
+	var saved_missing: Dictionary = SculptaAssetLibrary._missing.duplicate()
+	var saved_cache: Dictionary = SculptaAssetLibrary._scene_cache.duplicate()
+	var glb_names: Array = []
+	var sculpta_dir := DirAccess.open("res://assets/sculpta")
+	if sculpta_dir != null:
+		for file_name in sculpta_dir.get_files():
+			if str(file_name).ends_with(".glb"):
+				glb_names.append(str(file_name).get_basename())
+	for model_name in glb_names:
+		SculptaAssetLibrary._missing[model_name] = true
+		SculptaAssetLibrary._scene_cache[model_name] = null
+	var g := TycoonGame.new()
+	g.name = "FallbackGame"
+	root.add_child(g)
+	g.setup(778)
+	g.start_fresh(false)
+	var world := ShopWorld.new()
+	world.name = "FallbackWorld"
+	root.add_child(world)
+	world.setup(g)
+	await process_frame
+	var markers_ok := glb_names.size() >= 17
+	var marker_specs := {
+		"SocleRow0": [Vector3(-21.05, -0.055, 0.1), Vector3(28.1, 0.09, 8.0)],
+		"SoclePark2": [Vector3(-14.05, -0.055, 8.1), Vector3(14.1, 0.09, 8.0)],
+		"SocleEast": [Vector3(7.05, -0.055, 12.1), Vector3(28.1, 0.09, 32.0)],
+		"FallbackForecourt": [Vector3(1.2, -0.028, -4.95), Vector3(16.2, 0.144, 1.8)],
+		"FallbackAccueilApron": [Vector3(15.15, -0.028, -4.95), Vector3(11.7, 0.144, 1.8)],
+		"FallbackApronFill": [Vector3(14.15, -0.028, -3.975), Vector3(13.7, 0.144, 0.15)],
+		"FallbackRamp": [Vector3(-21.05, -0.0275, -4.875), Vector3(28.3, 0.145, 1.95)],
+	}
+	for marker in marker_specs.keys():
+		var node := world.exterior_root.get_node_or_null(str(marker)) as MeshInstance3D
+		var spec: Array = marker_specs[marker]
+		if node == null or node.mesh == null:
+			markers_ok = false
+			continue
+		var sz: Vector3 = node.mesh.get_aabb().size
+		if node.position.distance_to(spec[0] as Vector3) > 0.01 or sz.distance_to(spec[1] as Vector3) > 0.01:
+			markers_ok = false
+	check(markers_ok, "repli : socle continu (3 blocs), parvis Accueil et rampe uniques, dimensions et contacts exacts")
+	# Coques verrouillées et parcelles : emprise 14 × 8 jointive, murs bas (pas de bâtiment Kenney).
+	var locked_ok := true
+	for room in g.c.rooms:
+		if str(room.id) == "main_workshop":
+			continue
+		var room_root: Node3D = world.room_nodes.get(room.id)
+		if room_root == null:
+			locked_ok = false
+			continue
+		var bb := _room_mesh_aabb(room_root)
+		if bb.size.x > 14.05 or bb.size.z > 8.05:
+			locked_ok = false
+		if not bool(room.exterior) and bb.size.y > 2.0:
+			locked_ok = false
+	check(locked_ok, "repli : 10 coques verrouillées et parcelles jointives dans 14 × 8 m, sans bâtiment décalé")
+	# Pièces débloquées : coque procédurale identique à room_shell, emprise stricte 14 × 8.
+	for room in g.c.rooms:
+		if str(room.id) != "main_workshop" and not bool(room.exterior):
+			g.unlocked_rooms[str(room.id)] = true
+	world._sync_rooms(true)
+	await process_frame
+	var unlocked_ok := true
+	for room in g.c.rooms:
+		if str(room.id) == "main_workshop" or bool(room.exterior):
+			continue
+		var room_root: Node3D = world.room_nodes.get(room.id)
+		if room_root == null:
+			unlocked_ok = false
+			continue
+		var bb := _room_mesh_aabb(room_root)
+		if bb.size.x > 14.05 or bb.size.z > 8.05 or absf(bb.position.x + 7.0) > 0.05 or absf(bb.position.z + 4.0) > 0.05:
+			unlocked_ok = false
+	check(unlocked_ok, "repli : 8 coques débloquées strictement dans 14 × 8 m (jointives, sans liseré)")
+	world.queue_free()
+	g.queue_free()
+	await process_frame
+	SculptaAssetLibrary._missing = saved_missing
+	SculptaAssetLibrary._scene_cache = saved_cache

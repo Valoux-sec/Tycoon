@@ -1,0 +1,113 @@
+# MAP — Mobilier urbain (calque statique, coordonnees du monde).
+# Reverbères (11, poles pres de la bordure, bras au-dessus de la chaussee), bancs (5), corbeilles (5),
+# bornes d'incendie (2, pres de la bordure), boite aux lettres (hors axe de l'entree), abribus vitre,
+# panneau BUS et bacs a fleurs passent en Sculta. Les labels BUS / POSTE / lignes
+# et les sources lumineuses restent geres par shop_world.gd.
+def gb(sx, sz, h, gx, gz, z0) = box(sx, sz, h, at=(gx, -gz, z0 + h * 0.5))
+
+# ── Reverbères ──
+def lamp(x, yc, gd) = [
+  cyl(0.24, 0.16, segs=12, at=(x, yc, 0.123)),
+  cyl(0.16, 0.34, segs=12, at=(x, yc, 0.373)),
+  cyl(0.075, 3.47, segs=10, at=(x, yc, 2.278)),
+  box(0.075, 0.075, 0.62) | rot(-28 * gd, 0, 0) | move(x, yc - 0.24 * gd, 4.16),
+  box(0.075, 0.075, 0.58) | rot(-8 * gd, 0, 0) | move(x, yc - 0.72 * gd, 4.34),
+  box(0.40, 0.30, 0.10, at=(x, yc - 1.02 * gd, 4.30)),
+  box(0.46, 0.36, 0.05, at=(x, yc - 1.02 * gd, 4.36)),
+]
+lamps = lamp(-27.0, 8.75, -1.0) + lamp(-15.0, 8.75, -1.0) + lamp(-6.5, 8.75, -1.0) + lamp(3.0, 8.75, -1.0) + lamp(12.6, 8.75, -1.0) + lamp(26.0, 8.75, -1.0) + lamp(32.5, 8.75, -1.0) + lamp(-21.5, 16.05, 1.0) + lamp(4.0, 16.05, 1.0) + lamp(19.5, 16.05, 1.0) + lamp(33.5, 16.05, 1.0) | mat("street_metal", color=(0.15, 0.18, 0.23), metallic=0.5, roughness=0.42)
+
+lamp_lens = box(0.30, 0.21, 0.03, at=[(-27.0, 9.77, 4.235), (-15.0, 9.77, 4.235), (-6.5, 9.77, 4.235), (3.0, 9.77, 4.235), (12.6, 9.77, 4.235), (26.0, 9.77, 4.235), (32.5, 9.77, 4.235), (-21.5, 15.03, 4.235), (4.0, 15.03, 4.235), (19.5, 15.03, 4.235), (33.5, 15.03, 4.235)]) | mat("lamp_glass", color=(1.0, 0.90, 0.68), emissive=(1.0, 0.86, 0.58), emissive_strength=1.4, roughness=0.35)
+
+# ── Bancs (geometrie locale : assise vers +Y sculta, dossier vers -Y) ──
+_bw = [
+  box(1.85, 0.115, 0.055, at=(0, 0.20, 0.46)), box(1.85, 0.115, 0.055, at=(0, 0.075, 0.46)),
+  box(1.85, 0.115, 0.055, at=(0, -0.05, 0.46)), box(1.85, 0.115, 0.055, at=(0, -0.175, 0.46)),
+  box(1.85, 0.05, 0.115) | rot(-10, 0, 0) | move(0, -0.29, 0.64),
+  box(1.85, 0.05, 0.115) | rot(-10, 0, 0) | move(0, -0.29, 0.785),
+  box(1.85, 0.05, 0.115) | rot(-10, 0, 0) | move(0, -0.29, 0.93),
+]
+_bi = [
+  box(0.07, 0.07, 0.405, at=(0.78, 0.223, 0.203)), box(0.07, 0.07, 0.405, at=(0.78, -0.223, 0.203)),
+  box(0.07, 0.07, 0.405, at=(-0.78, 0.223, 0.203)), box(0.07, 0.07, 0.405, at=(-0.78, -0.223, 0.203)),
+  box(0.08, 0.58, 0.05, at=(0.78, -0.02, 0.675)), box(0.08, 0.58, 0.05, at=(-0.78, -0.02, 0.675)),
+  box(0.07, 0.07, 0.50) | rot(-10, 0, 0) | move(0.78, -0.355, 0.68),
+  box(0.07, 0.07, 0.50) | rot(-10, 0, 0) | move(-0.78, -0.355, 0.68),
+]
+bench1_wood = _bw | rot(0, 0, 0) | move(-17.4, 6.5, 0.043) | mat("bench_wood", color=(0.62, 0.40, 0.22), roughness=0.6)
+bench1_iron = _bi | rot(0, 0, 0) | move(-17.4, 6.5, 0.043) | mat("bench_iron", color=(0.16, 0.19, 0.24), metallic=0.45, roughness=0.45)
+bench2_wood = _bw | rot(0, 0, 0) | move(-3.9, 6.5, 0.043) | mat("bench_wood", color=(0.62, 0.40, 0.22), roughness=0.6)
+bench2_iron = _bi | rot(0, 0, 0) | move(-3.9, 6.5, 0.043) | mat("bench_iron", color=(0.16, 0.19, 0.24), metallic=0.45, roughness=0.45)
+bench3_wood = _bw | rot(0, 0, 0) | move(24.1, 6.5, 0.043) | mat("bench_wood", color=(0.62, 0.40, 0.22), roughness=0.6)
+bench3_iron = _bi | rot(0, 0, 0) | move(24.1, 6.5, 0.043) | mat("bench_iron", color=(0.16, 0.19, 0.24), metallic=0.45, roughness=0.45)
+bench4_wood = _bw | rot(0, 0, -90) | move(7.44, -4.35, 0.052) | mat("bench_wood", color=(0.62, 0.40, 0.22), roughness=0.6)
+bench4_iron = _bi | rot(0, 0, -90) | move(7.44, -4.35, 0.052) | mat("bench_iron", color=(0.16, 0.19, 0.24), metallic=0.45, roughness=0.45)
+bench5_wood = _bw | rot(0, 0, 90) | move(9.56, -16.7, 0.052) | mat("bench_wood", color=(0.62, 0.40, 0.22), roughness=0.6)
+bench5_iron = _bi | rot(0, 0, 90) | move(9.56, -16.7, 0.052) | mat("bench_iron", color=(0.16, 0.19, 0.24), metallic=0.45, roughness=0.45)
+
+# ── Corbeilles (5) ──
+_bins = [(-16.1, -6.46), (-2.0, -6.46), (15.85, -6.46), (-24.0, -16.56), (10.25, -16.56)]
+bin_body = [
+  cyl(0.22, 0.08, segs=12, z0=0.043, at=[(x, -gz, 0.0) for (x, gz) in _bins]),
+  cyl(0.18, 0.54, segs=12, z0=0.123, at=[(x, -gz, 0.0) for (x, gz) in _bins]),
+  cyl(0.21, 0.06, segs=12, z0=0.663, at=[(x, -gz, 0.0) for (x, gz) in _bins]),
+] | mat("bin_body", color=(0.16, 0.36, 0.42), roughness=0.55)
+bin_top = cyl(0.155, 0.02, segs=12, z0=0.723, at=[(x, -gz, 0.0) for (x, gz) in _bins]) | mat("bin_top", color=(0.06, 0.07, 0.09), roughness=0.6)
+bin_plate = box(0.20, 0.026, 0.14, at=[(x, -gz + 0.193, 0.37) for (x, gz) in _bins]) | mat("bin_plate", color=(0.90, 0.92, 0.94), roughness=0.5)
+bin_mark = box(0.12, 0.008, 0.05, at=[(x, -gz + 0.206, 0.37) for (x, gz) in _bins]) | mat("bin_mark", color=(0.20, 0.62, 0.42), roughness=0.5)
+
+# ── Bornes d'incendie (2, trottoir nord, pres de la bordure) ──
+_hyd = [(-13.2, 8.62), (28.7, 8.62)]
+hyd_body = [
+  cyl(0.18, 0.10, segs=10, z0=0.043, at=[(x, y, 0.0) for (x, y) in _hyd]),
+  cyl(0.125, 0.48, segs=10, z0=0.143, at=[(x, y, 0.0) for (x, y) in _hyd]),
+  sphere(0.125, segs=10, rings=6, at=[(x, y, 0.663) for (x, y) in _hyd]),
+  cyl(0.055, 0.10, segs=8, axis=x, at=[(-13.05, 8.62, 0.40), (-13.35, 8.62, 0.40), (28.85, 8.62, 0.40), (28.55, 8.62, 0.40)]),
+  cyl(0.06, 0.10, segs=8, axis=y, at=[(-13.2, 8.49, 0.38), (28.7, 8.49, 0.38)]),
+] | mat("hydrant_red", color=(0.82, 0.20, 0.18), roughness=0.45)
+hyd_cap = cyl(0.045, 0.07, segs=8, z0=0.788, at=[(x, y, 0.0) for (x, y) in _hyd]) | mat("hydrant_brass", color=(0.86, 0.76, 0.36), metallic=0.5, roughness=0.4)
+hyd_plate = box(0.26, 0.03, 0.05, at=[(x, y - 0.14, 0.22) for (x, y) in _hyd]) | mat("bin_plate", color=(0.90, 0.92, 0.94), roughness=0.5)
+
+# ── Boite aux lettres (-8.3, -6.12) : hors de l'axe de l'entree, cote ouest ──
+mailbox_post = gb(0.09, 0.09, 0.62, -8.3, -6.12, 0.043) | mat("bench_iron", color=(0.16, 0.19, 0.24), metallic=0.45, roughness=0.45)
+mailbox_body = [
+  gb(0.44, 0.36, 0.34, -8.3, -6.12, 0.663), gb(0.48, 0.40, 0.06, -8.3, -6.12, 1.003),
+] | mat("mailbox_blue", color=(0.16, 0.40, 0.72), roughness=0.45)
+mailbox_slot = gb(0.28, 0.02, 0.045, -8.3, -6.30, 0.82) | mat("bin_top", color=(0.06, 0.07, 0.09), roughness=0.6)
+
+# ── Abribus vitre (decale a l'ouest de l'entree de l'Accueil : centre 12.75, -6.88, base 0.043 ;
+#    les coordonnees ci-dessous sont celles d'origine (centre 15.25), le groupe est decale de -2,5 m en x) ──
+bus_posts = [
+  gb(0.09, 0.09, 2.455, 13.89, -6.36, 0.043), gb(0.09, 0.09, 2.455, 16.61, -6.36, 0.043),
+  gb(0.09, 0.09, 2.455, 13.89, -7.34, 0.043), gb(0.09, 0.09, 2.455, 16.61, -7.34, 0.043),
+] | mat("bus_metal", color=(0.18, 0.22, 0.28), metallic=0.45, roughness=0.42) | move(-2.5, 0, 0)
+bus_roof = [
+  gb(3.04, 1.34, 0.09, 15.25, -6.85, 2.498), gb(3.10, 0.06, 0.10, 15.25, -7.55, 2.588),
+] | mat("bus_roof", color=(0.86, 0.45, 0.22), roughness=0.55) | move(-2.5, 0, 0)
+bus_skylight = gb(1.10, 0.90, 0.05, 14.55, -6.88, 2.590) | mat("bus_glass", color=(0.62, 0.82, 0.95), metallic=0.25, roughness=0.10) | move(-2.5, 0, 0)
+bus_glass = [
+  gb(2.66, 0.05, 1.40, 15.25, -6.36, 0.80),
+  gb(0.045, 0.85, 1.38, 13.89, -6.875, 0.80), gb(0.045, 0.85, 1.38, 16.61, -6.875, 0.80),
+] | mat("bus_glass", color=(0.62, 0.82, 0.95), metallic=0.25, roughness=0.10) | move(-2.5, 0, 0)
+bus_rails = [
+  gb(2.70, 0.08, 0.08, 15.25, -6.36, 0.72), gb(2.70, 0.08, 0.08, 15.25, -6.36, 2.20),
+  gb(0.07, 1.00, 0.07, 13.89, -6.84, 0.723), gb(0.07, 1.00, 0.07, 16.61, -6.84, 0.723),
+] | mat("bus_metal", color=(0.18, 0.22, 0.28), metallic=0.45, roughness=0.42) | move(-2.5, 0, 0)
+bus_bench_wood = [
+  gb(2.05, 0.11, 0.055, 15.25, -6.83, 0.4955), gb(2.05, 0.11, 0.055, 15.25, -6.95, 0.4955), gb(2.05, 0.11, 0.055, 15.25, -7.07, 0.4955),
+] | mat("bench_wood", color=(0.62, 0.40, 0.22), roughness=0.6) | move(-2.5, 0, 0)
+bus_bench_legs = [
+  gb(0.07, 0.07, 0.452, 14.45, -6.88, 0.043), gb(0.07, 0.07, 0.452, 14.45, -7.06, 0.043),
+  gb(0.07, 0.07, 0.452, 16.05, -6.88, 0.043), gb(0.07, 0.07, 0.452, 16.05, -7.06, 0.043),
+] | mat("bench_iron", color=(0.16, 0.19, 0.24), metallic=0.45, roughness=0.45) | move(-2.5, 0, 0)
+bus_plan = gb(0.86, 0.03, 1.02, 14.51, -6.40, 1.093) | mat("bus_plan", color=(0.94, 0.96, 0.98), roughness=0.5) | move(-2.5, 0, 0)
+bus_plan_header = gb(0.86, 0.03, 0.22, 14.51, -6.43, 1.863) | mat("bus_header", color=(0.12, 0.44, 0.82), roughness=0.5) | move(-2.5, 0, 0)
+bus_plan_lines = box(0.62, 0.02, 0.035, at=[(14.51, 6.425, 1.62 - i * 0.10) for i in range(5)]) | mat("bus_line", color=(0.52, 0.58, 0.66), roughness=0.6) | move(-2.5, 0, 0)
+bus_ad = gb(0.62, 0.04, 0.92, 16.01, -6.405, 1.093) | mat("bus_ad", color=(0.96, 0.72, 0.30), roughness=0.55) | move(-2.5, 0, 0)
+bus_ad_poster = gb(0.52, 0.03, 0.30, 16.01, -6.44, 1.62) | mat("bus_poster", color=(0.24, 0.46, 0.72), roughness=0.5) | move(-2.5, 0, 0)
+bus_ad_disc = cyl(0.18, 0.03, segs=16) | rot(90, 0, 0) | move(16.01, 6.44, 1.30) | mat("bus_disc", color=(0.88, 0.36, 0.30), roughness=0.5) | move(-2.5, 0, 0)
+
+# ── Panneau d'arret BUS (15.15, -6.42 : coordonnees ci-dessous pour 17.25, decalees de -2,1 m en x) ──
+bus_sign_pole = cyl(0.045, 2.55, segs=10, z0=0.043, at=(17.25, 6.42, 0.0)) | mat("bus_metal", color=(0.18, 0.22, 0.28), metallic=0.45, roughness=0.42) | move(-2.1, 0, 0)
+bus_sign_white = gb(0.56, 0.06, 0.56, 17.25, -6.495, 2.113) | mat("bus_plan", color=(0.94, 0.96, 0.98), roughness=0.5) | move(-2.1, 0, 0)
+bus_sign_blue = gb(0.48, 0.03, 0.48, 17.25, -6.54, 2.153) | mat("bus_header", color=(0.12, 0.44, 0.82), roughness=0.5) | move(-2.1, 0, 0)

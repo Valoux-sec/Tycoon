@@ -479,6 +479,13 @@ func _setup_apk_pose() -> void:
 	mat.set_shader_parameter("albedo_tex", base.albedo_texture)
 	# Hauteurs de pivots proportionnelles au maillage (les 29 GLB utilisés mesurent 1,67 à 1,85 m).
 	mat.set_shader_parameter("body_scale", mesh_inst.get_aabb().size.y / 1.70)
+	# Masque des pièces de bras dans UV2 : les bras tournent en bloc sans déchirer le buste.
+	var weighted := APK.arm_weighted_mesh(mesh_inst.mesh)
+	if weighted != null:
+		mesh_inst.mesh = weighted
+		mat.set_shader_parameter("uv2_mask", 1.0)
+	else:
+		mat.set_shader_parameter("uv2_mask", 0.0)
 	mesh_inst.material_override = mat
 	apk_pose_mat = mat
 	for key in POSE_KEYS:
@@ -788,12 +795,12 @@ func _animate_apk(delta: float, moving: bool, working: bool, seated: bool) -> vo
 		_pose_target["hip_right"] = -0.05
 		_pose_target["knee_left"] = 0.02
 		_pose_target["knee_right"] = 0.02
-		_pose_target["arm_left"] = 0.34 + 0.13 * tap
-		_pose_target["arm_right"] = 0.42 + 0.13 * tap_b
-		_pose_target["elbow_left"] = 0.98 + 0.30 * tap2
-		_pose_target["elbow_right"] = 0.88 + 0.30 * sin(wt * 2.0 + 2.4)
-		_pose_target["spread_left"] = 0.34 + 0.12 * tap_b
-		_pose_target["spread_right"] = 0.34 + 0.12 * tap
+		_pose_target["arm_left"] = 0.30 + 0.10 * tap
+		_pose_target["arm_right"] = 0.36 + 0.10 * tap_b
+		_pose_target["elbow_left"] = 0.92 + 0.26 * tap2
+		_pose_target["elbow_right"] = 0.84 + 0.26 * sin(wt * 2.0 + 2.4)
+		_pose_target["spread_left"] = 0.16 + 0.05 * tap_b
+		_pose_target["spread_right"] = 0.16 + 0.05 * tap
 		_pose_target["head_pitch"] = 0.22 + 0.04 * sin(wt * 0.5)
 		_pose_target["head_yaw"] = 0.06 * sin(wt * 0.5 + 0.4)
 		body_y = 0.012 + 0.012 * tap2

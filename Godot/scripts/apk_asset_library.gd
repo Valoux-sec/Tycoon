@@ -53,6 +53,7 @@ static var _icon_cache: Dictionary = {}
 static var _sprite_cache: Dictionary = {}
 static var _scene_cache: Dictionary = {}
 static var _missing: Dictionary = {}
+static var _arm_mesh_cache: Dictionary = {}
 
 static func _cached_texture(path: String, cache: Dictionary, max_side: int) -> Texture2D:
 	if cache.has(path):
@@ -169,6 +170,103 @@ static func fitted_model(model_name: String, max_w: float = 0.0, max_d: float = 
 	wrapper.set_meta("apk_source", model_name)
 	wrapper.set_meta("apk_height", bb.size.y)
 	return wrapper
+
+static func _uf_find(parent: Array, i: int) -> int:
+	while int(parent[i]) != i:
+		parent[i] = parent[int(parent[i])]
+		i = int(parent[i])
+	return i
+
+## Duplique le maillage d'un personnage GLB avec, dans UV2, le masque des pièces de bras
+## (x = bras côté +X, y = bras côté -X ; 1 = sommet du bras, 0 = corps). Les GLB low-poly
+## sont découpés en pièces séparées : une pièce est un bras si elle tient d'un seul côté,
+## reste dans la zone des bras et atteint le bord extérieur du bras (0,35 × échelle).
+## Le maillage est mis en cache : un seul calcul par modèle GLB.
+static func arm_weighted_mesh(mesh: Mesh) -> ArrayMesh:
+	var src := mesh as ArrayMesh
+	if src == null or src.get_surface_count() == 0:
+		return null
+	var key := src.get_instance_id()
+	if _arm_mesh_cache.has(key):
+		return (_arm_mesh_cache[key] as Array)[1] as ArrayMesh
+	var hs := src.get_aabb().size.y / 1.70
+	if hs < 0.05:
+		hs = 1.0
+	var out := ArrayMesh.new()
+	out.resource_name = src.resource_name
+	var any_arm := false
+	for s in src.get_surface_count():
+		var arrays: Array = src.surface_get_arrays(s)
+		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:
+			continue
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var count := verts.size()
+		if count == 0:
+			continue
+		var uv2 := PackedVector2Array()
+		uv2.resize(count)
+		var idx := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			idx = arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
+		# Composantes connexes : union-find des sommets reliés par les triangles.
+		var parent: Array = []
+		parent.resize(count)
+		for i in count:
+			parent[i] = i
+		var tri_count := idx.size() / 3 if not idx.is_empty() else count / 3
+		for t in tri_count:
+			var ia := idx[t * 3] if not idx.is_empty() else t * 3
+			var ib := idx[t * 3 + 1] if not idx.is_empty() else t * 3 + 1
+			var ic := idx[t * 3 + 2] if not idx.is_empty() else t * 3 + 2
+			var ra := _uf_find(parent, ia)
+			var rb := _uf_find(parent, ib)
+			if ra != rb:
+				parent[rb] = ra
+			var rc := _uf_find(parent, ic)
+			var ra2 := _uf_find(parent, ia)
+			if ra2 != rc:
+				parent[rc] = ra2
+		var groups := {}
+		for i in count:
+			var root := _uf_find(parent, i)
+			if not groups.has(root):
+				groups[root] = []
+			(groups[root] as Array).append(i)
+		for g in groups.values():
+			var members: Array = g as Array
+			var xmin := 1e9
+			var xmax := -1e9
+			var ymin := 1e9
+			var ymax := -1e9
+			for vi in members:
+				var p := verts[int(vi)]
+				xmin = minf(xmin, p.x)
+				xmax = maxf(xmax, p.x)
+				ymin = minf(ymin, p.y)
+				ymax = maxf(ymax, p.y)
+			var side := 0
+			if xmin > 0.17 * hs:
+				side = 1
+			elif xmax < -0.17 * hs:
+				side = -1
+			if side == 0:
+				continue
+			var axmax := maxf(absf(xmin), absf(xmax))
+			if ymax > 1.33 * hs or ymin < 0.45 * hs or axmax < 0.35 * hs:
+				continue
+			any_arm = true
+			var mask := Vector2(1.0, 0.0) if side > 0 else Vector2(0.0, 1.0)
+			for vi in members:
+				uv2[int(vi)] = mask
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mat := src.surface_get_material(s)
+		if mat != null:
+			out.surface_set_material(out.get_surface_count() - 1, mat)
+	var result: ArrayMesh = out if any_arm else null
+	# Le maillage source reste référencé : l'identifiant d'instance ne peut pas être réutilisé.
+	_arm_mesh_cache[key] = [src, result]
+	return result
 
 ## Variante de fitted_model à emprise imposée : le modèle est étiré indépendamment
 ## sur X, Y et Z pour occuper exactement target_w × target_d × target_h (mètres),

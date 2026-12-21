@@ -1,0 +1,39 @@
+# PARKING (parcelle exterieure locale 13,9 x 7,9 m, dessus a 0,112 m).
+# Trois places en bataille ouvertes cote est (+x local) sur l'allee de desserte :
+# dos des places a l'ouest (x local -6,4), nez des vehicules vers -x.
+# Palette recolorable cote Godot : accent (bordure), patch_a, patch_b. Les vehicules sont ajoutes par le jeu.
+def gb(sx, sz, h, gx, gz, z0) = box(sx, sz, h, at=(gx, -gz, z0 + h * 0.5))
+
+base = gb(13.9, 7.9, 0.182, 0, 0, -0.10) | mat("accent", color=(0.25, 0.70, 0.90), roughness=0.7)
+asphalt = gb(13.3, 7.3, 0.030, 0, 0, 0.082) | mat("asphalt", color=(0.23, 0.26, 0.31), roughness=0.9)
+
+# Bordures : ouest, nord et sud. Cote est ouvert sur l'allee.
+rims = [
+  gb(0.25, 7.3, 0.045, -6.775, 0, 0.082),
+  gb(13.3, 0.25, 0.045, 0, 3.775, 0.082), gb(13.3, 0.25, 0.045, 0, -3.775, 0.082),
+] | mat("accent", color=(0.25, 0.70, 0.90), roughness=0.7)
+
+patches_a = [
+  gb(3.2, 2.0, 0.004, -3.8, -1.7, 0.112), gb(3.2, 2.0, 0.004, 3.6, 1.9, 0.112),
+] | mat("patch_a", color=(0.25, 0.28, 0.333), roughness=0.9)
+patches_b = gb(3.2, 2.0, 0.004, 3.6, -1.3, 0.112) | mat("patch_b", color=(0.21, 0.24, 0.29), roughness=0.9)
+
+# Trois places perpendiculaires a l'allee : dos x = -6,4, nez x = -0,7, largeur 2,45 m.
+# Separateurs a z = -3,7 / -1,225 / +1,225 / +3,7 et ligne de nez a x = -0,7.
+stalls = [
+  gb(5.75, 0.10, 0.006, -3.575, -3.7, 0.112), gb(5.75, 0.10, 0.006, -3.575, -1.225, 0.112),
+  gb(5.75, 0.10, 0.006, -3.575, 1.225, 0.112), gb(5.75, 0.10, 0.006, -3.575, 3.7, 0.112),
+  gb(0.10, 7.50, 0.006, -0.70, 0, 0.112),
+] | mat("paint_white", color=(0.88, 0.90, 0.93), roughness=0.65)
+
+# Bande jaune surelevee + hachures noires le long du dos des places (cote ouest).
+yellow = gb(0.45, 7.3, 0.010, -6.42, 0, 0.112) | mat("marking_yellow", color=(0.98, 0.74, 0.24), roughness=0.65)
+hatch = [box(0.55, 0.18, 0.008) | rot(0, 0, 28) | move(-6.42, 3.4 - i * 0.85, 0.126) for i in range(9)] | mat("hatch_dark", color=(0.10, 0.11, 0.14), roughness=0.7)
+
+# Marquage "P" blanc peint sur l'allee d'acces (grille 4 x 5, cases de 0,20 m).
+p_mark = [
+  gb(0.20, 0.20, 0.006, 4.50, -1.70, 0.112), gb(0.20, 0.20, 0.006, 4.70, -1.70, 0.112), gb(0.20, 0.20, 0.006, 4.90, -1.70, 0.112),
+  gb(0.20, 0.20, 0.006, 4.50, -1.90, 0.112), gb(0.20, 0.20, 0.006, 5.10, -1.90, 0.112),
+  gb(0.20, 0.20, 0.006, 4.50, -2.10, 0.112), gb(0.20, 0.20, 0.006, 4.70, -2.10, 0.112), gb(0.20, 0.20, 0.006, 4.90, -2.10, 0.112),
+  gb(0.20, 0.20, 0.006, 4.50, -2.30, 0.112), gb(0.20, 0.20, 0.006, 4.50, -2.50, 0.112),
+] | mat("paint_white", color=(0.88, 0.90, 0.93), roughness=0.65)

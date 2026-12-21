@@ -1,0 +1,463 @@
+# MAP — Verdure et mobilier vegetal (calque statique, coordonnees du monde).
+# Arbres (feuillus et coniferes), haies, bosquets, rochers, massifs fleuris, fosses d'arbres,
+# bacs a fleurs du trottoir et du parvis (plus d'allee entre les modules du complexe).
+# Fichier genere par script puis evalue avec Sculta (WT=ok NM=0).
+
+# Fosses d'arbres du trottoir (terre + cadre metallique)
+pit_soil = box(1.08, 1.08, 0.014, at=[(-30, 6.42, 0.05), (-11, 6.42, 0.05), (10.6, 6.42, 0.05), (21.4, 6.42, 0.05), (35.5, 6.42, 0.05), (-27, 16.12, 0.05), (-15, 16.12, 0.05), (-1.5, 16.12, 0.05), (12, 16.12, 0.05), (24, 16.12, 0.05), (31, 16.12, 0.05)]) | mat("pit_soil", color=(0.24, 0.18, 0.13), roughness=0.92)
+pit_frame = [box(0.09, 1.11, 0.03, at=[(-29.4, 6.42, 0.058), (-30.6, 6.42, 0.058), (-10.4, 6.42, 0.058), (-11.6, 6.42, 0.058), (11.2, 6.42, 0.058), (10, 6.42, 0.058), (22, 6.42, 0.058), (20.8, 6.42, 0.058), (36.1, 6.42, 0.058), (34.9, 6.42, 0.058), (-26.4, 16.12, 0.058), (-27.6, 16.12, 0.058), (-14.4, 16.12, 0.058), (-15.6, 16.12, 0.058), (-0.9, 16.12, 0.058), (-2.1, 16.12, 0.058), (12.6, 16.12, 0.058), (11.4, 16.12, 0.058), (24.6, 16.12, 0.058), (23.4, 16.12, 0.058), (31.6, 16.12, 0.058), (30.4, 16.12, 0.058)]), box(1.29, 0.09, 0.03, at=[(-30, 7.02, 0.058), (-30, 5.82, 0.058), (-11, 7.02, 0.058), (-11, 5.82, 0.058), (10.6, 7.02, 0.058), (10.6, 5.82, 0.058), (21.4, 7.02, 0.058), (21.4, 5.82, 0.058), (35.5, 7.02, 0.058), (35.5, 5.82, 0.058), (-27, 16.72, 0.058), (-27, 15.52, 0.058), (-15, 16.72, 0.058), (-15, 15.52, 0.058), (-1.5, 16.72, 0.058), (-1.5, 15.52, 0.058), (12, 16.72, 0.058), (12, 15.52, 0.058), (24, 16.72, 0.058), (24, 15.52, 0.058), (31, 16.72, 0.058), (31, 15.52, 0.058)])] | mat("pit_frame", color=(0.46, 0.50, 0.56), roughness=0.6)
+
+# Troncs (regroupes par rayon/hauteur)
+trunks_0 = cyl(0.099, 0.88, segs=8, at=[(-25.6, -27.5, 0.34)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_1 = cyl(0.108, 0.937, segs=8, at=[(25.7, -1.6, 0.368)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_2 = cyl(0.111, 0.977, segs=8, at=[(-37.8, -16, 0.389), (-34, -35.5, 0.389)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_3 = cyl(0.114, 0.987, segs=8, at=[(25.6, 4.9, 0.394)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_4 = cyl(0.116, 1.026, segs=8, at=[(-33.5, -15, 0.413), (37, -31.5, 0.413), (-11, -36, 0.413)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_5 = cyl(0.119, 1.038, segs=8, at=[(31, 16.12, 0.576)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_6 = cyl(0.122, 1.063, segs=8, at=[(-1.5, 16.12, 0.589)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_7 = cyl(0.122, 1.075, segs=8, at=[(34, -2.5, 0.438), (35, -19, 0.438), (16.5, -38, 0.438)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_8 = cyl(0.125, 1.088, segs=8, at=[(-27, 16.12, 0.601), (24, 16.12, 0.601)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_9 = cyl(0.128, 1.114, segs=8, at=[(-15, 16.12, 0.614), (12, 16.12, 0.614)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_10 = cyl(0.131, 1.139, segs=8, at=[(35.5, 6.42, 0.627)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_11 = cyl(0.133, 1.173, segs=8, at=[(-9, -41.5, 0.486), (38, -44, 0.486)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_12 = cyl(0.14, 1.215, segs=8, at=[(21.4, 6.42, 0.664)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_13 = cyl(0.142, 1.235, segs=8, at=[(28.2, -6.5, 0.517), (28.4, -23, 0.517)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_14 = cyl(0.143, 1.24, segs=8, at=[(-11, 6.42, 0.677)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_15 = cyl(0.146, 1.266, segs=8, at=[(10.6, 6.42, 0.69)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_16 = cyl(0.149, 1.299, segs=8, at=[(-26.5, -18.5, 0.55), (-27, -38.5, 0.55), (30.5, -14.5, 0.55), (34.5, -39.5, 0.55), (10.5, -34.5, 0.55), (23, -34, 0.55)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_17 = cyl(0.153, 1.329, segs=8, at=[(-30, 6.42, 0.721)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_18 = cyl(0.157, 1.364, segs=8, at=[(29, 1.5, 0.582), (29.5, -35.5, 0.582)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_19 = cyl(0.164, 1.429, segs=8, at=[(-36.5, -26, 0.615), (-29, -32, 0.615), (-4.5, -33, 0.615), (-22, -41, 0.615)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_20 = cyl(0.172, 1.494, segs=8, at=[(-31.5, -23.5, 0.647), (36, -10.5, 0.647), (32.8, -27.5, 0.647), (-18, -32.5, 0.647), (2.5, -37.5, 0.647), (26, -42, 0.647)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+trunks_21 = cyl(0.187, 1.624, segs=8, at=[(5, -42, 0.712)]) | mat("trunk", color=(0.40, 0.27, 0.16), roughness=0.85)
+
+leaves_a = [
+  sphere(1.082, segs=6, rings=4, at=(-30, 6.42, 2.468)),
+  sphere(0.8, segs=6, rings=4, at=(-29.506, 6.349, 2.938)),
+  sphere(0.682, segs=6, rings=4, at=(-30.423, 6.538, 2.785)),
+  sphere(1.01, segs=6, rings=4, at=(-11, 6.42, 2.307)),
+  sphere(0.746, segs=6, rings=4, at=(-10.539, 6.354, 2.746)),
+  sphere(0.637, segs=6, rings=4, at=(-11.395, 6.53, 2.603)),
+  sphere(1.03, segs=6, rings=4, at=(10.6, 6.42, 2.353)),
+  sphere(0.762, segs=6, rings=4, at=(11.07, 6.353, 2.801)),
+  sphere(0.65, segs=6, rings=4, at=(10.197, 6.532, 2.655)),
+  sphere(0.989, segs=6, rings=4, at=(21.4, 6.42, 2.261)),
+  sphere(0.731, segs=6, rings=4, at=(21.852, 6.355, 2.691)),
+  sphere(0.624, segs=6, rings=4, at=(21.013, 6.528, 2.551)),
+  sphere(0.927, segs=6, rings=4, at=(35.5, 6.42, 2.123)),
+  sphere(0.685, segs=6, rings=4, at=(35.923, 6.36, 2.527)),
+  sphere(0.585, segs=6, rings=4, at=(35.137, 6.521, 2.396)),
+  sphere(0.886, segs=6, rings=4, at=(-27, 16.12, 2.032)),
+  sphere(0.655, segs=6, rings=4, at=(-26.595, 16.062, 2.417)),
+  sphere(0.559, segs=6, rings=4, at=(-27.347, 16.216, 2.292)),
+  sphere(0.907, segs=6, rings=4, at=(-15, 16.12, 2.077)),
+  sphere(0.67, segs=6, rings=4, at=(-14.586, 16.061, 2.472)),
+  sphere(0.572, segs=6, rings=4, at=(-15.355, 16.219, 2.344)),
+  sphere(0.866, segs=6, rings=4, at=(-1.5, 16.12, 1.986)),
+  sphere(0.64, segs=6, rings=4, at=(-1.105, 16.064, 2.362)),
+  sphere(0.546, segs=6, rings=4, at=(-1.839, 16.214, 2.24)),
+  sphere(0.907, segs=6, rings=4, at=(12, 16.12, 2.077)),
+  sphere(0.67, segs=6, rings=4, at=(12.414, 16.061, 2.472)),
+  sphere(0.572, segs=6, rings=4, at=(11.645, 16.219, 2.344)),
+  sphere(0.886, segs=6, rings=4, at=(24, 16.12, 2.032)),
+  sphere(0.655, segs=6, rings=4, at=(24.405, 16.062, 2.417)),
+  sphere(0.559, segs=6, rings=4, at=(23.653, 16.216, 2.292)),
+  sphere(0.845, segs=6, rings=4, at=(31, 16.12, 1.94)),
+  sphere(0.625, segs=6, rings=4, at=(31.386, 16.065, 2.307)),
+  sphere(0.533, segs=6, rings=4, at=(30.669, 16.212, 2.188)),
+  sphere(1.058, segs=6, rings=4, at=(-26.5, -18.5, 2.257)),
+  sphere(0.782, segs=6, rings=4, at=(-26.017, -18.569, 2.717)),
+  sphere(0.667, segs=6, rings=4, at=(-26.914, -18.385, 2.568)),
+  sphere(1.164, segs=6, rings=4, at=(-29, -32, 2.493)),
+  sphere(0.86, segs=6, rings=4, at=(-28.469, -32.076, 2.999)),
+  sphere(0.734, segs=6, rings=4, at=(-29.455, -31.873, 2.835)),
+  sphere(1.111, segs=6, rings=4, at=(29, 1.5, 2.375)),
+  sphere(0.821, segs=6, rings=4, at=(29.507, 1.428, 2.858)),
+  sphere(0.7, segs=6, rings=4, at=(28.565, 1.621, 2.701)),
+  sphere(1.217, segs=6, rings=4, at=(36, -10.5, 2.611)),
+  sphere(0.899, segs=6, rings=4, at=(36.555, -10.579, 3.14)),
+  sphere(0.767, segs=6, rings=4, at=(35.524, -10.368, 2.968)),
+  sphere(1.005, segs=6, rings=4, at=(28.4, -23, 2.14)),
+  sphere(0.743, segs=6, rings=4, at=(28.859, -23.066, 2.577)),
+  sphere(0.634, segs=6, rings=4, at=(28.007, -22.891, 2.435)),
+  sphere(1.111, segs=6, rings=4, at=(29.5, -35.5, 2.375)),
+  sphere(0.821, segs=6, rings=4, at=(30.007, -35.572, 2.858)),
+  sphere(0.7, segs=6, rings=4, at=(29.065, -35.379, 2.701)),
+  sphere(1.058, segs=6, rings=4, at=(10.5, -34.5, 2.257)),
+  sphere(0.782, segs=6, rings=4, at=(10.983, -34.569, 2.717)),
+  sphere(0.667, segs=6, rings=4, at=(10.086, -34.385, 2.568)),
+  sphere(1.323, segs=6, rings=4, at=(5, -42, 2.847)),
+  sphere(0.978, segs=6, rings=4, at=(5.604, -42.086, 3.422)),
+  sphere(0.834, segs=6, rings=4, at=(4.482, -41.856, 3.235)),
+  sphere(1.164, segs=6, rings=4, at=(-22, -41, 2.493)),
+  sphere(0.86, segs=6, rings=4, at=(-21.469, -41.076, 2.999)),
+  sphere(0.734, segs=6, rings=4, at=(-22.455, -40.873, 2.835)),
+] | mat("leaf_a", color=(0.26, 0.60, 0.33), roughness=0.78)
+
+leaves_b = [
+  sphere(1.164, segs=6, rings=4, at=(-36.5, -26, 2.493)),
+  sphere(0.86, segs=6, rings=4, at=(-35.969, -26.076, 2.999)),
+  sphere(0.734, segs=6, rings=4, at=(-36.955, -25.873, 2.835)),
+  sphere(1.217, segs=6, rings=4, at=(-31.5, -23.5, 2.611)),
+  sphere(0.899, segs=6, rings=4, at=(-30.945, -23.579, 3.14)),
+  sphere(0.767, segs=6, rings=4, at=(-31.976, -23.368, 2.968)),
+  sphere(1.058, segs=6, rings=4, at=(30.5, -14.5, 2.257)),
+  sphere(0.782, segs=6, rings=4, at=(30.983, -14.569, 2.717)),
+  sphere(0.667, segs=6, rings=4, at=(30.086, -14.385, 2.568)),
+  sphere(1.217, segs=6, rings=4, at=(32.8, -27.5, 2.611)),
+  sphere(0.899, segs=6, rings=4, at=(33.355, -27.579, 3.14)),
+  sphere(0.767, segs=6, rings=4, at=(32.324, -27.368, 2.968)),
+  sphere(1.058, segs=6, rings=4, at=(34.5, -39.5, 2.257)),
+  sphere(0.782, segs=6, rings=4, at=(34.983, -39.569, 2.717)),
+  sphere(0.667, segs=6, rings=4, at=(34.086, -39.385, 2.568)),
+  sphere(1.164, segs=6, rings=4, at=(-4.5, -33, 2.493)),
+  sphere(0.86, segs=6, rings=4, at=(-3.969, -33.076, 2.999)),
+  sphere(0.734, segs=6, rings=4, at=(-4.955, -32.873, 2.835)),
+  sphere(0.804, segs=6, rings=4, at=(25.6, 4.9, 1.691)),
+  sphere(0.594, segs=6, rings=4, at=(25.967, 4.848, 2.04)),
+  sphere(0.507, segs=6, rings=4, at=(25.286, 4.987, 1.927)),
+] | mat("leaf_b", color=(0.21, 0.53, 0.29), roughness=0.78)
+
+leaves_c = [
+  sphere(1.058, segs=6, rings=4, at=(-27, -38.5, 2.257)),
+  sphere(0.782, segs=6, rings=4, at=(-26.517, -38.569, 2.717)),
+  sphere(0.667, segs=6, rings=4, at=(-27.414, -38.385, 2.568)),
+  sphere(1.005, segs=6, rings=4, at=(28.2, -6.5, 2.14)),
+  sphere(0.743, segs=6, rings=4, at=(28.659, -6.566, 2.577)),
+  sphere(0.634, segs=6, rings=4, at=(27.807, -6.391, 2.435)),
+  sphere(1.217, segs=6, rings=4, at=(-18, -32.5, 2.611)),
+  sphere(0.899, segs=6, rings=4, at=(-17.445, -32.579, 3.14)),
+  sphere(0.767, segs=6, rings=4, at=(-18.476, -32.368, 2.968)),
+  sphere(1.217, segs=6, rings=4, at=(2.5, -37.5, 2.611)),
+  sphere(0.899, segs=6, rings=4, at=(3.055, -37.579, 3.14)),
+  sphere(0.767, segs=6, rings=4, at=(2.024, -37.368, 2.968)),
+  sphere(1.058, segs=6, rings=4, at=(23, -34, 2.257)),
+  sphere(0.782, segs=6, rings=4, at=(23.483, -34.069, 2.717)),
+  sphere(0.667, segs=6, rings=4, at=(22.586, -33.885, 2.568)),
+  sphere(1.217, segs=6, rings=4, at=(26, -42, 2.611)),
+  sphere(0.899, segs=6, rings=4, at=(26.555, -42.079, 3.14)),
+  sphere(0.767, segs=6, rings=4, at=(25.524, -41.868, 2.968)),
+  sphere(0.762, segs=6, rings=4, at=(25.7, -1.6, 1.599)),
+  sphere(0.564, segs=6, rings=4, at=(26.048, -1.65, 1.931)),
+  sphere(0.481, segs=6, rings=4, at=(25.402, -1.517, 1.823)),
+] | mat("leaf_c", color=(0.31, 0.66, 0.36), roughness=0.78)
+
+# Coniferes : cones etages (base 1,60 m au-dessus du sol)
+pine_tiers = [
+  cone(1.317, 0.637, 1.36, segs=10, at=(-37.8, -16, 1.558)),
+  cone(1.02, 0.383, 1.275, segs=10, at=(-37.8, -16, 2.875)),
+  cone(0.722, 0, 1.147, segs=10, at=(-37.8, -16, 4.086)),
+  cone(1.383, 0.669, 1.428, segs=10, at=(-33.5, -15, 1.64)),
+  cone(1.071, 0.402, 1.339, segs=10, at=(-33.5, -15, 3.024)),
+  cone(0.759, 0, 1.205, segs=10, at=(-33.5, -15, 4.296)),
+  cone(1.186, 0.574, 1.224, segs=10, at=(-25.6, -27.5, 1.392)),
+  cone(0.918, 0.344, 1.147, segs=10, at=(-25.6, -27.5, 2.578)),
+  cone(0.65, 0, 1.033, segs=10, at=(-25.6, -27.5, 3.668)),
+  cone(1.317, 0.637, 1.36, segs=10, at=(-34, -35.5, 1.558)),
+  cone(1.02, 0.383, 1.275, segs=10, at=(-34, -35.5, 2.875)),
+  cone(0.722, 0, 1.147, segs=10, at=(-34, -35.5, 4.086)),
+  cone(1.449, 0.701, 1.496, segs=10, at=(34, -2.5, 1.723)),
+  cone(1.122, 0.421, 1.403, segs=10, at=(34, -2.5, 3.172)),
+  cone(0.795, 0, 1.262, segs=10, at=(34, -2.5, 4.505)),
+  cone(1.449, 0.701, 1.496, segs=10, at=(35, -19, 1.723)),
+  cone(1.122, 0.421, 1.403, segs=10, at=(35, -19, 3.172)),
+  cone(0.795, 0, 1.262, segs=10, at=(35, -19, 4.505)),
+  cone(1.383, 0.669, 1.428, segs=10, at=(37, -31.5, 1.64)),
+  cone(1.071, 0.402, 1.339, segs=10, at=(37, -31.5, 3.024)),
+  cone(0.759, 0, 1.205, segs=10, at=(37, -31.5, 4.296)),
+  cone(1.383, 0.669, 1.428, segs=10, at=(-11, -36, 1.64)),
+  cone(1.071, 0.402, 1.339, segs=10, at=(-11, -36, 3.024)),
+  cone(0.759, 0, 1.205, segs=10, at=(-11, -36, 4.296)),
+  cone(1.449, 0.701, 1.496, segs=10, at=(16.5, -38, 1.723)),
+  cone(1.122, 0.421, 1.403, segs=10, at=(16.5, -38, 3.172)),
+  cone(0.795, 0, 1.262, segs=10, at=(16.5, -38, 4.505)),
+  cone(1.581, 0.765, 1.632, segs=10, at=(-9, -41.5, 1.889)),
+  cone(1.224, 0.459, 1.53, segs=10, at=(-9, -41.5, 3.47)),
+  cone(0.867, 0, 1.377, segs=10, at=(-9, -41.5, 4.924)),
+  cone(1.581, 0.765, 1.632, segs=10, at=(38, -44, 1.889)),
+  cone(1.224, 0.459, 1.53, segs=10, at=(38, -44, 3.47)),
+  cone(0.867, 0, 1.377, segs=10, at=(38, -44, 4.924)),
+] | mat("pine_leaf", color=(0.16, 0.50, 0.28), roughness=0.8)
+
+# Haies taillees (corps sombre + chapeau clair + bosses), parc et devanture
+
+hedge_body = [
+  box(0.62, 6.0, 0.66, at=[(-22.35, -17, 0.23), (-22.35, -23, 0.23), (25.35, 0.8, 0.23), (25.35, -5.8, 0.23), (25.35, -12.4, 0.23), (25.35, -19, 0.23), (25.35, -25.6, 0.23)]),
+  box(6.2, 0.62, 0.66, at=[(-18.6, -29.25, 0.23), (-11.8, -29.25, 0.23), (-5, -29.25, 0.23), (1.8, -29.25, 0.23), (14.4, -29.25, 0.23), (21.2, -29.25, 0.23)]),
+] | mat("hedge_dark", color=(0.20, 0.49, 0.27), roughness=0.82)
+hedge_top = [
+  box(0.70, 6.08, 0.10, at=[(-22.35, -17, 0.61), (-22.35, -23, 0.61), (25.35, 0.8, 0.61), (25.35, -5.8, 0.61), (25.35, -12.4, 0.61), (25.35, -19, 0.61), (25.35, -25.6, 0.61)]),
+  box(6.28, 0.70, 0.10, at=[(-18.6, -29.25, 0.61), (-11.8, -29.25, 0.61), (-5, -29.25, 0.61), (1.8, -29.25, 0.61), (14.4, -29.25, 0.61), (21.2, -29.25, 0.61)]),
+  sphere(0.26, segs=9, rings=5, at=[(-22.35, -19.1, 0.92), (-22.35, -17, 0.92), (-22.35, -14.9, 0.92), (-22.35, -25.1, 0.92), (-22.35, -23, 0.92), (-22.35, -20.9, 0.92), (25.35, -1.3, 0.92), (25.35, 0.8, 0.92), (25.35, 2.9, 0.92), (25.35, -7.9, 0.92), (25.35, -5.8, 0.92), (25.35, -3.7, 0.92), (25.35, -14.5, 0.92), (25.35, -12.4, 0.92), (25.35, -10.3, 0.92), (25.35, -21.1, 0.92), (25.35, -19, 0.92), (25.35, -16.9, 0.92), (25.35, -27.7, 0.92), (25.35, -25.6, 0.92), (25.35, -23.5, 0.92), (-20.8, -29.25, 0.92), (-18.6, -29.25, 0.92), (-16.4, -29.25, 0.92), (-14, -29.25, 0.92), (-11.8, -29.25, 0.92), (-9.6, -29.25, 0.92), (-7.2, -29.25, 0.92), (-5, -29.25, 0.92), (-2.8, -29.25, 0.92), (-0.4, -29.25, 0.92), (1.8, -29.25, 0.92), (4, -29.25, 0.92), (12.2, -29.25, 0.92), (14.4, -29.25, 0.92), (16.6, -29.25, 0.92), (19, -29.25, 0.92), (21.2, -29.25, 0.92), (23.4, -29.25, 0.92)]),
+] | mat("hedge_light", color=(0.27, 0.60, 0.32), roughness=0.8)
+
+# Bosquets (3 masses de feuillage par bosquet)
+bushes_a = [
+  sphere(0.45, segs=6, rings=4, at=(-37.8, -14.2, 0.35)),
+  sphere(0.342, segs=6, rings=4, at=(-37.485, -14.335, 0.242)),
+  sphere(0.306, segs=6, rings=4, at=(-38.088, -14.092, 0.206)),
+  sphere(0.45, segs=6, rings=4, at=(-24.8, -24, 0.35)),
+  sphere(0.342, segs=6, rings=4, at=(-24.485, -24.135, 0.242)),
+  sphere(0.306, segs=6, rings=4, at=(-25.088, -23.892, 0.206)),
+  sphere(0.5, segs=6, rings=4, at=(-28, -35, 0.4)),
+  sphere(0.38, segs=6, rings=4, at=(-27.65, -35.15, 0.28)),
+  sphere(0.34, segs=6, rings=4, at=(-28.32, -34.88, 0.24)),
+  sphere(0.475, segs=6, rings=4, at=(31.5, -8.5, 0.375)),
+  sphere(0.361, segs=6, rings=4, at=(31.832, -8.643, 0.261)),
+  sphere(0.323, segs=6, rings=4, at=(31.196, -8.386, 0.223)),
+  sphere(0.5, segs=6, rings=4, at=(34, -16, 0.4)),
+  sphere(0.38, segs=6, rings=4, at=(34.35, -16.15, 0.28)),
+  sphere(0.34, segs=6, rings=4, at=(33.68, -15.88, 0.24)),
+  sphere(0.5, segs=6, rings=4, at=(33.5, -24.5, 0.4)),
+  sphere(0.38, segs=6, rings=4, at=(33.85, -24.65, 0.28)),
+  sphere(0.34, segs=6, rings=4, at=(33.18, -24.38, 0.24)),
+  sphere(0.5, segs=6, rings=4, at=(35.5, -36, 0.4)),
+  sphere(0.38, segs=6, rings=4, at=(35.85, -36.15, 0.28)),
+  sphere(0.34, segs=6, rings=4, at=(35.18, -35.88, 0.24)),
+  sphere(0.475, segs=6, rings=4, at=(-1, -31.5, 0.375)),
+  sphere(0.361, segs=6, rings=4, at=(-0.667, -31.642, 0.261)),
+  sphere(0.323, segs=6, rings=4, at=(-1.304, -31.386, 0.223)),
+  sphere(0.5, segs=6, rings=4, at=(19, -32, 0.4)),
+  sphere(0.38, segs=6, rings=4, at=(19.35, -32.15, 0.28)),
+  sphere(0.34, segs=6, rings=4, at=(18.68, -31.88, 0.24)),
+] | mat("bush_a", color=(0.24, 0.56, 0.30), roughness=0.78)
+
+bushes_b = [
+  sphere(0.5, segs=6, rings=4, at=(-32, -20, 0.4)),
+  sphere(0.38, segs=6, rings=4, at=(-31.65, -20.15, 0.28)),
+  sphere(0.34, segs=6, rings=4, at=(-32.32, -19.88, 0.24)),
+  sphere(0.525, segs=6, rings=4, at=(-33, -28.5, 0.425)),
+  sphere(0.399, segs=6, rings=4, at=(-32.633, -28.657, 0.299)),
+  sphere(0.357, segs=6, rings=4, at=(-33.336, -28.374, 0.257)),
+  sphere(0.5, segs=6, rings=4, at=(27, -2, 0.4)),
+  sphere(0.38, segs=6, rings=4, at=(27.35, -2.15, 0.28)),
+  sphere(0.34, segs=6, rings=4, at=(26.68, -1.88, 0.24)),
+  sphere(0.525, segs=6, rings=4, at=(26.8, -12.5, 0.425)),
+  sphere(0.399, segs=6, rings=4, at=(27.168, -12.658, 0.299)),
+  sphere(0.357, segs=6, rings=4, at=(26.464, -12.374, 0.257)),
+  sphere(0.475, segs=6, rings=4, at=(27, -20.5, 0.375)),
+  sphere(0.361, segs=6, rings=4, at=(27.332, -20.642, 0.261)),
+  sphere(0.323, segs=6, rings=4, at=(26.696, -20.386, 0.223)),
+  sphere(0.525, segs=6, rings=4, at=(27.2, -31, 0.425)),
+  sphere(0.399, segs=6, rings=4, at=(27.567, -31.157, 0.299)),
+  sphere(0.357, segs=6, rings=4, at=(26.864, -30.874, 0.257)),
+  sphere(0.5, segs=6, rings=4, at=(-15, -31, 0.4)),
+  sphere(0.38, segs=6, rings=4, at=(-14.65, -31.15, 0.28)),
+  sphere(0.34, segs=6, rings=4, at=(-15.32, -30.88, 0.24)),
+  sphere(0.45, segs=6, rings=4, at=(7, -31.2, 0.35)),
+  sphere(0.342, segs=6, rings=4, at=(7.315, -31.335, 0.242)),
+  sphere(0.306, segs=6, rings=4, at=(6.712, -31.092, 0.206)),
+  sphere(0.425, segs=6, rings=4, at=(-6, -30.2, 0.325)),
+  sphere(0.323, segs=6, rings=4, at=(-5.702, -30.328, 0.223)),
+  sphere(0.289, segs=6, rings=4, at=(-6.272, -30.098, 0.189)),
+] | mat("bush_b", color=(0.30, 0.63, 0.34), roughness=0.78)
+
+# Rochers (bloc principal + caillou)
+rocks = [
+  sphere(0.5, segs=7, rings=4) | scale(1.53, 1.35, 0.81) | move(-38, -22.5, 0.305),
+  sphere(0.5, segs=7, rings=4) | scale(1.116, 0.99, 0.558) | move(-37.298, -22.248, 0.179),
+  sphere(0.5, segs=7, rings=4) | scale(1.785, 1.575, 0.945) | move(-24.3, -15.6, 0.373),
+  sphere(0.5, segs=7, rings=4) | scale(1.302, 1.155, 0.651) | move(-23.481, -15.306, 0.226),
+  sphere(0.5, segs=7, rings=4) | scale(1.615, 1.425, 0.855) | move(-31, -27.2, 0.328),
+  sphere(0.5, segs=7, rings=4) | scale(1.178, 1.045, 0.589) | move(-30.259, -26.934, 0.194),
+  sphere(0.5, segs=7, rings=4) | scale(1.7, 1.5, 0.9) | move(-26, -34.6, 0.35),
+  sphere(0.5, segs=7, rings=4) | scale(1.24, 1.1, 0.62) | move(-25.22, -34.32, 0.21),
+  sphere(0.5, segs=7, rings=4) | scale(1.615, 1.425, 0.855) | move(26.6, -0.5, 0.328),
+  sphere(0.5, segs=7, rings=4) | scale(1.178, 1.045, 0.589) | move(27.341, -0.234, 0.194),
+  sphere(0.5, segs=7, rings=4) | scale(1.7, 1.5, 0.9) | move(33, -9, 0.35),
+  sphere(0.5, segs=7, rings=4) | scale(1.24, 1.1, 0.62) | move(33.78, -8.72, 0.21),
+  sphere(0.5, segs=7, rings=4) | scale(1.53, 1.35, 0.81) | move(26.4, -17.3, 0.305),
+  sphere(0.5, segs=7, rings=4) | scale(1.116, 0.99, 0.558) | move(27.102, -17.048, 0.179),
+  sphere(0.5, segs=7, rings=4) | scale(1.785, 1.575, 0.945) | move(34.6, -29, 0.373),
+  sphere(0.5, segs=7, rings=4) | scale(1.302, 1.155, 0.651) | move(35.419, -28.706, 0.226),
+  sphere(0.5, segs=7, rings=4) | scale(1.7, 1.5, 0.9) | move(27.6, -36.8, 0.35),
+  sphere(0.5, segs=7, rings=4) | scale(1.24, 1.1, 0.62) | move(28.38, -36.52, 0.21),
+  sphere(0.5, segs=7, rings=4) | scale(1.53, 1.35, 0.81) | move(12.8, -30.8, 0.305),
+  sphere(0.5, segs=7, rings=4) | scale(1.116, 0.99, 0.558) | move(13.502, -30.548, 0.179),
+  sphere(0.5, segs=7, rings=4) | scale(1.615, 1.425, 0.855) | move(-12.4, -31.4, 0.328),
+  sphere(0.5, segs=7, rings=4) | scale(1.178, 1.045, 0.589) | move(-11.659, -31.134, 0.194),
+] | mat("rock", color=(0.60, 0.61, 0.58), roughness=0.9)
+
+# Massifs de fleurs sauvages (terre + touffes + fleurs)
+
+patch_soil = [
+  box(1.6, 2.2, 0.04, at=(-24, -21, -0.08)),
+  box(1.6, 2.4, 0.04, at=(26.9, -4.2, -0.08)),
+  box(1.8, 2.6, 0.04, at=(27, -18.6, -0.08)),
+  box(2.4, 1.2, 0.04, at=(-9, -30.1, -0.08)),
+  box(2.6, 1.2, 0.04, at=(17, -30.2, -0.08)),
+] | mat("patch_soil", color=(0.30, 0.24, 0.16), roughness=0.92)
+patch_leaves = [
+  sphere(0.154, segs=7, rings=4, at=(-23.848, -21.711, 0.094)),
+  sphere(0.141, segs=7, rings=4, at=(-24.449, -21.117, 0.081)),
+  sphere(0.151, segs=7, rings=4, at=(-23.837, -20.933, 0.091)),
+  sphere(0.148, segs=7, rings=4, at=(-23.784, -21.239, 0.088)),
+  sphere(0.18, segs=7, rings=4, at=(-23.622, -20.845, 0.12)),
+  sphere(0.171, segs=7, rings=4, at=(26.957, -3.662, 0.111)),
+  sphere(0.144, segs=7, rings=4, at=(26.604, -4.544, 0.084)),
+  sphere(0.15, segs=7, rings=4, at=(26.753, -4.412, 0.09)),
+  sphere(0.148, segs=7, rings=4, at=(26.542, -3.826, 0.088)),
+  sphere(0.179, segs=7, rings=4, at=(27.101, -3.64, 0.119)),
+  sphere(0.184, segs=7, rings=4, at=(26.646, -17.817, 0.124)),
+  sphere(0.152, segs=7, rings=4, at=(26.95, -19.016, 0.092)),
+  sphere(0.19, segs=7, rings=4, at=(26.877, -19.096, 0.13)),
+  sphere(0.161, segs=7, rings=4, at=(27.156, -18.084, 0.101)),
+  sphere(0.141, segs=7, rings=4, at=(27.577, -17.962, 0.081)),
+  sphere(0.162, segs=7, rings=4, at=(-8.77, -30.417, 0.102)),
+  sphere(0.186, segs=7, rings=4, at=(-8.999, -30.362, 0.126)),
+  sphere(0.167, segs=7, rings=4, at=(-9.567, -29.886, 0.107)),
+  sphere(0.184, segs=7, rings=4, at=(-9.784, -29.75, 0.124)),
+  sphere(0.164, segs=7, rings=4, at=(-8.271, -30.438, 0.104)),
+  sphere(0.153, segs=7, rings=4, at=(16.956, -30.159, 0.093)),
+  sphere(0.156, segs=7, rings=4, at=(17.407, -30.444, 0.096)),
+  sphere(0.157, segs=7, rings=4, at=(16.33, -30.425, 0.097)),
+  sphere(0.185, segs=7, rings=4, at=(17.232, -30.421, 0.125)),
+  sphere(0.187, segs=7, rings=4, at=(16.495, -30.5, 0.127)),
+] | mat("bush_a", color=(0.24, 0.56, 0.30), roughness=0.78)
+
+# Bacs a fleurs du trottoir (beton, chapeau, terre, 3 touffes + fleurs)
+side_planter_body = box(1.32, 0.54, 0.34, at=[(-19.2, 6.28, 0.213), (19.3, 6.28, 0.213), (30.25, 6.28, 0.213), (-9, 16.3, 0.213), (17.9, 16.3, 0.213), (27.6, 16.3, 0.213)]) | mat("planter_concrete", color=(0.58, 0.61, 0.65), roughness=0.75)
+side_planter_cap = box(1.40, 0.62, 0.06, at=[(-19.2, 6.28, 0.413), (19.3, 6.28, 0.413), (30.25, 6.28, 0.413), (-9, 16.3, 0.413), (17.9, 16.3, 0.413), (27.6, 16.3, 0.413)]) | mat("planter_cap", color=(0.72, 0.75, 0.78), roughness=0.7)
+side_planter_soil = box(1.18, 0.40, 0.04, at=[(-19.2, 6.28, 0.463), (19.3, 6.28, 0.463), (30.25, 6.28, 0.463), (-9, 16.3, 0.463), (17.9, 16.3, 0.463), (27.6, 16.3, 0.463)]) | mat("patch_soil", color=(0.30, 0.24, 0.16), roughness=0.92)
+side_planter_bush = [
+  sphere(0.16, segs=8, rings=5, at=(-19.6, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(-19.2, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(-18.8, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(18.9, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(19.3, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(19.7, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(29.85, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(30.25, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(30.65, 6.28, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(-9.4, 16.3, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(-9, 16.3, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(-8.6, 16.3, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(17.5, 16.3, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(17.9, 16.3, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(18.3, 16.3, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(27.2, 16.3, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(27.6, 16.3, 0.643)),
+  sphere(0.16, segs=8, rings=5, at=(28, 16.3, 0.643)),
+] | mat("bush_b", color=(0.30, 0.63, 0.34), roughness=0.78)
+
+# Bacs a fleurs du parvis (devant la vitrine)
+front_planter_body = box(1.25, 0.68, 0.42, at=[(-2.95, 4.56, 0.254), (2.95, 4.56, 0.254)]) | mat("planter_concrete", color=(0.58, 0.61, 0.65), roughness=0.75)
+front_planter_cap = box(1.33, 0.76, 0.07, at=[(-2.95, 4.56, 0.499), (2.95, 4.56, 0.499)]) | mat("planter_cap", color=(0.72, 0.75, 0.78), roughness=0.7)
+front_planter_soil = box(1.11, 0.54, 0.05, at=[(-2.95, 4.56, 0.559), (2.95, 4.56, 0.559)]) | mat("patch_soil", color=(0.30, 0.24, 0.16), roughness=0.92)
+front_planter_bush = [
+  sphere(0.21, segs=8, rings=5, at=(-3.35, 4.56, 0.794)),
+  sphere(0.21, segs=8, rings=5, at=(-2.95, 4.56, 0.794)),
+  sphere(0.21, segs=8, rings=5, at=(-2.55, 4.56, 0.794)),
+  sphere(0.21, segs=8, rings=5, at=(2.55, 4.56, 0.794)),
+  sphere(0.21, segs=8, rings=5, at=(2.95, 4.56, 0.794)),
+  sphere(0.21, segs=8, rings=5, at=(3.35, 4.56, 0.794)),
+] | mat("bush_a", color=(0.24, 0.56, 0.30), roughness=0.78)
+
+# Fleurs : jaunes, roses, blanches
+flowers_yellow = [
+  sphere(0.05, segs=6, rings=4, at=(-23.887, -21.677, 0.291)),
+  sphere(0.05, segs=6, rings=4, at=(-23.906, -20.89, 0.275)),
+  sphere(0.05, segs=6, rings=4, at=(-23.72, -21.262, 0.273)),
+  sphere(0.05, segs=6, rings=4, at=(26.573, -4.525, 0.275)),
+  sphere(0.05, segs=6, rings=4, at=(26.72, -4.351, 0.279)),
+  sphere(0.05, segs=6, rings=4, at=(27.075, -3.673, 0.344)),
+  sphere(0.05, segs=6, rings=4, at=(26.632, -17.759, 0.35)),
+  sphere(0.05, segs=6, rings=4, at=(26.958, -19.049, 0.292)),
+  sphere(0.05, segs=6, rings=4, at=(27.225, -18.08, 0.3)),
+  sphere(0.05, segs=6, rings=4, at=(27.608, -17.937, 0.267)),
+  sphere(0.05, segs=6, rings=4, at=(-8.776, -30.353, 0.304)),
+  sphere(0.05, segs=6, rings=4, at=(-9.636, -29.91, 0.311)),
+  sphere(0.05, segs=6, rings=4, at=(-9.738, -29.777, 0.352)),
+  sphere(0.05, segs=6, rings=4, at=(17.398, -30.441, 0.301)),
+  sphere(0.05, segs=6, rings=4, at=(16.342, -30.462, 0.3)),
+  sphere(0.05, segs=6, rings=4, at=(16.535, -30.457, 0.356)),
+  sphere(0.05, segs=6, rings=4, at=(-19.58, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-18.83, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(18.92, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(19.67, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(29.87, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(30.62, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-9.38, 16.3, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-8.63, 16.35, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(17.52, 16.3, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(18.27, 16.35, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(27.22, 16.3, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(27.97, 16.35, 0.849)),
+  sphere(0.055, segs=6, rings=4, at=(-3.3, 4.59, 1.047)),
+  sphere(0.055, segs=6, rings=4, at=(-2.61, 4.52, 1.044)),
+  sphere(0.055, segs=6, rings=4, at=(2.6, 4.59, 1.047)),
+  sphere(0.055, segs=6, rings=4, at=(3.29, 4.52, 1.044)),
+] | mat("flower_yellow", color=(1.0, 0.86, 0.35), roughness=0.6)
+
+flowers_pink = [
+  sphere(0.05, segs=6, rings=4, at=(-23.824, -21.656, 0.288)),
+  sphere(0.05, segs=6, rings=4, at=(-24.489, -21.116, 0.269)),
+  sphere(0.05, segs=6, rings=4, at=(-23.841, -21.295, 0.269)),
+  sphere(0.05, segs=6, rings=4, at=(-23.59, -20.84, 0.348)),
+  sphere(0.05, segs=6, rings=4, at=(27.007, -3.652, 0.326)),
+  sphere(0.05, segs=6, rings=4, at=(26.774, -4.397, 0.289)),
+  sphere(0.05, segs=6, rings=4, at=(26.525, -3.758, 0.273)),
+  sphere(0.05, segs=6, rings=4, at=(26.961, -18.96, 0.286)),
+  sphere(0.05, segs=6, rings=4, at=(26.878, -19.154, 0.363)),
+  sphere(0.05, segs=6, rings=4, at=(27.582, -17.995, 0.268)),
+  sphere(0.05, segs=6, rings=4, at=(-8.717, -30.45, 0.304)),
+  sphere(0.05, segs=6, rings=4, at=(-8.947, -30.39, 0.354)),
+  sphere(0.05, segs=6, rings=4, at=(-9.846, -29.697, 0.343)),
+  sphere(0.05, segs=6, rings=4, at=(-8.331, -30.402, 0.307)),
+  sphere(0.05, segs=6, rings=4, at=(17.008, -30.17, 0.289)),
+  sphere(0.05, segs=6, rings=4, at=(16.291, -30.485, 0.291)),
+  sphere(0.05, segs=6, rings=4, at=(17.282, -30.481, 0.347)),
+  sphere(0.05, segs=6, rings=4, at=(-19.63, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-19.18, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(18.87, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(19.32, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(29.82, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(30.27, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-9.43, 16.35, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-8.98, 16.3, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(17.47, 16.35, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(17.92, 16.3, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(27.17, 16.35, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(27.62, 16.3, 0.849)),
+  sphere(0.055, segs=6, rings=4, at=(-3.41, 4.52, 1.044)),
+  sphere(0.055, segs=6, rings=4, at=(-2.9, 4.59, 1.047)),
+  sphere(0.055, segs=6, rings=4, at=(2.49, 4.52, 1.044)),
+  sphere(0.055, segs=6, rings=4, at=(3, 4.59, 1.047)),
+] | mat("flower_pink", color=(0.98, 0.56, 0.68), roughness=0.6)
+
+flowers_white = [
+  sphere(0.05, segs=6, rings=4, at=(-24.516, -21.159, 0.256)),
+  sphere(0.05, segs=6, rings=4, at=(-23.824, -20.889, 0.287)),
+  sphere(0.05, segs=6, rings=4, at=(-23.556, -20.862, 0.34)),
+  sphere(0.05, segs=6, rings=4, at=(26.985, -3.726, 0.321)),
+  sphere(0.05, segs=6, rings=4, at=(26.567, -4.6, 0.266)),
+  sphere(0.05, segs=6, rings=4, at=(26.562, -3.818, 0.285)),
+  sphere(0.05, segs=6, rings=4, at=(27.063, -3.706, 0.335)),
+  sphere(0.05, segs=6, rings=4, at=(26.62, -17.795, 0.355)),
+  sphere(0.05, segs=6, rings=4, at=(26.813, -19.151, 0.355)),
+  sphere(0.05, segs=6, rings=4, at=(27.095, -18.1, 0.302)),
+  sphere(0.05, segs=6, rings=4, at=(-8.98, -30.347, 0.36)),
+  sphere(0.05, segs=6, rings=4, at=(-9.528, -29.882, 0.32)),
+  sphere(0.05, segs=6, rings=4, at=(-8.233, -30.49, 0.309)),
+  sphere(0.05, segs=6, rings=4, at=(16.916, -30.154, 0.292)),
+  sphere(0.05, segs=6, rings=4, at=(17.476, -30.423, 0.288)),
+  sphere(0.05, segs=6, rings=4, at=(17.195, -30.398, 0.356)),
+  sphere(0.05, segs=6, rings=4, at=(16.505, -30.504, 0.363)),
+  sphere(0.05, segs=6, rings=4, at=(-19.23, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-18.78, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(19.27, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(19.72, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(30.22, 6.33, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(30.67, 6.28, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-9.03, 16.35, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(-8.58, 16.3, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(17.87, 16.35, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(18.32, 16.3, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(27.57, 16.35, 0.849)),
+  sphere(0.05, segs=6, rings=4, at=(28.02, 16.3, 0.849)),
+  sphere(0.055, segs=6, rings=4, at=(-3.01, 4.52, 1.044)),
+  sphere(0.055, segs=6, rings=4, at=(-2.5, 4.59, 1.047)),
+  sphere(0.055, segs=6, rings=4, at=(2.89, 4.52, 1.044)),
+  sphere(0.055, segs=6, rings=4, at=(3.4, 4.59, 1.047)),
+] | mat("flower_white", color=(0.96, 0.96, 0.92), roughness=0.6)
+

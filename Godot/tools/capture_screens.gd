@@ -6,7 +6,7 @@ extends SceneTree
 ## Les sauvegardes sont isolées par la variable d'environnement APPDATA (voir README).
 ## Produit : ambiances, menus (7 onglets + confirmation armée + onglets à l'état complet), galerie de
 ## personnages (studio), gros plans, boutique complète, les 11 panneaux de pièce, panneau verrouillé,
-## notifications, Laboratoire et Salle premium, popups cadeau du jour et bonus de retour (65 vues).
+## notifications, Laboratoire et Salle premium, Accueil, popups cadeau du jour et bonus de retour (66 vues).
 ## Les attentes avant chaque capture après un changement d'heure ou de météo laissent le fondu de 0,6 s se terminer.
 
 const GALLERY_CENTER := Vector3(14.0, 0.07, 12.0)
@@ -214,9 +214,10 @@ func _run() -> void:
 	await _inject_customers(8)
 	await _wait(1.2)
 	hud.root.visible = true
-	await _focus_and_shot(Vector3(2.0, 0.5, 8.0), 1.12, "26_boutique_complete_jour")
+	await _focus_and_shot(Vector3(0.0, 0.5, 9.0), 1.20, "26_boutique_complete_jour")
 	hud.root.visible = false
-	await _focus_and_shot(Vector3(2.0, 0.5, 10.0), 1.3, "27_grande_vue_complexe")
+	await _focus_and_shot(Vector3(-0.9, 0.5, 5.8), 1.68, "27_grande_vue_complexe")
+	await _focus_and_shot(Vector3(14.0, 0.8, -1.8), 0.50, "66_accueil_ensemble")
 	await _focus_and_shot(Vector3(0.4, 0.9, -0.6), 0.42, "28_equipe_atelier")
 	await _focus_and_shot(Vector3(3.4, 1.0, 0.4), 0.17, "29_zoom_technicien")
 	await _inject_customers(10)
@@ -233,12 +234,12 @@ func _run() -> void:
 	await _wait(0.5)
 	hud.root.visible = false
 	# ── 6. Laboratoire et Salle premium : établis repositionnés ────────────
-	await _focus_and_shot(Vector3(-14.0, 0.5, 8.5), 0.85, "33_parking_livraison")
-	await _focus_and_shot(Vector3(20.3, 0.9, 9.9), 0.30, "34_laboratoire_etablis")
-	await _focus_and_shot(Vector3(20.3, 0.85, 9.4), 0.16, "61_laboratoire_zoom_etabli")
-	await _focus_and_shot(Vector3(17.4, 0.8, 7.6), 0.48, "35_laboratoire_ensemble")
-	await _focus_and_shot(Vector3(19.6, 0.85, 16.9), 0.30, "36_salle_premium_etablis")
-	await _focus_and_shot(Vector3(17.2, 0.8, 16.0), 0.46, "37_salle_premium_ensemble")
+	await _focus_and_shot(Vector3(-21.0, 0.5, 4.0), 0.95, "33_parking_livraison")
+	await _focus_and_shot(Vector3(17.3, 0.9, 9.9), 0.30, "34_laboratoire_etablis")
+	await _focus_and_shot(Vector3(17.3, 0.85, 9.4), 0.16, "61_laboratoire_zoom_etabli")
+	await _focus_and_shot(Vector3(14.4, 0.8, 7.6), 0.48, "35_laboratoire_ensemble")
+	await _focus_and_shot(Vector3(16.6, 0.85, 16.9), 0.30, "36_salle_premium_etablis")
+	await _focus_and_shot(Vector3(14.2, 0.8, 16.0), 0.46, "37_salle_premium_ensemble")
 	world.reset_camera()
 	hud.root.visible = true
 	await _wait(0.9)

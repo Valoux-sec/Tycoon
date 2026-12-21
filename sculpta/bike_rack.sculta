@@ -1,0 +1,47 @@
+# Ratelier a velos + deux velos (remplace les velos APK ecrases).
+# Face avant : -Y. Emprise 1,9 x 0,95 x 1,0 m. 3 arceaux acier, 2 velos (sarcelle et orange).
+rack = [
+  box(0.06, 0.06, 0.62, at=(-0.75, -0.18, 0.34)), box(0.06, 0.06, 0.62, at=(-0.75, 0.18, 0.34)),
+  box(0.06, 0.06, 0.62, at=(0.0, -0.18, 0.34)), box(0.06, 0.06, 0.62, at=(0.0, 0.18, 0.34)),
+  box(0.06, 0.06, 0.62, at=(0.75, -0.18, 0.34)), box(0.06, 0.06, 0.62, at=(0.75, 0.18, 0.34)),
+  box(0.06, 0.42, 0.06, at=(-0.75, 0, 0.68)), box(0.06, 0.42, 0.06, at=(0.0, 0, 0.68)),
+  box(0.06, 0.42, 0.06, at=(0.75, 0, 0.68)),
+] | mat("bike_rack_metal", color=(0.31, 0.35, 0.41), metallic=0.6, roughness=0.36)
+
+# Velo centre sur l'origine, longueur selon Y, roues dans le plan YZ (axe X).
+def bike_tires() = [
+  torus(0.30, 0.028, segs=18, rings=6) | rot(0, 90, 0) | move(0, -0.52, 0.34),
+  torus(0.30, 0.028, segs=18, rings=6) | rot(0, 90, 0) | move(0, 0.52, 0.34),
+]
+def bike_metal() = [
+  tube([(0, 0.36, 0.86), (0, 0.34, 0.925)], r=0.020),
+  box(0.46, 0.045, 0.045, at=(0, 0.34, 0.9475)),
+  tube([(0, -0.02, 0.31), (0.07, -0.02, 0.31)], r=0.016),
+  pipe(0.085, 0.058, 0.02) | rot(0, 90, 0) | move(0.06, -0.02, 0.31),
+]
+def bike_frame() = [
+  tube([(0, -0.52, 0.34), (0, -0.16, 0.80)], r=0.022),
+  tube([(0, -0.52, 0.34), (0, -0.02, 0.31)], r=0.020),
+  tube([(0, -0.02, 0.31), (0, -0.16, 0.80)], r=0.024),
+  tube([(0, -0.16, 0.80), (0, 0.36, 0.86)], r=0.024),
+  tube([(0, -0.02, 0.31), (0, 0.40, 0.62)], r=0.024),
+  tube([(0, 0.36, 0.86), (0, 0.42, 0.58)], r=0.026),
+  tube([(0, 0.40, 0.62), (0, 0.52, 0.34)], r=0.022),
+]
+def bike_saddle() = [box(0.11, 0.25, 0.05, at=(0, -0.18, 0.825))]
+
+bike1_tires = bike_tires() | mat("bike_tire", color=(0.08, 0.09, 0.11), roughness=0.85) | rot(0, 6, 0) | rot(0, 0, 14) | move(0.30, -0.04, 0.0)
+
+bike1_frame = bike_frame() | mat("bike_frame_a", color=(0.16, 0.62, 0.66), metallic=0.35, roughness=0.35) | rot(0, 6, 0) | rot(0, 0, 14) | move(0.30, -0.04, 0.0)
+
+bike1_metal = bike_metal() | mat("bike_metal", color=(0.72, 0.76, 0.82), metallic=0.8, roughness=0.3) | rot(0, 6, 0) | rot(0, 0, 14) | move(0.30, -0.04, 0.0)
+
+bike1_saddle = bike_saddle() | mat("bike_saddle", color=(0.16, 0.13, 0.11), roughness=0.6) | rot(0, 6, 0) | rot(0, 0, 14) | move(0.30, -0.04, 0.0)
+
+bike2_tires = bike_tires() | mat("bike_tire", color=(0.08, 0.09, 0.11), roughness=0.85) | rot(0, -6, 0) | rot(0, 0, -12) | move(-0.55, 0.06, 0.0)
+
+bike2_frame = bike_frame() | mat("bike_frame_b", color=(0.90, 0.46, 0.20), metallic=0.35, roughness=0.35) | rot(0, -6, 0) | rot(0, 0, -12) | move(-0.55, 0.06, 0.0)
+
+bike2_metal = bike_metal() | mat("bike_metal", color=(0.72, 0.76, 0.82), metallic=0.8, roughness=0.3) | rot(0, -6, 0) | rot(0, 0, -12) | move(-0.55, 0.06, 0.0)
+
+bike2_saddle = bike_saddle() | mat("bike_saddle", color=(0.16, 0.13, 0.11), roughness=0.6) | rot(0, -6, 0) | rot(0, 0, -12) | move(-0.55, 0.06, 0.0)

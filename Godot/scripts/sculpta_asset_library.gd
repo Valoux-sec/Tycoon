@@ -85,3 +85,85 @@ static func fitted(model_name: String, max_w: float = 0.0, max_d: float = 0.0, m
 	wrapper.set_meta("sculpta_source", model_name)
 	wrapper.set_meta("model_size", bb.size)
 	return wrapper
+
+## Instancie un GLB Sculta tel quel, sans echelle ni recentrage. Pour les couches de carte
+## (map_ground, map_shop...) deja exprimees dans le repere du monde ou de la parcelle.
+static func raw(model_name: String) -> Node3D:
+	var scene := _scene(model_name)
+	if scene == null:
+		return null
+	var inst := scene.instantiate() as Node3D
+	if inst == null:
+		return null
+	inst.set_meta("sculpta_source", model_name)
+	return inst
+
+## Emprise (x, y, z) du noeud dans le repere de son parent.
+static func aabb_size(root: Node3D) -> Vector3:
+	if root == null:
+		return Vector3.ZERO
+	return _aabb_in_parent(root).size
+
+## Recolore les materiaux du GLB dont le nom figure dans palette :
+##   "nom": Color -> albedo seul (metallic/roughness du modele conserves)
+##   "nom": {"color": Color, "metallic": f, "roughness": f, "emission": Color, "emission_energy": f}
+##   "nom": Material -> materiau impose
+## Renvoie le nombre de surfaces recolorees.
+static func apply_palette(root: Node3D, palette: Dictionary) -> int:
+	if root == null:
+		return 0
+	var made: Dictionary = {}
+	var seen: Dictionary = {}
+	var applied := 0
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node := stack.pop_back() as Node
+		for child in node.get_children():
+			stack.append(child)
+		if not (node is MeshInstance3D):
+			continue
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for si in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(si)
+			if src == null:
+				continue
+			var mname := str(src.resource_name)
+			if not palette.has(mname):
+				continue
+			seen[mname] = true
+			if not made.has(mname):
+				var spec: Variant = palette[mname]
+				var mat: Material = null
+				if spec is Material:
+					mat = spec as Material
+				elif src is StandardMaterial3D:
+					var nm := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+					nm.resource_name = mname + "_palette"
+					if spec is Color:
+						nm.albedo_color = spec as Color
+					elif spec is Dictionary:
+						var d: Dictionary = spec as Dictionary
+						if d.has("color"):
+							nm.albedo_color = d["color"] as Color
+						if d.has("metallic"):
+							nm.metallic = float(d["metallic"])
+						if d.has("roughness"):
+							nm.roughness = float(d["roughness"])
+						if d.has("emission"):
+							nm.emission_enabled = true
+							nm.emission = d["emission"] as Color
+						if d.has("emission_energy"):
+							nm.emission_energy_multiplier = float(d["emission_energy"])
+					mat = nm
+				if mat != null:
+					made[mname] = mat
+			if made.has(mname):
+				mi.set_surface_override_material(si, made[mname] as Material)
+				applied += 1
+	# Une cle sans materiau correspondant signale un .sculta renomme : on alerte au lieu d'echouer en silence.
+	for key in palette.keys():
+		if not seen.has(str(key)):
+			push_warning("SculptaAssetLibrary.apply_palette : materiau '%s' introuvable dans %s" % [str(key), str(root.name)])
+	return applied

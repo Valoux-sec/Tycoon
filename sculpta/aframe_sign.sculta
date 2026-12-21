@@ -1,0 +1,18 @@
+# Ardoise A-frame "OUVERT / REPARATION / EXPRESS".
+# Face avant : -Y (Godot +Z ; yaw 180 pour la tourner vers la rue -Z).
+# Emprise 0,74 x 0,62 x 0,97 m. Panneau vert cote rue, texte en relief vers l'avant.
+def board_front(c) = box(0.72, 0.045, 0.90) | rot(-15, 0, 0) | move(0, -0.125, 0.445)
+def board_back(c) = box(0.72, 0.045, 0.90) | rot(15, 0, 0) | move(0, 0.125, 0.445)
+
+wood = [
+  board_front(0), board_back(0),
+  box(0.74, 0.09, 0.05, at=(0, 0, 0.925)),
+  box(0.60, 0.05, 0.05, at=(0, -0.30, 0.10)),
+] | mat("aframe_wood", color=(0.47, 0.31, 0.18), roughness=0.55)
+
+chalk = box(0.58, 0.02, 0.76) | rot(-15, 0, 0) | move(0, -0.1564, 0.4366) | mat("aframe_chalk", color=(0.10, 0.27, 0.20), roughness=0.85)
+
+_line1 = text3d("OUVERT", height=0.125, depth=0.012) | rot(90, 0, 0) | move(0, 0, 0.16) | rot(-15, 0, 0) | move(0, -0.1665, 0.425)
+_line2 = text3d("REPARATION", height=0.058, depth=0.010) | rot(90, 0, 0) | move(0, 0, -0.03) | rot(-15, 0, 0) | move(0, -0.1665, 0.425)
+_line3 = text3d("EXPRESS", height=0.058, depth=0.010) | rot(90, 0, 0) | move(0, 0, -0.14) | rot(-15, 0, 0) | move(0, -0.1665, 0.425)
+chalk_text = [_line1, _line2, _line3] | mat("aframe_text", color=(0.96, 0.95, 0.86), roughness=0.6)

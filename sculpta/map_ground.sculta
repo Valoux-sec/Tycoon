@@ -1,0 +1,129 @@
+# MAP — Sol, route, trottoirs, parvis et acces (calque statique, coordonnees du monde).
+# Repere Godot : X = X, Y (hauteur) = Z, Z = -Y. Une boite Sculta placee a
+# (x, y, z) arrive dans Godot a (x, z, -y) : le "z Godot" vaut donc -y_sculta.
+# gb(sx, sz, h, gx, gz, y0) prend directement le z Godot (gz) : rue, trottoirs,
+# parvis et rampe sont du cote negatif (camera), prairie et complexe du cote positif.
+# Origine = centre de la boutique (0, 0, 0). Rayon d'action : x -44..40, z -19..46.
+def gb(sx, sz, h, gx, gz, y0) = box(sx, sz, h, at=(gx, -gz, y0 + h * 0.5))
+
+# ── Prairie de base (dessus a -0,10) et grandes taches d'herbe (dessus a -0,07) ──
+lawn = gb(92, 100, 0.12, 2, 6, -0.22) | mat("map_grass", color=(0.24, 0.51, 0.28), roughness=0.92)
+
+lawn_light = [
+  gb(16, 10, 0.03, -30.0, 18.0, -0.10),
+  gb(12, 14, 0.03, 32.0, 2.8, -0.10), gb(12, 16, 0.03, 31.8, 19.0, -0.10),
+  gb(13, 8, 0.03, -16.0, 34.0, -0.10), gb(12, 8, 0.03, 18.5, 35.5, -0.10),
+] | mat("map_grass_light", color=(0.28, 0.57, 0.31), roughness=0.92)
+
+lawn_dark = [
+  gb(12, 12, 0.03, -30.0, 39.0, -0.10), gb(13, 12, 0.03, 31.0, 37.0, -0.10),
+  gb(15, 9, 0.03, 2.0, 36.5, -0.10),
+] | mat("map_grass_dark", color=(0.20, 0.45, 0.25), roughness=0.92)
+
+# ── Route (z -15,45..-9,25), bordures (haut 0,055 : alignees sur le trottoir a 0,043), caniveaux, drains ──
+road = gb(74, 6.2, 0.12, 2, -12.35, -0.10) | mat("map_asphalt", color=(0.25, 0.29, 0.36), roughness=0.88)
+
+# Bordure nord coupee au bateau d'acces (x -26,9..-20,1) ; bordure sud continue.
+curbs = [
+  gb(8.1, 0.20, 0.125, -30.95, -9.15, -0.10), gb(59.1, 0.20, 0.125, 9.45, -9.15, -0.10),
+  gb(74, 0.20, 0.125, 2, -15.55, -0.10),
+] | mat("map_curb", color=(0.82, 0.85, 0.88), roughness=0.75)
+
+curb_tops = [
+  gb(8.1, 0.20, 0.03, -30.95, -9.15, 0.025), gb(59.1, 0.20, 0.03, 9.45, -9.15, 0.025),
+  gb(74, 0.20, 0.03, 2, -15.55, 0.025),
+] | mat("map_curb_top", color=(0.93, 0.95, 0.97), roughness=0.7)
+
+gutter = [
+  gb(8.1, 0.34, 0.012, -30.95, -9.62, 0.02), gb(59.1, 0.34, 0.012, 9.45, -9.62, 0.02),
+  gb(74, 0.34, 0.012, 2, -15.28, 0.02),
+] | mat("map_gutter", color=(0.19, 0.22, 0.27), roughness=0.85)
+
+drains = box(0.9, 0.30, 0.012, at=[(-30.0, 9.55, 0.038), (-14.0, 9.55, 0.038), (-6.0, 9.55, 0.038), (2.0, 9.55, 0.038), (10.0, 9.55, 0.038), (18.0, 9.55, 0.038), (26.0, 9.55, 0.038), (34.0, 9.55, 0.038)] + [(-26.0 + i * 8.0, 15.28, 0.038) for i in range(9)]) | mat("map_drain", color=(0.10, 0.12, 0.15), roughness=0.6)
+
+# ── Trottoirs (dessus des dalles a 0,043) ──
+# Trottoir nord coupe par le bateau (x -26,8..-20,2) qui dessert le parking et la livraison depuis la route.
+walk_n_left = gb(9.0, 3.2, 0.129, -31.3, -7.45, -0.10) | mat("map_walk_base", color=(0.50, 0.54, 0.60), roughness=0.85)
+walk_n_right = gb(59.4, 3.2, 0.129, 9.5, -7.45, -0.10) | mat("map_walk_base", color=(0.50, 0.54, 0.60), roughness=0.85)
+walk_s_base = gb(75, 2.4, 0.129, 1.7, -16.85, -0.10) | mat("map_walk_base", color=(0.50, 0.54, 0.60), roughness=0.85)
+
+boat = gb(6.6, 3.2, 0.12, -23.5, -7.45, -0.10) | mat("map_asphalt", color=(0.25, 0.29, 0.36), roughness=0.88)
+boat_lines = [
+  gb(0.10, 3.2, 0.008, -26.55, -7.45, 0.02), gb(0.10, 3.2, 0.008, -20.45, -7.45, 0.02),
+] | mat("map_line_white", color=(0.90, 0.92, 0.95), roughness=0.65)
+
+tiles_north_a = box(1.64, 1.55, 0.014, at=[(-34.5 + i * 1.7, 8.25, 0.036) for i in range(0, 5, 2)] + [(-34.5 + i * 1.7, 8.25, 0.036) for i in range(10, 44, 2)] + [(-34.5 + i * 1.7, 6.65, 0.036) for i in range(1, 5, 2)] + [(-34.5 + i * 1.7, 6.65, 0.036) for i in range(9, 44, 2)]) | mat("map_walk_a", color=(0.65, 0.67, 0.71), roughness=0.8)
+tiles_north_b = box(1.64, 1.55, 0.014, at=[(-34.5 + i * 1.7, 8.25, 0.036) for i in range(1, 5, 2)] + [(-34.5 + i * 1.7, 8.25, 0.036) for i in range(9, 44, 2)] + [(-34.5 + i * 1.7, 6.65, 0.036) for i in range(0, 5, 2)] + [(-34.5 + i * 1.7, 6.65, 0.036) for i in range(10, 44, 2)]) | mat("map_walk_b", color=(0.60, 0.62, 0.67), roughness=0.8)
+
+tiles_south_a = box(1.64, 1.15, 0.014, at=[(-34.5 + i * 1.7, 17.45, 0.036) for i in range(0, 44, 2)] + [(-34.5 + i * 1.7, 16.25, 0.036) for i in range(1, 44, 2)]) | mat("map_walk_a", color=(0.65, 0.67, 0.71), roughness=0.8)
+tiles_south_b = box(1.64, 1.15, 0.014, at=[(-34.5 + i * 1.7, 17.45, 0.036) for i in range(1, 44, 2)] + [(-34.5 + i * 1.7, 16.25, 0.036) for i in range(0, 44, 2)]) | mat("map_walk_b", color=(0.60, 0.62, 0.67), roughness=0.8)
+
+# ── Marquage routier : rives blanches (coupees au passage pieton), centre, passage, arrets, fleches ──
+_lines_edges = [
+  gb(41.3, 0.07, 0.008, -14.35, -9.78, 0.036), gb(29.3, 0.07, 0.008, 24.35, -9.78, 0.036),
+  gb(41.3, 0.07, 0.008, -14.35, -14.92, 0.036), gb(29.3, 0.07, 0.008, 24.35, -14.92, 0.036),
+]
+_crosswalk = [gb(0.55, 5.5, 0.008, 6.6 + i * 0.7, -12.35, 0.036) for i in range(5)]
+_stops = [gb(0.26, 2.35, 0.008, 5.0, -11.05, 0.036), gb(0.26, 2.35, 0.008, 11.0, -13.65, 0.036)]
+
+_arrow_a = [
+  gb(1.3, 0.16, 0.008, -0.8, -10.85, 0.036),
+  box(0.62, 0.13, 0.008) | rot(0, 0, 42) | move(-0.18, 10.63, 0.040),
+  box(0.62, 0.13, 0.008) | rot(0, 0, -42) | move(-0.18, 11.07, 0.040),
+]
+_arrow_b = [
+  gb(1.3, 0.16, 0.008, 17.5, -13.75, 0.036),
+  box(0.62, 0.13, 0.008) | rot(0, 0, 42) | move(16.88, 13.97, 0.040),
+  box(0.62, 0.13, 0.008) | rot(0, 0, -42) | move(16.88, 13.53, 0.040),
+]
+lines_white = (_lines_edges + _crosswalk + _stops + _arrow_a + _arrow_b) | mat("map_line_white", color=(0.90, 0.92, 0.95), roughness=0.65)
+
+center_dashes = box(1.05, 0.12, 0.014, at=[(-32.0 + i * 3.3, 12.35, 0.027) for i in range(0, 12)] + [(-32.0 + i * 3.3, 12.35, 0.027) for i in range(14, 21)]) | mat("map_line_yellow", color=(1.0, 0.80, 0.25), roughness=0.65)
+
+manholes = cyl(0.38, 0.025, segs=16, at=[(-6.0, 11.2, 0.0325), (16.0, 11.2, 0.0325), (24.0, 13.1, 0.0325)]) | mat("map_manhole", color=(0.10, 0.11, 0.13), roughness=0.6)
+manhole_caps = cyl(0.28, 0.008, segs=16, at=[(-6.0, 11.2, 0.049), (16.0, 11.2, 0.049), (24.0, 13.1, 0.049)]) | mat("map_manhole_rim", color=(0.19, 0.21, 0.24), roughness=0.5)
+
+# ── Parvis de la boutique (x -6,9..9,3, z -5,85..-4,05 ; joints et tapis sur le dessus 0,058) ──
+forecourt = gb(16.2, 1.8, 0.144, 1.2, -4.95, -0.10) | mat("map_forecourt", color=(0.55, 0.58, 0.62), roughness=0.8)
+
+_fj = [-6.6, -4.8, -3.0, -1.95, 1.95, 3.75, 5.55, 7.35, 9.15]
+fj = box(0.04, 1.8, 0.010, at=[(x, 4.95, 0.049) for x in _fj]) | mat("map_joint", color=(0.40, 0.44, 0.50), roughness=0.8)
+
+w_joint1 = gb(5.10, 0.045, 0.004, -4.33, -4.95, 0.054) | mat("map_joint", color=(0.40, 0.44, 0.50), roughness=0.8)
+w_joint2 = gb(7.50, 0.045, 0.004, 5.53, -4.95, 0.054) | mat("map_joint", color=(0.40, 0.44, 0.50), roughness=0.8)
+
+_wj = [gb(0.045, 0.625, 0.004, -1.1, -4.3625, 0.058), gb(0.045, 0.625, 0.004, 0.0, -4.3625, 0.058), gb(0.045, 0.625, 0.004, 1.1, -4.3625, 0.058)]
+_wj2 = [gb(0.045, 0.225, 0.004, -1.1, -5.7375, 0.058), gb(0.045, 0.225, 0.004, 0.0, -5.7375, 0.058), gb(0.045, 0.225, 0.004, 1.1, -5.7375, 0.058)]
+w_joints = (_wj + _wj2) | mat("map_joint", color=(0.40, 0.44, 0.50), roughness=0.8)
+
+walkway = gb(3.3, 1.8, 0.014, 0, -4.95, 0.044) | mat("map_walkway", color=(0.74, 0.76, 0.79), roughness=0.7)
+
+accent_strips = [gb(0.11, 1.8, 0.013, -1.72, -4.95, 0.044), gb(0.11, 1.8, 0.013, 1.72, -4.95, 0.044)] | mat("map_accent", color=(0.20, 0.69, 0.90), roughness=0.5)
+
+mat_base = gb(2.6, 0.95, 0.008, 0, -5.15, 0.058) | mat("map_mat_navy", color=(0.07, 0.11, 0.19), roughness=0.85)
+mat_inner = gb(2.2, 0.64, 0.006, 0, -5.15, 0.066) | mat("map_mat_inner", color=(0.20, 0.25, 0.34), roughness=0.8)
+mat_stripe_orange = gb(2.2, 0.07, 0.004, 0, -5.51, 0.066) | mat("map_mat_orange", color=(0.98, 0.58, 0.16), roughness=0.6)
+mat_stripe_cyan = gb(2.2, 0.07, 0.004, 0, -4.79, 0.066) | mat("map_mat_accent", color=(0.20, 0.69, 0.90), roughness=0.6)
+
+# ── Parvis est (x 9,3..21, z -5,85..-4,05) : prolonge le parvis devant l'Accueil et la colonne est ──
+accueil_apron = gb(11.7, 1.8, 0.144, 15.15, -4.95, -0.10) | mat("map_forecourt", color=(0.55, 0.58, 0.62), roughness=0.8)
+accueil_fj = box(0.04, 1.8, 0.010, at=[(10.0 + i * 1.75, 4.95, 0.049) for i in range(7)]) | mat("map_joint", color=(0.40, 0.44, 0.50), roughness=0.8)
+# Bande de raccord sous les facades est (z -4,05..-3,90), sans grassement ni passage exterieur.
+apron_fill = gb(13.7, 0.15, 0.144, 14.15, -3.975, -0.10) | mat("map_forecourt", color=(0.55, 0.58, 0.62), roughness=0.8)
+
+# ── Acces enrobe devant tout le flanc ouest (parkings et livraison), colle au complexe ──
+# Rampe unique x -35,2..-6,9, z -5,85..-3,90, tangente au parvis et aux parcelles.
+ramp = gb(28.3, 1.95, 0.145, -21.05, -4.875, -0.10) | mat("map_asphalt", color=(0.25, 0.29, 0.36), roughness=0.88)
+ramp_lines = [
+  gb(0.14, 1.95, 0.012, -6.965, -4.875, 0.045),
+  gb(0.14, 1.95, 0.012, -35.135, -4.875, 0.045),
+  gb(28.3, 0.12, 0.012, -21.05, -5.79, 0.045),
+] | mat("map_line_yellow", color=(1.0, 0.80, 0.25), roughness=0.65)
+
+# ── Socle continu du complexe : remplit les joints entre modules et deborde de 0,1 m ──
+# Rangee z=0 (parking 1 + livraison, x -35,1..-7, z -3,9..4,1), parking 2 (x -21,1..-7, z 4,1..12,1)
+# et bloc principal (x -7..21,1, z -3,9..28,1). Le coin nord-ouest reste de la pelouse.
+socle_row0 = gb(28.1, 8.0, 0.09, -21.05, 0.1, -0.10) | mat("map_socle", color=(0.16, 0.18, 0.22), roughness=0.85)
+socle_park2 = gb(14.1, 8.0, 0.09, -14.05, 8.1, -0.10) | mat("map_socle", color=(0.16, 0.18, 0.22), roughness=0.85)
+socle_east = gb(28.1, 32.0, 0.09, 7.05, 12.1, -0.10) | mat("map_socle", color=(0.16, 0.18, 0.22), roughness=0.85)
+

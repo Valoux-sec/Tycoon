@@ -1,0 +1,35 @@
+# ZONE DE LIVRAISON (parcelle exterieure locale 13,9 x 7,9 m, dessus a 0,112 m).
+# Contre le mur ouest de l'atelier : entree vehicules par le sud (rampe) et l'ouest (allee de desserte),
+# camion gare le long du cote ouest, aire de dechargement et colis a l'est (x local 1,55..3,72).
+# Palette recolorable cote Godot : accent (bordure). Vehicule, palettes et cartons ajoutes par le jeu.
+def gb(sx, sz, h, gx, gz, z0) = box(sx, sz, h, at=(gx, -gz, z0 + h * 0.5))
+
+base = gb(13.9, 7.9, 0.182, 0, 0, -0.10) | mat("accent", color=(0.95, 0.62, 0.18), roughness=0.7)
+concrete = gb(13.3, 7.3, 0.030, 0, 0, 0.082) | mat("concrete", color=(0.37, 0.39, 0.42), roughness=0.9)
+
+# Bordures : est (mur boutique), nord, et sud par deux troncons (bateau d'entree au sud, x -2,4..1,4).
+# Cote ouest ouvert sur l'allee de desserte.
+rims = [
+  gb(0.25, 7.3, 0.045, 6.775, 0, 0.082),
+  gb(13.3, 0.25, 0.045, 0, 3.775, 0.082),
+  gb(4.375, 0.25, 0.045, -4.5875, -3.775, 0.082), gb(5.375, 0.25, 0.045, 4.0875, -3.775, 0.082),
+] | mat("accent", color=(0.95, 0.62, 0.18), roughness=0.7)
+
+patches = [
+  gb(3.4, 2.1, 0.004, -3.9, -1.2, 0.112), gb(3.4, 2.1, 0.004, 0.2, 1.6, 0.112), gb(3.4, 2.1, 0.004, 2.4, 2.3, 0.112),
+] | mat("patch", color=(0.34, 0.36, 0.39), roughness=0.9)
+
+# Aire de dechargement (rectangle jaune) devant le mur de l'atelier.
+zones = [
+  gb(0.12, 5.60, 0.006, 1.55, 0.50, 0.112), gb(0.12, 5.60, 0.006, 3.72, 0.50, 0.112),
+  gb(2.29, 0.12, 0.006, 2.635, -2.30, 0.112), gb(2.29, 0.12, 0.006, 2.635, 3.30, 0.112),
+] | mat("marking_yellow", color=(0.98, 0.76, 0.26), roughness=0.65)
+
+# Bande jaune surelevee + hachures noires le long du bord nord.
+yellow = gb(13.2, 0.45, 0.010, 0, 3.35, 0.112) | mat("marking_yellow", color=(0.98, 0.76, 0.26), roughness=0.65)
+hatch = [box(0.55, 0.18, 0.008) | rot(0, 0, 28) | move(-5.8 + i * 1.45, -3.35, 0.126) for i in range(9)] | mat("hatch_dark", color=(0.10, 0.11, 0.14), roughness=0.7)
+
+# Guide d'entree au sud (bateau x -2,4..1,4) : deux lignes jaunes.
+entry = [
+  gb(0.10, 1.45, 0.006, -2.40, -2.98, 0.112), gb(0.10, 1.45, 0.006, 1.40, -2.98, 0.112),
+] | mat("marking_yellow", color=(0.98, 0.76, 0.26), roughness=0.65)

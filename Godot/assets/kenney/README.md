@@ -12,7 +12,7 @@ Zero (CC0)** : chaque sous-dossier garde son `License.txt` d'origine.
 | `nature/` | Nature Kit | 32 | 0,31 Mo | arbres (`tree_*`), buissons (`plant_bush*`), fleurs (`flower_*`), rochers (`rock_large*`, `rock_small*`) |
 | `furniture/` | Furniture Kit | 24 | 0,29 Mo | bibliothèques (`bookcase*`), bureaux (`desk`, `table`, `tableCloth`, `sideTable`, `tableCoffeeGlass`), sièges (`loungeSofa`, `loungeDesignSofa`, `chairDesk`), cuisine (`kitchenFridgeLarge`, `kitchenCabinet`, `kitchenCabinetDrawer`, `kitchenCoffeeMachine`), informatique (`computerScreen`, `computerKeyboard`), lampes (`lampRoundFloor`, `lampSquareFloor`), rangements (`cardboardBoxClosed/Open`, `trashcan`), décor (`pottedPlant`, `rugRounded`) |
 | `commercial/` | City Kit Commercial | 14 | 2,72 Mo | immeubles et tours de la skyline (`building-b/c/f/i/j/k/l/m/n`, `building-skyscraper-a..e`) |
-| `suburban/` | City Kit Suburban | 1 | 0,14 Mo | maison de la Salle de pause (`building-type-e`) |
+| `suburban/` | City Kit Suburban | 1 | 0,14 Mo | maison `building-type-e` (conservée, plus chargée par le jeu : les pièces verrouillées ont leur coque de chantier procédurale) |
 | `roads/` | City Kit Roads | 2 | 0,02 Mo | chantier des parcelles (`construction-cone`, `construction-fence`) |
 | `cars/` | Car Kit | 8 | 1,51 Mo | circulation et parkings (`sedan`, `taxi`, `hatchback-sports`, `suv`, `suv-luxury`, `van`, `delivery`, `ambulance`) |
 | **Total** | 6 packs | **81** | **4,99 Mo** | |
@@ -33,9 +33,7 @@ charge les GLB, remappe les matériaux par nom et les met à l'échelle :
   centre x/z à l'origine, méta `model_size` (dimensions finales) ;
 - `boxed(pack, nom, w, d, h, yaw)` : étirement imposé sur les trois axes (tapis, caisses) ;
 - `vehicle_model(kind, height_scale, yaw = 90)` : voiture Kenney dont l'avant (+Z
-  d'origine) pointe vers +X, roues au sol ; `height_scale` règle la garde au sol ;
-- `room_building_layout(room_id)` : composition des bâtiments des pièces verrouillées
-  (bâtiments City Kit Commercial / Suburban, façade au sud).
+  d'origine) pointe vers +X, roues au sol ; `height_scale` règle la garde au sol.
 
 Rappels d'orientation vérifiés par rendu : les voitures regardent +Z (lacet 90° → avant
 vers +X, même convention que les véhicules du jeu) ; les canapés, chaises, bureaux,
@@ -55,9 +53,6 @@ Modèles Kenney utilisés dans `shop_world.gd` :
 - **Véhicules** : 6 véhicules de circulation (sedan, fourgon, van, taxi, compacte, SUV),
   parkings (van, sedan, SUV, ambulance, taxi, SUV de luxe) et fourgon de livraison, avec
   phares et feux arrière émissifs ajoutés.
-- **Pièces verrouillées** : un ou plusieurs bâtiments Kenney par parcelle (Accueil,
-  Bureau, Salle de pause, Laboratoire, Salle premium, Salle d'exposition, Réserve),
-  libellé et cadenas doré au-dessus du toit.
 - **Mobilier** : décor fixe et mobilier acheté des pièces (bibliothèques, bureaux,
   écran + clavier, chaise de bureau, canapés, table basse, table de pause, meuble et
   machine à café, réfrigérateur, lampadaires, tapis, plantes, cartons, corbeilles) ;
