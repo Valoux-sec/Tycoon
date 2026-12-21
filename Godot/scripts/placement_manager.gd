@@ -147,10 +147,7 @@ func rotate_preview() -> void:
 	## rotations non autorisées (bâtiment ou case), ce qui affiche la raison au joueur.
 	if not is_active() or active_data == null:
 		return
-	if active_mode == "move":
-		preview_rotation = posmod(preview_rotation + 90, 360)
-	else:
-		preview_rotation = posmod(preview_rotation + 90, 360)
+	preview_rotation = posmod(preview_rotation + 90, 360)
 	_show_preview(active_data, preview_anchor, preview_rotation, active_uid if active_mode == "move" else "", active_mode == "move")
 
 
@@ -313,11 +310,33 @@ func move_object(uid: String, anchor: Vector2i, rotation_deg: int) -> Dictionary
 
 
 func remove_object(uid: String, refund_ratio: float = REFUND_RATIO) -> Dictionary:
-	if grid == null or not grid.has_object(uid):
+	if grid == null:
 		return _rejection("Bâtiment introuvable dans la grille.", "unknown_uid")
+	if not grid.has_object(uid):
+		# Enregistrement non restauré (conflit apparu après sauvegarde) : le retrait
+		# supprime l'entrée de sauvegarde sans objet ni remboursement, pour que le
+		# joueur ne reste pas bloqué avec un élément impossible à retirer.
+		var idx := _find_game_record_index(uid)
+		if idx < 0:
+			return _rejection("Bâtiment introuvable dans la grille.", "unknown_uid")
+		var entry: Dictionary = game.placed_objects[idx]
+		var bid := str(entry.get("building_id", ""))
+		var anchor_entry := Vector2i(int(entry.get("cell_x", 0)), int(entry.get("cell_z", 0)))
+		var rot_entry := int(entry.get("rotation", 0))
+		_remove_game_record(uid)
+		for i in range(restore_issues.size() - 1, -1, -1):
+			if str((restore_issues[i] as Dictionary).get("uid", "")) == uid:
+				restore_issues.remove_at(i)
+		if active_uid == uid:
+			cancel_active()
+		if game != null:
+			game._notify()
+		var out_u := {"uid": uid, "building_id": bid, "cell_x": anchor_entry.x, "cell_z": anchor_entry.y, "rotation": rot_entry, "refund": 0.0, "unrestored": true}
+		removed.emit(out_u.duplicate())
+		return {"valid": true, "reasons": [], "codes": [], "uid": uid, "record": out_u.duplicate(), "refund": 0.0, "unrestored": true, "building_id": bid}
 	var rec := grid.get_object(uid)
 	var data := _record_data(rec)
-	var builder_name := data.display_name if data != null else str(rec.get("building_id", uid))
+	var bid_name := str(rec.get("building_id", ""))
 	var anchor: Vector2i = rec.anchor
 	var visual := _visual_for(uid)
 	# Retrait atomique : grille -> visuel -> sauvegarde -> remboursement.
@@ -337,9 +356,9 @@ func remove_object(uid: String, refund_ratio: float = REFUND_RATIO) -> Dictionar
 		cancel_active()
 	if game != null:
 		game._notify()
-	var out := {"uid": uid, "building_id": str(rec.get("building_id", "")), "cell_x": anchor.x, "cell_z": anchor.y, "rotation": int(rec.get("rotation", 0)), "refund": refund}
+	var out := {"uid": uid, "building_id": bid_name, "cell_x": anchor.x, "cell_z": anchor.y, "rotation": int(rec.get("rotation", 0)), "refund": refund}
 	removed.emit(out.duplicate())
-	return {"valid": true, "reasons": [], "codes": [], "uid": uid, "record": out.duplicate(), "refund": refund, "building_id": builder_name}
+	return {"valid": true, "reasons": [], "codes": [], "uid": uid, "record": out.duplicate(), "refund": refund, "building_id": bid_name}
 
 
 # ───────────────────────────── Restauration sauvegarde ─────────────────────────────
@@ -574,6 +593,9 @@ func scan_scene() -> Dictionary:
 				visuals[ch_uid] = ch
 	# 5) Enregistrements de sauvegarde non restaurés ou orphelins.
 	for issue in restore_issues:
+		var iuid := str(issue.get("uid", ""))
+		if game != null and iuid != "" and _find_game_record_index(iuid) < 0:
+			continue
 		var ia: Vector2i = issue.get("anchor", Vector2i.ZERO)
 		var ipos := grid.cell_to_world_center(ia)
 		var found := false

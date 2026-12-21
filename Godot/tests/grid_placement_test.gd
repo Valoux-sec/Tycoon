@@ -600,6 +600,17 @@ func _test_save_load_and_v1_migration() -> void:
 	f_bad.store_string(JSON.stringify(bad_data, "\t"))
 	f_bad.close()
 	check(g3._read_save_file(TEST_V1_SAVE).is_empty(), "validation : placed_objects mal typé rejeté par _read_save_file")
+
+	# Enregistrement non restauré : signalé au scan, déplacement refusé, retrait possible sans remboursement.
+	g3.placed_objects.append({"uid": "orphan_restore_uid", "building_id": "deco_plant", "cell_x": 99, "cell_z": 99, "rotation": 0})
+	check(pm3.restore_from_game() == 0 and pm3.restore_issues.size() == 1, "non restauré : entrée invalide signalée dans restore_issues")
+	var rep_unrestored := pm3.scan_scene()
+	check(not bool(rep_unrestored.get("ok", true)) and not _find_error(rep_unrestored, "unrestored_record").is_empty(), "non restauré : scan signale l'enregistrement non restauré")
+	check(not pm3.begin_move("orphan_restore_uid"), "non restauré : déplacement refusé (aucun objet dans la grille)")
+	var money_before_orphan := g3.money
+	var r_orphan_remove := pm3.remove_object("orphan_restore_uid")
+	check(_valid(r_orphan_remove) and bool(r_orphan_remove.get("unrestored", false)) and g3.placed_objects.is_empty() and is_equal_approx(g3.money, money_before_orphan), "non restauré : retrait supprime l'entrée de sauvegarde sans remboursement")
+	check(bool(pm3.scan_scene().get("ok", false)), "non restauré : scan propre après retrait de l'enregistrement")
 	TycoonGame.save_path = TEST_SAVE
 
 	pm.queue_free()
@@ -643,6 +654,22 @@ func _test_real_world_and_hud() -> void:
 	var counter_cell := grid.get_cell(grid.world_to_cell(Vector3(0, 0, -2.5)))
 	check(counter_cell != null and counter_cell.occupant_kind == GridManager.KIND_OBSTACLE, "comptoir fixe de l'atelier : volume réservé détecté")
 	check(grid.get_obstacles().size() >= 50, "obstacles détectés automatiquement : %d (murs, comptoir, établis legacy, décor fixe)" % grid.get_obstacles().size())
+	var group_obstacle_count := 0
+	var group_obstacle_cell := Vector2i(-1, -1)
+	for oid in grid.get_obstacles().keys():
+		if not str(oid).begins_with("group_"):
+			continue
+		group_obstacle_count += 1
+		var orect: Rect2i = grid.get_obstacles()[oid].cells
+		if group_obstacle_cell.x < 0:
+			for coord in grid.iter_coords(orect):
+				var gc := grid.get_cell(coord)
+				if gc != null and gc.zone_id == "main_workshop" and bool(gc.rules.get("unlocked", false)):
+					group_obstacle_cell = coord
+					break
+	check(group_obstacle_count > 0, "obstacles du groupe grid_obstacles lus depuis le décor réel de la scène (%d)" % group_obstacle_count)
+	var r_group := pm.validate_placement(BuildingCatalog.by_id("deco_plant"), group_obstacle_cell, 0)
+	check(group_obstacle_cell.x >= 0 and not _valid(r_group) and _codes_has(r_group, "obstacle"), "placement refusé sur un décor fixe taggé grid_obstacles (%s)" % str(group_obstacle_cell))
 	check(grid.count_state(GridManager.STATE_FREE) > 100, "cellules libres dans le complexe : %d" % grid.count_state(GridManager.STATE_FREE))
 	var anchor_plant := _find_valid_anchor(pm, BuildingCatalog.by_id("deco_plant"), 0, "main_workshop")
 	check(anchor_plant.x >= 0, "au moins une case libre valide pour la plante dans l'atelier principal (%s)" % str(anchor_plant))
@@ -719,6 +746,33 @@ func _test_real_world_and_hud() -> void:
 	# Scan depuis le menu (signal de diagnostic).
 	g.request_grid_scan()
 	check(bool(world.last_scan_report.get("ok", false)), "HUD : bouton scanner → rapport sans erreur")
+
+	# Chemin d'entrée réel : touches R, Échap, Entrée et clic droit passent par _handle_placement_input.
+	var money_before_keys := g.money
+	check(world.begin_placement("deco_plant") and pm.is_preview_valid(), "entrées réelles : placement actif avec aperçu valide")
+	var ev_r := InputEventKey.new()
+	ev_r.keycode = KEY_R
+	ev_r.pressed = true
+	check(world._handle_placement_input(ev_r) and pm.is_active() and pm.get_preview_rotation() == 90, "entrées réelles : touche R pivote le fantôme à 90°")
+	var ev_esc := InputEventKey.new()
+	ev_esc.keycode = KEY_ESCAPE
+	ev_esc.pressed = true
+	check(world._handle_placement_input(ev_esc) and not pm.is_active() and not hud.placement_bar.visible, "entrées réelles : Échap annule le placement et masque la barre")
+	check(world.begin_placement("deco_plant") and pm.is_active(), "entrées réelles : nouveau placement actif")
+	var ev_right := InputEventMouseButton.new()
+	ev_right.button_index = MOUSE_BUTTON_RIGHT
+	ev_right.pressed = true
+	check(world._handle_placement_input(ev_right) and not pm.is_active(), "entrées réelles : clic droit annule le placement")
+	check(world.begin_placement("deco_plant") and pm.is_preview_valid(), "entrées réelles : placement actif prêt pour Entrée")
+	var ev_enter := InputEventKey.new()
+	ev_enter.keycode = KEY_ENTER
+	ev_enter.pressed = true
+	var enter_ok := world._handle_placement_input(ev_enter)
+	var key_uid := ""
+	if not g.placed_objects.is_empty():
+		key_uid = str((g.placed_objects[0] as Dictionary).get("uid", ""))
+	check(enter_ok and not pm.is_active() and g.placed_objects.size() == 1 and is_equal_approx(g.money, money_before_keys - 180.0), "entrées réelles : Entrée confirme et débite 180 €")
+	check(g.request_remove_placement(key_uid) and g.placed_objects.is_empty() and bool(world.scan_grid().get("ok", false)), "entrées réelles : retrait via signal nettoie l'objet créé au clavier")
 
 	# Déverrouillage de test d'une parcelle extérieure pour vérifier les zones extérieures réelles.
 	g.unlocked_rooms["delivery_zone"] = true
