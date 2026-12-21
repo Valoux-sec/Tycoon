@@ -44,8 +44,10 @@ func _run() -> void:
 	TycoonGame.save_path = TEST_SAVE
 	_cleanup_test_saves()
 	_test_catalog_and_dimensions()
+	_test_grid_config_and_debug_overlay()
 	await _test_scene_obstacle_wall_and_rotations()
 	await _test_validator_preview_move_remove_scan()
+	_test_game_rules_access_connectivity_constraints()
 	await _test_save_load_and_v1_migration()
 	await _test_real_world_and_hud()
 	_cleanup_test_saves()
@@ -69,6 +71,39 @@ func _valid(res: Dictionary) -> bool:
 func _reasons(res: Dictionary) -> String:
 	var reasons: Array = res.get("reasons", [])
 	return " | ".join(reasons)
+
+
+func _cell_set(cells: Array) -> Array:
+	var out: Array = []
+	for c in cells:
+		if c is Vector2i:
+			out.append("%d,%d" % [(c as Vector2i).x, (c as Vector2i).y])
+	out.sort()
+	return out
+
+
+func _cells_array(coords: Array) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for c in coords:
+		out.append(c as Vector2i)
+	return out
+
+
+func _strings_array(values: Array) -> Array[String]:
+	var out: Array[String] = []
+	for v in values:
+		out.append(str(v))
+	return out
+
+
+func _new_rule_grid() -> GridManager:
+	var g := GridManager.new()
+	g.configure(Vector2.ZERO, 12, 8, 1.0)
+	g.add_zone("salle", Rect2i(0, 0, 8, 8), "interior", true)
+	g.add_zone("verrou", Rect2i(8, 0, 4, 8), "interior", false)
+	g.add_entry_anchor("entry_salle", "Entrée salle", "salle", Vector2i(1, 4))
+	g.add_footprint_anchor_rect("comptoir", "Comptoir", "salle", Rect2i(7, 3, 1, 2))
+	return g
 
 
 func _make_data(id: String, w: int, l: int, opts: Dictionary = {}) -> BuildingData:
@@ -202,8 +237,8 @@ func _test_catalog_and_dimensions() -> void:
 	print("[1] BuildingData, catalogue et calcul d'empreinte")
 	check(BuildingCatalog.load_errors().is_empty(), "catalogue : ressources .tres chargées sans erreur (%s)" % str(BuildingCatalog.load_errors()))
 	var all := BuildingCatalog.all()
-	check(all.size() == 4, "catalogue : 4 bâtiments déclarés (plante, banc, présentoir, kiosque)")
-	check(BuildingCatalog.has("deco_plant") and BuildingCatalog.has("waiting_bench") and BuildingCatalog.has("display_shelf") and BuildingCatalog.has("outdoor_kiosk"), "catalogue : identifiants attendus présents")
+	check(all.size() == 5, "catalogue : 5 bâtiments déclarés (plante, banc, présentoir, kiosque, caisse)")
+	check(BuildingCatalog.has("deco_plant") and BuildingCatalog.has("waiting_bench") and BuildingCatalog.has("display_shelf") and BuildingCatalog.has("outdoor_kiosk") and BuildingCatalog.has("cash_register"), "catalogue : identifiants attendus présents")
 	var plant := BuildingCatalog.by_id("deco_plant")
 	var bench := BuildingCatalog.by_id("waiting_bench")
 	var shelf := BuildingCatalog.by_id("display_shelf")
@@ -224,6 +259,63 @@ func _test_catalog_and_dimensions() -> void:
 	var m_half := _make_data("margin_half", 1, 1, {"margin": 0.5})
 	check(m_half.margin_cells(1.0) == 1 and m_half.safety_margin > 0.0, "marge 0,5 m : arrondie à 1 case (ceil)")
 	check(not _make_data("", 1, 1).is_valid_config() and not _make_data("bad", 0, 1).is_valid_config(), "configuration invalide détectée (id vide ou dimension nulle)")
+
+
+func _test_grid_config_and_debug_overlay() -> void:
+	print("[1b] GridConfig indépendante du sol + overlay de la grille logique")
+	check(FileAccess.file_exists("res://data/grid/grid_config.tres"), "config grille : resource data/grid/grid_config.tres présente")
+	var res := load("res://data/grid/grid_config.tres") as GridConfig
+	check(res != null and is_equal_approx(res.cell_size, 1.0) and res.grid_origin == Vector2(-35, -4), "config grille : cell_size 1,0 m et grid_origin (-35, -4) lus depuis la ressource")
+	var cfg := GridConfig.new()
+	check(is_equal_approx(cfg.cell_size, GridConfig.DEFAULT_CELL_SIZE) and cfg.grid_origin == GridConfig.DEFAULT_GRID_ORIGIN and is_equal_approx(cfg.sanitized_cell_size(), 1.0), "config grille : valeurs par défaut (1,0 m ; origine -35, -4)")
+	cfg.cell_size = 0.0
+	check(is_equal_approx(cfg.sanitized_cell_size(), GridConfig.DEFAULT_CELL_SIZE), "config grille : taille nulle rejetée au profit du défaut")
+	var content := {"rooms": [
+		{"id": "atelier", "pos": Vector2(0, 0), "exterior": false},
+		{"id": "parcelle", "pos": Vector2(-14, 0), "exterior": true},
+	]}
+	var custom := GridConfig.new()
+	custom.cell_size = 0.5
+	custom.grid_origin = Vector2(-21, -4)
+	var grid := GridManager.new()
+	grid.configure_from_content(content, {"atelier": true}, custom)
+	check(grid.cols == 56 and grid.rows == 16 and grid.cells.size() == 896 and is_equal_approx(grid.cell_size, 0.5) and grid.origin == Vector2(-21, -4), "grille logique : 56×16 cases de 0,5 m à l'origine (-21, -4) depuis GridConfig (896 cellules)")
+	check(grid.config_warnings.is_empty(), "grille logique : configuration 0,5 m alignée sans avertissement")
+	var atelier_cell := grid.get_cell(grid.world_to_cell(Vector3(0, 0, 0)))
+	var parcel_cell := grid.get_cell(grid.world_to_cell(Vector3(-14, 0, 0)))
+	check(atelier_cell != null and atelier_cell.zone_id == "atelier" and atelier_cell.state == GridManager.STATE_FREE and parcel_cell != null and parcel_cell.zone_id == "parcelle" and parcel_cell.zone_type == "exterior" and parcel_cell.state == GridManager.STATE_RESERVED and parcel_cell.occupant_kind == GridManager.KIND_LOCKED, "grille logique : pièces de 14×8 m converties en 28×16 cases de 0,5 m, verrouillage conservé")
+	var overlay := GridDebugOverlay.new()
+	overlay.rebuild(grid)
+	var snap := overlay.get_config_snapshot()
+	check(not overlay.visible and int(snap.get("cells", 0)) == 896 and int(snap.get("free_cells", 0)) > 0 and int(snap.get("locked_cells", 0)) > 0 and int(snap.get("line_segments", 0)) > 0 and is_equal_approx(float(snap.get("cell_size", 0.0)), 0.5) and Rect2(snap.get("bounds", Rect2())) == Rect2(-21, -4, 28, 8), "overlay debug : grille logique 56×16 à l'échelle 0,5 m dessinée depuis GridManager, masqué au repos")
+	overlay.set_shown(true)
+	var shown := overlay.visible and overlay.is_shown()
+	var hidden := not overlay.toggle_shown() and not overlay.visible and not overlay.is_shown()
+	check(shown and hidden, "overlay debug : affichage puis bascule masquée")
+	var mesh_inst := overlay.get_mesh_instance()
+	var surface_mats_ok := mesh_inst != null and mesh_inst.mesh != null and mesh_inst.mesh.get_surface_count() == 2 and mesh_inst.mesh.surface_get_material(0) is StandardMaterial3D and mesh_inst.mesh.surface_get_material(1) is StandardMaterial3D
+	check(surface_mats_ok and (mesh_inst.mesh.surface_get_material(1) as StandardMaterial3D).no_depth_test, "overlay debug : deux surfaces (remplissages + bordures) sans test de profondeur, par-dessus la scène")
+	var default_grid := GridManager.new()
+	var real_content := {"rooms": [
+		{"id": "main_workshop", "pos": Vector2(0, 0), "exterior": false},
+		{"id": "west", "pos": Vector2(-28, 0), "exterior": true},
+		{"id": "north", "pos": Vector2(0, 24), "exterior": false},
+		{"id": "east", "pos": Vector2(14, 24), "exterior": false},
+	]}
+	default_grid.configure_from_content(real_content, {})
+	check(default_grid.origin == Vector2(-35, -4) and is_equal_approx(default_grid.cell_size, 1.0) and default_grid.cols == 56 and default_grid.rows == 32, "grille logique : GridConfig par défaut appliquée sans configuration explicite (origine -35, -4 ; 56×32)")
+	check(default_grid.config_warnings.is_empty(), "grille logique : configuration par défaut sans avertissement")
+	var shifted_cfg := GridConfig.new()
+	shifted_cfg.grid_origin = Vector2(-34.95, -4)
+	var shifted_grid := GridManager.new()
+	shifted_grid.configure_from_content(real_content, {}, shifted_cfg)
+	check(not shifted_grid.config_warnings.is_empty() and shifted_grid.origin == Vector2(-34.95, -4), "grille logique : origine décalée hors des pièces signalée par config_warnings (pas de troncature silencieuse)")
+	var small_cfg := GridConfig.new()
+	small_cfg.cell_size = 0.3
+	var small_grid := GridManager.new()
+	small_grid.configure_from_content(real_content, {}, small_cfg)
+	check(not small_grid.config_warnings.is_empty(), "grille logique : cell_size 0,3 m ne divisant pas 14×8 m signalé par config_warnings")
+	overlay.free()
 
 
 # ───────────────────────────── 2. Obstacles scène, mur, rotations, chevauchement ─────────────────────────────
@@ -254,10 +346,19 @@ func _test_scene_obstacle_wall_and_rotations() -> void:
 	cs2.shape = box2
 	ignore_body.add_child(cs2)
 	scene_root.add_child(ignore_body)
+	var decor_mesh := MeshInstance3D.new()
+	decor_mesh.name = "TaggedDecorMesh"
+	var decor_box := BoxMesh.new()
+	decor_box.size = Vector3(1.0, 1.0, 1.0)
+	decor_mesh.mesh = decor_box
+	decor_mesh.position = Vector3(12.0, 0.5, 4.0)
+	decor_mesh.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
+	scene_root.add_child(decor_mesh)
 
 	var grid := _fresh_grid(false)
 	var obstacles := grid.rebuild_obstacles_from_scene(scene_root)
 	check(obstacles == 1, "scan scène : 1 obstacle détecté (calque 8 uniquement, calque 2 ignoré)")
+	check(grid.get_cell(Vector2i(12, 4)).state == GridManager.STATE_FREE, "scan scène : maillage décoratif sans collision ignoré (GridManager ne lit jamais les maillages)")
 	var wall_cell := grid.get_cell(Vector2i(0, 2))
 	check(wall_cell != null and wall_cell.state == GridManager.STATE_RESERVED and wall_cell.occupant_kind == GridManager.KIND_OBSTACLE and wall_cell.occupant_id == "obstacle:wall_0_AutoWall", "cellule du mur marquée réservée/obstacle automatiquement")
 	check(grid.get_cell(Vector2i(1, 2)).state == GridManager.STATE_FREE, "cellule voisine du mur libre")
@@ -638,15 +739,70 @@ func _test_real_world_and_hud() -> void:
 	hud.name = "GridHUD"
 	root.add_child(hud)
 	hud.setup(g, world)
+	# Le serveur headless ouvre une fenêtre carrée : on force le rapport 9:16 pour tester le format vertical.
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	await process_frame
+	var vp_size: Vector2 = root.get_visible_rect().size
+	check(int(ProjectSettings.get_setting("display/window/size/viewport_width", 0)) == 720 and int(ProjectSettings.get_setting("display/window/size/viewport_height", 0)) == 1280 and vp_size.y > vp_size.x, "format vertical : viewport de base 720×1280 et écran de test portrait (%s)" % str(vp_size))
+	check(world._is_portrait_layout() and is_equal_approx(world._camera_fit(), ShopWorld.PORTRAIT_CAMERA_FIT), "caméra portrait : cadrage élargi actif (×%.2f)" % world._camera_fit())
+	check(hud.toast_box != null and hud.toast_box.get_index() < hud.menu_panel.get_index() and hud.toast_box.get_index() < hud.room_panel.get_index(), "HUD vertical : toasts sous les panneaux pleine largeur (pas d'interception des clics)")
 
 	check(world.grid_manager != null and world.placement_manager != null, "monde : GridManager et PlacementManager créés par ShopWorld.setup")
 	var grid := world.grid_manager
 	var pm := world.placement_manager
 	check(grid.cols == 56 and grid.rows == 32 and is_equal_approx(grid.cell_size, 1.0) and grid.cells.size() == 1792, "grille réelle : 56×32 cases de 1 m (1792 cellules)")
 	check(grid.origin == Vector2(-35, -4), "grille réelle : origine monde (-35, -4) alignée sur le complexe")
+	check(world.grid_config != null and world.grid_config.resource_path == "res://data/grid/grid_config.tres" and is_equal_approx(grid.cell_size, world.grid_config.cell_size) and grid.origin == world.grid_config.sanitized_origin(), "grille réelle : cell_size et grid_origin lus depuis GridConfig, sans lecture du carrelage")
+	var overlay_snap: Dictionary = world.grid_debug_overlay.get_config_snapshot() if world.grid_debug_overlay != null else {}
+	check(world.grid_debug_overlay != null and not world.grid_debug_overlay.visible and int(overlay_snap.get("cells", 0)) == 1792 and Rect2(overlay_snap.get("bounds", Rect2())) == Rect2(-35, -4, 56, 32) and int(overlay_snap.get("line_segments", 0)) > 0 and int(overlay_snap.get("obstacle_cells", 0)) > 0, "overlay debug : grille logique 56×32 et obstacles dessinés depuis la config, masqué au repos")
+	var dbg_row_off := {}
+	for r in g.get_menu_rows("system"):
+		if typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")) == "system_grid_debug":
+			dbg_row_off = r
+	check(not dbg_row_off.is_empty() and str(dbg_row_off.get("button", "")) == "AFFICHER" and not bool(dbg_row_off.get("active", true)) and bool(dbg_row_off.get("no_autosave", false)), "HUD : option Grille logique (debug) dans SYSTÈME, bouton AFFICHER au repos")
+	check(g.request_grid_debug_toggle() and g.grid_debug_visible and world.grid_debug_overlay.visible, "overlay debug : activation par l'option du menu (signal grid_debug_toggled)")
+	var dbg_row_on := {}
+	for r in g.get_menu_rows("system"):
+		if typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")) == "system_grid_debug":
+			dbg_row_on = r
+	check(str(dbg_row_on.get("button", "")) == "MASQUER" and bool(dbg_row_on.get("active", false)), "overlay debug : ligne du menu actualisée (bouton MASQUER, actif)")
+	var ev_f9 := InputEventKey.new()
+	ev_f9.keycode = KEY_F9
+	ev_f9.pressed = true
+	world._unhandled_input(ev_f9)
+	check(not g.grid_debug_visible and not world.grid_debug_overlay.visible, "overlay debug : touche F9 masque l'overlay")
+	world._unhandled_input(ev_f9)
+	check(g.grid_debug_visible and world.grid_debug_overlay.visible, "overlay debug : touche F9 affiche l'overlay depuis l'état masqué")
+	g.set_grid_debug_visible(false)
 	var main_cell := grid.get_cell(grid.world_to_cell(Vector3(0, 0, 0)))
 	check(main_cell != null and main_cell.zone_id == "main_workshop" and main_cell.zone_type == "interior", "zone atelier principal reconnue (intérieur)")
+	var service_ids: Array = []
+	for anchor in grid.get_service_anchors():
+		service_ids.append(str(anchor.get("id", "")))
+	var main_entry := grid.get_zone_entry_cell("main_workshop")
+	check(service_ids.has("entry_main_workshop") and service_ids.has("counter") and service_ids.has("workbench_bench_1") and main_entry.x >= 0 and grid.get_zone_entry_anchor("main_workshop").get("cells", []).has(main_entry), "monde réel : ancrages de connectivité enregistrés (entrée, comptoir, établi 1 actif) %s entrée=%s" % [str(service_ids), str(main_entry)])
+	var door_grid_cell := grid.world_to_cell(Vector3(GameContent.DOOR_INSIDE.x, 0.0, GameContent.DOOR_INSIDE.z))
+	var door_grid_obj := grid.get_cell(door_grid_cell)
+	check(main_entry == door_grid_cell and door_grid_obj != null and door_grid_obj.state == GridManager.STATE_FREE and door_grid_obj.occupant_kind == "", "monde réel : entrée de l'atelier sur la vraie case de porte, ouverte dans la façade (%s)" % str(main_entry))
+	check(service_ids.has("workbench_bench_2") == false, "monde réel : établis non construits exclus des ancrages de connectivité")
+	var cash_data := BuildingCatalog.by_id("cash_register")
+	var cash_near := _find_valid_anchor(pm, cash_data, 0, "main_workshop")
+	check(cash_data != null and cash_near.x >= 0 and _valid(pm.validate_placement(cash_data, cash_near, 0)), "monde réel : caisse valide dans sa zone et près de l'entrée (%s)" % str(cash_near))
+	var cash_far_only_distance := false
+	if cash_data != null:
+		for z in grid.rows:
+			for x in grid.cols:
+				var cc := grid.get_cell(Vector2i(x, z))
+				if cc == null or cc.zone_id != "main_workshop":
+					continue
+				var cres := pm.validate_placement(cash_data, Vector2i(x, z), 0)
+				var ccodes: Array = cres.get("codes", [])
+				if ccodes.size() == 1 and str(ccodes[0]) == "entry_distance" and _reasons(cres).contains("Trop loin de l'entrée"):
+					cash_far_only_distance = true
+					break
+			if cash_far_only_distance:
+				break
+	check(cash_far_only_distance, "monde réel : caisse refusée uniquement pour éloignement de l'entrée (contrainte BuildingData)")
 	var storage_cell := grid.get_cell(grid.world_to_cell(Vector3(0, 0, 8)))
 	check(storage_cell != null and storage_cell.zone_id == "storage" and storage_cell.state == GridManager.STATE_RESERVED and storage_cell.occupant_kind == GridManager.KIND_LOCKED, "pièce verrouillée (stockage) : cellules réservées")
 	var ring_cell := grid.get_cell(grid.world_to_cell(Vector3(-6.5, 0, 0)))
@@ -667,7 +823,15 @@ func _test_real_world_and_hud() -> void:
 				if gc != null and gc.zone_id == "main_workshop" and bool(gc.rules.get("unlocked", false)):
 					group_obstacle_cell = coord
 					break
-	check(group_obstacle_count > 0, "obstacles du groupe grid_obstacles lus depuis le décor réel de la scène (%d)" % group_obstacle_count)
+	check(group_obstacle_count > 0, "obstacles du décor grid_obstacles convertis en collisions lues par GridManager (%d)" % group_obstacle_count)
+	var proxy_group_bodies := 0
+	if world.grid_obstacle_root != null:
+		for ch in world.grid_obstacle_root.get_children():
+			if ch is StaticBody3D:
+				var sb := ch as StaticBody3D
+				if (int(sb.collision_layer) & GridManager.OBSTACLE_LAYER) != 0 and str(sb.get_meta("grid_obstacle_id", "")).begins_with("group_"):
+					proxy_group_bodies += 1
+	check(proxy_group_bodies == group_obstacle_count and proxy_group_bodies > 0, "décor grid_obstacles converti en volumes StaticBody3D couche 8 lus par GridManager (%d)" % proxy_group_bodies)
 	var r_group := pm.validate_placement(BuildingCatalog.by_id("deco_plant"), group_obstacle_cell, 0)
 	check(group_obstacle_cell.x >= 0 and not _valid(r_group) and _codes_has(r_group, "obstacle"), "placement refusé sur un décor fixe taggé grid_obstacles (%s)" % str(group_obstacle_cell))
 	check(grid.count_state(GridManager.STATE_FREE) > 100, "cellules libres dans le complexe : %d" % grid.count_state(GridManager.STATE_FREE))
@@ -689,18 +853,38 @@ func _test_real_world_and_hud() -> void:
 	hud._switch_tab("placement")
 	await process_frame
 	check(hud.menu_open and hud.active_tab == "placement", "HUD : onglet PLACER ouvert dans le menu")
+	var menu_rect := hud.menu_panel.get_global_rect()
+	check(menu_rect.position.x >= 0.0 and menu_rect.end.x <= vp_size.x + 0.5 and menu_rect.position.y >= 0.0 and menu_rect.end.y <= vp_size.y + 0.5 and menu_rect.size.x >= vp_size.x * 0.9, "HUD vertical : menu pleine largeur contenu dans l'écran (%s)" % str(menu_rect))
 	var rows := g.get_menu_rows("placement")
 	var keys := _row_keys(rows)
-	check(keys.has("place_new_deco_plant") and keys.has("place_new_waiting_bench") and keys.has("place_new_display_shelf") and keys.has("place_new_outdoor_kiosk") and keys.has("place_scan"), "HUD : catalogue complet + bouton scanner dans l'onglet PLACER")
+	check(keys.has("place_new_deco_plant") and keys.has("place_new_waiting_bench") and keys.has("place_new_display_shelf") and keys.has("place_new_outdoor_kiosk") and keys.has("place_new_cash_register") and keys.has("place_scan"), "HUD : catalogue complet + bouton scanner dans l'onglet PLACER")
+	var cash_row := {}
+	for r in rows:
+		if typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")) == "place_new_cash_register":
+			cash_row = r as Dictionary
+	var cash_subtitle := str(cash_row.get("subtitle", ""))
+	check(not cash_row.is_empty() and cash_subtitle.contains("accès") and cash_subtitle.contains("max de l'entrée"), "HUD : la ligne Caisse affiche ses cellules d'accès et sa contrainte de proximité (%s)" % cash_subtitle)
 	check(hud.placement_bar != null and not hud.placement_bar.visible, "HUD : barre de placement masquée au repos")
 	# Demande de placement depuis le menu ouvert : le menu se ferme et la barre apparaît.
 	check(g.request_placement("waiting_bench"), "HUD : demande de placement du banc depuis le menu")
 	check(not hud.menu_open and pm.is_active() and pm.active_mode == "place", "HUD : demande lancée → menu fermé, mode placement actif")
+	await process_frame
+	var bar_rect := hud.placement_bar.get_global_rect()
 	check(hud.placement_bar.visible and hud.placement_title.text.contains("Banc d'attente"), "HUD : barre de placement visible avec le nom du bâtiment")
+	check(bar_rect.position.x >= 0.0 and bar_rect.end.x <= vp_size.x + 0.5 and bar_rect.position.y >= 0.0 and bar_rect.end.y <= vp_size.y + 0.5 and bar_rect.size.x >= vp_size.x * 0.9, "HUD vertical : barre de placement en bas, pleine largeur (%s)" % str(bar_rect))
 	check(pm.is_preview_valid() and not hud.placement_confirm_btn.disabled, "HUD : fantôme initial valide, bouton PLACER actif")
 	hud._on_placement_cancel_pressed()
 	check(not pm.is_active() and not hud.placement_bar.visible and not hud.menu_open, "HUD : bouton ANNULER ferme le mode placement et masque la barre")
 	check(is_equal_approx(g.money, 5000.0) and g.placed_objects.is_empty(), "HUD : annulation sans débit ni objet créé")
+	# Panneau de pièce en portrait : plein écran, la caméra ne décale pas latéralement.
+	hud.open_room("main_workshop")
+	await process_frame
+	var main_room := g.room_def("main_workshop")
+	var expected_target: Vector3 = world._clamp_cam_xz(Vector3(main_room.pos.x, 0.5, main_room.pos.y + 0.15))
+	expected_target.y = world.CAM_PAN_Y
+	check(hud.room_panel.visible and is_zero_approx(world._panel_inset) and world.cam_focus_target.distance_to(expected_target) < 0.05, "caméra portrait : panneau de pièce plein écran sans décalage latéral (inset %.0f)" % world._panel_inset)
+	hud._close_room_panel()
+	await process_frame
 
 	# Cycle HUD complet : plante.
 	check(g.request_placement("deco_plant"), "HUD : demande de placement de la plante")
@@ -726,6 +910,8 @@ func _test_real_world_and_hud() -> void:
 	var report_after_plant := world.scan_grid()
 	_print_scan_if_bad(report_after_plant, "après plante")
 	check(bool(report_after_plant.get("ok", false)) and int(report_after_plant.get("checked_objects", 0)) == 1, "scan monde réel après placement HUD : 1 objet, 0 erreur")
+	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
+	check(int(overlay_snap.get("occupied_cells", 0)) == 1, "overlay debug : cellule occupée par la plante reflétée (1 case verte)")
 
 	# Demande de déplacement puis retrait via les signaux du jeu.
 	check(g.request_move_placement(plant_uid), "HUD : demande de déplacement de la plante")
@@ -743,6 +929,8 @@ func _test_real_world_and_hud() -> void:
 	check(not pm.is_active() and g.placed_objects.is_empty() and grid.get_cell(anchor_plant).state == GridManager.STATE_FREE, "HUD : retrait exécuté, cellules libérées")
 	check(is_equal_approx(g.money, 4910.0), "HUD : remboursement 50 % crédité (4820 → 4910 €)")
 	check(_visual_for(pm, plant_uid) == null, "HUD : visuel retiré de la scène")
+	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
+	check(int(overlay_snap.get("occupied_cells", 0)) == 0, "overlay debug : cellule libérée après retrait (0 case occupée)")
 	# Scan depuis le menu (signal de diagnostic).
 	g.request_grid_scan()
 	check(bool(world.last_scan_report.get("ok", false)), "HUD : bouton scanner → rapport sans erreur")
@@ -792,6 +980,20 @@ func _test_real_world_and_hud() -> void:
 	var r_shelf := pm.place_with_data(shelf_data, shelf_anchor, 90)
 	var r_kiosk := pm.place_with_data(kiosk_data, kiosk_anchor, 0)
 	check(_valid(r_shelf) and _valid(r_kiosk) and g.placed_objects.size() == 2, "monde réel : présentoir (1×2 à 90°) et kiosque extérieur (2×1 à 0°) placés")
+	var shelf_uid_world := str(r_shelf.get("uid", ""))
+	var kiosk_uid_world := str(r_kiosk.get("uid", ""))
+	var shelf_access_world := grid.get_access_cells(shelf_uid_world)
+	var kiosk_access_world := grid.get_access_cells(kiosk_uid_world)
+	var access_free_ok := shelf_access_world.size() == 1 and kiosk_access_world.size() == 2
+	for ac in shelf_access_world + kiosk_access_world:
+		var acell := grid.get_cell(ac)
+		if acell == null or acell.state != GridManager.STATE_FREE or grid.access_cell_owner(ac) == "":
+			access_free_ok = false
+	check(access_free_ok, "monde réel : cellules d'accès revendiquées et laissées libres (présentoir 1, kiosque 2)")
+	var own_claim_ignored := shelf_uid_world != "" and kiosk_uid_world != "" and not shelf_access_world.is_empty() and not kiosk_access_world.is_empty() and grid.access_cell_owner(shelf_access_world[0], shelf_uid_world) == "" and grid.access_cell_owner(kiosk_access_world[0], kiosk_uid_world) == ""
+	check(own_claim_ignored, "monde réel : revendication d'accès ignorée pour son propre objet")
+	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
+	check(int(overlay_snap.get("access_cells", 0)) == 3, "overlay debug : cellules d'accès distinguées (%d)" % int(overlay_snap.get("access_cells", 0)))
 	check(is_equal_approx(g.money, money_before_final - 700.0 - 900.0), "monde réel : coûts débités (700 € + 900 €)")
 	var kiosk_rejected := pm.place_with_data(kiosk_data, kiosk_anchor, 90)
 	check(not _valid(kiosk_rejected) and _codes_has(kiosk_rejected, "rotation"), "monde réel : kiosque extérieur refuse la rotation 90°")
@@ -837,10 +1039,268 @@ func _test_real_world_and_hud() -> void:
 		if grid2.get_cell(coord).state != GridManager.STATE_FREE:
 			freed_ok = false
 	check(freed_ok and bool(world2.scan_grid().get("ok", false)), "monde réel rechargé : cellules libérées et scan toujours à 0 erreur")
+	# Déverrouillage d'une pièce après chargement : l'objet restant ne doit pas être cassé.
+	var remaining_uid := ""
+	for raw in g2.placed_objects:
+		if typeof(raw) == TYPE_DICTIONARY:
+			remaining_uid = str((raw as Dictionary).get("uid", ""))
+	var remaining_has_object := remaining_uid != "" and grid2.has_object(remaining_uid)
+	var remaining_cells: Rect2i = grid2.get_object(remaining_uid).cells if remaining_has_object else Rect2i()
+	var remaining_access_size := grid2.get_access_cells(remaining_uid).size()
+	var reception_cell_before := grid2.get_cell(grid2.world_to_cell(Vector3(14, 0, 0)))
+	var reception_locked_before := reception_cell_before != null and reception_cell_before.state == GridManager.STATE_RESERVED and reception_cell_before.occupant_kind == GridManager.KIND_LOCKED
+	var reception_linked_before := grid2.are_zones_connected("main_workshop", "reception")
+	g2.unlocked_rooms["reception"] = true
+	g2.room_updated.emit("reception")
+	await process_frame
+	var reception_cell_after := grid2.get_cell(grid2.world_to_cell(Vector3(14, 0, 0)))
+	var remaining_ok: bool = remaining_has_object and grid2.has_object(remaining_uid) and grid2.get_object(remaining_uid).get("cells", Rect2i()) == remaining_cells and remaining_cells.size.x > 0 and remaining_cells.size.y > 0 and grid2.get_cell(remaining_cells.position).occupant_id == remaining_uid and grid2.get_access_cells(remaining_uid).size() == remaining_access_size and remaining_access_size > 0
+	check(reception_locked_before and reception_cell_after != null and reception_cell_after.state == GridManager.STATE_FREE, "zone : accueil verrouillé (cellules réservées/verrouillées) puis libéré à l'achat (état libre)")
+	check(remaining_ok and bool(world2.scan_grid().get("ok", false)), "zone : déverrouillage de l'accueil sans casser l'objet déjà placé (cellules, accès et scan conservés)")
+	check(grid2.get_zone_entry_cell("reception").x >= 0 and grid2.get_zone_entry_cell("main_workshop").x >= 0, "zone : points d'entrée reconstruits après déverrouillage")
+	check(not reception_linked_before and grid2.are_zones_connected("main_workshop", "reception") and grid2.zone_connected_component("main_workshop").has("reception") and not grid2.are_zones_connected("main_workshop", "storage"), "zone : réseau inter-zones — accueil relié à l'atelier après achat, stockage verrouillé exclu")
+	var reception_plant_anchor := _find_valid_anchor(pm2, BuildingCatalog.by_id("deco_plant"), 0, "reception")
+	check(reception_plant_anchor.x >= 0 and _valid(pm2.place_with_data(BuildingCatalog.by_id("deco_plant"), reception_plant_anchor, 0)) and bool(world2.scan_grid().get("ok", false)), "zone : nouvel objet plaçable dans la pièce déverrouillée (%s)" % str(reception_plant_anchor))
+	# Achat d'un établis en jeu : son ancrage de connectivité apparaît sans rechargement.
+	var bench2_sid := str(g2.next_free_bench_slot().get("id", ""))
+	var bench2_anchor_before := false
+	for anchor in grid2.get_service_anchors():
+		if bench2_sid != "" and str(anchor.get("id", "")) == "workbench_" + bench2_sid:
+			bench2_anchor_before = true
+	g2.money = 9999.0
+	g2.shop_level_index = 1
+	var bench2_bought := g2.purchase_workbench()
+	await process_frame
+	var bench2_anchor_after := false
+	for anchor in grid2.get_service_anchors():
+		if bench2_sid != "" and str(anchor.get("id", "")) == "workbench_" + bench2_sid and str(anchor.get("zone_id", "")) != "":
+			bench2_anchor_after = true
+	check(bench2_sid != "" and bench2_bought and not bench2_anchor_before and bench2_anchor_after and bool(world2.scan_grid().get("ok", false)), "monde réel : achat d'un établis → ancrage de connectivité ajouté sans rechargement (%s achat=%s avant=%s après=%s)" % [bench2_sid, str(bench2_bought), str(bench2_anchor_before), str(bench2_anchor_after)])
 
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	world.queue_free()
 	hud.queue_free()
 	g.queue_free()
 	world2.queue_free()
 	g2.queue_free()
 	await process_frame
+
+
+# ───────────────────────────── 3b. Règles propres au jeu ─────────────────────────────
+
+func _test_game_rules_access_connectivity_constraints() -> void:
+	print("[3b] Règles propres au jeu : accès, connectivité, zones verrouillées, contraintes, performance")
+	var bench := BuildingCatalog.by_id("waiting_bench")
+	var shelf := BuildingCatalog.by_id("display_shelf")
+	var kiosk := BuildingCatalog.by_id("outdoor_kiosk")
+	var cash := BuildingCatalog.by_id("cash_register")
+	var plant := BuildingCatalog.by_id("deco_plant")
+	# ── Données : façade, cellules d'accès, contraintes ──
+	check(bench != null and bench.has_access_cells() and bench.facade_side == "south" and bench.access_cells.size() == 2, "données : banc 2×1 avec façade sud et 2 cellules d'accès définies dans BuildingData")
+	var bench_rot_ok := bench != null and _cell_set(bench.access_cells_for(Vector2i(10, 10), 0)) == _cell_set([Vector2i(10, 11), Vector2i(11, 11)]) and _cell_set(bench.access_cells_for(Vector2i(10, 10), 90)) == _cell_set([Vector2i(11, 10), Vector2i(11, 11)]) and _cell_set(bench.access_cells_for(Vector2i(10, 10), 180)) == _cell_set([Vector2i(10, 9), Vector2i(11, 9)]) and _cell_set(bench.access_cells_for(Vector2i(10, 10), 270)) == _cell_set([Vector2i(9, 10), Vector2i(9, 11)])
+	check(bench_rot_ok, "données : cellules d'accès du banc tournées avec sa façade (0°, 90°, 180°, 270°)")
+	var shelf_rot_ok := shelf != null and shelf.access_cells.size() == 1 and shelf.facade_side == "south" and _cell_set(shelf.access_cells_for(Vector2i(4, 4), 0)) == _cell_set([Vector2i(4, 6)]) and _cell_set(shelf.access_cells_for(Vector2i(4, 4), 90)) == _cell_set([Vector2i(6, 4)])
+	check(shelf_rot_ok, "données : présentoir 1×2, accès tourné (sud → (4,6), est → (6,4))")
+	check(kiosk != null and kiosk.access_cells.size() == 2 and cash != null and cash.access_cells.size() == 2, "données : kiosque et caisse ont leurs cellules d'accès définies dans BuildingData")
+	check(cash != null and cash.required_zone_ids.has("main_workshop") and cash.required_zone_ids.has("reception") and cash.max_distance_from_entry_cells == 4 and cash.placement_rules_text().contains("accès") and cash.placement_rules_text().contains("max de l'entrée"), "données : caisse — zones requises et distance max à l'entrée configurables dans BuildingData (%s)" % (cash.placement_rules_text() if cash != null else ""))
+	check(plant != null and not plant.has_access_cells() and plant.facade_side == "south", "données : décoration sans cellule d'accès autorisée (façade par défaut)")
+	var rot_outside_ok := true
+	if bench != null:
+		for rr in [0, 90, 180, 270]:
+			var fp: Rect2i = bench.footprint_rect(Vector2i.ZERO, rr)
+			for ac in bench.access_cells_for(Vector2i.ZERO, rr):
+				if fp.has_point(ac):
+					rot_outside_ok = false
+	check(rot_outside_ok, "données : cellules d'accès hors empreinte pour les 4 rotations")
+	var bad_inside := _make_data("bad_inside", 2, 1, {"zones": ["interior"]})
+	bad_inside.access_cells = _cells_array([Vector2i(0, 0)])
+	check(not bad_inside.is_valid_config(), "données : cellule d'accès dans l'empreinte refusée par la validation")
+	var bad_side := _make_data("bad_side", 2, 1, {"zones": ["interior"]})
+	bad_side.access_cells = _cells_array([Vector2i(0, 1), Vector2i(1, 1)])
+	bad_side.facade_side = "north"
+	check(not bad_side.is_valid_config(), "données : cellule d'accès hors de la façade déclarée refusée")
+	var bad_dup := _make_data("bad_dup", 2, 1, {"zones": ["interior"]})
+	bad_dup.access_cells = _cells_array([Vector2i(0, 1), Vector2i(0, 1)])
+	check(not bad_dup.is_valid_config(), "données : cellule d'accès dupliquée refusée")
+	var bad_facade := _make_data("bad_facade", 1, 1, {"zones": ["interior"]})
+	bad_facade.facade_side = "up"
+	check(not bad_facade.is_valid_config(), "données : façade inconnue refusée")
+	var bad_entry := _make_data("bad_entry", 1, 1, {"zones": ["interior"]})
+	bad_entry.max_distance_from_entry_cells = -1
+	check(not bad_entry.is_valid_config(), "données : distance maximale négative refusée")
+	var bad_zone_id := _make_data("bad_zone_id", 1, 1, {"zones": ["interior"]})
+	bad_zone_id.required_zone_ids = _strings_array([""])
+	check(not bad_zone_id.is_valid_config(), "données : identifiant de zone requis vide refusé")
+	var usable_ok := true
+	for bd in [bench, shelf, kiosk, cash]:
+		if bd == null or not bd.is_valid_config() or not bd.has_access_cells():
+			usable_ok = false
+	check(usable_ok and BuildingCatalog.load_errors().is_empty(), "données : 4 objets utilisables du catalogue valides avec cellules d'accès")
+
+	# ── Cellules d'accès : objet utilisable ──
+	var grid_a := _new_rule_grid()
+	var pm_a := _new_manager(null, grid_a)
+	var access_data := _make_data("access_obj", 2, 1, {"zones": ["interior"]})
+	access_data.access_cells = _cells_array([Vector2i(0, 1), Vector2i(1, 1)])
+	access_data.facade_side = "south"
+	var ra := pm_a.place_with_data(access_data, Vector2i(2, 2), 0)
+	var uid_a := str(ra.get("uid", ""))
+	var acc_a := access_data.access_cells_for(Vector2i(2, 2), 0)
+	check(_valid(ra) and uid_a != "" and _cell_set(acc_a) == _cell_set([Vector2i(2, 3), Vector2i(3, 3)]), "accès : objet 2×1 placé, cellules d'accès (2,3) et (3,3) calculées depuis BuildingData")
+	var claims_ok := grid_a.get_access_cells(uid_a).size() == 2
+	for c in acc_a:
+		var cl := grid_a.get_cell(c)
+		if cl == null or cl.state != GridManager.STATE_FREE or grid_a.access_cell_owner(c) != uid_a:
+			claims_ok = false
+	check(claims_ok, "accès : cellules d'accès laissées à l'état libre et revendiquées par l'objet")
+	check(grid_a.get_object(uid_a).get("access_cells", []).size() == 2 and not grid_a.occupy(Rect2i(2, 3, 1, 1), "intrus", GridManager.KIND_PLACED, "x", {}) and grid_a.get_cell(Vector2i(2, 3)).state == GridManager.STATE_FREE and grid_a.get_cell(Vector2i(2, 3)).occupant_id == "", "accès : occupation directe d'une cellule d'accès refusée atomiquement par GridManager")
+	var plant_data := _make_data("plant_obj", 1, 1, {"zones": ["interior"]})
+	var r_on_acc := pm_a.place_with_data(plant_data, Vector2i(2, 3), 0)
+	check(not _valid(r_on_acc) and _codes_has(r_on_acc, "access") and _reasons(r_on_acc).contains("accès"), "accès : plante sur cellule d'accès refusée (code access, raison cellule d'accès) (%s)" % _reasons(r_on_acc))
+	var north_acc := _make_data("north_acc", 1, 1, {"zones": ["interior"]})
+	north_acc.access_cells = _cells_array([Vector2i(0, -1)])
+	north_acc.facade_side = "north"
+	var r_share := pm_a.place_with_data(north_acc, Vector2i(2, 4), 0)
+	check(not _valid(r_share) and _codes_has(r_share, "access") and _reasons(r_share).contains("déjà utilisée"), "accès : deux objets ne peuvent pas partager la même cellule d'accès")
+	var east_acc := _make_data("east_acc", 1, 1, {"zones": ["interior"]})
+	east_acc.access_cells = _cells_array([Vector2i(1, 0)])
+	east_acc.facade_side = "east"
+	var r_locked_acc := pm_a.place_with_data(east_acc, Vector2i(7, 5), 0)
+	check(not _valid(r_locked_acc) and _codes_has(r_locked_acc, "access") and (_reasons(r_locked_acc).contains("verrouillée") or _reasons(r_locked_acc).contains("hors de la zone")), "accès : cellule d'accès en zone verrouillée refusée (%s)" % _reasons(r_locked_acc))
+	var r_move_ok := pm_a.move_object(uid_a, Vector2i(2, 5), 0)
+	check(_valid(r_move_ok) and grid_a.get_cell(Vector2i(2, 3)).state == GridManager.STATE_FREE and grid_a.access_cell_owner(Vector2i(2, 3)) == "" and grid_a.access_cell_owner(Vector2i(3, 3)) == "" and grid_a.access_cell_owner(Vector2i(2, 6)) == uid_a and grid_a.access_cell_owner(Vector2i(3, 6)) == uid_a, "accès : déplacement libère les anciennes cellules d'accès et revendique les nouvelles")
+	check(_cell_set(grid_a.get_access_cells(uid_a)) == _cell_set([Vector2i(2, 6), Vector2i(3, 6)]), "accès : enregistrement des nouvelles cellules d'accès après déplacement")
+	var plant_far := pm_a.place_with_data(plant_data, Vector2i(5, 6), 0)
+	check(_valid(plant_far), "accès : objet témoin placé sur (5,6) pour bloquer un futur déplacement")
+	var r_move_bad := pm_a.move_object(uid_a, Vector2i(5, 5), 0)
+	var still_ok: bool = grid_a.has_object(uid_a) and grid_a.get_object(uid_a).get("cells", Rect2i()) == Rect2i(2, 5, 2, 1) and grid_a.access_cell_owner(Vector2i(2, 6)) == uid_a and grid_a.access_cell_owner(Vector2i(3, 6)) == uid_a
+	check(not _valid(r_move_bad) and _codes_has(r_move_bad, "access") and still_ok, "accès : déplacement refusé si une cellule d'accès est occupée, objet et accès d'origine conservés")
+	var r_remove := pm_a.remove_object(uid_a)
+	check(_valid(r_remove) and not grid_a.has_object(uid_a) and grid_a.access_cell_owner(Vector2i(2, 6)) == "" and grid_a.access_cell_owner(Vector2i(3, 6)) == "", "accès : retrait libère les revendications de cellules d'accès")
+	pm_a.queue_free()
+
+	# ── Connectivité : couper la passage est refusé ──
+	var grid_c := GridManager.new()
+	grid_c.configure(Vector2.ZERO, 6, 3, 1.0)
+	grid_c.add_zone("salle", Rect2i(0, 0, 6, 3), "interior", true)
+	grid_c.add_entry_anchor("entry", "Entrée", "salle", Vector2i(0, 1))
+	grid_c.add_footprint_anchor_rect("comptoir", "Comptoir", "salle", Rect2i(5, 0, 1, 3))
+	var pm_c := _new_manager(null, grid_c)
+	var pillar := _make_data("pillar", 1, 1, {"zones": ["interior"]})
+	var r_c0 := pm_c.place_with_data(pillar, Vector2i(2, 0), 0)
+	var r_c1 := pm_c.place_with_data(pillar, Vector2i(2, 1), 0)
+	check(_valid(r_c0) and _valid(r_c1), "connectivité : deux piliers laissent encore un passage (ligne 2 libre)")
+	var r_cut := pm_c.place_with_data(pillar, Vector2i(2, 2), 0)
+	check(not _valid(r_cut) and _codes_has(r_cut, "connectivity") and _reasons(r_cut).contains("bloque le passage"), "connectivité : troisième pilier coupant le seul chemin restant refusé (« bloque le passage ») (%s)" % _reasons(r_cut))
+	check(grid_c.get_cell(Vector2i(2, 2)).state == GridManager.STATE_FREE and grid_c.get_cell(Vector2i(0, 1)).occupant_id == "", "connectivité : refus sans aucune occupation ni modification de la grille")
+	var r_entry := pm_c.place_with_data(pillar, Vector2i(0, 1), 0)
+	check(not _valid(r_entry) and _codes_has(r_entry, "connectivity") and _reasons(r_entry).contains("bloque le passage"), "connectivité : objet sur la case d'entrée refusé (« bloque le passage »)")
+	pm_c.queue_free()
+	# Deux objets à cellules d'accès (étagères / zone d'attente) doivent rester reliés entre eux.
+	var grid_m := GridManager.new()
+	grid_m.configure(Vector2.ZERO, 7, 3, 1.0)
+	grid_m.add_zone("salle", Rect2i(0, 0, 7, 3), "interior", true)
+	var pm_m := _new_manager(null, grid_m)
+	var shelf_a := _make_data("shelf_a", 1, 1, {"zones": ["interior"]})
+	shelf_a.facade_side = "east"
+	shelf_a.access_cells = _cells_array([Vector2i(1, 0)])
+	var shelf_b := _make_data("shelf_b", 1, 1, {"zones": ["interior"]})
+	shelf_b.facade_side = "west"
+	shelf_b.access_cells = _cells_array([Vector2i(-1, 0)])
+	var r_sa := pm_m.place_with_data(shelf_a, Vector2i(0, 0), 0)
+	var r_sb := pm_m.place_with_data(shelf_b, Vector2i(6, 0), 0)
+	check(_valid(r_sa) and _valid(r_sb) and grid_m.access_cell_owner(Vector2i(1, 0)) == str(r_sa.get("uid", "")) and grid_m.access_cell_owner(Vector2i(5, 0)) == str(r_sb.get("uid", "")), "connectivité : étagères opposées avec cellules d'accès reliées par le couloir")
+	var barrier := _make_data("barrier_col", 1, 3, {"zones": ["interior"]})
+	var r_barrier := pm_m.place_with_data(barrier, Vector2i(3, 0), 0)
+	check(not _valid(r_barrier) and _codes_has(r_barrier, "connectivity") and _reasons(r_barrier).contains("bloque le passage"), "connectivité : cloison coupant le chemin entre deux étagères refusée (« bloque le passage ») (%s)" % _reasons(r_barrier))
+	check(grid_m.get_cell(Vector2i(3, 1)).state == GridManager.STATE_FREE and grid_m.has_object(str(r_sa.get("uid", ""))) and grid_m.has_object(str(r_sb.get("uid", ""))), "connectivité : refus de la cloison sans modifier les objets ni la grille")
+	pm_m.queue_free()
+
+	# ── Contraintes de zone par BuildingData ──
+	var grid_z := GridManager.new()
+	grid_z.configure(Vector2.ZERO, 12, 8, 1.0)
+	grid_z.add_zone("salle", Rect2i(0, 0, 8, 8), "interior", true)
+	grid_z.add_zone("accueil", Rect2i(8, 0, 4, 8), "interior", true)
+	grid_z.add_entry_anchor("entry_salle", "Entrée salle", "salle", Vector2i(1, 4))
+	grid_z.add_entry_anchor("entry_accueil", "Entrée accueil", "accueil", Vector2i(9, 5))
+	var pm_z := _new_manager(null, grid_z)
+	var caisse := _make_data("caisse_test", 2, 1, {"zones": ["interior"]})
+	caisse.access_cells = _cells_array([Vector2i(0, 1), Vector2i(1, 1)])
+	caisse.facade_side = "south"
+	caisse.required_zone_ids = _strings_array(["accueil"])
+	caisse.max_distance_from_entry_cells = 2
+	var rz_wrong := pm_z.validate_placement(caisse, Vector2i(2, 2), 0)
+	check(not _valid(rz_wrong) and _codes_has(rz_wrong, "required_zone") and _reasons(rz_wrong).contains("Zone incompatible"), "contraintes : objet réservé à une zone refusé ailleurs (code required_zone)")
+	var rz_far := pm_z.validate_placement(caisse, Vector2i(8, 0), 0)
+	check(not _valid(rz_far) and _codes_has(rz_far, "entry_distance") and _reasons(rz_far).contains("Trop loin de l'entrée"), "contraintes : objet trop loin de l'entrée refusé (code entry_distance) (%s)" % _reasons(rz_far))
+	var rz_near := pm_z.validate_placement(caisse, Vector2i(8, 3), 0)
+	check(_valid(rz_near), "contraintes : même objet valide dans sa zone et près de l'entrée (BuildingData)")
+	var rz_default := _make_data("sans_contrainte", 2, 1, {"zones": ["interior"]})
+	var rz_other := pm_z.validate_placement(rz_default, Vector2i(2, 2), 0)
+	check(_valid(rz_other), "contraintes : aucune contrainte en dur — un autre BuildingData identique sans contraintes est accepté dans la salle")
+	check(grid_z.zones_share_edge("salle", "accueil") and grid_z.are_zones_connected("salle", "accueil") and grid_z.zone_connected_component("salle").has("accueil") and not grid_z.zones_share_edge("salle", "salle"), "zones : zones adjacentes débloquées reliées par le réseau (arête partagée)")
+	grid_z.set_zone_unlocked("accueil", false)
+	check(not grid_z.are_zones_connected("salle", "accueil") and not grid_z.zone_connected_component("salle").has("accueil"), "zones : zone verrouillée coupe le lien inter-zones sans toucher aux autres zones")
+	grid_z.set_zone_unlocked("accueil", true)
+	var grid_no_entry := GridManager.new()
+	grid_no_entry.configure(Vector2.ZERO, 6, 4, 1.0)
+	grid_no_entry.add_zone("salle", Rect2i(0, 0, 6, 4), "interior", true)
+	var pm_no_entry := _new_manager(null, grid_no_entry)
+	var rz_no_entry := pm_no_entry.validate_placement(caisse, Vector2i(2, 1), 0)
+	check(not _valid(rz_no_entry) and _codes_has(rz_no_entry, "entry_distance") and _reasons(rz_no_entry).contains("Entrée de zone introuvable"), "contraintes : entrée de zone absente → refus explicite, jamais de passage silencieux (%s)" % _reasons(rz_no_entry))
+	pm_no_entry.queue_free()
+	pm_z.queue_free()
+
+	# ── Zones verrouillées : déverrouillage sans casser ──
+	var grid_l := _new_rule_grid()
+	var pm_l := _new_manager(null, grid_l)
+	var obj_l := _make_data("obj_l", 1, 1, {"zones": ["interior"]})
+	var rl0 := pm_l.place_with_data(obj_l, Vector2i(2, 2), 0)
+	var locked_cell := grid_l.get_cell(Vector2i(8, 5))
+	check(_valid(rl0) and locked_cell != null and locked_cell.state == GridManager.STATE_RESERVED and locked_cell.occupant_kind == GridManager.KIND_LOCKED, "zones : pièce non achetée en cellules réservées/verrouillées (kind locked)")
+	grid_l.set_zone_unlocked("verrou", true)
+	var unlocked_cell := grid_l.get_cell(Vector2i(8, 0))
+	var rl1 := pm_l.place_with_data(obj_l, Vector2i(8, 5), 0)
+	check(unlocked_cell.state == GridManager.STATE_FREE and unlocked_cell.occupant_kind == "" and _valid(rl1) and grid_l.get_cell(Vector2i(8, 5)).occupant_id == str(rl1.get("uid", "")), "zones : déverrouillage rend les cellules constructibles et accepte un placement")
+	var uid_l0 := str(rl0.get("uid", ""))
+	check(uid_l0 != "" and grid_l.has_object(uid_l0) and grid_l.get_cell(Vector2i(2, 2)).occupant_id == uid_l0 and bool(pm_l.scan_scene().get("ok", false)), "zones : objet déjà placé conservé après déverrouillage (scan 0 erreur)")
+	pm_l.queue_free()
+	# Scan des ancrages fixes même sans objet placé : un chemin coupé est signalé.
+	var grid_f := GridManager.new()
+	grid_f.configure(Vector2.ZERO, 6, 3, 1.0)
+	grid_f.add_zone("salle", Rect2i(0, 0, 6, 3), "interior", true)
+	grid_f.add_entry_anchor("entry", "Entrée", "salle", Vector2i(0, 1))
+	grid_f.add_footprint_anchor_rect("comptoir", "Comptoir", "salle", Rect2i(5, 0, 1, 3))
+	for z in range(3):
+		grid_f.set_cell_forbidden(Vector2i(2, z), true)
+	var pm_f := _new_manager(null, grid_f)
+	var rep_f := pm_f.scan_scene()
+	var fixed_path_found := false
+	for e in rep_f.get("errors", []):
+		if typeof(e) == TYPE_DICTIONARY and str((e as Dictionary).get("type", "")) == "path_blocked" and str((e as Dictionary).get("detail", "")).contains("bloque le passage"):
+			fixed_path_found = true
+	check(not bool(rep_f.get("ok", true)) and int(rep_f.get("checked_objects", -1)) == 0 and fixed_path_found, "scan : ancrages fixes coupés signalés path_blocked même sans objet placé")
+	pm_f.queue_free()
+
+	# ── Performance : aperçu validé seulement au changement de cellule ──
+	var grid_p := _new_rule_grid()
+	var pm_p := _new_manager(null, grid_p)
+	var prev_data := _make_data("preview_access", 2, 1, {"zones": ["interior"]})
+	prev_data.access_cells = _cells_array([Vector2i(0, 1), Vector2i(1, 1)])
+	prev_data.facade_side = "south"
+	check(pm_p.begin_place_data(prev_data, Vector2i(2, 2), 0) and pm_p.is_preview_valid(), "performance : aperçu initial valide (accès compatibles)")
+	var validations0 := pm_p.get_preview_validation_count()
+	var prev_events: Array = []
+	pm_p.preview_updated.connect(func(_res: Dictionary): prev_events.append(1))
+	var builds0 := pm_p.preview.get_tile_build_count()
+	var tiles0 := pm_p.preview.get_tile_count()
+	pm_p.set_preview_anchor(Vector2i(2, 2))
+	pm_p.set_preview_anchor(Vector2i(2, 2))
+	check(pm_p.get_preview_validation_count() == validations0 and prev_events.is_empty(), "performance : même cellule cible → aucune revalidation et aucun événement")
+	pm_p.set_preview_anchor(Vector2i(3, 2))
+	check(pm_p.get_preview_validation_count() == validations0 + 1 and prev_events.size() == 1 and pm_p.preview.get_tile_build_count() == builds0 and pm_p.preview.get_tile_count() == tiles0, "performance : changement de cellule → une seule validation, pool de dalles réutilisé (%d dalles)" % tiles0)
+	check(pm_p.preview.get_access_tile_count() == 2, "aperçu : cellules d'accès affichées avec des dalles distinctes (%d)" % pm_p.preview.get_access_tile_count())
+	pm_p.rotate_preview()
+	check(pm_p.get_preview_validation_count() == validations0 + 2 and pm_p.preview.get_tile_build_count() == builds0 + 1, "performance : rotation → une validation et reconstruction du pool de dalles seulement")
+	pm_p.cancel_active()
+	pm_p.queue_free()

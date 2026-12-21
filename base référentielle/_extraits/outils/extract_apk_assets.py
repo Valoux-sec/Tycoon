@@ -7,6 +7,30 @@ Usage (depuis la racine du projet) :
     python "base référentielle/_extraits/outils/extract_apk_assets.py" lumber \
         --apk "base référentielle/Idle+Lumber+Empire_+Tycoon+Inc_1.13.4_APKPure.xapk" \
         --out "Godot/assets/apk/lumber_inc"
+    python "base référentielle/_extraits/outils/extract_apk_assets.py" hotel \
+        --src "base référentielle/_decompilation/hotel-empire-tycoon_4.4.0_APKPure.xapk" \
+        --out "Godot/assets/apk/hotel_empire_tycoon"
+    python "base référentielle/_extraits/outils/extract_apk_assets.py" idlepolice \
+        --src "base référentielle/_decompilation/idle-police-tycoon_1.3_APKPure.xapk" \
+        --out "Godot/assets/apk/idle_police_tycoon"
+    python "base référentielle/_extraits/outils/extract_apk_assets.py" policechief \
+        --src "base référentielle/_decompilation/police-chief_0.1.259_APKPure.xapk" \
+        --out "Godot/assets/apk/police_chief"
+    python "base référentielle/_extraits/outils/extract_apk_assets.py" empiretv \
+        --apk "base référentielle/empire-tv-tycoon_1.3_APTOIDE.apk" \
+        --out "Godot/assets/apk/empire_tv_tycoon"
+    python "base référentielle/_extraits/outils/extract_apk_assets.py" tvempire \
+        --src "base référentielle/_decompilation/tv-empire-tycoon_1.29_APKPure.xapk" \
+        --out "Godot/assets/apk/tv_empire_tycoon"
+
+Les jeux hotel, idlepolice, policechief et tvempire lisent directement les dossiers deja
+decompiles par decompiler_apks_reference.py (data.unity3d / datapack.unity3d ou bundles
+.bytes) ; empiretv relit l'APK (Unity Mono 5.5, donnees ecretees en fichiers .split) :
+    hotel        hotel-empire-tycoon_4.4.0_APKPure.xapk (apktool + apktool_UnityDataAssetPack)
+    idlepolice   idle-police-tycoon_1.3_APKPure.xapk (data.unity3d uniquement)
+    policechief  police-chief_0.1.259_APKPure.xapk (assets/Bundles/Android, 3186 bundles .bytes)
+    tvempire     tv-empire-tycoon_1.29_APKPure.xapk (data.unity3d uniquement)
+    empiretv     empire-tv-tycoon_1.3_APTOIDE.apk (assets/bin/Data, Unity Mono 5.5.0f3)
 
 Sorties :
     ui/sprites/*.png     sprites d'interface (PNG RGBA, recadres par Unity, 1 px acceptes)
@@ -39,6 +63,11 @@ import UnityPy
 from UnityPy.helpers.MeshHelper import MeshHandler
 
 DEFAULT_PRISON_ATLAS = "mt_prison_unlit"
+DEFAULT_HOTEL_MATERIAL = "hotelempire_mat"
+DEFAULT_IDLEPOLICE_MATERIAL = "mt_police_interior"
+DEFAULT_POLICECHIEF_MATERIAL = "DefaultMaterial"
+DEFAULT_EMPIRE_TV_MATERIAL = "lightMaterial"
+DEFAULT_TV_EMPIRE_MATERIAL = "tv_resources_atlas_interior"
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
@@ -307,6 +336,35 @@ def make_glb(mesh_obj, material_names, materials_meta, texture_files, default_ma
     return out, info
 
 
+def sprite_image_legacy(d):
+    """Recadre un Sprite Unity 5.x (maillage tight illisible par UnityPy) depuis sa texture et textureRect."""
+    rd = getattr(d, "m_RD", None)
+    if rd is None:
+        return None
+    ref = getattr(rd, "texture", None)
+    if ref is None:
+        return None
+    tex = ref.deref() if hasattr(ref, "deref") else ref
+    if tex is None:
+        return None
+    if hasattr(tex, "read"):
+        tex = tex.read()
+    img = tex.image
+    if img is None:
+        return None
+    rect = getattr(rd, "textureRect", None)
+    if rect is None or rect.width < 1 or rect.height < 1:
+        return img
+    w, h = img.size
+    x0 = max(0, min(w, int(round(rect.x))))
+    x1 = max(0, min(w, int(round(rect.x + rect.width))))
+    y0 = max(0, min(h, int(round(h - (rect.y + rect.height)))))
+    y1 = max(0, min(h, int(round(h - rect.y))))
+    if x1 <= x0 or y1 <= y0:
+        return img
+    return img.crop((x0, y0, x1, y1))
+
+
 def extract_env(env, out_dir, sprites_all=None, textures_all=None, texts_all=None, skipped=None,
                 tex_source="", extract_models=False, materials=None, mesh_mats=None,
                 default_material=DEFAULT_PRISON_ATLAS):
@@ -331,7 +389,12 @@ def extract_env(env, out_dir, sprites_all=None, textures_all=None, texts_all=Non
         try:
             d = obj.read()
             name = str(getattr(d, "m_Name", "") or "")
-            im = d.image
+            try:
+                im = d.image
+            except Exception:
+                im = sprite_image_legacy(d)
+                if im is None:
+                    raise
             if im is None:
                 skipped.append({"kind": "sprite", "source": tex_source, "name": name, "path_id": obj.path_id, "reason": "image vide"})
                 continue
@@ -486,7 +549,7 @@ def collect_materials(env):
     return meta
 
 
-def collect_mesh_materials(env):
+def collect_mesh_materials(env, quiet=False):
     """Mesh (fichier, path_id) -> noms des materiaux (MeshRenderer ou SkinnedMeshRenderer)."""
     by_key = {}
     cache = {}
@@ -522,16 +585,22 @@ def collect_mesh_materials(env):
                     names.append(info[0])
             if not names:
                 continue
-            key = (mesh_ptr.assetsfile.name if mesh_ptr.assetsfile else "", mesh_ptr.path_id)
+            # Cle du maillage cible (resout les references entre bundles/fichiers).
+            try:
+                target = mesh_ptr.deref()
+                key = (target.assets_file.name if target.assets_file else "", target.path_id)
+            except Exception:
+                key = (mesh_ptr.assetsfile.name if mesh_ptr.assetsfile else "", mesh_ptr.path_id)
             by_key.setdefault(key, names)
             mapped += 1
         except Exception:
             continue
-    log(f"  renderers : {renderers}, mappes : {mapped}, maillages index : {len(by_key)}")
+    if not quiet:
+        log(f"  renderers : {renderers}, mappes : {mapped}, maillages index : {len(by_key)}")
     return by_key
 
 
-def build_ui_hierarchy(env, out_dir: str) -> dict:
+def build_ui_hierarchy(env, out_dir: str, compact: bool = False, append: bool = False) -> dict:
     """Exporte l'arbre des Canvas/RectTransform dans ui/hierarchy.json (reference UI)."""
     rects = sum(1 for o in env.objects if o.type.name == "RectTransform")
 
@@ -608,15 +677,31 @@ def build_ui_hierarchy(env, out_dir: str) -> dict:
     payload = {"rect_transforms": rects, "canvases": canvases}
     ui_dir = os.path.join(out_dir, "ui")
     os.makedirs(ui_dir, exist_ok=True)
-    with open(os.path.join(ui_dir, "hierarchy.json"), "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, ensure_ascii=False, indent=1)
-    log(f"  hierarchie UI : {len(canvases)} Canvas, {nodes} noeuds, {rects} RectTransform")
+    hier_path = os.path.join(ui_dir, "hierarchy.json")
+    if append and os.path.isfile(hier_path):
+        try:
+            with open(hier_path, encoding="utf-8") as fh:
+                prev = json.load(fh)
+            payload = {
+                "rect_transforms": int(prev.get("rect_transforms", 0)) + rects,
+                "canvases": list(prev.get("canvases", [])) + canvases,
+            }
+        except Exception as exc:
+            log(f"  hierarchie UI : fusion impossible ({exc})")
+    all_canvases = payload["canvases"]
+    total_nodes = sum(int(c.get("node_count", 0)) for c in all_canvases)
+    with open(hier_path, "w", encoding="utf-8") as fh:
+        if compact:
+            json.dump(payload, fh, ensure_ascii=False, separators=(",", ":"))
+        else:
+            json.dump(payload, fh, ensure_ascii=False, indent=1)
+    log(f"  hierarchie UI : {len(all_canvases)} Canvas, {total_nodes} noeuds, {payload['rect_transforms']} RectTransform")
     return {
         "file": "ui/hierarchy.json",
-        "canvases": [{"name": c["name"], "node_count": c["node_count"]} for c in canvases],
-        "canvas_count": len(canvases),
-        "nodes": nodes,
-        "rect_transforms": rects,
+        "canvases": [{"name": c["name"], "node_count": c["node_count"]} for c in all_canvases],
+        "canvas_count": len(all_canvases),
+        "nodes": total_nodes,
+        "rect_transforms": payload["rect_transforms"],
     }
 
 
@@ -760,16 +845,257 @@ def extract_lumber(xapk_path: str, out_dir: str):
     return manifest
 
 
+def _new_manifest(game, package, version, source_key, source_name):
+    return {
+        "game": game, "package": package, "version": version, source_key: source_name,
+        "extracted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "ui": {"sprites": [], "textures": [], "texts": [], "hierarchy": {}},
+        "models": [], "materials": {}, "skipped": [], "notes": [],
+    }
+
+
+def _finalize_manifest(out_dir, manifest, skipped):
+    manifest["skipped"] = skipped
+    manifest["counts"] = {
+        "sprites": len(manifest["ui"]["sprites"]),
+        "textures": len(manifest["ui"]["textures"]),
+        "texts": len(manifest["ui"]["texts"]),
+        "models": len(manifest["models"]),
+        "materials": len(manifest.get("materials", {})),
+        "canvases": len(manifest["ui"]["hierarchy"].get("canvases", [])),
+        "skipped": len(skipped),
+    }
+    with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, ensure_ascii=False, indent=1)
+    log(manifest["game"] + " :", manifest["counts"])
+    return manifest
+
+
+def _require(path, hint):
+    if not os.path.exists(path):
+        raise SystemExit(f"Fichier introuvable : {path} ({hint})")
+    return path
+
+
+def extract_hotel(src_dir: str, out_dir: str):
+    """Hotel Empire Tycoon : data.unity3d (interface) + datapack.unity3d (modeles)."""
+    src_dir = os.path.abspath(src_dir)
+    out_dir = os.path.abspath(out_dir)
+    hint = "decompiler le XAPK avec decompiler_apks_reference.py"
+    data_path = _require(os.path.join(src_dir, "apktool", "assets", "bin", "Data", "data.unity3d"), hint)
+    pack_path = _require(os.path.join(src_dir, "apktool_UnityDataAssetPack", "assets", "bin", "Data", "datapack.unity3d"), hint)
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    skipped = []
+    manifest = _new_manifest("Hotel Empire Tycoon", "com.codigames.hotel.empire.tycoon.idle.game", "4.4.0",
+                             "source_xapk", "hotel-empire-tycoon_4.4.0_APKPure.xapk")
+    log("Extraction Hotel Empire Tycoon depuis la decompilation...")
+    log("Extraction data.unity3d (interface)...")
+    env_data = UnityPy.load(data_path)
+    manifest["ui"]["hierarchy"] = build_ui_hierarchy(env_data, out_dir)
+    extract_env(env_data, out_dir, manifest["ui"]["sprites"], manifest["ui"]["textures"],
+                manifest["ui"]["texts"], skipped, tex_source="data")
+    del env_data
+    gc.collect()
+    log("Extraction datapack.unity3d (textures + modeles 3D)...")
+    env_pack = UnityPy.load(pack_path)
+    manifest["ui"]["hierarchy"] = build_ui_hierarchy(env_pack, out_dir, append=True)
+    materials_meta = collect_materials(env_pack)
+    log(f"  materiaux : {len(materials_meta)}")
+    mesh_mats = collect_mesh_materials(env_pack)
+    res_pack = extract_env(
+        env_pack, out_dir, manifest["ui"]["sprites"], manifest["ui"]["textures"],
+        manifest["ui"]["texts"], skipped, tex_source="datapack", extract_models=True,
+        materials=materials_meta, mesh_mats=mesh_mats, default_material=DEFAULT_HOTEL_MATERIAL,
+    )
+    manifest["models"] = res_pack["models"]
+    manifest["materials"] = materials_meta
+    anims = sum(1 for o in env_pack.objects if o.type.name == "AnimationClip")
+    sp_by = _sum_by_source(manifest["ui"]["sprites"], "source")
+    tx_by = _sum_by_source(manifest["ui"]["textures"], "source")
+    text_by = _sum_by_source(manifest["ui"]["texts"], "source")
+    h = manifest["ui"]["hierarchy"]
+    mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
+    manifest["notes"] = [
+        f"data.unity3d : {sp_by.get('data', 0)} sprites UI, {tx_by.get('data', 0)} textures, {text_by.get('data', 0)} TextAssets.",
+        f"datapack.unity3d (split UnityDataAssetPack) : {sp_by.get('datapack', 0)} sprites UI, {tx_by.get('datapack', 0)} textures, {text_by.get('datapack', 0)} TextAssets, {len(materials_meta)} materiaux, {len(manifest['models'])} modeles GLB ({mapped} rattaches a un renderer, {len(manifest['models']) - mapped} avec le materiau atlas par defaut {DEFAULT_HOTEL_MATERIAL}).",
+        "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + atlas relatifs ../textures/).",
+        f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
+        f"Non converti : prefabs UI, scripts IL2CPP, {anims} AnimationClips, squelettes, polices TTF, audio FMOD.",
+        f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
+    ]
+    return _finalize_manifest(out_dir, manifest, skipped)
+
+
+def extract_idlepolice(src_dir: str, out_dir: str):
+    """Idle Police Tycoon : data.unity3d (unique source Unity du XAPK)."""
+    src_dir = os.path.abspath(src_dir)
+    out_dir = os.path.abspath(out_dir)
+    data_path = _require(os.path.join(src_dir, "apktool", "assets", "bin", "Data", "data.unity3d"),
+                         "decompiler le XAPK avec decompiler_apks_reference.py")
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    skipped = []
+    manifest = _new_manifest("Idle Police Tycoon", "com.codigames.idle.police.department.tycoon.cop", "1.3",
+                             "source_xapk", "idle-police-tycoon_1.3_APKPure.xapk")
+    log("Extraction Idle Police Tycoon depuis la decompilation...")
+    env = UnityPy.load(data_path)
+    manifest["ui"]["hierarchy"] = build_ui_hierarchy(env, out_dir)
+    materials_meta = collect_materials(env)
+    log(f"  materiaux : {len(materials_meta)}")
+    mesh_mats = collect_mesh_materials(env)
+    res = extract_env(
+        env, out_dir, manifest["ui"]["sprites"], manifest["ui"]["textures"],
+        manifest["ui"]["texts"], skipped, tex_source="data", extract_models=True,
+        materials=materials_meta, mesh_mats=mesh_mats, default_material=DEFAULT_IDLEPOLICE_MATERIAL,
+    )
+    manifest["models"] = res["models"]
+    manifest["materials"] = materials_meta
+    anims = sum(1 for o in env.objects if o.type.name == "AnimationClip")
+    h = manifest["ui"]["hierarchy"]
+    mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
+    manifest["notes"] = [
+        f"data.unity3d (seule source Unity du XAPK) : {len(manifest['ui']['sprites'])} sprites UI, {len(manifest['ui']['textures'])} textures, {len(manifest['ui']['texts'])} TextAssets, {len(materials_meta)} materiaux, {len(manifest['models'])} modeles GLB ({mapped} rattaches a un renderer, {len(manifest['models']) - mapped} avec le materiau atlas par defaut {DEFAULT_IDLEPOLICE_MATERIAL}).",
+        "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + atlas relatifs ../textures/).",
+        f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
+        f"Non converti : prefabs UI, scripts IL2CPP, {anims} AnimationClips, squelettes, polices TTF, audio FMOD.",
+        f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
+    ]
+    return _finalize_manifest(out_dir, manifest, skipped)
+
+
+def extract_policechief(src_dir: str, out_dir: str):
+    """Police Chief : tous les bundles .bytes Android charges dans un meme environnement."""
+    src_dir = os.path.abspath(src_dir)
+    out_dir = os.path.abspath(out_dir)
+    bundles_dir = _require(os.path.join(src_dir, "apktool", "assets", "Bundles", "Android"),
+                           "decompiler le XAPK avec decompiler_apks_reference.py")
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    skipped = []
+    manifest = _new_manifest("Police Chief", "com.slg.policewar", "0.1.259",
+                             "source_xapk", "police-chief_0.1.259_APKPure.xapk")
+    log("Extraction Police Chief depuis les bundles de la decompilation...")
+    env = UnityPy.load(bundles_dir)
+    log(f"  {len(env.files)} fichiers Unity charges")
+    manifest["ui"]["hierarchy"] = build_ui_hierarchy(env, out_dir, compact=True)
+    materials_meta = collect_materials(env)
+    log(f"  materiaux : {len(materials_meta)}")
+    mesh_mats = collect_mesh_materials(env)
+    res = extract_env(
+        env, out_dir, manifest["ui"]["sprites"], manifest["ui"]["textures"],
+        manifest["ui"]["texts"], skipped, tex_source="bundles", extract_models=True,
+        materials=materials_meta, mesh_mats=mesh_mats, default_material=DEFAULT_POLICECHIEF_MATERIAL,
+    )
+    manifest["models"] = res["models"]
+    manifest["materials"] = materials_meta
+    anims = sum(1 for o in env.objects if o.type.name == "AnimationClip")
+    h = manifest["ui"]["hierarchy"]
+    mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
+    manifest["notes"] = [
+        f"Bundles Android (assets/Bundles/Android, 3186 .bytes) : {len(manifest['ui']['sprites'])} sprites UI, {len(manifest['ui']['textures'])} textures, {len(manifest['ui']['texts'])} TextAssets, {len(materials_meta)} materiaux, {len(manifest['models'])} modeles GLB ({mapped} rattaches a un renderer, {len(manifest['models']) - mapped} avec le materiau par defaut {DEFAULT_POLICECHIEF_MATERIAL}).",
+        "Les bundles sont charges dans un meme environnement UnityPy : les references externes entre bundles (materiaux, textures, maillages) sont resolues par nom de CAB.",
+        "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + textures relatifs ../textures/).",
+        f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform, JSON compact) : Canvas des bundles loading/, scenes/ et ui/ (prefabs d'ecrans) ; ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
+        f"Non converti : prefabs, scripts IL2CPP, {anims} AnimationClips, squelettes Spine, polices TTF, audio (FSB), videos ; assets/bin/Data du XAPK = fichiers de demarrage eclates, sans contenu de jeu exploitable.",
+        f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
+    ]
+    return _finalize_manifest(out_dir, manifest, skipped)
+
+
+def extract_empiretv(apk_path: str, out_dir: str):
+    """Empire TV Tycoon : APK Unity Mono 5.5 (assets/bin/Data ecrete en .split)."""
+    out_dir = os.path.abspath(out_dir)
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    skipped = []
+    manifest = _new_manifest("Empire TV Tycoon", "com.kalypsomedia.empiretv", "1.3",
+                             "source_apk", "empire-tv-tycoon_1.3_APTOIDE.apk")
+    log("Extraction Empire TV Tycoon depuis l'APK (Unity Mono 5.5)...")
+    env = UnityPy.load(apk_path)
+    manifest["ui"]["hierarchy"] = build_ui_hierarchy(env, out_dir)
+    materials_meta = collect_materials(env)
+    log(f"  materiaux : {len(materials_meta)}")
+    mesh_mats = collect_mesh_materials(env)
+    res = extract_env(
+        env, out_dir, manifest["ui"]["sprites"], manifest["ui"]["textures"],
+        manifest["ui"]["texts"], skipped, tex_source="apk", extract_models=True,
+        materials=materials_meta, mesh_mats=mesh_mats, default_material=DEFAULT_EMPIRE_TV_MATERIAL,
+    )
+    manifest["models"] = res["models"]
+    manifest["materials"] = materials_meta
+    anims = sum(1 for o in env.objects if o.type.name == "AnimationClip")
+    h = manifest["ui"]["hierarchy"]
+    mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
+    manifest["notes"] = [
+        f"APK Aptoide (Unity Mono 5.5.0f3, donnees ecretees en .split) : {len(manifest['ui']['sprites'])} sprites UI, {len(manifest['ui']['textures'])} textures, {len(manifest['ui']['texts'])} TextAssets, {len(materials_meta)} materiaux, {len(manifest['models'])} maillages primitifs GLB ({mapped} rattaches a un renderer, {len(manifest['models']) - mapped} avec le materiau par defaut {DEFAULT_EMPIRE_TV_MATERIAL}).",
+        "Aucun Canvas ni RectTransform dans l'APK : ui/hierarchy.json est vide (pas d'arborescence d'interface).",
+        "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + textures relatifs ../textures/).",
+        f"Interfaces : ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
+        f"Non converti : prefabs UI, scripts Mono (decompiles dans _decompilation/empire-tv-tycoon_1.3_APTOIDE.apk/mono/sources/), {anims} AnimationClips, squelettes, polices TTF, audio.",
+        f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
+    ]
+    return _finalize_manifest(out_dir, manifest, skipped)
+
+
+def extract_tvempire(src_dir: str, out_dir: str):
+    """TV Empire Tycoon : data.unity3d (unique source Unity du XAPK)."""
+    src_dir = os.path.abspath(src_dir)
+    out_dir = os.path.abspath(out_dir)
+    data_path = _require(os.path.join(src_dir, "apktool", "assets", "bin", "Data", "data.unity3d"),
+                         "decompiler le XAPK avec decompiler_apks_reference.py")
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    skipped = []
+    manifest = _new_manifest("TV Empire Tycoon", "com.codigames.idle.tv.empire.tycoon", "1.29",
+                             "source_xapk", "tv-empire-tycoon_1.29_APKPure.xapk")
+    log("Extraction TV Empire Tycoon depuis la decompilation...")
+    env = UnityPy.load(data_path)
+    manifest["ui"]["hierarchy"] = build_ui_hierarchy(env, out_dir)
+    materials_meta = collect_materials(env)
+    log(f"  materiaux : {len(materials_meta)}")
+    mesh_mats = collect_mesh_materials(env)
+    res = extract_env(
+        env, out_dir, manifest["ui"]["sprites"], manifest["ui"]["textures"],
+        manifest["ui"]["texts"], skipped, tex_source="data", extract_models=True,
+        materials=materials_meta, mesh_mats=mesh_mats, default_material=DEFAULT_TV_EMPIRE_MATERIAL,
+    )
+    manifest["models"] = res["models"]
+    manifest["materials"] = materials_meta
+    anims = sum(1 for o in env.objects if o.type.name == "AnimationClip")
+    h = manifest["ui"]["hierarchy"]
+    mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
+    manifest["notes"] = [
+        f"data.unity3d (seule source Unity du XAPK) : {len(manifest['ui']['sprites'])} sprites UI, {len(manifest['ui']['textures'])} textures, {len(manifest['ui']['texts'])} TextAssets, {len(materials_meta)} materiaux, {len(manifest['models'])} modeles GLB ({mapped} rattaches a un renderer, {len(manifest['models']) - mapped} avec le materiau atlas par defaut {DEFAULT_TV_EMPIRE_MATERIAL}).",
+        "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + atlas relatifs ../textures/).",
+        f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
+        f"Non converti : prefabs UI, scripts IL2CPP, {anims} AnimationClips, squelettes, polices TTF, audio.",
+        f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
+    ]
+    return _finalize_manifest(out_dir, manifest, skipped)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Extrait les assets APK en PNG + GLB pour Godot.")
-    parser.add_argument("game", choices=["prison", "lumber"])
-    parser.add_argument("--apk", required=True)
+    parser = argparse.ArgumentParser(description="Extrait les assets APK/XAPK (ou leur decompilation) en PNG + GLB pour Godot.")
+    parser.add_argument("game", choices=["prison", "lumber", "hotel", "idlepolice", "policechief", "empiretv", "tvempire"])
+    parser.add_argument("--apk", help="APK/XAPK source (jeux prison, lumber, empiretv)")
+    parser.add_argument("--src", help="Dossier decompile de base referentielle/_decompilation/ (jeux hotel, idlepolice, policechief, tvempire)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
-    if args.game == "prison":
-        extract_prison(args.apk, args.out)
+    if args.game in ("prison", "lumber", "empiretv"):
+        if not args.apk:
+            parser.error("--apk est requis pour " + args.game)
+        {"prison": extract_prison, "lumber": extract_lumber, "empiretv": extract_empiretv}[args.game](args.apk, args.out)
     else:
-        extract_lumber(args.apk, args.out)
+        if not args.src:
+            parser.error("--src est requis pour " + args.game)
+        {"hotel": extract_hotel, "idlepolice": extract_idlepolice, "policechief": extract_policechief,
+         "tvempire": extract_tvempire}[args.game](args.src, args.out)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 extends Control
-## Galerie des assets extraits des APK (Prison Empire Tycoon, Idle Lumber Empire).
+## Galerie des assets extraits des APK (Prison Empire Tycoon, Idle Lumber Empire,
+## Hotel Empire Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon, TV Empire Tycoon).
 ## Scène autonome : res://scenes/ApkGallery.tscn. Elle lit directement les PNG, GLB,
 ## TextAssets et ui/hierarchy.json de res://assets/apk/ (sans dépendre de l'import
 ## Godot), avec pagination et recherche.
@@ -8,6 +9,8 @@ const APK_ROOT := "res://assets/apk"
 const PAGE_UI := 30
 const PAGE_MODELS := 24
 const PAGE_TEXTS := 24
+const TEXT_PREVIEW_MAX_CHARS := 200000
+const TEXT_PREVIEW_MAX_LINE := 2000
 const COLORS := {
 	"bg": Color("0b1428"),
 	"panel": Color("101d38"),
@@ -18,15 +21,20 @@ const COLORS := {
 	"muted": Color("9fb3d4"),
 }
 
-const TABS := [
-	{"id": "ui_prison", "label": "Prison — 2D / UI", "game": "prison", "kind": "ui"},
-	{"id": "models_prison", "label": "Prison — Modèles 3D", "game": "prison", "kind": "models"},
-	{"id": "texts_prison", "label": "Prison — Textes", "game": "prison", "kind": "texts"},
-	{"id": "hierarchy_prison", "label": "Prison — Interface", "game": "prison", "kind": "hierarchy"},
-	{"id": "ui_lumber", "label": "Lumber — 2D / UI", "game": "lumber", "kind": "ui"},
-	{"id": "models_lumber", "label": "Lumber — Modèles 3D", "game": "lumber", "kind": "models"},
-	{"id": "texts_lumber", "label": "Lumber — Textes", "game": "lumber", "kind": "texts"},
-	{"id": "hierarchy_lumber", "label": "Lumber — Interface", "game": "lumber", "kind": "hierarchy"},
+const GAMES := [
+	{"id": "prison", "label": "Prison Empire Tycoon", "short": "Prison Empire", "dir": "prison_empire"},
+	{"id": "lumber", "label": "Idle Lumber Empire", "short": "Idle Lumber", "dir": "lumber_inc"},
+	{"id": "hotel", "label": "Hotel Empire Tycoon", "short": "Hotel Empire", "dir": "hotel_empire_tycoon"},
+	{"id": "idlepolice", "label": "Idle Police Tycoon", "short": "Idle Police", "dir": "idle_police_tycoon"},
+	{"id": "policechief", "label": "Police Chief", "short": "Police Chief", "dir": "police_chief"},
+	{"id": "empiretv", "label": "Empire TV Tycoon", "short": "Empire TV", "dir": "empire_tv_tycoon"},
+	{"id": "tvempire", "label": "TV Empire Tycoon", "short": "TV Empire", "dir": "tv_empire_tycoon"},
+]
+const KINDS := [
+	{"id": "ui", "label": "2D / UI"},
+	{"id": "models", "label": "Modèles 3D"},
+	{"id": "texts", "label": "Textes"},
+	{"id": "hierarchy", "label": "Interface"},
 ]
 
 var _manifests: Dictionary = {}
@@ -35,7 +43,8 @@ var _tab := "ui_prison"
 var _page := 0
 var _search := ""
 var _items: Array = []
-var _tab_buttons: Dictionary = {}
+var _game_buttons: Dictionary = {}
+var _kind_buttons: Dictionary = {}
 
 var _search_edit: LineEdit
 var _count_label: Label
@@ -99,23 +108,32 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _load_manifests() -> void:
-	for game in ["prison", "lumber"]:
-		var dir_name := "prison_empire" if game == "prison" else "lumber_inc"
-		var path := "%s/%s/manifest.json" % [APK_ROOT, dir_name]
+	for g in GAMES:
+		var path := "%s/%s/manifest.json" % [APK_ROOT, str(g.dir)]
 		var txt := FileAccess.get_file_as_string(path)
 		if txt.is_empty():
 			push_error("Manifest introuvable : " + path)
 			continue
 		var parsed = JSON.parse_string(txt)
 		if parsed is Dictionary:
-			_manifests[game] = parsed
-			var hier_rel := str(parsed.get("ui", {}).get("hierarchy", {}).get("file", "ui/hierarchy.json"))
-			var htxt := FileAccess.get_file_as_string("%s/%s/%s" % [APK_ROOT, dir_name, hier_rel])
-			var hparsed = JSON.parse_string(htxt)
-			if hparsed is Dictionary:
-				_hierarchies[game] = hparsed
-			else:
-				push_error("Hiérarchie UI introuvable : %s/%s/%s" % [APK_ROOT, dir_name, hier_rel])
+			_manifests[str(g.id)] = parsed
+
+
+func _ensure_hierarchy(game: String) -> Dictionary:
+	# Chargée à la demande : l'arborescence de Police Chief pèse plusieurs mégaoctets.
+	if _hierarchies.has(game):
+		return _hierarchies[game]
+	var meta: Dictionary = _manifests.get(game, {})
+	var hier_rel := str(meta.get("ui", {}).get("hierarchy", {}).get("file", "ui/hierarchy.json"))
+	var path := "%s/%s/%s" % [APK_ROOT, str(_game_meta(game).get("dir", "")), hier_rel]
+	var htxt := FileAccess.get_file_as_string(path)
+	var hparsed = JSON.parse_string(htxt)
+	if hparsed is Dictionary:
+		_hierarchies[game] = hparsed
+		return hparsed
+	push_error("Hiérarchie UI introuvable : " + path)
+	_hierarchies[game] = {}
+	return {}
 
 
 func _style(color: Color, radius: int = 10, border: int = 0, border_color: Color = COLORS.border) -> StyleBoxFlat:
@@ -257,7 +275,7 @@ func _build_base() -> void:
 	title.add_theme_color_override("font_color", COLORS.accent)
 	header.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = "Prison Empire Tycoon + Idle Lumber Empire — images, textes, interfaces et modèles 3D"
+	subtitle.text = "7 jeux décompilés — images, textes, interfaces et modèles 3D"
 	subtitle.add_theme_font_size_override("font_size", 12)
 	subtitle.add_theme_color_override("font_color", COLORS.muted)
 	header.add_child(subtitle)
@@ -268,25 +286,39 @@ func _build_base() -> void:
 	close_btn.pressed.connect(func(): get_tree().quit())
 	header.add_child(close_btn)
 
-	# Onglets
+	# Sélecteur de jeu
+	var game_bar := HBoxContainer.new()
+	game_bar.add_theme_constant_override("separation", 6)
+	root_vbox.add_child(game_bar)
+	for g in GAMES:
+		var game_btn := _make_button(str(g.short))
+		game_btn.add_theme_font_size_override("font_size", 12)
+		game_btn.toggle_mode = true
+		game_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		game_btn.tooltip_text = str(g.label)
+		game_btn.pressed.connect(_on_game_selected.bind(g.id))
+		game_bar.add_child(game_btn)
+		_game_buttons[str(g.id)] = game_btn
+
+	# Type d'assets
 	var tabs_bar := HBoxContainer.new()
 	tabs_bar.add_theme_constant_override("separation", 6)
 	root_vbox.add_child(tabs_bar)
-	for tab in TABS:
-		var btn := _make_button(tab.label)
+	for k in KINDS:
+		var btn := _make_button(str(k.label))
 		btn.add_theme_font_size_override("font_size", 12)
 		btn.toggle_mode = true
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.pressed.connect(_on_tab_selected.bind(tab.id))
+		btn.pressed.connect(_on_kind_selected.bind(k.id))
 		tabs_bar.add_child(btn)
-		_tab_buttons[tab.id] = btn
+		_kind_buttons[str(k.id)] = btn
 
 	# Barre d'outils
 	var toolbar := HBoxContainer.new()
 	toolbar.add_theme_constant_override("separation", 8)
 	root_vbox.add_child(toolbar)
 	_search_edit = LineEdit.new()
-	_search_edit.placeholder_text = "Rechercher un nom (ex. button, ch_, tx_prison)…"
+	_search_edit.placeholder_text = "Rechercher un nom (ex. button, ch_, tx_)…"
 	_search_edit.custom_minimum_size = Vector2(340, 32)
 	_search_edit.add_theme_font_size_override("font_size", 13)
 	_search_edit.add_theme_color_override("font_color", COLORS.text)
@@ -367,8 +399,19 @@ func _build_overlay() -> void:
 
 
 func _refresh_tab_buttons() -> void:
-	for id in _tab_buttons:
-		_tab_buttons[id].set_pressed_no_signal(id == _tab)
+	var info := _tab_info()
+	for id in _game_buttons:
+		_game_buttons[id].set_pressed_no_signal(id == str(info.game))
+	for id in _kind_buttons:
+		_kind_buttons[id].set_pressed_no_signal(id == str(info.kind))
+
+
+func _on_game_selected(game_id: String) -> void:
+	_on_tab_selected("%s_%s" % [str(_tab_info().kind), game_id])
+
+
+func _on_kind_selected(kind_id: String) -> void:
+	_on_tab_selected("%s_%s" % [kind_id, str(_tab_info().game)])
 
 
 func _on_tab_selected(tab_id: String) -> void:
@@ -386,7 +429,7 @@ func _on_tab_selected(tab_id: String) -> void:
 		"hierarchy":
 			_search_edit.placeholder_text = "Rechercher un nœud (ex. Button, Popup, Panel)…"
 		_:
-			_search_edit.placeholder_text = "Rechercher un nom (ex. button, ch_, tx_prison)…"
+			_search_edit.placeholder_text = "Rechercher un nom (ex. button, ch_, tx_)…"
 	_refresh_tab_buttons()
 	_rebuild_items()
 
@@ -415,11 +458,18 @@ func _on_next_page() -> void:
 		_update_page()
 
 
+func _game_meta(game: String) -> Dictionary:
+	for g in GAMES:
+		if str(g.id) == game:
+			return g
+	return GAMES[0]
+
+
 func _tab_info() -> Dictionary:
-	for t in TABS:
-		if t.id == _tab:
-			return t
-	return TABS[0]
+	var parts := _tab.split("_")
+	var kind := parts[0] if parts.size() > 0 else "ui"
+	var game := parts[1] if parts.size() > 1 else "prison"
+	return {"id": _tab, "kind": kind, "game": game}
 
 
 func _tab_kind() -> String:
@@ -438,11 +488,11 @@ func _page_size() -> int:
 
 
 func _game_dir() -> String:
-	return "prison_empire" if _tab_info().game == "prison" else "lumber_inc"
+	return str(_game_meta(str(_tab_info().game)).get("dir", "prison_empire"))
 
 
 func _game_label() -> String:
-	return "Prison Empire Tycoon" if _tab_info().game == "prison" else "Lumber Inc"
+	return str(_game_meta(str(_tab_info().game)).get("label", ""))
 
 
 func _as_dict(value) -> Dictionary:
@@ -487,7 +537,7 @@ func _rebuild_items() -> void:
 				if needle.is_empty() or str(t.get("name", "")).to_lower().contains(needle) or str(t.get("file", "")).to_lower().contains(needle):
 					_items.append(t)
 		"hierarchy":
-			var hier: Dictionary = _hierarchies.get(info.game, {})
+			var hier: Dictionary = _ensure_hierarchy(str(info.game))
 			for c in hier.get("canvases", []):
 				if not (c is Dictionary):
 					continue
@@ -868,14 +918,38 @@ func _load_text_preview(item: Dictionary) -> void:
 		_text_editor.text = "(lecture impossible : contenu vide ou encodage invalide)"
 		_text_info.text = "Lecture impossible : %s" % str(item.get("name", "sans nom"))
 		return
-	_text_editor.text = txt
+	var total_chars := txt.length()
+	var truncated := total_chars > TEXT_PREVIEW_MAX_CHARS
+	var shown := txt.substr(0, TEXT_PREVIEW_MAX_CHARS) if truncated else txt
+	shown = _wrap_long_lines(shown)
+	if truncated:
+		shown += "\n…\n[aperçu tronqué : %d premiers caractères sur %d — le fichier complet reste dans Godot/assets/apk/]" % [TEXT_PREVIEW_MAX_CHARS, total_chars]
+	_text_editor.text = shown
 	_text_editor.scroll_vertical = 0
 	var lines := 0 if txt.is_empty() else txt.count("\n") + (0 if txt.ends_with("\n") else 1)
 	var fmt := str(item.get("format", "txt")).to_upper()
-	_text_info.text = "%s — %s, %d ligne(s), %.1f Ko — %s (%s)" % [
+	var trunc_note := ""
+	if truncated:
+		trunc_note = " — aperçu tronqué (%d / %d caractères)" % [TEXT_PREVIEW_MAX_CHARS, total_chars]
+	_text_info.text = "%s — %s, %d ligne(s), %.1f Ko — %s (%s)%s" % [
 		str(item.get("name", "sans nom")), fmt, lines,
-		float(item.get("bytes", txt.to_utf8_buffer().size())) / 1024.0, _game_label(), rel_file
+		float(item.get("bytes", txt.to_utf8_buffer().size())) / 1024.0, _game_label(), rel_file, trunc_note
 	]
+
+
+func _wrap_long_lines(txt: String) -> String:
+	# Les TextAssets minifiés (JSON, ShaderVariantCollection) tiennent sur une seule ligne
+	# géante que TextEdit met en forme très lentement : on la coupe en lignes de 2 000.
+	var out := PackedStringArray()
+	for line in txt.split("\n"):
+		if line.length() <= TEXT_PREVIEW_MAX_LINE:
+			out.append(line)
+			continue
+		var i := 0
+		while i < line.length():
+			out.append(line.substr(i, TEXT_PREVIEW_MAX_LINE))
+			i += TEXT_PREVIEW_MAX_LINE
+	return "\n".join(out)
 
 
 # ---------------------------------------------------------------------------
@@ -970,6 +1044,13 @@ func _build_hierarchy_page() -> void:
 	if str(_tab_info().game) == "lumber":
 		var note := Label.new()
 		note.text = "L'APK de base ne contient que des Canvas techniques (WebView, e-mail, debug) : l'interface de jeu est dans les bundles Addressables distants, absents du XAPK."
+		note.add_theme_font_size_override("font_size", 11)
+		note.add_theme_color_override("font_color", COLORS.accent)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		left.add_child(note)
+	elif str(_tab_info().game) == "empiretv":
+		var note := Label.new()
+		note.text = "Cet APK Unity 5.5 ne contient aucun Canvas ni RectTransform : l'interface est en sprites indépendants (onglet 2D / UI)."
 		note.add_theme_font_size_override("font_size", 11)
 		note.add_theme_color_override("font_color", COLORS.accent)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

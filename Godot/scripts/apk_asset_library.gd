@@ -1,29 +1,86 @@
 class_name ApkAssetLibrary
 extends RefCounted
-## Accès centralisé aux assets des APK (Prison Empire Tycoon / Lumber Inc) pour le jeu principal.
+## Accès centralisé aux assets des APK décompilés (Prison Empire Tycoon, TV Empire Tycoon,
+## Hotel Empire Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon, Lumber Inc).
 ## Les ressources importées sont chargées à la demande puis mises en cache. En cas de fichier
 ## absent ou illisible, les fonctions renvoient null : l'appelant garde son repli procédural.
 
 const PRISON_ROOT := "res://assets/apk/prison_empire/"
 const MODELS_DIR := "res://assets/apk/prison_empire/models/"
 
-## Icônes du HUD : clé HudGlyph -> [chemin relatif, teinté par la couleur demandée].
-## Les icônes déjà colorées (billets, étoile dorée, badge, éclair, coffre) restent telles quelles ;
-## les silhouettes blanches (personnes, engrenage, coche) reprennent la couleur du bloc HUD.
-const ICONS := {
-	"coin": ["ui/sprites/icon_money_3.png", false],
-	"star": ["ui/sprites/star_icon_completed.png", false],
-	"level": ["ui/sprites/icon_badge_RANK_A.png", false],
-	"people": ["ui/sprites/icon_people.png", true],
-	"bolt": ["ui/sprites/icon_section_boosts.png", false],
-	"gear": ["ui/sprites/icon_settings.png", true],
-	"gift": ["ui/sprites/icon_vip.png", false],
-	"check": ["ui/sprites/icon_hired_check.png", true],
+## Racines par jeu. Un modèle préfixé "hotel:hq_management_desk" pointe vers
+## res://assets/apk/hotel_empire_tycoon/models/hq_management_desk.glb.
+const ROOTS := {
+	"prison": "res://assets/apk/prison_empire/",
+	"tv": "res://assets/apk/tv_empire_tycoon/",
+	"hotel": "res://assets/apk/hotel_empire_tycoon/",
+	"police": "res://assets/apk/idle_police_tycoon/",
+	"chief": "res://assets/apk/police_chief/",
+	"empire": "res://assets/apk/empire_tv_tycoon/",
+	"lumber": "res://assets/apk/lumber_inc/",
 }
 
-## Autres sprites d'interface (fonds de bouton, tuiles).
+## Icônes du HUD : clé HudGlyph -> [jeu, chemin relatif, teinté par la couleur demandée].
+## Mélange des jeux Tycoon : icônes colorées (pièces, étoile, récompense, énergie, validation)
+## et silhouettes blanches teintables (personnes, engrenage, mobilier, pictos de pièce).
+const ICONS := {
+	"coin": ["hotel", "ui/sprites/icon_coin_pile.png", false],
+	"star": ["tv", "ui/sprites/icon_star.png", false],
+	"level": ["tv", "ui/sprites/icon_star_up.png", false],
+	"people": ["tv", "ui/sprites/icon_main_employees.png", true],
+	"bolt": ["police", "ui/sprites/icon_energy_big.png", false],
+	"gear": ["tv", "ui/sprites/icon_settings.png", true],
+	"gift": ["tv", "ui/sprites/icon_dailyreward.png", false],
+	"check": ["hotel", "ui/sprites/icon_build_check.png", false],
+	"tab_shop": ["tv", "ui/sprites/icon_item_furnitures.png", true],
+	"tab_workbenches": ["tv", "ui/sprites/icon_item_table.png", true],
+	"tab_employees": ["tv", "ui/sprites/icon_main_employees.png", true],
+	"tab_tools": ["hotel", "ui/sprites/icon_hammer_small.png", true],
+	"tab_contracts": ["tv", "ui/sprites/icon_main_missions.png", true],
+	"room_default": ["tv", "ui/sprites/icon_zone_waitingroom.png", true],
+	"room_workshop": ["hotel", "ui/sprites/icon_hammer_small.png", true],
+	"room_reception": ["tv", "ui/sprites/icon_zone_reception.png", true],
+	"room_office": ["hotel", "ui/sprites/icon_management_rooms.png", true],
+	"room_break": ["tv", "ui/sprites/icon_zone_breakroom.png", true],
+	"room_lab": ["police", "ui/sprites/icon_laboratory_desk.png", true],
+	"room_premium_lab": ["tv", "ui/sprites/icon_item_server.png", true],
+	"room_showroom": ["tv", "ui/sprites/icon_item_tv.png", true],
+	"room_storage": ["tv", "ui/sprites/icon_item_locker.png", true],
+	"room_delivery": ["police", "ui/sprites/icon_police_van.png", true],
+	"room_parking": ["tv", "ui/sprites/icon_zone_parking.png", true],
+}
+
+## Autres sprites d'interface : [jeu, chemin relatif] (fond de bouton, affiches TV Empire).
 const SPRITES := {
-	"button_dark_blue": "ui/sprites/button_dark_blue.png",
+	"button_dark_blue": ["prison", "ui/sprites/button_dark_blue.png"],
+	# Sprites UI réels de Prison Empire Tycoon (APK décompilé, ui/sprites/).
+	"prison_hand": ["prison", "ui/sprites/icon_hand.png"],
+	"prison_money": ["prison", "ui/sprites/icon_money.png"],
+	"prison_people": ["prison", "ui/sprites/icon_people.png"],
+	"prison_guard": ["prison", "ui/sprites/icon_guard.png"],
+	"prison_janitor": ["prison", "ui/sprites/icon_janitor.png"],
+	"prison_button_green": ["prison", "ui/sprites/button_green.png"],
+	"prison_button_red": ["prison", "ui/sprites/button_red.png"],
+	"prison_button_gold": ["prison", "ui/sprites/button_gold.png"],
+	"prison_button_grey": ["prison", "ui/sprites/button_grey.png"],
+	"empire_show_news": ["empire", "ui/sprites/news4.png"],
+	"empire_show_award": ["empire", "ui/sprites/award1.png"],
+	"empire_show_comedy": ["empire", "ui/sprites/comedy2.png"],
+}
+
+## Pictogramme de l'en-tête du panneau de pièce (clé ICONS) par identifiant de pièce.
+const ROOM_ICONS := {
+	"main_workshop": "room_workshop",
+	"reception": "room_reception",
+	"office": "room_office",
+	"break_room": "room_break",
+	"laboratory": "room_lab",
+	"premium_lab": "room_premium_lab",
+	"showroom": "room_showroom",
+	"storage": "room_storage",
+	"delivery_zone": "room_delivery",
+	"parking_part_1": "room_parking",
+	"parking_part_2": "room_parking",
 }
 
 ## Personnages GLB par rôle (modèles low-poly de Prison Empire Tycoon, ~400 à 1 100 triangles).
@@ -83,37 +140,63 @@ static func _cached_texture(path: String, cache: Dictionary, max_side: int) -> T
 	cache[path] = tex
 	return tex
 
+static func _root_for(game_key: String) -> String:
+	if ROOTS.has(game_key):
+		return str(ROOTS[game_key])
+	return ""
+
 ## Texture d'une icône du HUD (null si absente : HudGlyph dessine alors son pictogramme vectoriel).
 static func icon_texture(key: String) -> Texture2D:
 	if not ICONS.has(key):
 		return null
 	var spec: Array = ICONS[key]
-	return _cached_texture(PRISON_ROOT + str(spec[0]), _icon_cache, 96)
+	var root := _root_for(str(spec[0]))
+	if root == "":
+		return null
+	return _cached_texture(root + str(spec[1]), _icon_cache, 96)
 
 static func icon_uses_tint(key: String) -> bool:
 	if not ICONS.has(key):
 		return false
-	return bool((ICONS[key] as Array)[1])
+	return bool((ICONS[key] as Array)[2])
 
-## Texture d'interface (fond de bouton, etc.).
+## Pictogramme (clé ICONS) de l'en-tête du panneau de pièce.
+static func room_icon_key(room_id: String) -> String:
+	return str(ROOM_ICONS.get(room_id, "room_default"))
+
+## Texture d'interface (fond de bouton, affiches de show TV).
 static func sprite_texture(key: String) -> Texture2D:
 	if not SPRITES.has(key):
 		return null
-	return _cached_texture(PRISON_ROOT + str(SPRITES[key]), _sprite_cache, 0)
+	var spec: Array = SPRITES[key]
+	var root := _root_for(str(spec[0]))
+	if root == "":
+		return null
+	return _cached_texture(root + str(spec[1]), _sprite_cache, 0)
+
+static func _model_path(model_name: String) -> String:
+	## "jeu:nom" -> models/nom.glb du jeu ; "nom" seul -> Prison Empire (compatibilité).
+	if model_name.contains(":"):
+		var parts := model_name.split(":", true, 1)
+		var root := _root_for(str(parts[0]))
+		if root == "":
+			return ""
+		return root + "models/" + str(parts[1]) + ".glb"
+	return MODELS_DIR + model_name + ".glb"
 
 static func _model_scene(model_name: String) -> PackedScene:
 	if _scene_cache.has(model_name):
 		return _scene_cache[model_name] as PackedScene
-	if _missing.has(model_name):
+	if _missing.has("model:" + model_name):
 		return null
-	var path := MODELS_DIR + model_name + ".glb"
-	if not ResourceLoader.exists(path):
-		_missing[model_name] = true
+	var path := _model_path(model_name)
+	if path == "" or not ResourceLoader.exists(path):
+		_missing["model:" + model_name] = true
 		_scene_cache[model_name] = null
 		return null
 	var res = load(path)
 	if not (res is PackedScene):
-		_missing[model_name] = true
+		_missing["model:" + model_name] = true
 		_scene_cache[model_name] = null
 		return null
 	_scene_cache[model_name] = res
@@ -139,6 +222,10 @@ static func _aabb_in_parent(root: Node3D) -> AABB:
 			if child is Node3D:
 				stack.append([child, xf * (child as Node3D).transform])
 	return out
+
+## Dimensions (largeur, hauteur, profondeur) d'un nœud modèle dans le repère de son parent.
+static func model_bounds(node: Node3D) -> Vector3:
+	return _aabb_in_parent(node).size
 
 ## Instancie un GLB, l'oriente (lacet), le met à l'échelle pour tenir dans les limites demandées
 ## (0 = non borné) puis le centre au sol (pieds à y = 0, centre x/z à l'origine du wrapper).

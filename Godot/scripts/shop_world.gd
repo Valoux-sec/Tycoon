@@ -9,18 +9,38 @@ signal room_clicked(room_id: String)
 const APK := preload("res://scripts/apk_asset_library.gd")
 const KN := preload("res://scripts/kenney_asset_library.gd")
 const SC := preload("res://scripts/sculpta_asset_library.gd")
+## Configuration propre de la grille logique (cell_size, grid_origin), indépendante du sol.
+const GRID_CONFIG: GridConfig = preload("res://data/grid/grid_config.tres")
+## Demi-largeur (m) de l'ouverture logique de façade devant la porte d'entrée.
+const GRID_ENTRANCE_OPENING_HALF_M := 3.0
 
 ## Vue isométrique stricte de tycoon : projection orthographique, lacet 45°,
 ## plongée 35,264° (angle isométrique classique, comme Lumber Inc).
 const ISO_OFFSET := Vector3(1.0, 1.0, -1.0)
 const ISO_CAM_DISTANCE := 44.0
 const ISO_VIEW_HEIGHT := 21.0
+## Format vertical : la hauteur orthographique est élargie pour garder une largeur
+## de scène utile sur un écran portrait (sinon la pièce de 14 m est coupée).
+const PORTRAIT_CAMERA_FIT := 1.65
+const PORTRAIT_ROOM_ZOOM_MAIN := 0.94
+const PORTRAIT_ROOM_ZOOM_OTHER := 0.88
 const CAM_HOME_TARGET := Vector3(0.8, 0.5, 0.9)
 const CAM_ZOOM_MIN := 0.10
 const CAM_ZOOM_MAX := 1.8
-const CAM_BOUNDS_MIN := Vector3(-41.0, 0.0, -5.5)
-const CAM_BOUNDS_MAX := Vector3(23.0, 3.5, 27.5)
+const CAM_BOUNDS_MIN := Vector3(-44.0, 0.0, -24.0)
+const CAM_BOUNDS_MAX := Vector3(39.0, 3.5, 38.0)
 const CAM_PAN_Y := 0.5
+
+## Coques de salles TV Empire Tycoon (APK) adaptées à la trame 14 × 8 m du complexe.
+const APK_ROOM_SHELLS := {
+	"reception": "tv_cleaners_zone_01",
+	"storage": "tv_powerroom_zone_01",
+	"laboratory": "tv_control_zone_01",
+	"office": "tv_office_zone_01",
+	"premium_lab": "tv_makeup_zone_01",
+	"showroom": "tv_dialynew_zone_01_part_01",
+	"break_room": "tv_breakroom_zone_01",
+}
 
 const COL_FLOOR_A := Color(0.30, 0.40, 0.52)
 const COL_FLOOR_B := Color(0.36, 0.47, 0.60)
@@ -122,6 +142,14 @@ var pedestrians: Array = []
 var traffic_lights: Array = []
 var _traffic_light_clock: float = 0.0
 
+# Placement par grille (GridManager = données, PlacementManager = seul créateur/déplaceur/retireur)
+var grid_manager: GridManager
+var grid_config: GridConfig
+var grid_debug_overlay: GridDebugOverlay
+var placement_manager: PlacementManager
+var grid_obstacle_root: Node3D
+var last_scan_report: Dictionary = {}
+
 # ───────────────────────────── Initialisation ─────────────────────────────
 
 func setup(p_game: TycoonGame) -> void:
@@ -153,6 +181,12 @@ func setup(p_game: TycoonGame) -> void:
 	_sync_all_customers(true)
 	_apply_time_of_day(game.time_of_day, true)
 	_apply_weather(game.weather_mask, true)
+	_init_grid_placement()
+	game.placement_requested.connect(_on_placement_requested)
+	game.placement_move_requested.connect(_on_placement_move_requested)
+	game.placement_remove_requested.connect(_on_placement_remove_requested)
+	game.placement_scan_requested.connect(_on_placement_scan_requested)
+	game.grid_debug_toggled.connect(_on_grid_debug_toggled)
 	game.customer_added.connect(_on_customer_added)
 	game.customer_removed.connect(_on_customer_removed)
 	game.repair_paid.connect(_on_repair_paid)
@@ -183,8 +217,8 @@ func _build_environment() -> void:
 	env.ssao_radius = 1.1
 	env.ssao_intensity = 1.15
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.03
-	env.adjustment_saturation = 1.15
+	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.28
 	env.fog_enabled = false
 	env.fog_sky_affect = 0.35
 	world_env = WorldEnvironment.new()
@@ -230,11 +264,20 @@ func _build_environment() -> void:
 	rain_particles.visible = false
 	weather_root.add_child(rain_particles)
 
+func _is_portrait_layout() -> bool:
+	if is_inside_tree():
+		var vp := get_viewport().get_visible_rect().size
+		return vp.y > vp.x
+	return true
+
+func _camera_fit() -> float:
+	return PORTRAIT_CAMERA_FIT if _is_portrait_layout() else 1.0
+
 func _build_camera() -> void:
 	cam = Camera3D.new()
 	cam.name = "Camera"
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = ISO_VIEW_HEIGHT
+	cam.size = ISO_VIEW_HEIGHT * _camera_fit()
 	cam.near = 0.3
 	cam.far = 240.0
 	add_child(cam)
@@ -244,7 +287,7 @@ func _build_camera() -> void:
 func _update_camera() -> void:
 	if cam == null:
 		return
-	cam.size = ISO_VIEW_HEIGHT * cam_zoom
+	cam.size = ISO_VIEW_HEIGHT * cam_zoom * _camera_fit()
 	cam.position = cam_target + _cam_offset
 	cam.look_at(cam_target, Vector3.UP)
 
@@ -275,10 +318,14 @@ func focus_room(room_id: String) -> void:
 		return
 	_focus_room_id = room_id
 	var zoom_t := 0.86 if room_id == "main_workshop" else 0.66
+	if _is_portrait_layout():
+		zoom_t = PORTRAIT_ROOM_ZOOM_MAIN if room_id == "main_workshop" else PORTRAIT_ROOM_ZOOM_OTHER
 	var base := Vector3(room.pos.x, 0.5, room.pos.y + 0.15)
-	var vis_h := ISO_VIEW_HEIGHT * zoom_t
+	var portrait := _is_portrait_layout()
+	var vis_h := ISO_VIEW_HEIGHT * zoom_t * _camera_fit()
 	var view_h := maxf(1.0, get_viewport().get_visible_rect().size.y)
-	var shift := (_panel_inset / view_h) * vis_h
+	# En portrait le panneau de pièce couvre tout l'écran : aucun décalage latéral.
+	var shift := (0.0 if portrait else (_panel_inset / view_h) * vis_h)
 	# Droite écran de la caméra isométrique : déplacer la cible ainsi fait glisser la scène à gauche.
 	var screen_right := Vector3(ISO_OFFSET.z, 0.0, -ISO_OFFSET.x).normalized()
 	cam_focus_target = _clamp_cam_xz(base + screen_right * shift)
@@ -511,6 +558,17 @@ func _place_apk_fit(parent: Node3D, model_name: String, w: float, d: float, h: f
 	var model := APK.boxed_model(model_name, w, d, h, yaw_deg)
 	if model == null:
 		return null
+	model.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
+	model.position = bottom_center
+	parent.add_child(model)
+	return model
+
+func _place_apk_uniform(parent: Node3D, model_name: String, max_w: float, max_d: float, max_h: float, yaw_deg: float, bottom_center: Vector3) -> Node3D:
+	## Place un GLB APK à l'échelle uniforme (0 = dimension non bornée), bas au sol.
+	var model := APK.fitted_model(model_name, max_w, max_d, max_h, yaw_deg)
+	if model == null:
+		return null
+	model.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
 	model.position = bottom_center
 	parent.add_child(model)
 	return model
@@ -520,12 +578,47 @@ func _place_kenney_fit(parent: Node3D, pack: String, model_name: String, max_w: 
 	var model := KN.fitted(pack, model_name, max_w, max_d, max_h, yaw_deg)
 	if model == null:
 		return null
+	model.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
 	model.position = bottom_center
 	parent.add_child(model)
 	return model
 
+func _place_apk_screen(root: Node3D, sprite_key: String, w: float, h: float, center_pos: Vector3) -> Node3D:
+	## Écran mural encadré utilisant une image de chaîne TV Empire Tycoon (sonde : null si absente).
+	var tex := APK.sprite_texture(sprite_key)
+	if tex == null:
+		return null
+	var holder := Node3D.new()
+	holder.name = "ApkScreen_" + sprite_key
+	holder.position = center_pos
+	holder.rotation_degrees.y = 180.0
+	root.add_child(holder)
+	PropFactory.box(holder, Vector3(w + 0.16, h + 0.16, 0.07), Vector3(0, 0, 0), Color(0.06, 0.08, 0.12))
+	PropFactory.box(holder, Vector3(w + 0.06, h + 0.06, 0.08), Vector3(0, 0, 0.004), Color(0.22, 0.27, 0.36))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(w, h)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad
+	mi.material_override = mat
+	mi.position = Vector3(0, 0, 0.047)
+	holder.add_child(mi)
+	return holder
+
+func _place_plant_choice(root: Node3D, model_name: String, max_w: float, max_d: float, max_h: float, yaw_deg: float, pos: Vector3, fallback_color: Color, fallback_sc: float, fallback_variant: int) -> void:
+	## Plante d'appoint : GLB APK (Hotel, Idle Police) d'abord, sinon plante Sculta / Kenney / procédurale.
+	if model_name != "" and _place_apk_uniform(root, model_name, max_w, max_d, max_h, yaw_deg, pos) != null:
+		return
+	var plant := _make_potted_plant(fallback_color, fallback_sc, fallback_variant)
+	plant.position = pos
+	root.add_child(plant)
+
 func _make_chair(pos: Vector3, facing: String) -> Node3D:
 	var root := Node3D.new()
+	root.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
 	root.position = pos
 	var yaw := 90.0 if facing == "east" else 180.0
 	var sculpted := SC.fitted("waiting_chair", 0.0, 0.0, 0.92, yaw)
@@ -561,6 +654,7 @@ func _make_potted_plant(color: Color, sc: float = 1.0, variant: int = 0) -> Node
 	## repli Kenney puis procedural si le GLB manque.
 	var root := Node3D.new()
 	root.name = "PottedPlant"
+	root.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
 	var v := absi(variant)
 	var pot_hex := SC.fitted("potted_plant", 0.0, 0.0, 1.24 * sc, float((v * 73) % 360))
 	if pot_hex != null:
@@ -607,39 +701,139 @@ func _build_exterior() -> void:
 	window_mat = PropFactory.unique_mat(Color(1.0, 0.84, 0.56), 0.05)
 	headlight_mat = PropFactory.unique_mat(Color(0.95, 0.95, 0.85), 0.15)
 	taillight_mat = PropFactory.unique_mat(Color(0.9, 0.18, 0.14), 0.4)
-	# Carte Sculta : couches statiques en coordonnees monde (une par theme, placees a l'origine).
-	var layers: Array[Node3D] = [
-		_add_map_layer("map_ground", "MapGround"),
-		_add_map_layer("map_greenery", "MapGreenery"),
-		_add_map_layer("map_street", "MapStreet"),
-		_add_map_layer("map_skyline", "MapSkyline"),
+	# Carte épurée façon tycoon : un socle, un parvis, quelques arbres APK.
+	# Plus de rue, de trafic, de piétons, de skyline ni de décor dense.
+	_build_clean_ground()
+	_build_shop_forecourt()
+	_build_promenade_decor()
+	_scatter_apk_greenery()
+
+func _build_clean_ground() -> void:
+	## Socle diorama unique : tranche sombre, pelouse verte et plaque de béton du complexe.
+	var board := PropFactory.box(exterior_root, Vector3(92.0, 0.62, 64.0), Vector3(-2.5, -0.43, 6.0), Color(0.06, 0.10, 0.17))
+	board.name = "MapBoard"
+	var lawn := PropFactory.box(exterior_root, Vector3(91.2, 0.46, 63.2), Vector3(-2.5, -0.33, 6.0), Color(0.17, 0.47, 0.25))
+	lawn.name = "MapLawn"
+	# Bandes de tonte ton sur ton : rythment la pelouse sans bruit visuel.
+	for i in 11:
+		var bx := -44.0 + float(i) * 8.0
+		var band_col := Color(0.21, 0.53, 0.29) if i % 2 == 0 else Color(0.14, 0.43, 0.22)
+		PropFactory.box(exterior_root, Vector3(8.0, 0.02, 62.6), Vector3(bx, -0.095, 6.0), band_col)
+
+func _build_promenade_decor() -> void:
+	## Esplanade, allée, placette à fontaine et coin détente devant le complexe.
+	## Décor statique sans collision, hors groupe grid_obstacles.
+	var stone := Color(0.74, 0.70, 0.62)
+	var stone_l := Color(0.80, 0.76, 0.68)
+	var stone_d := Color(0.56, 0.52, 0.46)
+	var amber := Color(0.96, 0.68, 0.22)
+	var cyan := Color(0.20, 0.68, 0.86)
+	# Esplanade claire devant l'atelier : la zone de passage des clients reste libre.
+	PropFactory.box(exterior_root, Vector3(16.4, 0.11, 4.0), Vector3(1.2, -0.022, -7.75), stone)
+	PropFactory.box(exterior_root, Vector3(16.4, 0.016, 0.18), Vector3(1.2, 0.040, -9.66), stone_d)
+	PropFactory.box(exterior_root, Vector3(16.4, 0.016, 0.18), Vector3(1.2, 0.040, -5.84), stone_d)
+	for ix in 9:
+		var px := -5.8 + float(ix) * 1.75
+		PropFactory.box(exterior_root, Vector3(1.55, 0.012, 3.6), Vector3(px, 0.038, -7.75), stone_l if ix % 2 == 0 else Color(0.70, 0.66, 0.58))
+	for sx in [-6.65, 9.05]:
+		PropFactory.box(exterior_root, Vector3(0.18, 0.018, 4.0), Vector3(float(sx), 0.041, -7.75), amber)
+	# Allée chaude vers la placette et le fond du parc.
+	PropFactory.box(exterior_root, Vector3(2.8, 0.11, 14.5), Vector3(10.2, -0.022, -13.5), stone)
+	for iz in 7:
+		PropFactory.box(exterior_root, Vector3(2.5, 0.012, 1.75), Vector3(10.2, 0.038, -7.4 - float(iz) * 1.95), stone_l if iz % 2 == 0 else Color(0.70, 0.65, 0.57))
+	for sx in [8.84, 11.56]:
+		PropFactory.box(exterior_root, Vector3(0.16, 0.018, 14.5), Vector3(float(sx), 0.041, -13.5), amber)
+	_make_plaza_fountain(Vector3(17.0, 0.0, -14.0), stone, stone_l, stone_d, amber, cyan)
+	# Coin détente sur terrasse bois à l'est de la placette.
+	PropFactory.box(exterior_root, Vector3(6.4, 0.12, 4.2), Vector3(27.4, -0.018, -14.2), Color(0.62, 0.42, 0.24))
+	for i in 7:
+		PropFactory.box(exterior_root, Vector3(0.05, 0.014, 4.1), Vector3(24.5 + float(i) * 0.96, 0.046, -14.2), Color(0.46, 0.30, 0.17))
+	PropFactory.box(exterior_root, Vector3(6.5, 0.020, 0.16), Vector3(27.4, 0.048, -12.12), amber)
+	PropFactory.box(exterior_root, Vector3(6.5, 0.020, 0.16), Vector3(27.4, 0.048, -16.28), amber)
+	_make_parasol_table(Vector3(25.9, 0.042, -13.5), Color(0.96, 0.48, 0.20), 15.0)
+	_make_parasol_table(Vector3(28.9, 0.042, -15.0), cyan, -20.0)
+	# Mobilier et plantations autour de la placette.
+	_make_bench(Vector3(15.4, 0.04, -10.55), 0.0)
+	_make_bench(Vector3(18.6, 0.04, -10.55), 0.0)
+	_make_bench(Vector3(17.0, 0.04, -17.55), 180.0)
+	for p in [[-5.1, -6.15, 1.5, 0.7, 0.42], [7.5, -6.15, 1.5, 0.7, 0.42], [12.5, -10.7, 1.8, 0.8, 0.46], [21.5, -10.7, 1.8, 0.8, 0.46], [12.5, -17.3, 1.8, 0.8, 0.46], [21.5, -17.3, 1.8, 0.8, 0.46], [23.4, -11.2, 1.4, 0.7, 0.42], [31.4, -11.2, 1.4, 0.7, 0.42]]:
+		var on_esplanade: bool = float(p[1]) > -9.7 and float(p[0]) > -6.7 and float(p[0]) < 9.2
+		_make_planter_bed(Vector3(float(p[0]), 0.03 if on_esplanade else -0.10, float(p[1])), float(p[2]), float(p[3]), float(p[4]), true)
+	for fp in [[14.2, -20.2, 4.2, 2.4], [22.8, -20.0, 4.6, 2.4], [33.6, -7.6, 3.2, 3.0], [-14.0, -12.0, 3.6, 2.2], [-26.0, -12.5, 4.0, 2.4], [6.2, -13.0, 1.6, 3.0]]:
+		_make_flower_patch(float(fp[0]), float(fp[1]), float(fp[2]), float(fp[3]))
+	for b in [[12.2, -14.8, 0.9, true], [21.8, -13.6, 0.95, true], [17.0, -18.8, 0.8, false], [25.6, -17.6, 1.0, true], [8.2, -11.4, 0.8, true], [-8.5, -9.4, 0.8, false], [-15.5, -10.6, 0.9, true], [-24.5, -10.4, 0.95, false], [31.0, -18.2, 1.0, true], [36.0, -10.5, 0.9, true]]:
+		_make_bush_cluster(float(b[0]), float(b[1]), float(b[2]), bool(b[3]))
+	var front_trees := [[5.0, -15.8, 0.85, 1], [14.2, -22.4, 0.95, 2], [23.6, -22.6, 0.9, 3], [29.0, -12.0, 0.95, 4], [32.2, -5.6, 0.85, 5], [37.2, -14.5, 1.0, 6], [-10.5, -14.5, 0.9, 7], [-19.5, -16.5, 0.95, 8], [-29.0, -14.0, 0.9, 9], [-36.0, -18.5, 1.0, 10]]
+	for front_tree in front_trees:
+		var ft: Array = front_tree
+		_make_rounded_tree(Vector3(float(ft[0]), -0.10, float(ft[1])), float(ft[2]), int(ft[3]))
+	_make_street_lamp(12.9, -9.0, true, -0.10)
+	_make_street_lamp(21.3, -9.0, true, -0.10)
+
+func _make_plaza_fountain(center: Vector3, stone: Color, stone_l: Color, stone_d: Color, amber: Color, cyan: Color) -> void:
+	## Placette ronde à fontaine : dallage concentrique coloré et bassin à deux vasques.
+	PropFactory.cyl(exterior_root, 3.95, 3.95, 0.10, Vector3(center.x, -0.02, center.z), stone_d, Vector3.ZERO, null, 36)
+	PropFactory.cyl(exterior_root, 3.65, 3.65, 0.09, Vector3(center.x, 0.012, center.z), stone, Vector3.ZERO, null, 36)
+	PropFactory.cyl(exterior_root, 3.05, 3.05, 0.020, Vector3(center.x, 0.062, center.z), stone_l, Vector3.ZERO, null, 36)
+	PropFactory.cyl(exterior_root, 2.88, 2.88, 0.022, Vector3(center.x, 0.066, center.z), amber, Vector3.ZERO, null, 36)
+	PropFactory.cyl(exterior_root, 2.64, 2.64, 0.016, Vector3(center.x, 0.070, center.z), Color(0.72, 0.68, 0.61), Vector3.ZERO, null, 36)
+	PropFactory.cyl(exterior_root, 1.95, 1.95, 0.018, Vector3(center.x, 0.074, center.z), cyan.lightened(0.30), Vector3.ZERO, null, 36)
+	var water_mat := PropFactory.mat(Color(0.18, 0.72, 0.94), 0.35, 0.16, 0.0)
+	PropFactory.cyl(exterior_root, 1.22, 1.30, 0.30, Vector3(center.x, 0.22, center.z), stone_d, Vector3.ZERO, null, 28)
+	PropFactory.cyl(exterior_root, 1.28, 1.28, 0.09, Vector3(center.x, 0.40, center.z), amber, Vector3.ZERO, null, 28)
+	PropFactory.cyl(exterior_root, 1.08, 1.08, 0.03, Vector3(center.x, 0.415, center.z), Color.WHITE, Vector3.ZERO, water_mat, 28)
+	PropFactory.cyl(exterior_root, 0.24, 0.34, 0.62, Vector3(center.x, 0.72, center.z), stone_l, Vector3.ZERO, null, 16)
+	PropFactory.cyl(exterior_root, 0.66, 0.34, 0.18, Vector3(center.x, 1.06, center.z), stone_l, Vector3.ZERO, null, 20)
+	PropFactory.cyl(exterior_root, 0.54, 0.54, 0.03, Vector3(center.x, 1.155, center.z), Color.WHITE, Vector3.ZERO, water_mat, 20)
+	PropFactory.cyl(exterior_root, 0.10, 0.14, 0.34, Vector3(center.x, 1.30, center.z), stone_l, Vector3.ZERO, null, 12)
+	PropFactory.sphere(exterior_root, 0.16, Vector3(center.x, 1.54, center.z), Color(0.72, 0.92, 1.0), Vector3(1.0, 1.25, 1.0), water_mat)
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		var jx := center.x + cos(a) * 0.42
+		var jz := center.z + sin(a) * 0.42
+		PropFactory.sphere(exterior_root, 0.055, Vector3(jx, 1.34 + 0.05 * float(i % 2), jz), Color(0.78, 0.94, 1.0), Vector3(1.0, 1.5, 1.0), water_mat)
+
+func _make_parasol_table(pos: Vector3, canopy: Color, yaw_deg: float = 0.0) -> void:
+	## Table ronde de terrasse avec parasol coloré et deux tabourets.
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees.y = yaw_deg
+	exterior_root.add_child(root)
+	var white := Color(0.95, 0.94, 0.90)
+	var metal := Color(0.28, 0.32, 0.38)
+	PropFactory.cyl(root, 0.60, 0.60, 0.05, Vector3(0, 0.78, 0), white, Vector3.ZERO, null, 20)
+	PropFactory.cyl(root, 0.06, 0.07, 0.74, Vector3(0, 0.40, 0), metal, Vector3.ZERO, null, 10)
+	PropFactory.cyl(root, 0.30, 0.34, 0.05, Vector3(0, 0.04, 0), metal, Vector3.ZERO, null, 16)
+	PropFactory.cyl(root, 0.035, 0.04, 2.35, Vector3(0, 1.20, 0), Color(0.36, 0.26, 0.18), Vector3.ZERO, null, 10)
+	PropFactory.cyl(root, 0.06, 0.92, 0.46, Vector3(0, 2.30, 0), canopy, Vector3.ZERO, null, 12)
+	PropFactory.cyl(root, 0.03, 0.99, 0.10, Vector3(0, 2.07, 0), canopy.lightened(0.35), Vector3.ZERO, null, 12)
+	PropFactory.sphere(root, 0.07, Vector3(0, 2.56, 0), Color(0.98, 0.84, 0.42))
+	for i in 2:
+		var a := PI * 0.5 + float(i) * PI
+		var sx := cos(a) * 0.95
+		var sz := sin(a) * 0.95
+		PropFactory.cyl(root, 0.23, 0.25, 0.07, Vector3(sx, 0.48, sz), canopy if i == 0 else Color(0.98, 0.84, 0.42), Vector3.ZERO, null, 12)
+		PropFactory.cyl(root, 0.045, 0.05, 0.44, Vector3(sx, 0.24, sz), metal, Vector3.ZERO, null, 8)
+
+func _scatter_apk_greenery() -> void:
+	## Arbres TV Empire rares, uniquement sur les bordures de la pelouse.
+	var trees := [
+		[-38.0, -7.5, "tv_channel01_exterior_tree_01", 3.6, 20.0],
+		[-38.0, 10.0, "tv_channel01_exterior_tree_02", 3.2, 140.0],
+		[-38.0, 27.5, "tv_channel01_exterior_tree_01", 3.9, 250.0],
+		[24.2, -7.0, "tv_channel01_exterior_tree_02", 3.3, 60.0],
+		[24.2, 10.0, "tv_channel01_exterior_tree_01", 3.8, 170.0],
+		[24.2, 27.0, "tv_channel01_exterior_tree_02", 3.4, 300.0],
+		[-20.0, 31.2, "tv_channel01_exterior_tree_02", 3.2, 90.0],
+		[-4.0, 31.2, "tv_channel01_exterior_tree_01", 3.7, 210.0],
+		[12.0, 31.2, "tv_channel01_exterior_tree_02", 3.3, 0.0],
 	]
-	# Tout ou rien : la carte Sculta remplace l'ancien decor procedural complet, ou rien.
-	# Un etat mixte dupliquerait des elements (arbres, bancs, bacs) ou en perdrait.
-	var map_ok := true
-	for layer in layers:
-		if layer == null:
-			map_ok = false
-	if map_ok:
-		_scatter_map_props()
-		_add_street_lights_and_labels()
-	else:
-		for layer in layers:
-			if layer != null:
-				layer.get_parent().remove_child(layer)
-				layer.queue_free()
-		_build_ground()
-		_build_ground_cover()
-		_build_road_and_sidewalks()
-		_build_shop_forecourt()
-		_build_street_furniture()
-		_build_landscaping()
-		_build_skyline()
-	# Feux tricolores sur les trottoirs, face au trafic : lentilles vers l'ouest (voie +X) et vers l'est (voie -X).
-	_make_traffic_light(Vector3(4.75, 0.043, -8.55), -90.0)
-	_make_traffic_light(Vector3(11.15, 0.043, -16.0), 90.0)
-	_build_traffic()
-	_build_pedestrians()
+	for t in trees:
+		var tree := APK.fitted_model("tv:" + str(t[2]), 0.0, 0.0, float(t[3]), float(t[4]))
+		if tree == null:
+			continue
+		tree.position = Vector3(float(t[0]), -0.10, float(t[1]))
+		exterior_root.add_child(tree)
 
 func _add_map_layer(model_name: String, node_name: String) -> Node3D:
 	## Ajoute une couche de carte Sculta telle quelle (coordonnees monde). null si le GLB manque.
@@ -889,14 +1083,9 @@ func _build_shop_forecourt() -> void:
 	PropFactory.box(exterior_root, Vector3(2.2, 0.006, 0.64), Vector3(0, 0.069, -5.15), COL_NAVY.lightened(0.14))
 	PropFactory.box(exterior_root, Vector3(2.2, 0.004, 0.07), Vector3(0, 0.068, -5.51), COL_ORANGE)
 	PropFactory.box(exterior_root, Vector3(2.2, 0.004, 0.07), Vector3(0, 0.068, -4.79), COL_ACCENT)
-	# Bacs à plantes fleuris devant la vitrine
-	for sx in [-2.95, 2.95]:
-		_make_planter_bed(Vector3(sx, 0.044, -4.56), 1.25, 0.68, 0.42, true)
-	# Plantes en pot APK de part et d'autre de la porte
+	# Deux plantes en pot APK de part et d'autre de la porte, rien de plus sur le parvis.
 	for sx in [-1.92, 1.92]:
 		_place_apk_fit(exterior_root, "P00_flowerpot_02", 0.34, 0.34, 0.94, 0.0, Vector3(float(sx), 0.045, -4.70))
-	# Ardoise « OUVERT » près de l'entrée
-	_make_a_frame_sign(Vector3(-5.6, 0.045, -4.62), 14.0)
 	# Rampe unique en enrobé devant les parkings et la livraison (x -35,2..-6,9), collée au complexe
 	var ramp := PropFactory.box(exterior_root, Vector3(28.3, 0.145, 1.95), Vector3(-21.05, -0.0275, -4.875), Color(0.25, 0.29, 0.36))
 	ramp.name = "FallbackRamp"
@@ -904,8 +1093,6 @@ func _build_shop_forecourt() -> void:
 	for ex in [-6.965, -35.135]:
 		PropFactory.box(exterior_root, Vector3(0.14, 0.012, 1.95), Vector3(float(ex), 0.051, -4.875), ramp_yellow)
 	PropFactory.box(exterior_root, Vector3(28.3, 0.012, 0.12), Vector3(-21.05, 0.051, -5.79), ramp_yellow)
-	# Râtelier à vélos devant la boutique
-	_make_bike_parking(Vector3(5.4, 0.045, -4.75))
 
 func _make_a_frame_sign(pos: Vector3, yaw_deg: float) -> void:
 	var root := Node3D.new()
@@ -1085,14 +1272,19 @@ func _make_rounded_tree(pos: Vector3, sc: float = 1.0, variant: int = 0) -> Node
 	return root
 
 func _make_pine(pos: Vector3, sc: float = 1.0) -> Node3D:
-	## Conifère Kenney (Nature Kit), échelle uniforme ; repli en cônes étagés.
+	## Conifère : pin Police Chief pour un tiers des arbres, sinon Kenney (Nature Kit) ;
+	## repli en cônes étagés.
 	var root := Node3D.new()
 	root.name = "Pine"
 	root.position = pos
 	exterior_root.add_child(root)
 	var species := ["tree_pineTallA_detailed", "tree_pineTallB_detailed", "tree_cone", "tree_pineTallC_detailed", "tree_pineRoundA", "tree_cone_dark"]
 	var v := absi(int(pos.x * 13.0 + pos.z * 7.0))
-	var pine := KN.fitted("nature", str(species[v % species.size()]), 0.0, 0.0, (4.3 + 0.35 * float(v % 3)) * sc, float((v * 47) % 360))
+	var pine: Node3D = null
+	if v % 3 == 0:
+		pine = APK.fitted_model("chief:props_city_plants_2", 0.0, 0.0, (4.3 + 0.35 * float(v % 3)) * sc, float((v * 47) % 360))
+	if pine == null:
+		pine = KN.fitted("nature", str(species[v % species.size()]), 0.0, 0.0, (4.3 + 0.35 * float(v % 3)) * sc, float((v * 47) % 360))
 	if pine != null:
 		root.add_child(pine)
 		return root
@@ -1111,11 +1303,11 @@ func _make_street_tree(x: float, z: float, sc: float = 1.0, variant: int = 0) ->
 		PropFactory.box(exterior_root, Vector3(1.30, 0.03, 0.09), Vector3(x, 0.052, z + bx), Color(0.46, 0.50, 0.56))
 	_make_rounded_tree(Vector3(x, 0.052, z), sc, variant)
 
-func _make_street_lamp(x: float, z: float, south: bool = false) -> void:
+func _make_street_lamp(x: float, z: float, south: bool = false, base_y: float = 0.043) -> void:
 	## Réverbère urbain : mât fonte, bras cintré, lanterne à vitrage chaud et source omni.
 	var dir := 1.0 if south else -1.0
 	var root := Node3D.new()
-	root.position = Vector3(x, 0.043, z)
+	root.position = Vector3(x, base_y, z)
 	exterior_root.add_child(root)
 	var metal := Color(0.15, 0.18, 0.23)
 	var metal_l := Color(0.22, 0.26, 0.32)
@@ -1224,6 +1416,12 @@ func _make_mailbox(x: float, z: float) -> void:
 	lbl.outline_size = 3
 
 func _make_bus_sign(x: float, z: float) -> void:
+	## Panneau d'arrêt : GLB TV Empire Tycoon d'abord, sinon panneau procédural.
+	var apk_sign := APK.fitted_model("tv:tv_channel01_exterior_bussign", 0.0, 0.0, 2.45, 180.0)
+	if apk_sign != null:
+		apk_sign.position = Vector3(x, 0.043, z)
+		exterior_root.add_child(apk_sign)
+		return
 	var root := Node3D.new()
 	root.position = Vector3(x, 0.043, z)
 	exterior_root.add_child(root)
@@ -1313,7 +1511,7 @@ func _build_street_furniture() -> void:
 func _make_flower_patch(x: float, z: float, w: float, d: float) -> void:
 	var rng_f := RandomNumberGenerator.new()
 	rng_f.seed = int(x * 211.0 + z * 97.0) + 5
-	PropFactory.box(exterior_root, Vector3(w, 0.025, d), Vector3(x, -0.065, z), Color(0.30, 0.24, 0.16))
+	PropFactory.box(exterior_root, Vector3(w, 0.025, d), Vector3(x, -0.080, z), Color(0.30, 0.24, 0.16))
 	## Fleurs et petites touffes Kenney (Nature Kit) semées sur le carré de terre.
 	var flower_names := ["flower_yellowB", "flower_redB", "flower_purpleB", "flower_redA", "flower_yellowA", "flower_purpleA"]
 	var placed := false
@@ -1322,7 +1520,7 @@ func _make_flower_patch(x: float, z: float, w: float, d: float) -> void:
 		var fz := z + rng_f.randf_range(-d * 0.42, d * 0.42)
 		var fl := KN.fitted("nature", str(flower_names[i % flower_names.size()]), 0.0, 0.0, rng_f.randf_range(0.30, 0.46), rng_f.randf_range(0.0, 360.0))
 		if fl != null:
-			fl.position = Vector3(fx, -0.06, fz)
+			fl.position = Vector3(fx, -0.066, fz)
 			exterior_root.add_child(fl)
 			placed = true
 	for i in 4:
@@ -1330,7 +1528,7 @@ func _make_flower_patch(x: float, z: float, w: float, d: float) -> void:
 		var bz := z + rng_f.randf_range(-d * 0.34, d * 0.34)
 		var bush := KN.fitted("nature", "plant_bushTriangle" if i % 2 == 0 else "plant_bushLargeTriangle", 0.0, 0.0, rng_f.randf_range(0.32, 0.46), rng_f.randf_range(0.0, 360.0))
 		if bush != null:
-			bush.position = Vector3(bx, -0.06, bz)
+			bush.position = Vector3(bx, -0.066, bz)
 			exterior_root.add_child(bush)
 			placed = true
 	if placed:
@@ -1492,9 +1690,52 @@ func _make_vehicle(kind: int, color: Color, lane_z: float, dir: int, start_x: fl
 	PropFactory.box(root, Vector3(0.08, 0.13, width * 0.95), Vector3(-length * 0.49, 0.36, 0), Color(0.16, 0.18, 0.21))
 	vehicles.append({"node": root, "dir": dir, "cruise": speed, "v": speed, "x": start_x, "length": length, "wheels": wheels})
 
+func _apk_vehicle_body(model_kind: String, sc: float = 1.0) -> Node3D:
+	## Véhicule GLB des jeux décompilés (Police Chief, Idle Police), avant vers +X comme Kenney.
+	## Renvoie null pour les types sans modèle (ambulance, livraison) : l'appelant garde Kenney.
+	var model_name := ""
+	var max_w := 4.5
+	var max_d := 1.95
+	var max_h := 1.42
+	match model_kind:
+		"sedan":
+			model_name = "chief:vehicle_car_1"
+		"taxi":
+			model_name = "chief:vehicle_car_2"
+		"luxury":
+			model_name = "chief:lawmaker_car_1"
+			max_w = 5.0
+			max_d = 2.0
+			max_h = 1.45
+		"suv":
+			model_name = "police:ps_01_obj_police_car_02_01"
+			max_w = 4.8
+			max_d = 2.0
+			max_h = 1.58
+		"van":
+			model_name = "police:ps_01_obj_police_car_01_01"
+			max_w = 4.8
+			max_d = 2.0
+			max_h = 1.88
+		"hatch":
+			model_name = "police:ps_01_car_01_01"
+			max_w = 4.1
+			max_h = 1.45
+	if model_name == "":
+		return null
+	var wrapper := APK.fitted_model(model_name, max_w * sc, max_d * sc, max_h * sc, 90.0)
+	if wrapper == null:
+		return null
+	wrapper.set_meta("model_size", APK.model_bounds(wrapper))
+	wrapper.set_meta("wheels", [])
+	return wrapper
+
 func _make_kenney_vehicle(model_kind: String, lane_z: float, dir: int, start_x: float, speed: float, fallback_kind: int = 0, fallback_color: Color = Color(0.75, 0.3, 0.28)) -> void:
-	## Véhicule Kenney (Car Kit) avec phares et feux arrière émissifs ; repli procédural si le GLB manque.
-	var body := KN.vehicle_model(model_kind)
+	## Véhicule : GLB APK (Police Chief, Idle Police) d'abord, sinon Kenney (Car Kit),
+	## avec phares et feux arrière émissifs ; repli procédural si les GLB manquent.
+	var body := _apk_vehicle_body(model_kind, 1.0)
+	if body == null:
+		body = KN.vehicle_model(model_kind)
 	if body == null:
 		_make_vehicle(fallback_kind, fallback_color, lane_z, dir, start_x, speed)
 		return
@@ -1513,9 +1754,11 @@ func _make_kenney_vehicle(model_kind: String, lane_z: float, dir: int, start_x: 
 	vehicles.append({"node": root, "dir": dir, "cruise": speed, "v": speed, "x": start_x, "length": length, "wheels": body.get_meta("wheels", [])})
 
 func _park_vehicle(parent: Node3D, kind: String, local_pos: Vector3, yaw_deg: float = 90.0, sc: float = 1.0) -> Node3D:
-	## Véhicule Kenney stationné : l'avant pointe vers +X avant rotation.
+	## Véhicule stationné (APK d'abord, sinon Kenney) : l'avant pointe vers +X avant rotation.
 	## yaw 90° = avant vers -Z (sud), yaw -90° = avant vers +Z (nord).
-	var body := KN.vehicle_model(kind, sc)
+	var body := _apk_vehicle_body(kind, sc)
+	if body == null:
+		body = KN.vehicle_model(kind, sc)
 	if body == null:
 		return null
 	var holder := Node3D.new()
@@ -1594,6 +1837,40 @@ func _build_locked_room_shell(root: Node3D, accent: Color) -> float:
 		PropFactory.box(root, Vector3(0.24, 0.10, 7.60), Vector3(sx, 0.873, 0), accent)
 	return 1.739
 
+func _tint_apk_materials(model: Node3D, tint: Color) -> void:
+	## Multiplie la couleur des matériaux d'un modèle APK (copies uniques, sans toucher au cache).
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for si in mi.mesh.get_surface_count():
+			var base := mi.get_active_material(si)
+			if base is StandardMaterial3D:
+				var mat := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
+				mat.albedo_color = Color(mat.albedo_color.r * tint.r, mat.albedo_color.g * tint.g, mat.albedo_color.b * tint.b, mat.albedo_color.a)
+				mat.emission_energy_multiplier *= clampf(tint.get_luminance() * 1.3, 0.0, 1.0)
+				mi.set_surface_override_material(si, mat)
+			else:
+				var flat := StandardMaterial3D.new()
+				flat.albedo_color = Color(0.10, 0.13, 0.19) * tint.get_luminance()
+				flat.roughness = 0.85
+				mi.set_surface_override_material(si, flat)
+
+func _add_apk_room_shell(root: Node3D, room_id: String, dimmed: bool, accent: Color = Color(0.30, 0.36, 0.50)) -> bool:
+	## Coque de salle TV Empire ajustée à l'emprise 14 × 8 m. En mode verrouillé, la coque
+	## reste visible en aperçu bleuté teinté de l'accent de la pièce.
+	var model_key: String = str(APK_ROOM_SHELLS.get(room_id, ""))
+	if model_key == "":
+		return false
+	var shell := APK.boxed_model("tv:" + model_key, 14.0, 8.0, 2.0, 0.0)
+	if shell == null:
+		return false
+	shell.name = "ApkRoomShell"
+	if dimmed:
+		_tint_apk_materials(shell, Color(0.30, 0.36, 0.50).lerp(accent.lightened(0.20), 0.42))
+	root.add_child(shell)
+	return true
+
 func _build_room_node(room: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Room_" + str(room.id)
@@ -1604,20 +1881,20 @@ func _build_room_node(room: Dictionary) -> Node3D:
 	if not unlocked:
 		var room_top := 0.0
 		var room_id := str(room.id)
-		var sc_locked: Node3D = null if exterior else SC.raw("room_locked")
 		if exterior:
 			room_top = _build_lot_slab(root, room_id, accent, false)
-		elif sc_locked != null:
-			# Batiment verrouille modulaire (Sculta) : bandeau d'accent recolore par la palette de la piece.
-			root.add_child(sc_locked)
-			SC.apply_palette(sc_locked, {"accent": {"color": accent, "roughness": 0.5}})
-			_add_construction_clutter(root, str(room.id))
-			room_top = SC.aabb_size(sc_locked).y
+		elif _add_apk_room_shell(root, room_id, true, accent):
+			room_top = 2.0
 		else:
-			room_top = _build_locked_room_shell(root, accent)
-			_add_construction_clutter(root, room_id)
+			var sc_locked: Node3D = SC.raw("room_locked")
+			if sc_locked != null:
+				root.add_child(sc_locked)
+				SC.apply_palette(sc_locked, {"accent": {"color": accent, "roughness": 0.5}})
+				room_top = SC.aabb_size(sc_locked).y
+			else:
+				room_top = _build_locked_room_shell(root, accent)
 		# Cadenas doré et libellé compact sur deux lignes (moins de texte flottant).
-		var tall := room_top > 2.6
+		var tall := room_top >= 1.9
 		var lock := Node3D.new()
 		lock.name = "LockIcon"
 		lock.position = Vector3(0, room_top + (1.02 if tall else 0.68), 0)
@@ -1636,18 +1913,21 @@ func _build_room_node(room: Dictionary) -> Node3D:
 			# Le cadenas flotte au-dessus du sol : ne pas projeter d'ombre isolée dessous.
 			lock_part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var hint := game.fmt_money(float(room.cost)) if float(room.cost) > 0.0 else "Accès libre"
-		var lbl := PropFactory.label(root, "%s\n%s" % [str(room.name).to_upper(), hint], Vector3(0, room_top + (0.34 if tall else 0.02), 0), Color(0.96, 0.89, 0.72), 0.0046, 44, true, false)
-		lbl.outline_size = 10
+		var lbl := PropFactory.label(root, "%s\n%s" % [str(room.name).to_upper(), hint], Vector3(0, room_top + (0.34 if tall else 0.02), 0), Color(1.0, 0.93, 0.78), 0.0052, 48, true, false)
+		lbl.outline_size = 12
 		return root
 	# Pièce débloquée
 	if exterior:
 		_build_lot_slab(root, str(room.id), accent, true)
 		return root
-	# Coque de piece Sculta (sol damier, bordures d'accent, murs bas, bandeau d'accent) recolorée.
+	# Coque de pièce TV Empire (APK), repli Sculta puis procédural.
 	var floor_col: Color = room.floor
 	var wall_col := Color(0.34, 0.40, 0.47).lerp(floor_col.lightened(0.2), 0.20)
-	var shell := SC.raw("room_shell")
-	if shell != null:
+	var apk_shell := _add_apk_room_shell(root, str(room.id), false)
+	var shell: Node3D = null if apk_shell else SC.raw("room_shell")
+	if apk_shell:
+		pass
+	elif shell != null:
 		root.add_child(shell)
 		SC.apply_palette(shell, {
 			"floor_base": floor_col.darkened(0.55),
@@ -1685,31 +1965,30 @@ func _build_room_node(room: Dictionary) -> Node3D:
 			PropFactory.box(root, Vector3(0.24, 0.10, 7.60), Vector3(sx, 0.873, 0), accent.darkened(0.05))
 	# Plaque de pièce vissée sur le mur nord (texte fixe, style enseigne).
 	# Même pose que sur la coque Sculta : sous le bandeau d'accent, mur à z = 3,80.
-	var room_name := str(room.name).to_upper()
-	var plaque_w := clampf(room_name.length() * 0.17 + 0.75, 2.1, 5.4)
-	var plaque_y := 1.05
-	PropFactory.box(root, Vector3(plaque_w + 0.16, 0.62, 0.06), Vector3(0, plaque_y, 3.79), COL_TRIM.darkened(0.06))
-	PropFactory.box(root, Vector3(plaque_w, 0.48, 0.06), Vector3(0, plaque_y, 3.73), COL_NAVY)
-	PropFactory.box(root, Vector3(plaque_w, 0.06, 0.01), Vector3(0, plaque_y - 0.21, 3.695), accent.lightened(0.15))
-	var plaque_label := PropFactory.label(root, room_name, Vector3(0, plaque_y + 0.02, 3.685), Color(0.95, 0.98, 1.0), 0.0046, 44, false, false, "RoomPlaque")
-	plaque_label.rotation_degrees.y = 180.0
-	plaque_label.outline_size = 4
-	# Cadres muraux APK de part et d'autre de la plaque
-	var art_models := ["P00_office_picture_02", "P08_maintenance_poster", "P07_visitroom_picture_06_lvl_04-05"]
-	var art_pick := absi(str(room.id).hash()) % art_models.size()
-	var art_y := 0.95
-	var art_z := 3.75
-	_place_apk_fit(root, str(art_models[art_pick]), 0.82, 0.09, 0.70, 180.0, Vector3(-4.95, art_y, art_z))
-	_place_apk_fit(root, str(art_models[(art_pick + 1) % art_models.size()]), 0.82, 0.09, 0.70, 180.0, Vector3(4.95, art_y, art_z))
+	if not apk_shell:
+		# Plaque et cadres muraux réservés aux coques de repli (Sculta / procédural).
+		var room_name := str(room.name).to_upper()
+		var plaque_w := clampf(room_name.length() * 0.17 + 0.75, 2.1, 5.4)
+		var plaque_y := 1.05
+		PropFactory.box(root, Vector3(plaque_w + 0.16, 0.62, 0.06), Vector3(0, plaque_y, 3.79), COL_TRIM.darkened(0.06))
+		PropFactory.box(root, Vector3(plaque_w, 0.48, 0.06), Vector3(0, plaque_y, 3.73), COL_NAVY)
+		PropFactory.box(root, Vector3(plaque_w, 0.06, 0.01), Vector3(0, plaque_y - 0.21, 3.695), accent.lightened(0.15))
+		var plaque_label := PropFactory.label(root, room_name, Vector3(0, plaque_y + 0.02, 3.685), Color(0.95, 0.98, 1.0), 0.0046, 44, false, false, "RoomPlaque")
+		plaque_label.rotation_degrees.y = 180.0
+		plaque_label.outline_size = 4
+		var art_models := ["P00_office_picture_02", "P08_maintenance_poster", "P07_visitroom_picture_06_lvl_04-05"]
+		var art_pick := absi(str(room.id).hash()) % art_models.size()
+		_place_apk_fit(root, str(art_models[art_pick]), 0.82, 0.09, 0.70, 180.0, Vector3(-4.95, 0.95, 3.75))
+		_place_apk_fit(root, str(art_models[(art_pick + 1) % art_models.size()]), 0.82, 0.09, 0.70, 180.0, Vector3(4.95, 0.95, 3.75))
 	var l := OmniLight3D.new()
 	l.position = Vector3(0, 2.9, 0.2)
 	l.light_color = Color(1.0, 0.90, 0.76).lerp(accent.lightened(0.25), 0.25)
-	l.light_energy = 0.45
-	l.omni_range = 9.0
+	l.light_energy = 0.62
+	l.omni_range = 10.0
 	l.shadow_enabled = false
 	root.add_child(l)
-	# Décor fixe propre à la pièce (plantes, meubles d'appoint APK)
-	_add_interior_room_fixed_decor(root, str(room.id), accent)
+	# Décor fixe léger propre à la pièce (2 à 4 pièces APK, sans surcharge)
+	_add_sparse_room_decor(root, str(room.id), accent)
 	# Mobilier acheté (APK quand un modèle adapté existe, sinon procédural)
 	var owned: Dictionary = game.room_items.get(room.id, {})
 	for item in game.room_build_items(room.id):
@@ -1754,70 +2033,27 @@ func _make_lot_planter(root: Node3D, pos: Vector3, accent: Color) -> void:
 		PropFactory.sphere(root, 0.048, Vector3(pos.x - 0.24 + float(i) * 0.24, pos.y + 0.72, pos.z - 0.06), [accent.lightened(0.2), Color(1.0, 0.86, 0.35), Color(0.98, 0.56, 0.68)][i])
 
 func _build_lot_slab(root: Node3D, room_id: String, accent: Color, unlocked: bool) -> float:
-	## Sol et décor des parcelles extérieures (parkings et zone de livraison).
+	## Parcelles extérieures épurées : dalle de parking ou de livraison, sans véhicule.
 	## Renvoie la hauteur au-dessus de laquelle placer cadenas et libellé.
 	var is_parking := room_id.begins_with("parking")
-	var base_col := Color(0.23, 0.26, 0.31) if is_parking else Color(0.37, 0.39, 0.42)
-	var sc_lot := SC.raw("lot_parking" if is_parking else "lot_delivery")
-	if sc_lot != null:
-		# Parcelle generee avec Sculta : bordure recolorée par l'accent de la piece.
-		root.add_child(sc_lot)
-		SC.apply_palette(sc_lot, {"accent": {"color": accent, "roughness": 0.7}})
-	else:
-		PropFactory.box(root, Vector3(13.9, 0.14, 7.9), Vector3(0, 0.035, 0), accent.darkened(0.35))
-		PropFactory.box(root, Vector3(13.3, 0.03, 7.3), Vector3(0, 0.095, 0), base_col)
-		for i in 3:
-			PropFactory.box(root, Vector3(3.2, 0.006, 2.0), Vector3(-3.8 + float(i) * 3.7, 0.113, -1.7 + float((i * 2) % 3) * 1.8), base_col.lightened(0.035 if i % 2 == 0 else -0.03))
+	var base_col := Color(0.24, 0.27, 0.32) if is_parking else Color(0.36, 0.39, 0.43)
+	PropFactory.box(root, Vector3(13.9, 0.14, 7.9), Vector3(0, 0.035, 0), accent.darkened(0.38 if unlocked else 0.48))
+	# Dalle propre : parking (verrouillé ou non) et livraison.
+	PropFactory.box(root, Vector3(13.3, 0.03, 7.3), Vector3(0, 0.095, 0), base_col if unlocked else base_col.darkened(0.22))
 	if is_parking:
-		# Repli sans GLB : trois places ouvertes à l'est, bande jaune hachurée à l'ouest.
-		if sc_lot == null:
-			for i in 4:
-				PropFactory.box(root, Vector3(5.75, 0.010, 0.10), Vector3(-3.575, 0.116, [-3.7, -1.225, 1.225, 3.7][i]), Color(0.88, 0.90, 0.93))
-			PropFactory.box(root, Vector3(0.10, 0.010, 7.50), Vector3(-0.70, 0.116, 0.0), Color(0.88, 0.90, 0.93))
-			PropFactory.box(root, Vector3(0.45, 0.016, 7.3), Vector3(-6.42, 0.116, 0.0), Color(0.98, 0.74, 0.24))
-			for i in 9:
-				PropFactory.box(root, Vector3(0.55, 0.012, 0.18), Vector3(-6.42, 0.130, 3.4 - float(i) * 0.85), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0))
-		_make_lot_planter(root, Vector3(-6.08, 0.11, 3.2), accent)
-		_make_lot_planter(root, Vector3(-6.08, 0.11, -3.2), accent)
-		_make_lot_sign(root, Vector3(6.35, 0.11, 3.3), "P", Color(0.12, 0.44, 0.82))
-		# Trois places ouvertes cote est (allee) : nez des vehicules vers l'ouest (yaw 180).
-		var kinds_locked: Array = ["van", "sedan"] if room_id == "parking_part_1" else ["ambulance", "taxi"]
-		var bays := [-2.45, 0.0, 2.45]
-		for i in kinds_locked.size():
-			_park_vehicle(root, str(kinds_locked[i]), Vector3(-3.6, 0.112, float(bays[i])), 180.0, 0.94)
-		if unlocked:
-			var extra := "suv" if room_id == "parking_part_1" else "luxury"
-			_park_vehicle(root, extra, Vector3(-3.6, 0.112, float(bays[2])), 180.0, 0.92)
-		return 1.92
-	# Zone de livraison : béton, marquage jaune, palette et fourgon
-	if sc_lot == null:
-		PropFactory.box(root, Vector3(4.6, 0.014, 0.12), Vector3(-3.4, 0.116, -1.55), Color(0.98, 0.76, 0.26))
-		PropFactory.box(root, Vector3(4.6, 0.014, 0.12), Vector3(-3.4, 0.116, 2.75), Color(0.98, 0.76, 0.26))
-		PropFactory.box(root, Vector3(0.12, 0.014, 4.3), Vector3(-5.7, 0.116, 0.6), Color(0.98, 0.76, 0.26))
-		PropFactory.box(root, Vector3(13.2, 0.022, 0.24), Vector3(0, 0.118, -3.42), Color(0.98, 0.74, 0.24))
+		for i in 4:
+			PropFactory.box(root, Vector3(5.75, 0.010, 0.10), Vector3(-3.575, 0.116, [-3.7, -1.225, 1.225, 3.7][i]), Color(0.88, 0.90, 0.93))
+		PropFactory.box(root, Vector3(0.10, 0.010, 7.50), Vector3(-0.70, 0.116, 0.0), Color(0.88, 0.90, 0.93))
+		PropFactory.box(root, Vector3(0.45, 0.016, 7.3), Vector3(-6.42, 0.116, 0.0), Color(0.98, 0.74, 0.24))
+	else:
+		PropFactory.box(root, Vector3(13.2, 0.022, 0.22), Vector3(0, 0.118, -3.42), Color(0.98, 0.74, 0.24))
 		for i in 9:
-			PropFactory.box(root, Vector3(0.60, 0.012, 0.25), Vector3(-5.8 + float(i) * 1.45, 0.134, -3.42), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0))
-	# Camion gare le long du cote ouest (nez au nord), dechargement vers l'aire jaune a l'est.
-	_park_vehicle(root, "delivery", Vector3(-4.35, 0.112, 0.3), -90.0, 0.96)
-	_place_apk_fit(root, "P06_building_brick_pallet", 1.05, 0.95, 0.92, 0.0, Vector3(2.55, 0.11, 2.05))
-	_place_apk_fit(root, "P00_building_cement_pallet_b", 1.05, 0.78, 0.70, 0.0, Vector3(2.45, 0.11, 0.75))
-	for ci in 3:
-		var cz: Array = [[2.95, -0.85, 0.88, 6.0], [2.05, -1.6, 0.72, -12.0], [3.05, -2.05, 0.62, 24.0]][ci]
-		var box := KN.fitted("furniture", "cardboardBoxClosed" if ci != 1 else "cardboardBoxOpen", float(cz[2]), float(cz[2]), float(cz[2]), float(cz[3]))
-		if box != null:
-			box.position = Vector3(float(cz[0]), 0.11, float(cz[1]))
-			root.add_child(box)
-		else:
-			var crate := PropFactory.create_room_prop("box", Color(0.64, 0.44, 0.25), Vector3(float(cz[2]), float(cz[2]), float(cz[2])))
-			crate.position = Vector3(float(cz[0]), 0.11, float(cz[1]))
-			crate.rotation_degrees.y = float(cz[3])
-			root.add_child(crate)
-	_make_cone(root, Vector3(1.25, 0.11, 3.15))
-	_make_cone(root, Vector3(1.25, 0.11, -2.55))
-	if unlocked:
-		_place_apk_fit(root, "P00_building_cement_pallet_b", 0.95, 0.72, 0.64, 90.0, Vector3(2.6, 0.11, 3.1))
-		_make_cone(root, Vector3(1.2, 0.11, 1.6))
-		_make_lot_planter(root, Vector3(-6.15, 0.11, 3.25), accent)
+			PropFactory.box(root, Vector3(0.60, 0.012, 0.23), Vector3(-5.8 + float(i) * 1.45, 0.134, -3.42), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0))
+		if unlocked:
+			# Deux palettes et un carton APK suffisent à identifier la zone de livraison.
+			_place_apk_fit(root, "P06_building_brick_pallet", 1.05, 0.95, 0.92, 0.0, Vector3(2.55, 0.11, 1.9))
+			_place_apk_fit(root, "P00_building_cement_pallet_b", 1.0, 0.78, 0.70, 0.0, Vector3(2.5, 0.11, 0.45))
+			_place_apk_fit(root, "police:ps_01_obj_box_big", 0.78, 0.74, 0.72, 12.0, Vector3(-1.8, 0.11, 1.6))
 	return 1.92
 
 func _add_construction_clutter(root: Node3D, room_id: String) -> void:
@@ -1857,71 +2093,169 @@ func _make_room_rug(root: Node3D, center: Vector3, w: float, d: float, base: Col
 	for z_off in [-(d * 0.5 - 0.12), d * 0.5 - 0.12]:
 		PropFactory.box(root, Vector3(w - 0.44, 0.012, 0.06), Vector3(center.x, 0.130, center.z + float(z_off)), accent)
 
-func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color) -> void:
-	## Décor fixe d'appoint par pièce débloquée : mobilier Kenney (Furniture Kit) et plantes,
-	## placé dans les coins pour ne pas gêner le mobilier acheté ni les établis.
+func _add_sparse_room_decor(root: Node3D, room_id: String, accent: Color) -> void:
+	## Décor fixe léger : tapis d'accent, liserés de sol et 2 à 4 pièces APK par salle.
+	## Les coques TV Empire fournissent déjà murs, portes et sol.
+	match room_id:
+		"main_workshop":
+			_make_room_rug(root, Vector3(0.0, 0, -2.55), 2.6, 1.15, Color(0.86, 0.44, 0.14), Color(1.0, 0.82, 0.32))
+			_make_room_rug(root, Vector3(3.9, 0, 1.35), 3.2, 1.7, accent.darkened(0.40), accent.lightened(0.32))
+			PropFactory.box(root, Vector3(13.2, 0.012, 0.16), Vector3(0, 0.128, -3.55), accent.lightened(0.22))
+			return
+		"reception":
+			_make_room_rug(root, Vector3(2.0, 0, -1.35), 4.6, 2.2, accent.darkened(0.38), accent.lightened(0.30))
+			PropFactory.box(root, Vector3(13.2, 0.012, 0.16), Vector3(0, 0.128, -3.60), accent.lightened(0.22))
+			PropFactory.box(root, Vector3(0.16, 0.012, 7.0), Vector3(-6.50, 0.128, 0.0), accent.lightened(0.22))
+			PropFactory.box(root, Vector3(0.16, 0.012, 7.0), Vector3(6.50, 0.128, 0.0), accent.lightened(0.22))
+		_:
+			_make_room_rug(root, Vector3(0.0, 0, -1.45), 4.8, 2.2, accent.darkened(0.42), accent.lightened(0.30))
+			PropFactory.box(root, Vector3(13.2, 0.012, 0.16), Vector3(0, 0.128, -3.60), accent.lightened(0.22))
+			PropFactory.box(root, Vector3(0.16, 0.012, 7.0), Vector3(-6.50, 0.128, 0.0), accent.lightened(0.22))
+			PropFactory.box(root, Vector3(0.16, 0.012, 7.0), Vector3(6.50, 0.128, 0.0), accent.lightened(0.22))
 	match room_id:
 		"reception":
-			# Accueil : espace interieur integre au complexe, sans entree vitree sur le parvis.
-			var p := _make_potted_plant(Color(0.25, 0.63, 0.35), 0.95, 0)
-			p.position = Vector3(-6.05, 0.12, 3.12)
-			root.add_child(p)
+			_place_plant_choice(root, "hotel:hq_construction_plant_02", 0.92, 0.92, 1.45, 25.0, Vector3(-5.9, 0.12, 2.95), Color(0.25, 0.63, 0.35), 0.95, 0)
+			if _place_apk_fit(root, "hotel:hq_interior_armchair_2", 2.0, 0.94, 0.96, 180.0, Vector3(-3.9, 0.12, 3.25)) == null:
+				_place_kenney_fit(root, "furniture", "loungeSofa", 2.0, 0.94, 0.96, 180.0, Vector3(-3.9, 0.12, 3.25))
+			if _place_apk_fit(root, "police:ps_01_obj_bookcase_03", 1.05, 0.58, 1.86, 180.0, Vector3(4.4, 0.12, 3.35)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(4.4, 0.12, 3.35))
+			if _place_apk_fit(root, "hotel:hq_marketing_lowtable_01", 0.98, 0.62, 0.48, 0.0, Vector3(1.45, 0.12, -1.45)) == null:
+				_place_kenney_fit(root, "furniture", "tableCoffeeGlass", 0.95, 0.62, 0.46, 0.0, Vector3(1.45, 0.12, -1.45))
+		"office":
+			_place_plant_choice(root, "hotel:h1_plant_1", 1.0, 1.0, 1.45, 30.0, Vector3(-6.0, 0.12, 2.9), Color(0.26, 0.64, 0.36), 0.88, 1)
+			if _place_apk_fit(root, "police:ps_01_obj_labshelf_02", 1.55, 0.60, 1.86, 180.0, Vector3(-4.5, 0.12, 3.25)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(-4.5, 0.12, 3.25))
+			if _place_apk_uniform(root, "tv:tv_office_trophy_01", 0.34, 0.34, 0.44, 180.0, Vector3(-4.5, 1.98, 3.25)) == null:
+				PropFactory.cyl(root, 0.07, 0.05, 0.24, Vector3(-4.5, 2.10, 3.25), COL_GOLD, Vector3.ZERO, null, 12)
+		"break_room":
+			_place_plant_choice(root, "police:ps_01_obj_plant_c_01", 0.92, 0.92, 1.35, 20.0, Vector3(-6.0, 0.12, 2.9), Color(0.27, 0.65, 0.37), 0.86, 2)
+			if _place_apk_fit(root, "tv:tv_dressing_fridge_01_01", 1.0, 0.85, 2.02, 180.0, Vector3(5.85, 0.12, 3.05)) == null:
+				_place_kenney_fit(root, "furniture", "kitchenFridgeLarge", 1.0, 0.85, 2.05, 180.0, Vector3(5.85, 0.12, 3.05))
+			if _place_apk_uniform(root, "hotel:hq_construction_water", 0.52, 0.50, 0.52, 15.0, Vector3(4.7, 0.12, 2.6)) == null:
+				PropFactory.box(root, Vector3(0.44, 0.28, 0.36), Vector3(4.7, 0.26, 2.6), Color(0.34, 0.62, 0.88))
+			_place_apk_screen(root, "empire_show_comedy", 1.30, 0.78, Vector3(0.0, 1.32, 3.62))
+		"showroom":
+			_place_plant_choice(root, "hotel:h1_plant_1", 1.05, 1.05, 1.5, 20.0, Vector3(-6.0, 0.12, 2.95), Color(0.25, 0.66, 0.38), 0.95, 0)
+			if _place_apk_fit(root, "police:ps_01_obj_sofa", 2.2, 0.95, 0.92, 180.0, Vector3(-3.8, 0.12, 3.25)) == null:
+				_place_kenney_fit(root, "furniture", "loungeDesignSofa", 2.2, 0.95, 0.95, 180.0, Vector3(-3.8, 0.12, 3.25))
+			_place_apk_screen(root, "empire_show_news", 1.36, 0.88, Vector3(2.0, 1.34, 3.62))
+			_place_apk_screen(root, "empire_show_award", 1.36, 0.88, Vector3(4.1, 1.34, 3.62))
+		"laboratory":
+			_place_plant_choice(root, "hotel:h2_room_deco_lvl_03_plant", 0.92, 0.92, 1.35, 40.0, Vector3(-6.0, 0.12, 2.95), Color(0.24, 0.62, 0.36), 0.90, 1)
+			if _place_apk_fit(root, "police:ps_01_obj_labshelf_02", 1.05, 0.58, 1.86, 180.0, Vector3(4.9, 0.12, 3.2)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(4.9, 0.12, 3.2))
+			if _place_apk_uniform(root, "hotel:hq_laboratory_weldingmachine", 0.55, 0.55, 0.92, 25.0, Vector3(6.0, 0.12, 2.0)) == null:
+				_place_apk_fit(root, "P07_workshop_lab_science_lvl_09", 0.62, 0.55, 0.92, 25.0, Vector3(6.0, 0.12, 2.0))
+		"premium_lab":
+			_place_plant_choice(root, "hotel:h1_plant_1", 0.95, 0.95, 1.4, 0.0, Vector3(-6.0, 0.12, 2.95), Color(0.27, 0.62, 0.38), 0.9, 2)
+			if _place_apk_fit(root, "police:ps_01_obj_locker_06_01", 0.92, 0.64, 1.86, 180.0, Vector3(5.1, 0.12, 3.2)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosed", 0.92, 0.64, 1.86, 180.0, Vector3(5.1, 0.12, 3.2))
+			_place_apk_screen(root, "empire_show_award", 1.20, 0.80, Vector3(0.6, 1.30, 3.62))
+		"storage":
+			_place_plant_choice(root, "police:ps_01_obj_plant_c_01", 0.86, 0.86, 1.25, 10.0, Vector3(-6.0, 0.12, 2.95), Color(0.26, 0.60, 0.34), 0.84, 0)
+			if _place_apk_fit(root, "police:ps_01_obj_box_big", 0.92, 0.86, 0.88, 8.0, Vector3(-5.8, 0.12, 2.1)) == null:
+				_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.92, 0.86, 0.88, 8.0, Vector3(-5.8, 0.12, 2.1))
+			if _place_apk_fit(root, "police:ps_01_obj_locker_06_01", 0.82, 0.64, 1.86, 180.0, Vector3(4.7, 0.12, 3.2)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosed", 0.82, 0.64, 1.86, 180.0, Vector3(4.7, 0.12, 3.2))
+			if _place_apk_fit(root, "chief:props_armory_cabinet_1_1", 0.98, 0.62, 1.86, 180.0, Vector3(5.9, 0.12, 3.25)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosedDoors", 0.98, 0.62, 1.86, 180.0, Vector3(5.9, 0.12, 3.25))
+
+func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color) -> void:
+	## Décor fixe d'appoint par pièce débloquée : GLB des jeux décompilés (Hotel Empire,
+	## Idle Police, TV Empire, Police Chief) puis Kenney (Furniture Kit) puis procédural.
+	match room_id:
+		"reception":
+			# Accueil : espace intérieur intégré au complexe, sans entrée vitrée sur le parvis.
+			_place_plant_choice(root, "hotel:hq_construction_plant_02", 0.92, 0.92, 1.45, 25.0, Vector3(-6.05, 0.12, 3.12), Color(0.25, 0.63, 0.35), 0.95, 0)
 			_place_apk_fit(root, "P08_reception_deco_fountain", 0.52, 0.52, 1.26, 180.0, Vector3(6.05, 0.12, 3.05))
-			_place_kenney_fit(root, "furniture", "loungeSofa", 2.0, 0.94, 0.96, 180.0, Vector3(-4.55, 0.12, 3.30))
-			_place_kenney_fit(root, "furniture", "sideTable", 0.62, 0.5, 0.56, 180.0, Vector3(-3.10, 0.12, 3.38))
-			_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(3.65, 0.12, 3.48))
+			if _place_apk_fit(root, "hotel:hq_interior_armchair_2", 2.0, 0.94, 0.96, 180.0, Vector3(-4.55, 0.12, 3.30)) == null:
+				_place_kenney_fit(root, "furniture", "loungeSofa", 2.0, 0.94, 0.96, 180.0, Vector3(-4.55, 0.12, 3.30))
+			if _place_apk_fit(root, "hotel:hq_marketing_lowtable_01", 0.82, 0.60, 0.50, 180.0, Vector3(-3.10, 0.12, 3.38)) == null:
+				_place_kenney_fit(root, "furniture", "sideTable", 0.62, 0.5, 0.56, 180.0, Vector3(-3.10, 0.12, 3.38))
+			if _place_apk_fit(root, "police:ps_01_obj_bookcase_03", 1.05, 0.58, 1.86, 180.0, Vector3(3.65, 0.12, 3.48)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(3.65, 0.12, 3.48))
+			if _place_apk_fit(root, "hotel:hq_construction_reception_keys_shelve", 0.95, 0.10, 0.55, 180.0, Vector3(-3.35, 1.12, 3.72)) == null:
+				_place_apk_fit(root, "P00_office_picture_02", 0.72, 0.06, 0.52, 180.0, Vector3(-3.35, 1.12, 3.72))
 			_make_room_rug(root, Vector3(0, 0, -1.3), 4.8, 2.1, accent.darkened(0.52), accent.lightened(0.12))
 		"office":
-			var p := _make_potted_plant(Color(0.26, 0.64, 0.36), 0.88, 1)
-			p.position = Vector3(-6.15, 0.12, 1.6)
-			root.add_child(p)
-			_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(-5.55, 0.12, 3.50))
-			_place_kenney_fit(root, "furniture", "lampRoundFloor", 0.42, 0.42, 1.72, 0.0, Vector3(5.95, 0.12, 3.10))
-			_place_kenney_fit(root, "furniture", "trashcan", 0.42, 0.44, 0.72, 0.0, Vector3(6.2, 0.12, 2.2))
+			_place_plant_choice(root, "hotel:h1_plant_1", 1.0, 1.0, 1.45, 30.0, Vector3(-6.15, 0.12, 1.6), Color(0.26, 0.64, 0.36), 0.88, 1)
+			if _place_apk_fit(root, "police:ps_01_obj_labshelf_02", 1.55, 0.60, 1.86, 180.0, Vector3(-5.55, 0.12, 3.50)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(-5.55, 0.12, 3.50))
+			if _place_apk_uniform(root, "tv:tv_office_trophy_01", 0.34, 0.34, 0.44, 180.0, Vector3(-5.55, 1.98, 3.50)) == null:
+				PropFactory.box(root, Vector3(0.20, 0.05, 0.14), Vector3(-5.55, 2.01, 3.50), COL_GOLD)
+				PropFactory.cyl(root, 0.07, 0.05, 0.20, Vector3(-5.55, 2.14, 3.50), COL_GOLD, Vector3.ZERO, null, 12)
+			if _place_apk_uniform(root, "hotel:hq_management_lamp_02", 0.52, 0.52, 1.72, 0.0, Vector3(5.95, 0.12, 3.10)) == null:
+				_place_kenney_fit(root, "furniture", "lampRoundFloor", 0.42, 0.42, 1.72, 0.0, Vector3(5.95, 0.12, 3.10))
+			if _place_apk_uniform(root, "tv:tv_dressing_trashcan_01", 0.44, 0.44, 0.70, 0.0, Vector3(6.2, 0.12, 2.2)) == null:
+				_place_kenney_fit(root, "furniture", "trashcan", 0.42, 0.44, 0.72, 0.0, Vector3(6.2, 0.12, 2.2))
+			if _place_apk_fit(root, "police:ps_01_obj_bulletinboard_lvl_01", 1.15, 0.08, 0.76, 180.0, Vector3(3.75, 1.02, 3.75)) == null:
+				_place_apk_fit(root, "P08_maintenance_poster", 0.86, 0.05, 0.62, 180.0, Vector3(3.75, 1.10, 3.73))
+			if _place_apk_uniform(root, "hotel:hq_management_coat_rack", 0.5, 0.5, 1.75, 20.0, Vector3(-6.1, 0.12, -0.1)) == null:
+				var wood := Color(0.40, 0.26, 0.16)
+				PropFactory.cyl(root, 0.24, 0.24, 0.04, Vector3(-6.1, 0.14, -0.1), wood, Vector3.ZERO, null, 12)
+				PropFactory.cyl(root, 0.032, 0.032, 1.58, Vector3(-6.1, 0.94, -0.1), wood, Vector3.ZERO, null, 10)
+				PropFactory.box(root, Vector3(0.40, 0.04, 0.04), Vector3(-6.1, 1.64, -0.1), wood)
+				PropFactory.box(root, Vector3(0.04, 0.04, 0.34), Vector3(-6.1, 1.56, -0.1), wood)
 			_make_room_rug(root, Vector3(0, 0, 0.45), 3.8, 2.5, accent.darkened(0.55), accent.lightened(0.12))
 		"break_room":
-			var p := _make_potted_plant(Color(0.27, 0.65, 0.37), 0.86, 2)
-			p.position = Vector3(-6.1, 0.12, 3.0)
-			root.add_child(p)
-			_place_kenney_fit(root, "furniture", "kitchenFridgeLarge", 1.0, 0.85, 2.05, 180.0, Vector3(6.05, 0.12, 3.18))
-			_place_kenney_fit(root, "furniture", "kitchenCabinetDrawer", 0.86, 0.82, 0.92, 180.0, Vector3(4.98, 0.12, 3.30))
+			_place_plant_choice(root, "police:ps_01_obj_plant_c_01", 0.92, 0.92, 1.35, 20.0, Vector3(-6.1, 0.12, 3.0), Color(0.27, 0.65, 0.37), 0.86, 2)
+			if _place_apk_fit(root, "tv:tv_dressing_fridge_01_01", 1.0, 0.85, 2.02, 180.0, Vector3(6.05, 0.12, 3.18)) == null:
+				_place_kenney_fit(root, "furniture", "kitchenFridgeLarge", 1.0, 0.85, 2.05, 180.0, Vector3(6.05, 0.12, 3.18))
+			if _place_apk_fit(root, "police:ps_01_obj_desk_04_01", 0.86, 0.82, 0.92, 180.0, Vector3(4.98, 0.12, 3.30)) == null:
+				_place_kenney_fit(root, "furniture", "kitchenCabinetDrawer", 0.86, 0.82, 0.92, 180.0, Vector3(4.98, 0.12, 3.30))
+			if _place_apk_uniform(root, "hotel:hq_construction_water", 0.52, 0.50, 0.52, 15.0, Vector3(5.85, 0.12, 2.30)) == null:
+				PropFactory.box(root, Vector3(0.44, 0.28, 0.36), Vector3(5.85, 0.26, 2.30), Color(0.34, 0.62, 0.88))
+				for wi in 3:
+					PropFactory.cyl(root, 0.05, 0.055, 0.26, Vector3(5.75 + float(wi) * 0.10, 0.52, 2.30), Color(0.80, 0.92, 1.0), Vector3.ZERO, null, 10)
 			_make_room_rug(root, Vector3(-0.3, 0, 1.0), 3.4, 2.4, accent.darkened(0.58), accent.lightened(0.14))
 		"showroom":
-			var p1 := _make_potted_plant(Color(0.25, 0.66, 0.38), 0.95, 0)
-			p1.position = Vector3(-6.05, 0.12, 3.10)
-			root.add_child(p1)
-			var p2 := _make_potted_plant(Color(0.28, 0.68, 0.40), 0.84, 1)
-			p2.position = Vector3(6.05, 0.12, 3.12)
-			root.add_child(p2)
-			_place_kenney_fit(root, "furniture", "loungeDesignSofa", 2.2, 0.95, 0.95, 180.0, Vector3(-4.65, 0.12, 3.34))
-			_place_kenney_fit(root, "furniture", "tableCoffeeGlass", 1.10, 0.68, 0.46, 0.0, Vector3(-4.65, 0.12, 2.38))
-			_place_kenney_fit(root, "furniture", "lampRoundFloor", 0.42, 0.42, 1.72, 0.0, Vector3(6.15, 0.12, 1.85))
+			_place_plant_choice(root, "hotel:h1_plant_1", 1.05, 1.05, 1.5, 20.0, Vector3(-6.05, 0.12, 3.10), Color(0.25, 0.66, 0.38), 0.95, 0)
+			_place_plant_choice(root, "police:ps_01_obj_plant_c_01", 0.9, 0.9, 1.35, -15.0, Vector3(6.05, 0.12, 3.12), Color(0.28, 0.68, 0.40), 0.84, 1)
+			if _place_apk_fit(root, "police:ps_01_obj_sofa", 2.2, 0.95, 0.92, 180.0, Vector3(-4.65, 0.12, 3.34)) == null:
+				_place_kenney_fit(root, "furniture", "loungeDesignSofa", 2.2, 0.95, 0.95, 180.0, Vector3(-4.65, 0.12, 3.34))
+			if _place_apk_fit(root, "hotel:hq_management_table_01", 1.10, 0.85, 0.46, 0.0, Vector3(-4.65, 0.12, 2.38)) == null:
+				_place_kenney_fit(root, "furniture", "tableCoffeeGlass", 1.10, 0.68, 0.46, 0.0, Vector3(-4.65, 0.12, 2.38))
+			if _place_apk_uniform(root, "hotel:hq_management_lamp_02", 0.52, 0.52, 1.72, 0.0, Vector3(6.15, 0.12, 1.85)) == null:
+				_place_kenney_fit(root, "furniture", "lampRoundFloor", 0.42, 0.42, 1.72, 0.0, Vector3(6.15, 0.12, 1.85))
 			_make_room_rug(root, Vector3(0, 0, 0.55), 4.6, 3.0, accent.darkened(0.60), accent.lightened(0.16))
 		"laboratory":
-			var p := _make_potted_plant(Color(0.24, 0.62, 0.36), 0.90, 1)
-			p.position = Vector3(-6.05, 0.12, 3.12)
-			root.add_child(p)
-			_place_kenney_fit(root, "furniture", "lampSquareFloor", 0.40, 0.40, 1.72, 0.0, Vector3(-6.15, 0.12, 0.4))
-			_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(6.25, 0.12, 3.35))
+			_place_plant_choice(root, "hotel:h2_room_deco_lvl_03_plant", 0.92, 0.92, 1.35, 40.0, Vector3(-6.05, 0.12, 3.12), Color(0.24, 0.62, 0.36), 0.90, 1)
+			if _place_apk_uniform(root, "hotel:hq_management_lamp_02", 0.5, 0.5, 1.72, 0.0, Vector3(-6.15, 0.12, 0.4)) == null:
+				_place_kenney_fit(root, "furniture", "lampSquareFloor", 0.40, 0.40, 1.72, 0.0, Vector3(-6.15, 0.12, 0.4))
+			if _place_apk_fit(root, "police:ps_01_obj_labshelf_02", 1.05, 0.58, 1.86, 180.0, Vector3(6.25, 0.12, 3.35)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(6.25, 0.12, 3.35))
+			if _place_apk_fit(root, "police:ps_01_obj_labfridge_lvl_02_01", 0.66, 0.72, 1.82, 180.0, Vector3(6.2, 0.12, 2.2)) == null:
+				_place_kenney_fit(root, "furniture", "kitchenFridgeLarge", 0.80, 0.78, 1.82, 180.0, Vector3(6.2, 0.12, 2.2))
 		"premium_lab":
-			var p := _make_potted_plant(Color(0.30, 0.58, 0.48), 0.92, 2)
-			p.position = Vector3(6.05, 0.12, 3.12)
-			root.add_child(p)
-			_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(4.15, 0.12, 3.46))
-			_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.02, 0.58, 1.86, 180.0, Vector3(-6.05, 0.12, 3.44))
+			_place_plant_choice(root, "hotel:hq_construction_plant_02", 0.92, 0.92, 1.45, 60.0, Vector3(6.05, 0.12, 3.12), Color(0.30, 0.58, 0.48), 0.92, 2)
+			if _place_apk_fit(root, "police:ps_01_obj_labshelf_02", 1.62, 0.60, 1.86, 180.0, Vector3(4.15, 0.12, 3.46)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(4.15, 0.12, 3.46))
+			if _place_apk_fit(root, "police:ps_01_obj_bookcase_03", 1.02, 0.58, 1.86, 180.0, Vector3(-6.05, 0.12, 3.44)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.02, 0.58, 1.86, 180.0, Vector3(-6.05, 0.12, 3.44))
+			if _place_apk_uniform(root, "hotel:hq_laboratory_weldingmachine", 0.55, 0.55, 0.92, 25.0, Vector3(5.85, 0.12, 2.25)) == null:
+				_place_apk_fit(root, "P07_workshop_lab_science_lvl_09", 0.62, 0.55, 0.92, 25.0, Vector3(5.85, 0.12, 2.25))
 			_make_room_rug(root, Vector3(0.2, 0, 0.6), 3.2, 2.2, accent.darkened(0.58), accent.lightened(0.16))
 		"storage":
-			var p := _make_potted_plant(Color(0.26, 0.60, 0.34), 0.84, 0)
-			p.position = Vector3(-6.15, 0.12, 3.12)
-			root.add_child(p)
-			_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.92, 0.86, 0.88, 8.0, Vector3(-6.3, 0.12, 2.3))
-			_place_kenney_fit(root, "furniture", "cardboardBoxOpen", 0.72, 0.66, 0.62, -16.0, Vector3(-6.28, 0.12, 1.45))
-			_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.66, 0.62, 0.62, 30.0, Vector3(-6.3, 0.12, 0.65))
+			_place_plant_choice(root, "police:ps_01_obj_plant_c_01", 0.86, 0.86, 1.25, 10.0, Vector3(-6.15, 0.12, 3.12), Color(0.26, 0.60, 0.34), 0.84, 0)
+			if _place_apk_fit(root, "police:ps_01_obj_box_big", 0.92, 0.86, 0.88, 8.0, Vector3(-6.3, 0.12, 2.3)) == null:
+				_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.92, 0.86, 0.88, 8.0, Vector3(-6.3, 0.12, 2.3))
+			if _place_apk_fit(root, "tv:tv_maintenance_box_01_01", 0.72, 0.66, 0.62, -16.0, Vector3(-6.28, 0.12, 1.45)) == null:
+				_place_kenney_fit(root, "furniture", "cardboardBoxOpen", 0.72, 0.66, 0.62, -16.0, Vector3(-6.28, 0.12, 1.45))
+			if _place_apk_fit(root, "tv:tv_breakroom_box", 0.66, 0.62, 0.60, 30.0, Vector3(-6.3, 0.12, 0.65)) == null:
+				_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.66, 0.62, 0.62, 30.0, Vector3(-6.3, 0.12, 0.65))
+			if _place_apk_fit(root, "police:ps_01_obj_locker_06_01", 0.82, 0.64, 1.86, 180.0, Vector3(4.85, 0.12, 3.05)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosed", 0.82, 0.64, 1.86, 180.0, Vector3(4.85, 0.12, 3.05))
+			if _place_apk_fit(root, "chief:props_armory_cabinet_1_1", 0.98, 0.62, 1.86, 180.0, Vector3(5.95, 0.12, 3.15)) == null:
+				_place_kenney_fit(root, "furniture", "bookcaseClosedDoors", 0.98, 0.62, 1.86, 180.0, Vector3(5.95, 0.12, 3.15))
+			if _place_apk_uniform(root, "tv:tv_maintenance_broom_01_01", 0.30, 0.60, 1.32, 28.0, Vector3(3.85, 0.12, 3.25)) == null:
+				PropFactory.cyl(root, 0.025, 0.025, 1.18, Vector3(3.86, 0.73, 3.25), Color(0.56, 0.37, 0.20), Vector3(0, 0, 16), null, 8)
+				PropFactory.box(root, Vector3(0.26, 0.12, 0.20), Vector3(3.68, 0.18, 3.25), Color(0.86, 0.69, 0.30), Vector3(0, 0, 16))
 
 func _create_shop_counter(sc: Vector3, color: Color) -> Node3D:
 	## Comptoir d'accueil sur mesure : caisson laqué à panneaux, plan bois, cloche et bandeau lumineux.
 	var root := Node3D.new()
 	root.name = "ShopCounter"
+	root.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
 	var w := 1.78 * clampf(sc.x, 1.0, 1.5)
 	var d := 0.62
 	PropFactory.box(root, Vector3(w + 0.10, 0.12, d), Vector3(0, 0.06, 0), COL_NAVY)
@@ -1994,6 +2328,26 @@ func _create_showcase_pedestal(sc: Vector3) -> Node3D:
 	PropFactory.cyl(root, 0.07, 0.07, 0.03, Vector3(0, 1.64, 0), Color.WHITE, Vector3.ZERO, PropFactory.mat(Color(1.0, 0.86, 0.5), 1.6), 14)
 	return root
 
+func _make_apk_workstation(desk_name: String, desk_w: float, desk_d: float, desk_h: float, monitor_name: String, mon_w: float, mon_d: float, mon_h: float, tower_name: String = "") -> Node3D:
+	## Poste de travail assemblé : bureau APK + écran/clavier posé dessus + tour au sol.
+	## Renvoie null si le bureau manque (l'appelant garde son repli Kenney / Prison).
+	var desk := APK.boxed_model(desk_name, desk_w, desk_d, desk_h, 180.0)
+	if desk == null:
+		return null
+	var root := Node3D.new()
+	root.name = "ApkWorkstation"
+	root.add_child(desk)
+	var screen := APK.fitted_model(monitor_name, mon_w, mon_d, mon_h, 180.0)
+	if screen != null:
+		screen.position = Vector3(0.0, desk_h - 0.02, 0.06)
+		root.add_child(screen)
+	if tower_name != "":
+		var tower := APK.fitted_model(tower_name, 0.26, 0.34, 0.46, 180.0)
+		if tower != null:
+			tower.position = Vector3(desk_w * 0.5 + 0.18, 0.0, 0.12)
+			root.add_child(tower)
+	return root
+
 func _create_room_item_prop(item: Dictionary) -> Node3D:
 	## Mobilier acheté : modèles Kenney (Furniture Kit) ou APK adaptés (matériel de labo),
 	## repli procédural si aucun GLB n'est disponible.
@@ -2003,6 +2357,7 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 	var sc: Vector3 = item.scale
 	var root := Node3D.new()
 	root.name = "Item_" + id
+	root.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
 	match type:
 		"bench":
 			# Etabli premium genere avec Sculta (sculpta/premium_bench.sculta), laque recolorée.
@@ -2021,6 +2376,10 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 				if wide != null:
 					root.add_child(wide)
 					return root
+			var apk_shelf := APK.boxed_model("police:ps_01_obj_labshelf_02", 1.50, 0.58, 1.86, 180.0)
+			if apk_shelf != null:
+				root.add_child(apk_shelf)
+				return root
 			var bookcase := KN.fitted("furniture", "bookcaseClosedWide" if absi(id.hash()) % 2 == 0 else "bookcaseClosed", 1.55, 0.62, 1.86, 180.0)
 			if bookcase != null:
 				root.add_child(bookcase)
@@ -2037,6 +2396,11 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 				if base != null:
 					root.add_child(base)
 					var base_h: float = (base.get_meta("model_size", Vector3(0, 0.82, 0)) as Vector3).y
+					var coffee_apk := APK.boxed_model("hotel:hq_construction_coffeemaker", 0.56, 0.46, 0.60, 180.0)
+					if coffee_apk != null:
+						coffee_apk.position = Vector3(-0.10, base_h, 0.0)
+						root.add_child(coffee_apk)
+						return root
 					var coffee := KN.fitted("furniture", "kitchenCoffeeMachine", 0.52, 0.56, 0.62, 180.0)
 					if coffee != null:
 						coffee.position = Vector3(0.0, base_h, 0.02)
@@ -2046,6 +2410,11 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 				if cafe != null:
 					root.add_child(cafe)
 					return root
+			var cabinet_apk_name := "chief:props_armory_cabinet_1_1" if id == "tool_cabinet" else "police:ps_01_obj_locker_06_01"
+			var cabinet_apk := APK.boxed_model(cabinet_apk_name, 0.98, 0.60, 1.88, 180.0)
+			if cabinet_apk != null:
+				root.add_child(cabinet_apk)
+				return root
 			var cabinet_k := KN.fitted("furniture", "bookcaseClosedDoors" if id == "tool_cabinet" else "bookcaseClosed", 1.02, 0.60, 1.88, 180.0)
 			if cabinet_k != null:
 				root.add_child(cabinet_k)
@@ -2062,9 +2431,17 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 				root.add_child(_create_showcase_pedestal(sc))
 				return root
 			if id == "office_desk":
+				var hq_desk := APK.boxed_model("hotel:hq_management_desk", 1.95, 0.92, 0.92, 180.0)
+				if hq_desk != null:
+					root.add_child(hq_desk)
+					return root
 				root.add_child(_create_office_desk())
 				return root
 			if id == "break_sofa":
+				var apk_sofa := APK.boxed_model("police:ps_01_obj_sofa_02", 2.05, 0.86, 0.88, 180.0)
+				if apk_sofa != null:
+					root.add_child(apk_sofa)
+					return root
 				var sofa := KN.fitted("furniture", "loungeSofa", 2.05, 0.94, 0.98, 180.0)
 				if sofa != null:
 					root.add_child(sofa)
@@ -2074,6 +2451,14 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 					root.add_child(couch)
 					return root
 			elif id == "break_table":
+				var apk_table := APK.boxed_model("hotel:h1_rte_table", 1.55, 0.92, 0.84, 180.0)
+				if apk_table != null:
+					root.add_child(apk_table)
+					if _place_apk_uniform(root, "hotel:h1_rte_chair", 0.56, 0.56, 0.86, 90.0, Vector3(-0.92, 0.0, 0.08)) == null:
+						_place_kenney_fit(root, "furniture", "chairDesk", 0.56, 0.56, 0.86, 90.0, Vector3(-0.92, 0.0, 0.08))
+					if _place_apk_uniform(root, "hotel:h1_rte_chair", 0.56, 0.56, 0.86, -90.0, Vector3(0.92, 0.0, 0.08)) == null:
+						_place_kenney_fit(root, "furniture", "chairDesk", 0.56, 0.56, 0.86, -90.0, Vector3(0.92, 0.0, 0.08))
+					return root
 				var table_k := KN.fitted("furniture", "tableCloth", 1.72, 1.06, 0.86, 180.0)
 				if table_k != null:
 					root.add_child(table_k)
@@ -2083,6 +2468,10 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 					root.add_child(desk)
 					return root
 			else:
+				var apk_worktable := APK.boxed_model("police:ps_01_obj_lab_desk_01", 1.74, 0.90, 0.92, 180.0)
+				if apk_worktable != null:
+					root.add_child(apk_worktable)
+					return root
 				var worktable := KN.fitted("furniture", "table" if id == "storage_worktable" else "desk", 1.74, 0.90, 1.00, 180.0)
 				if worktable != null:
 					root.add_child(worktable)
@@ -2093,10 +2482,24 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 					return root
 		"monitor":
 			if id == "premium_microscope":
+				var micro_apk := APK.boxed_model("police:ps_01_obj_microscope_02_01", 0.76, 0.72, 1.22, 180.0)
+				if micro_apk != null:
+					root.add_child(micro_apk)
+					return root
 				var micro := APK.boxed_model("P07_workshop_lab_science_lvl_09", 0.76, 0.76, 1.22, 180.0)
 				if micro != null:
 					root.add_child(micro)
 					return root
+			var ws: Node3D = null
+			if id == "reception_register":
+				ws = _make_apk_workstation("hotel:hq_management_desk", 1.38, 0.72, 0.86, "hotel:h5_reception_computer_lvl_01", 0.62, 0.38, 0.46, "")
+			elif id == "office_computer":
+				ws = _make_apk_workstation("police:ps_01_obj_desk_01", 1.46, 0.72, 0.88, "hotel:hq_laboratory_computer_05", 0.64, 0.38, 0.48, "police:ps_01_obj_computer_lvl_03_tower")
+			else:
+				ws = _make_apk_workstation("police:ps_01_obj_lab_desk_01", 1.55, 0.80, 0.90, "hotel:hq_laboratory_computer_05", 0.60, 0.36, 0.46, "police:ps_01_obj_computer_lvl_03_tower")
+			if ws != null:
+				root.add_child(ws)
+				return root
 			## Poste informatique Kenney : bureau, écran et clavier.
 			var wdesk := KN.fitted("furniture", "desk", 1.30, 0.66, 0.86, 180.0)
 			if wdesk != null:
@@ -2120,7 +2523,11 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 				root.add_child(sci)
 				return root
 		"chair":
-			var chair_k := KN.fitted("furniture", "chairDesk", 0.64, 0.62, 0.98, 180.0)
+			var chair_apk := APK.boxed_model("hotel:h2_office_armchair", 0.66, 0.64, 0.98, 180.0)
+			if chair_apk != null:
+				root.add_child(chair_apk)
+				return root
+			var chair_k := KN.fitted("furniture", "chairDesk", 0.64, 0.60, 0.98, 180.0)
 			if chair_k != null:
 				root.add_child(chair_k)
 				return root
@@ -2129,6 +2536,19 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 				root.add_child(chair)
 				return root
 		"box":
+			var big_box := APK.boxed_model("police:ps_01_obj_box_big", 0.92, 0.82, 0.86, 6.0)
+			if big_box != null:
+				big_box.position = Vector3(-0.16, 0.0, 0.06)
+				root.add_child(big_box)
+				var tv_box := APK.boxed_model("tv:tv_breakroom_box", 0.56, 0.50, 0.52, -18.0)
+				if tv_box != null:
+					tv_box.position = Vector3(0.52, 0.0, -0.28)
+					root.add_child(tv_box)
+				var tv_box2 := APK.boxed_model("tv:tv_maintenance_box_01_01", 0.48, 0.44, 0.42, 32.0)
+				if tv_box2 != null:
+					tv_box2.position = Vector3(0.10, 0.0, 0.62)
+					root.add_child(tv_box2)
+				return root
 			var b1 := KN.fitted("furniture", "cardboardBoxClosed", 0.95, 0.86, 0.86, 6.0)
 			if b1 != null:
 				b1.position = Vector3(-0.16, 0.0, 0.06)
@@ -2147,6 +2567,11 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 				root.add_child(pal)
 				return root
 		"plant":
+			var plant_picks := ["hotel:hq_construction_plant_02", "hotel:h1_plant_1", "hotel:h2_room_deco_lvl_03_plant", "police:ps_01_obj_plant_c_01", "tv:tv_office_plant_01"]
+			var pick := str(plant_picks[absi(id.hash()) % plant_picks.size()])
+			var plant_sc := clampf(sc.x, 0.72, 1.1)
+			if _place_apk_uniform(root, pick, 0.95 * plant_sc, 0.95 * plant_sc, 1.4 * clampf(plant_sc, 0.72, 1.05), float((absi(id.hash()) / 3) % 4) * 45.0, Vector3.ZERO) != null:
+				return root
 			root.add_child(_make_potted_plant(color, clampf(sc.x, 0.72, 1.0), absi(id.hash()) % 3))
 			return root
 	root.add_child(PropFactory.create_room_prop(type, color, sc))
@@ -2295,6 +2720,7 @@ func _on_state_changed() -> void:
 
 func _on_bench_added(_bench_id: String) -> void:
 	_sync_benches()
+	_configure_connectivity_anchors()
 
 func _on_bench_updated(_bench_id: String) -> void:
 	_sync_benches()
@@ -2313,6 +2739,7 @@ func _on_room_updated(room_id: String) -> void:
 			room_nodes[room_id] = node
 	_sync_benches()
 	_update_seats_visibility()
+	_refresh_grid_world()
 
 func _on_customer_added(cust: Dictionary) -> void:
 	_ensure_customer_visual(cust, false)
@@ -2329,7 +2756,7 @@ func _on_customer_removed(cust: Dictionary, reason: String) -> void:
 		return
 	node.set_donut(0.0, Color.WHITE, false)
 	if reason == "lost":
-		spawn_floating_text("-2,15 rép.", node.global_position + Vector3(0, 2.55, 0), Color(1.0, 0.42, 0.38), 0.0065)
+		spawn_floating_text("-21,5 rép.", node.global_position + Vector3(0, 2.55, 0), Color(1.0, 0.42, 0.38), 0.0065)
 	leaving_customers.append({"node": node, "stage": 0, "timer": 0.0, "exit_x": rng.randf_range(-6.0, 6.0)})
 
 func _on_repair_paid(bench_id: String, payout: float, rep: float, _xp: int, _customer_name: String, _device_name: String) -> void:
@@ -2369,6 +2796,7 @@ func _on_game_reset() -> void:
 	if game != null:
 		_apply_time_of_day(game.time_of_day, true)
 		_apply_weather(game.weather_mask, true)
+	_refresh_grid_world()
 
 func _reset_atmosphere_transitions() -> void:
 	_time_target_mode = ""
@@ -2396,20 +2824,20 @@ func spawn_floating_text(text: String, pos: Vector3, color: Color, pixel_size: f
 # ───────────────────────────── Météo & heure du jour ─────────────────────────────
 
 func _time_mode_params(mode: String) -> Dictionary:
-	var sky_top := Color(0.22, 0.56, 0.96)
-	var sky_horizon := Color(0.80, 0.93, 1.0)
-	var sky_ground := Color(0.62, 0.76, 0.84)
+	var sky_top := Color(0.16, 0.50, 0.96)
+	var sky_horizon := Color(0.72, 0.92, 1.0)
+	var sky_ground := Color(0.52, 0.72, 0.86)
 	var sun_color := Color(1.0, 0.95, 0.82)
 	var sun_energy := 1.55
 	var sun_rot := Vector3(-54.0, -34.0, 0.0)
-	var ambient_col := Color(0.70, 0.80, 0.94)
-	var ambient_energy := 0.68
+	var ambient_col := Color(0.72, 0.82, 0.96)
+	var ambient_energy := 0.72
 	var bg_energy := 1.05
 	var lamp_emission := 0.15
 	var window_emission := 0.08
 	var head_emission := 0.2
 	var street_energy := 0.0
-	var interior_energy := 0.55
+	var interior_energy := 0.72
 	var interior_col := Color(1.0, 0.90, 0.76)
 	var fog_col := FOG_DEFAULT_COLOR
 	var fog_density := FOG_DEFAULT_DENSITY
@@ -2603,7 +3031,431 @@ func _process_weather_transition(delta: float) -> void:
 
 # ───────────────────────────── Entrées & caméra ─────────────────────────────
 
+# ───────────────────────────── Placement par grille ─────────────────────────────
+
+func _init_grid_placement() -> void:
+	if game == null:
+		return
+	grid_config = GRID_CONFIG if GRID_CONFIG != null else GridConfig.new()
+	grid_manager = GridManager.new()
+	grid_manager.apply_config(grid_config)
+	grid_obstacle_root = Node3D.new()
+	grid_obstacle_root.name = "GridObstacles"
+	add_child(grid_obstacle_root)
+	grid_debug_overlay = GridDebugOverlay.new()
+	grid_debug_overlay.name = "GridDebugOverlay"
+	add_child(grid_debug_overlay)
+	grid_debug_overlay.set_shown(game.grid_debug_visible)
+	placement_manager = PlacementManager.new()
+	placement_manager.name = "PlacementManager"
+	add_child(placement_manager)
+	placement_manager.setup(game, grid_manager, Callable(self, "_create_placeable_visual"))
+	placement_manager.placed.connect(_on_grid_object_changed)
+	placement_manager.moved.connect(_on_grid_object_changed)
+	placement_manager.removed.connect(_on_grid_object_changed)
+	_refresh_grid_world()
+
+func _refresh_grid_world() -> void:
+	## Reconstruit la grille logique depuis le contenu et sa GridConfig, ajoute les
+	## obstacles lus par collisions (§ couche 8 / groupe grid_obstacles), restaure les
+	## objets placés puis redessine l'overlay de debug. Aucune lecture du carrelage.
+	if grid_manager == null or placement_manager == null or game == null or game.c.is_empty():
+		return
+	grid_manager.configure_from_content(game.c, game.unlocked_rooms, grid_config)
+	for warning_text in grid_manager.config_warnings:
+		push_warning("[Grille] " + warning_text)
+	_build_grid_obstacle_proxies()
+	grid_manager.rebuild_obstacles_from_scene(self, false)
+	_configure_connectivity_anchors()
+	placement_manager.restore_from_game()
+	_refresh_grid_debug_overlay()
+
+func _configure_connectivity_anchors() -> void:
+	## Points d'ancrage de connectivité, dérivés du contenu et des volumes physiques :
+	## - entrée de chaque zone débloquée (case de la porte réelle pour la pièce qui
+	##   contient GameContent.DOOR_INSIDE, bord sud sinon) ;
+	## - comptoir fixe et établis actifs d'une pièce débloquée, à partir de leurs volumes
+	##   de collision et de la zone lue sur la grille (jamais de nom de pièce ni de
+	##   coordonnée de case écrits en dur).
+	## Les cellules d'accès des objets placés (étagères, banc, caisse, kiosque) sont
+	## ajoutées dynamiquement par le validateur depuis BuildingData.
+	if grid_manager == null or game == null or game.c.is_empty():
+		return
+	grid_manager.clear_service_anchors()
+	var door_cell := grid_manager.world_to_cell(Vector3(GameContent.DOOR_INSIDE.x, 0.0, GameContent.DOOR_INSIDE.z))
+	var door_zone := grid_manager.get_zone_id(door_cell)
+	for room in game.c.rooms:
+		var rid := str(room.get("id", ""))
+		if rid == "" or not game.unlocked_rooms.has(rid):
+			continue
+		var rp: Vector2 = room.get("pos", Vector2.ZERO)
+		var entry_point := Vector2(rp.x, rp.y - GridManager.ROOM_DEPTH_M * 0.5 + 0.5)
+		if rid == door_zone:
+			entry_point = Vector2(GameContent.DOOR_INSIDE.x, GameContent.DOOR_INSIDE.z)
+		grid_manager.add_entry_anchor_from_world("entry_" + rid, "Entrée — " + str(room.get("name", rid)), rid, entry_point)
+	var counter_obs: Dictionary = grid_manager.get_obstacles().get("GridLegacyMainCounter", {})
+	if not counter_obs.is_empty():
+		var counter_cells: Rect2i = counter_obs.get("cells", Rect2i())
+		var counter_zone := grid_manager.get_zone_id(counter_cells.position)
+		if counter_zone != "" and game.unlocked_rooms.has(counter_zone):
+			grid_manager.add_footprint_anchor_rect("counter", "Comptoir d'accueil", counter_zone, counter_cells)
+	for slot in game.c.get("bench_slots", []):
+		var sid := str(slot.get("id", ""))
+		if sid == "" or not game.bench_levels.has(sid):
+			continue
+		var bench_obs: Dictionary = grid_manager.get_obstacles().get("GridLegacyBench_%s" % sid, {})
+		if bench_obs.is_empty():
+			continue
+		var bench_cells: Rect2i = bench_obs.get("cells", Rect2i())
+		var gating_room := str(slot.get("gating_room", ""))
+		if gating_room == "":
+			gating_room = grid_manager.get_zone_id(bench_cells.position)
+		if gating_room == "" or not game.unlocked_rooms.has(gating_room):
+			continue
+		grid_manager.add_footprint_anchor_rect("workbench_" + sid, str(slot.get("label", "Établi " + sid)), gating_room, bench_cells)
+
+func _refresh_grid_debug_overlay() -> void:
+	if grid_debug_overlay == null or grid_manager == null:
+		return
+	grid_debug_overlay.rebuild(grid_manager)
+
+func _on_grid_object_changed(_record: Dictionary = {}) -> void:
+	_refresh_grid_debug_overlay()
+
+func set_grid_debug_visible(enabled: bool) -> void:
+	if grid_debug_overlay == null:
+		return
+	if enabled:
+		_refresh_grid_debug_overlay()
+	grid_debug_overlay.set_shown(enabled)
+
+func toggle_grid_debug() -> bool:
+	## Bascule l'overlay de la grille logique (touche F9 ou option du menu SYSTÈME).
+	if game != null:
+		return game.request_grid_debug_toggle()
+	set_grid_debug_visible(not (grid_debug_overlay != null and grid_debug_overlay.visible))
+	return grid_debug_overlay != null and grid_debug_overlay.visible
+
+func _on_grid_debug_toggled(enabled: bool) -> void:
+	set_grid_debug_visible(enabled)
+	if game != null:
+		game._toast("Grille logique affichée (F9 pour masquer)." if enabled else "Grille logique masquée.", "info")
+
+func _build_grid_obstacle_proxies() -> void:
+	## Volumes de collision (couche 8, sans interaction) lus automatiquement par GridManager :
+	## - murs périphériques de chaque pièce ou parcelle (1 case d'épaisseur, côté intérieur) ;
+	## - 12 emplacements d'établis legacy réservés (les établis futurs ne doivent jamais
+	##   entrer en conflit avec un objet plaçable) ;
+	## - comptoir fixe de l'atelier principal (inclus dans la coque Sculta monolithique).
+	if grid_obstacle_root == null:
+		return
+	for ch in grid_obstacle_root.get_children():
+		grid_obstacle_root.remove_child(ch)
+		ch.queue_free()
+	for room in game.c.rooms:
+		var rid := str(room.id)
+		var rp: Vector2 = room.pos
+		var x0 := rp.x - 7.0
+		var x1 := rp.x + 7.0
+		var z0 := rp.y - 4.0
+		var z1 := rp.y + 4.0
+		# Façade sud logique : si la porte réelle se trouve sur ce bord (z0 aligné sur
+		# DOOR_WALL_Z), le mur est ouvert autour de la porte pour que la case d'entrée
+		# communique avec la pièce sans être bloquée par le comptoir.
+		var door_on_z0 := absf(z0 - GameContent.DOOR_WALL_Z) < 0.01 and GameContent.DOOR_INSIDE.x > x0 and GameContent.DOOR_INSIDE.x < x1
+		if door_on_z0:
+			var gap_start := clampf(GameContent.DOOR_INSIDE.x - GRID_ENTRANCE_OPENING_HALF_M, x0, x1)
+			var gap_end := clampf(GameContent.DOOR_INSIDE.x + GRID_ENTRANCE_OPENING_HALF_M, x0, x1)
+			if gap_start - x0 > 0.01:
+				var lw := gap_start - x0
+				_add_grid_obstacle_box("GridWall_%s_SL" % rid, Vector3(x0 + lw * 0.5, 0.8, z0 + 0.5), Vector3(lw, 1.6, 1.0))
+			if x1 - gap_end > 0.01:
+				var rw := x1 - gap_end
+				_add_grid_obstacle_box("GridWall_%s_SR" % rid, Vector3(gap_end + rw * 0.5, 0.8, z0 + 0.5), Vector3(rw, 1.6, 1.0))
+		else:
+			_add_grid_obstacle_box("GridWall_%s_N" % rid, Vector3(rp.x, 0.8, z0 + 0.5), Vector3(14.0, 1.6, 1.0))
+		_add_grid_obstacle_box("GridWall_%s_S" % rid, Vector3(rp.x, 0.8, z1 - 0.5), Vector3(14.0, 1.6, 1.0))
+		_add_grid_obstacle_box("GridWall_%s_W" % rid, Vector3(x0 + 0.5, 0.8, rp.y), Vector3(1.0, 1.6, 6.0))
+		_add_grid_obstacle_box("GridWall_%s_E" % rid, Vector3(x1 - 0.5, 0.8, rp.y), Vector3(1.0, 1.6, 6.0))
+	for slot in game.c.bench_slots:
+		var sp: Vector2 = slot.pos
+		_add_grid_obstacle_box("GridLegacyBench_%s" % str(slot.id), Vector3(sp.x, 0.45, sp.y), Vector3(2.0, 0.9, 1.1))
+	_add_grid_obstacle_box("GridLegacyMainCounter", Vector3(0.0, 0.45, -2.5), Vector3(4.0, 0.9, 1.0))
+	# Décor fixe tagué grid_obstacles : converti ici en volumes de collision couche 8.
+	# GridManager ne lit ensuite QUE ces collisions, jamais les maillages ni le sol.
+	var decor_nodes: Array[Node] = []
+	_collect_grid_group_candidates(self, decor_nodes)
+	var decor_index := 0
+	for node in decor_nodes:
+		if node.is_queued_for_deletion() or _has_grid_group_ancestor(node, self):
+			continue
+		if not (node is Node3D):
+			continue
+		var bounds := _grid_group_world_aabb(node)
+		# Même filtre que l'ancienne lecture : tapis plats, cadres muraux et coques géantes ignorés.
+		if bounds.size.x < 0.11 or bounds.size.z < 0.11:
+			continue
+		if bounds.size.x > 7.0 or bounds.size.z > 7.0:
+			continue
+		if bounds.size.y < 0.15 or bounds.position.y > 0.85:
+			continue
+		var rect := Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z)
+		var oid := "group_%d_%s" % [decor_index, str(node.name)]
+		var body := _add_grid_obstacle_box(
+			"GridDecor_%d_%s" % [decor_index, str(node.name)],
+			Vector3(rect.position.x + rect.size.x * 0.5, 0.8, rect.position.y + rect.size.y * 0.5),
+			Vector3(rect.size.x, 1.6, rect.size.y)
+		)
+		body.set_meta("grid_obstacle_id", oid)
+		body.set_meta("grid_obstacle_source", str(node.get_path()) if node.is_inside_tree() else str(node.name))
+		decor_index += 1
+
+func _collect_grid_group_candidates(node: Node, out: Array[Node]) -> void:
+	for ch in node.get_children():
+		if ch.is_in_group(GridManager.GRID_OBSTACLE_GROUP):
+			out.append(ch)
+		_collect_grid_group_candidates(ch, out)
+
+func _has_grid_group_ancestor(node: Node, stop_at: Node) -> bool:
+	var cur := node.get_parent()
+	while cur != null and cur != stop_at:
+		if cur.is_in_group(GridManager.GRID_OBSTACLE_GROUP):
+			return true
+		cur = cur.get_parent()
+	return false
+
+func _grid_group_world_aabb(node: Node) -> AABB:
+	## AABB monde des maillages d'un nœud tagué, utilisé uniquement pour fabriquer sa
+	## boîte de collision couche 8 ; GridManager ne voit ensuite que cette collision.
+	var found := false
+	var out := AABB()
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var mi := node as MeshInstance3D
+		if mi.is_inside_tree():
+			out = mi.global_transform * mi.mesh.get_aabb()
+			found = true
+	else:
+		for desc in node.find_children("*", "MeshInstance3D", true, false):
+			var mi2 := desc as MeshInstance3D
+			if mi2.mesh == null or not mi2.is_inside_tree():
+				continue
+			var box: AABB = mi2.global_transform * mi2.mesh.get_aabb()
+			if not found:
+				out = box
+				found = true
+			else:
+				out = out.merge(box)
+	if not found:
+		return AABB()
+	return out
+
+func _add_grid_obstacle_box(node_name: String, center: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.collision_layer = GridManager.OBSTACLE_LAYER
+	body.collision_mask = 0
+	body.position = center
+	body.set_meta("grid_obstacle", true)
+	body.set_meta("grid_obstacle_id", node_name)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	grid_obstacle_root.add_child(body)
+	return body
+
+func _untag_grid_group_recursive(node: Node) -> void:
+	if node.is_in_group(GridManager.GRID_OBSTACLE_GROUP):
+		node.remove_from_group(GridManager.GRID_OBSTACLE_GROUP)
+	for ch in node.get_children():
+		_untag_grid_group_recursive(ch)
+
+func _local_aabb_under(root: Node3D, relative_to: Node3D) -> AABB:
+	## AABB des maillages de root exprimée dans le repère de relative_to (avant mise à l'échelle).
+	var found := false
+	var out := AABB()
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var xf := Transform3D.IDENTITY
+		var cur: Node = mi
+		while cur != null and cur != relative_to:
+			if cur is Node3D:
+				xf = (cur as Node3D).transform * xf
+			cur = cur.get_parent()
+		var box: AABB = xf * mi.mesh.get_aabb()
+		if not found:
+			out = box
+			found = true
+		else:
+			out = out.merge(box)
+	return out
+
+func _create_placeable_visual(data: BuildingData, rotation_deg: int, _footprint: Vector2i) -> Node3D:
+	## Fabrique visuelle d'un objet plaçable : réutilise le mobilier existant, le recentre,
+	## l'ajuste à l'empreinte en cases puis applique la rotation de la grille.
+	var item := {
+		"id": data.prop_id if data.prop_id != "" else data.id,
+		"type": data.prop_type, "color": data.prop_color, "scale": data.prop_scale,
+	}
+	var base := _create_room_item_prop(item)
+	base.name = "Model"
+	_untag_grid_group_recursive(base)
+	base.position = Vector3.ZERO
+	base.scale = Vector3.ONE
+	base.rotation_degrees = Vector3(0.0, data.prop_yaw, 0.0)
+	var wrapper := Node3D.new()
+	wrapper.name = "Placeable_" + data.id
+	wrapper.add_child(base)
+	var bbox := _local_aabb_under(base, wrapper)
+	if bbox.size.x > 0.001 and bbox.size.z > 0.001:
+		var cs := grid_manager.cell_size if grid_manager != null else 1.0
+		var target_w := maxf(0.1, float(data.width_cells) * cs - 0.14)
+		var target_d := maxf(0.1, float(data.length_cells) * cs - 0.14)
+		var s := minf(target_w / bbox.size.x, target_d / bbox.size.z)
+		s = clampf(s, 0.05, 4.0)
+		base.scale = Vector3.ONE * s
+		base.position = Vector3(
+			-(bbox.position.x + bbox.size.x * 0.5) * s,
+			-bbox.position.y * s,
+			-(bbox.position.z + bbox.size.z * 0.5) * s
+		)
+	wrapper.rotation_degrees = Vector3(0.0, float(posmod(rotation_deg, 360)), 0.0)
+	return wrapper
+
+func begin_placement(building_id: String) -> bool:
+	if placement_manager == null:
+		return false
+	return placement_manager.begin_place(building_id)
+
+func begin_move_placement(uid: String) -> bool:
+	if placement_manager == null:
+		return false
+	return placement_manager.begin_move(uid)
+
+func cancel_placement() -> void:
+	if placement_manager != null:
+		placement_manager.cancel_active()
+
+func scan_grid() -> Dictionary:
+	if placement_manager == null:
+		last_scan_report = {"ok": false, "error_count": 1, "errors": [{"type": "no_manager", "object": "ShopWorld", "path": "ShopWorld", "position": [0.0, 0.0, 0.0], "detail": "PlacementManager absent."}], "checked_objects": 0, "checked_cells": 0}
+		return last_scan_report
+	last_scan_report = placement_manager.scan_scene()
+	print(placement_manager.format_scan_report(last_scan_report))
+	return last_scan_report
+
+func _on_placement_requested(building_id: String) -> void:
+	if placement_manager != null:
+		placement_manager.begin_place(building_id)
+
+func _on_placement_move_requested(uid: String) -> void:
+	if placement_manager == null:
+		return
+	if not placement_manager.begin_move(uid):
+		if game != null:
+			game._toast("Élément non restauré : utilisez Retirer pour supprimer son enregistrement.", "warning")
+
+func _on_placement_remove_requested(uid: String) -> void:
+	if placement_manager != null:
+		placement_manager.remove_object(uid, PlacementManager.REFUND_RATIO)
+
+func _on_placement_scan_requested() -> void:
+	var report := scan_grid()
+	if game == null:
+		return
+	if bool(report.get("ok", false)):
+		game._toast("Grille vérifiée : 0 erreur sur %d objet(s) placé(s)." % int(report.get("checked_objects", 0)), "success")
+	else:
+		game._toast("Grille : %d erreur(s) détectée(s). Détails dans la console." % int(report.get("error_count", 0)), "warning")
+
+func _pointer_to_ground(screen_pos: Vector2):
+	## Intersection du rayon caméra avec le sol de la pièce sous le pointeur.
+	if cam == null:
+		return null
+	var origin := cam.project_ray_origin(screen_pos)
+	var dir := cam.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.0001:
+		return null
+	var t := (0.05 - origin.y) / dir.y
+	if t <= 0.0:
+		return null
+	var p := origin + dir * t
+	var y := _floor_y_at(p.x, p.z) + 0.05
+	t = (y - origin.y) / dir.y
+	if t > 0.0:
+		p = origin + dir * t
+	return p
+
+func _preview_anchor_for_ground(ground: Vector3) -> Vector2i:
+	if placement_manager == null or grid_manager == null:
+		return Vector2i.ZERO
+	var data := placement_manager.get_active_data()
+	var cell := grid_manager.world_to_cell(ground)
+	if data == null:
+		return cell
+	var fp := data.footprint_cells(placement_manager.get_preview_rotation())
+	return cell - Vector2i(fp.x / 2, fp.y / 2)
+
+func _handle_placement_input(event: InputEvent) -> bool:
+	if placement_manager == null or not placement_manager.is_active():
+		return false
+	if event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		var hit = _pointer_to_ground(mm.position)
+		if hit != null:
+			placement_manager.set_preview_anchor(_preview_anchor_for_ground(hit))
+		get_viewport().set_input_as_handled()
+		return true
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if not mb.pressed:
+			get_viewport().set_input_as_handled()
+			return true
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			var hit = _pointer_to_ground(mb.position)
+			if hit != null:
+				placement_manager.set_preview_anchor(_preview_anchor_for_ground(hit))
+			placement_manager.confirm_preview()
+			get_viewport().set_input_as_handled()
+			return true
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			placement_manager.cancel_active()
+			get_viewport().set_input_as_handled()
+			return true
+		get_viewport().set_input_as_handled()
+		return true
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if k.pressed and not k.echo:
+			if k.keycode == KEY_R:
+				placement_manager.rotate_preview()
+				get_viewport().set_input_as_handled()
+				return true
+			if k.keycode == KEY_ESCAPE or k.keycode == KEY_BACKSPACE:
+				placement_manager.cancel_active()
+				get_viewport().set_input_as_handled()
+				return true
+			if k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER:
+				placement_manager.confirm_preview()
+				get_viewport().set_input_as_handled()
+				return true
+	return false
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var fk := event as InputEventKey
+		if fk.pressed and not fk.echo and fk.keycode == KEY_F9:
+			toggle_grid_debug()
+			get_viewport().set_input_as_handled()
+			return
+	if placement_manager != null and placement_manager.is_active():
+		if _handle_placement_input(event):
+			return
+		if event is InputEventMouseButton or event is InputEventMouseMotion:
+			return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:

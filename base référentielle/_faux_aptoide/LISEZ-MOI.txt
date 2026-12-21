@@ -1,0 +1,13 @@
+Les trois fichiers hotel-empire-tycoon.apk, idle-police-tycoon.apk et police-chief.apk
+étaient identiques octet pour octet (SHA-256 65752217…, 23 262 818 octets chacun).
+C'étaient trois copies de l'application Aptoide Games 1.23.4
+(com.aptoide.android.aptoidegames), pas des jeux.
+
+Ils ont été déplacés ici le 2026-12-20 pour laisser la place aux vrais jeux téléchargés
+depuis APKPure dans le dossier parent :
+  hotel-empire-tycoon_4.4.0_APKPure.xapk  (Hotel Empire Tycoon, Codigames)
+  idle-police-tycoon_1.3_APKPure.xapk     (Idle Police Tycoon, Codigames)
+  police-chief_0.1.259_APKPure.xapk       (Police Chief, VoyagerOne IE)
+
+Leur décompilation (apktool + jadx) est dans :
+  ../_decompilation/faux-aptoide-games_1.23.4/

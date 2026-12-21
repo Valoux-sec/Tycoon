@@ -1,0 +1,15 @@
+Il2CppDumper — fork c01ns, release v108.0 (Unity v108 metadata compatibility fixes)
+Source : https://github.com/c01ns/Il2CppDumper/releases/tag/v108.0
+Archive : Il2CppDumper-net8.0.zip
+SHA-256 de l'archive : 4c47399ab14ca7260418bd272b9b94af36dbaf4fee34a60bdf05bbd4fe6e7364
+Runtime : .NET 8 (commande `dotnet`, ou Il2CppDumper.exe sous Windows)
+
+Ce fork du Perfare/Il2CppDumper d'origine lit les métadonnées IL2CPP v31 (Prison Empire
+Tycoon 4.6.1) et v39 (Lumber Inc 1.13.4, Unity 6). La release officielle Perfare 6.7.46
+s'arrête à v31 et refuse v39 (« Metadata file supplied is not a supported version[39] »).
+
+Utilisation :
+  dotnet Il2CppDumper.dll libil2cpp.so global-metadata.dat dossier_sortie
+Sorties : dump.cs, il2cpp.h, script.json, stringliteral.json, DummyDll/.
+Les scripts ghidra.py / ghidra_with_struct.py / ida*.py servent à importer script.json
+dans Ghidra ou IDA pour retrouver les noms des méthodes dans libil2cpp.so.

@@ -306,7 +306,7 @@ func _run() -> void:
 	hud.root.visible = true
 	hud._on_toast("Objectif atteint : +150 € · +2 rép.", "reward")
 	hud._on_toast("Commande express livrée : +204 € · +1,4 rép.", "success")
-	hud._on_toast("Julie a perdu patience et quitté l'atelier (-2,15 rép.).", "warning")
+	hud._on_toast("Julie a perdu patience et quitté l'atelier (-21,5 rép.).", "warning")
 	await _wait(0.3)
 	await _shot("51_notifications", false)
 	_clear_toasts()

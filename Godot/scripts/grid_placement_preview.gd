@@ -1,14 +1,20 @@
 class_name GridPlacementPreview
 extends Node3D
 ## Affichage du fantôme de placement : maillage semi-transparent aligné sur la grille,
-## dalles d'empreinte (et de marge de sécurité), couleur verte si valide, rouge sinon.
-## Ce nœud ne décide de rien : il reçoit l'état calculé par le même validateur que le placement réel.
+## dalles d'empreinte (et de marge de sécurité), cellules d'accès (bleu) et couleur
+## verte si valide, rouge sinon. Ce nœud ne décide de rien : il reçoit l'état calculé
+## par le même validateur que le placement réel.
+## Performance : le fantôme et le pool de dalles ne sont reconstruits que si le modèle,
+## la rotation ou la taille de grille changent ; un déplacement de cellule réutilise
+## les mêmes nœuds et ne met à jour que leur position et leur matériau.
 
 const COLOR_VALID := Color(0.24, 1.0, 0.45, 0.68)
 const COLOR_INVALID := Color(1.0, 0.25, 0.22, 0.66)
 const COLOR_TILE_VALID := Color(0.22, 0.88, 0.42, 0.48)
 const COLOR_TILE_INVALID := Color(0.95, 0.24, 0.22, 0.44)
 const COLOR_TILE_MARGIN := Color(1.0, 0.72, 0.20, 0.32)
+const COLOR_ACCESS_VALID := Color(0.30, 0.72, 1.0, 0.62)
+const COLOR_ACCESS_INVALID := Color(1.0, 0.38, 0.22, 0.62)
 
 var grid: GridManager
 var _visual_factory: Callable
@@ -25,6 +31,13 @@ var _tile_mesh: BoxMesh
 var _mat_valid: StandardMaterial3D
 var _mat_invalid: StandardMaterial3D
 var _mat_margin: StandardMaterial3D
+var _mat_access: StandardMaterial3D
+var _mat_access_invalid: StandardMaterial3D
+var _tile_layout_key: String = ""
+var _tile_specs: Array[Dictionary] = []
+var _tile_nodes: Array[MeshInstance3D] = []
+var _tile_build_count: int = 0
+var _access_tile_count: int = 0
 
 
 func _init() -> void:
@@ -48,6 +61,8 @@ func setup(p_grid: GridManager, p_visual_factory: Callable) -> void:
 	_mat_valid = _tile_material(COLOR_TILE_VALID)
 	_mat_invalid = _tile_material(COLOR_TILE_INVALID)
 	_mat_margin = _tile_material(COLOR_TILE_MARGIN)
+	_mat_access = _tile_material(COLOR_ACCESS_VALID)
+	_mat_access_invalid = _tile_material(COLOR_ACCESS_INVALID)
 	_tile_mesh = BoxMesh.new()
 	_tile_mesh.size = Vector3(0.92, 0.03, 0.92)
 
@@ -62,8 +77,9 @@ func _tile_material(color: Color) -> StandardMaterial3D:
 
 
 func show_for(data: BuildingData, rotation_deg: int, anchor: Vector2i, result: Dictionary) -> void:
-	## Met à jour le fantôme et son empreinte. Reconstruit le maillage seulement si le modèle
-	## ou la rotation change ; sinon seule la position et la couleur sont mises à jour.
+	## Met à jour le fantôme et ses dalles. Reconstruit le modèle et le pool de dalles
+	## seulement si le modèle, la rotation ou la grille changent ; un simple changement
+	## de cellule réutilise les nœuds existants (mise à jour des cellules concernées).
 	if data == null or grid == null:
 		clear()
 		return
@@ -88,7 +104,7 @@ func show_for(data: BuildingData, rotation_deg: int, anchor: Vector2i, result: D
 	if _ghost != null and is_instance_valid(_ghost):
 		_ghost.position = Vector3(center.x, floor_y, center.z)
 		_ghost.visible = true
-	_rebuild_tiles(data, normalized, anchor, floor_y)
+	_update_tiles(data, normalized, anchor, floor_y)
 	visible = true
 
 
@@ -116,33 +132,82 @@ func _rebuild_ghost(data: BuildingData, rotation_deg: int) -> void:
 		root_mi.cast_shadow = OFF_SHADOW
 
 
-func _rebuild_tiles(data: BuildingData, rotation_deg: int, anchor: Vector2i, floor_y: float) -> void:
-	if _tiles_root == null:
+func _update_tiles(data: BuildingData, rotation_deg: int, anchor: Vector2i, floor_y: float) -> void:
+	if _tiles_root == null or grid == null:
+		return
+	# Clé de structure : modèle, rotation, configuration des cellules d'accès et grille.
+	var signature := "%s|%d|%.3f|%d|%d|%d|%d" % [
+		data.id, rotation_deg, grid.cell_size, grid.cols, grid.rows,
+		data.width_cells, data.length_cells,
+	]
+	for ac in data.access_cells_for(Vector2i.ZERO, rotation_deg):
+		signature += "|a%d,%d" % [ac.x, ac.y]
+	if signature != _tile_layout_key:
+		_build_tile_layout(data, rotation_deg, signature)
+	if _tile_nodes.size() != _tile_specs.size():
+		return
+	for i in _tile_specs.size():
+		var spec: Dictionary = _tile_specs[i]
+		var mi: MeshInstance3D = _tile_nodes[i]
+		var coord: Vector2i = anchor + (spec.offset as Vector2i)
+		if grid.get_cell(coord) == null:
+			mi.visible = false
+			continue
+		mi.visible = true
+		var kind := str(spec.kind)
+		var mat := _mat_valid
+		if kind == "margin":
+			mat = _mat_margin if _valid else _mat_invalid
+		elif kind == "access":
+			mat = _mat_access if _valid else _mat_access_invalid
+		elif not _valid:
+			mat = _mat_invalid
+		mi.material_override = mat
+		var center := grid.cell_to_world_center(coord)
+		mi.position = Vector3(center.x, floor_y + 0.045, center.z)
+		mi.scale = Vector3(grid.cell_size, 1.0, grid.cell_size)
+
+
+func _build_tile_layout(data: BuildingData, rotation_deg: int, signature: String) -> void:
+	_tile_layout_key = signature
+	_tile_specs.clear()
+	if _tiles_root == null or grid == null:
 		return
 	for ch in _tiles_root.get_children():
 		_tiles_root.remove_child(ch)
 		ch.queue_free()
-	if not _active or grid == null:
-		return
-	var base := data.footprint_rect(anchor, rotation_deg)
-	var expanded := data.expanded_rect(anchor, rotation_deg, grid.cell_size)
-	var base_mat := _mat_valid if _valid else _mat_invalid
+	_tile_nodes.clear()
+	_access_tile_count = 0
+	var base := data.footprint_rect(Vector2i.ZERO, rotation_deg)
+	var expanded := data.expanded_rect(Vector2i.ZERO, rotation_deg, grid.cell_size)
+	var access_coords := data.access_cells_for(Vector2i.ZERO, rotation_deg)
+	var access_set: Dictionary = {}
+	for c in access_coords:
+		access_set[c] = true
+	var added: Dictionary = {}
 	for z in range(expanded.position.y, expanded.end.y):
 		for x in range(expanded.position.x, expanded.end.x):
 			var coord := Vector2i(x, z)
-			if grid.get_cell(coord) == null:
+			if access_set.has(coord):
 				continue
 			var is_base := base.has_point(coord)
-			var mat := base_mat if is_base else (_mat_margin if _valid else _mat_invalid)
-			var mi := MeshInstance3D.new()
-			mi.name = "Tile_%d_%d" % [x, z]
-			mi.mesh = _tile_mesh
-			mi.material_override = mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var center := grid.cell_to_world_center(coord)
-			mi.position = Vector3(center.x, floor_y + 0.045, center.z)
-			mi.scale = Vector3(grid.cell_size, 1.0, grid.cell_size)
-			_tiles_root.add_child(mi)
+			_tile_specs.append({"offset": coord, "kind": "footprint" if is_base else "margin"})
+			added[coord] = true
+	for c in access_coords:
+		if added.has(c):
+			continue
+		_tile_specs.append({"offset": c, "kind": "access"})
+		added[c] = true
+		_access_tile_count += 1
+	for spec in _tile_specs:
+		var mi := MeshInstance3D.new()
+		var coord2: Vector2i = spec.offset
+		mi.name = "Tile_%s_%d_%d" % [str(spec.kind), coord2.x, coord2.y]
+		mi.mesh = _tile_mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_tiles_root.add_child(mi)
+		_tile_nodes.append(mi)
+	_tile_build_count += 1
 
 
 func clear() -> void:
@@ -151,6 +216,10 @@ func clear() -> void:
 	_data = null
 	_result = {}
 	visible = false
+	_tile_layout_key = ""
+	_tile_specs.clear()
+	_tile_nodes.clear()
+	_access_tile_count = 0
 	if _ghost != null:
 		if is_instance_valid(_ghost):
 			_ghost.queue_free()
@@ -183,6 +252,16 @@ func get_ghost_color() -> Color:
 
 func get_tile_count() -> int:
 	return _tiles_root.get_child_count() if _tiles_root != null else 0
+
+
+func get_access_tile_count() -> int:
+	return _access_tile_count
+
+
+func get_tile_build_count() -> int:
+	## Nombre cumulé de constructions du pool de dalles (doit rester stable lors d'un
+	## simple déplacement de cellule ; il augmente au changement de rotation/modèle).
+	return _tile_build_count
 
 
 func get_preview_rotation() -> int:

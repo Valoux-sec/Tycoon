@@ -1,7 +1,8 @@
 class_name GameHUD
 extends CanvasLayer
-## Interface du jeu : barre supérieure, objectif, aide, tiroir d'améliorations
-## à 7 onglets, panneau de pièce et notifications.
+## Interface du jeu en format vertical (base 720 × 1280) : barre supérieure
+## en deux pastilles empilées, objectif, aide, menu à 8 onglets pleine largeur,
+## panneau de pièce, barre de placement et notifications.
 
 ## Palette « candy » inspirée de Prison Empire Tycoon et Lumber Inc : bleu nuit profond,
 ## accents cyan/orange vifs, bordures claires et coins très arrondis.
@@ -28,7 +29,44 @@ const C_BORDER_BLUE := Color(0.86, 0.94, 1.0)
 const C_GHOST := Color(0.085, 0.145, 0.21)
 const C_NAVY_BTN := Color(0.09, 0.14, 0.24)
 const C_BTN_BORDER := Color(0.20, 0.30, 0.46)
+## Dock d'action mobile inspiré des tycoons de référence : grandes tuiles colorées.
+const C_DOCK_GOLD := Color(1.0, 0.78, 0.24)
+const C_DOCK_BLUE := Color(0.16, 0.54, 0.98)
+const C_DOCK_VIOLET := Color(0.58, 0.36, 0.94)
+const C_DOCK_SAND := Color(0.95, 0.87, 0.72)
+const C_DOCK_TEXT_DARK := Color(0.11, 0.075, 0.025)
+## Palette Prison Empire Tycoon (session de jeu réelle, base référentielle/_extraits/prison_empire_live).
+const C_PET_NAVY := Color(0.129, 0.188, 0.290)
+const C_PET_CARD := Color(0.094, 0.157, 0.259)
+const C_PET_DARK := Color(0.031, 0.063, 0.094)
+const C_PET_BLUE := Color(0.322, 0.541, 0.808)
+const C_PET_BLUE_DARK := Color(0.224, 0.349, 0.612)
+const C_PET_ROOM_BG := Color(0.173, 0.314, 0.557)
+const C_PET_GREEN := Color(0.161, 0.729, 0.192)
+const C_PET_GREEN_LIGHT := Color(0.420, 0.714, 0.259)
+const C_PET_RED := Color(0.851, 0.145, 0.153)
+const C_PET_RED_VIF := Color(1.0, 0.173, 0.192)
+const C_PET_ORANGE := Color(0.906, 0.475, 0.063)
+const C_PET_GOLD := Color(0.906, 0.796, 0.353)
+const C_PET_TEXT := Color(0.886, 0.984, 1.0)
+const C_PET_BLUE_SOFT := Color(0.690, 0.835, 0.965)
+const C_PET_BUBBLE := Color(0.918, 0.965, 1.0)
+const C_PET_TAB_SELECTED := Color(0.737, 0.902, 1.0)
+const C_PET_TAB_OWNED := Color(0.310, 0.580, 0.870)
+const C_PET_TAB_LOCKED := Color(0.070, 0.133, 0.230)
+const C_PET_TAB_ICON_DARK := Color(0.07, 0.20, 0.36)
+const C_PET_TILE_LIGHT := Color(0.871, 0.969, 1.0)
+const C_PET_TILE_ICON := Color(0.08, 0.20, 0.34)
+const C_PET_CARD_DESC := Color(0.85, 0.94, 1.0)
+const C_PET_PORTRAIT_TECH := Color(0.16, 0.30, 0.52)
+const C_PET_PORTRAIT_CASHIER := Color(0.13, 0.32, 0.24)
 const MENU_REFRESH_INTERVAL := 0.25
+const LEVEL_CAPTION_FONT_SIZE := 11
+const LEVEL_CHIP_PAD_X := 8.0
+const LEVEL_CHIP_MIN_WIDTH := 176.0
+const XP_BAR_WIDTH := 92.0
+const XP_BAR_HEIGHT := 9.0
+const LEVEL_TIP_TEXT_WIDTH := 330.0
 const APK := preload("res://scripts/apk_asset_library.gd")
 
 const TABS := [
@@ -38,16 +76,18 @@ const TABS := [
 	["training", "FORMATION"],
 	["tools", "OUTILS"],
 	["contracts", "CONTRATS"],
+	["placement", "PLACER"],
 	["system", "SYSTÈME"],
 ]
 
 const TAB_ICONS := {
-	"shop": ["star", C_GOLD],
-	"workbenches": ["bolt", C_CYAN],
-	"employees": ["people", C_CYAN_SOFT],
+	"shop": ["tab_shop", C_GOLD],
+	"workbenches": ["tab_workbenches", C_CYAN],
+	"employees": ["tab_employees", C_CYAN_SOFT],
 	"training": ["level", C_GOLD],
-	"tools": ["gear", C_CYAN],
-	"contracts": ["coin", C_GOLD],
+	"tools": ["tab_tools", C_CYAN],
+	"contracts": ["tab_contracts", C_GOLD],
+	"placement": ["tab_workbenches", C_MINT],
 	"system": ["gear", C_MUTED],
 }
 
@@ -106,7 +146,7 @@ class HudGlyph extends Control:
 					var ang := -PI * 0.5 + float(i) * PI / 5.0
 					hl.append(c + Vector2(-r * 0.14, -r * 0.16) + Vector2(cos(ang), sin(ang)) * rad)
 				draw_colored_polygon(hl, Color(1, 1, 1, 0.22))
-			"people":
+			"people", "tab_employees":
 				var back := Color(color.r, color.g, color.b, 0.5)
 				draw_circle(Vector2(c.x + r * 0.34, c.y - r * 0.26), r * 0.32, back)
 				draw_circle(Vector2(c.x + r * 0.36, c.y + r * 0.50), r * 0.50, back)
@@ -152,18 +192,232 @@ class HudGlyph extends Control:
 				var pts := PackedVector2Array([c + Vector2(-r * 0.62, r * 0.02), c + Vector2(-r * 0.18, r * 0.46), c + Vector2(r * 0.68, -r * 0.48)])
 				draw_polyline(pts, color.darkened(0.3), maxf(4.0, r * 0.5), true)
 				draw_polyline(pts, color, maxf(2.2, r * 0.3), true)
+			"tab_shop", "room_storage":
+				draw_rect(Rect2(c.x - r * 0.72, c.y - r * 0.62, r * 1.44, r * 1.36), color.darkened(0.3))
+				draw_rect(Rect2(c.x - r * 0.60, c.y - r * 0.50, r * 1.20, r * 1.12), color)
+				for gi in 2:
+					draw_rect(Rect2(c.x - r * 0.56, c.y - r * 0.20 + float(gi) * r * 0.42, r * 1.12, r * 0.07), color.darkened(0.4))
+			"tab_workbenches":
+				draw_rect(Rect2(c.x - r * 0.78, c.y - r * 0.42, r * 1.56, r * 0.26), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.62, c.y - r * 0.16, r * 0.16, r * 0.86), color)
+				draw_rect(Rect2(c.x + r * 0.46, c.y - r * 0.16, r * 0.16, r * 0.86), color)
+			"tab_tools", "room_workshop":
+				draw_line(c + Vector2(-r * 0.42, r * 0.72), c + Vector2(r * 0.30, -r * 0.28), color.darkened(0.2), maxf(2.6, r * 0.28), true)
+				draw_rect(Rect2(c.x - r * 0.14, c.y - r * 0.76, r * 1.16, r * 0.42), color)
+			"tab_contracts", "room_office":
+				draw_rect(Rect2(c.x - r * 0.62, c.y - r * 0.72, r * 1.24, r * 1.48), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.50, c.y - r * 0.60, r * 1.00, r * 1.24), color.lightened(0.25))
+				draw_rect(Rect2(c.x - r * 0.26, c.y - r * 0.86, r * 0.52, r * 0.30), color)
+				for li in 2:
+					draw_rect(Rect2(c.x - r * 0.34, c.y - r * 0.16 + float(li) * r * 0.34, r * 0.68, r * 0.08), color.darkened(0.35))
+			"room_default", "room_reception":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.82, r * 0.70), c + Vector2(0, -r * 0.72), c + Vector2(r * 0.82, r * 0.70)]), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.60, c.y + r * 0.05, r * 1.20, r * 0.64), color)
+				draw_rect(Rect2(c.x - r * 0.16, c.y + r * 0.30, r * 0.32, r * 0.40), color.darkened(0.35))
+			"room_break":
+				draw_rect(Rect2(c.x - r * 0.54, c.y - r * 0.26, r * 0.92, r * 0.86), color)
+				draw_arc(Vector2(c.x + r * 0.48, c.y + r * 0.12), r * 0.30, -PI * 0.5, PI * 0.5, 12, color, maxf(2.2, r * 0.20), true)
+				for si in 2:
+					draw_line(c + Vector2(-r * 0.26 + float(si) * r * 0.34, -r * 0.40), c + Vector2(-r * 0.18 + float(si) * r * 0.34, -r * 0.74), color.lightened(0.3), maxf(1.6, r * 0.14), true)
+			"room_lab", "room_premium_lab":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.28, -r * 0.76), c + Vector2(r * 0.28, -r * 0.76), c + Vector2(r * 0.72, r * 0.52), c + Vector2(-r * 0.72, r * 0.52)]), color.darkened(0.25))
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.20, -r * 0.56), c + Vector2(r * 0.20, -r * 0.56), c + Vector2(r * 0.54, r * 0.36), c + Vector2(-r * 0.54, r * 0.36)]), color.lightened(0.2))
+				draw_rect(Rect2(c.x - r * 0.86, c.y + r * 0.48, r * 1.72, r * 0.22), color)
+			"room_showroom":
+				draw_rect(Rect2(c.x - r * 0.78, c.y - r * 0.64, r * 1.56, r * 1.04), color.darkened(0.3))
+				draw_rect(Rect2(c.x - r * 0.64, c.y - r * 0.50, r * 1.28, r * 0.76), color)
+				draw_rect(Rect2(c.x - r * 0.36, c.y + r * 0.40, r * 0.72, r * 0.14), color.darkened(0.2))
+				draw_rect(Rect2(c.x - r * 0.10, c.y + r * 0.52, r * 0.20, r * 0.24), color.darkened(0.2))
+			"room_delivery":
+				draw_rect(Rect2(c.x - r * 0.74, c.y - r * 0.50, r * 0.92, r * 0.82), color)
+				draw_rect(Rect2(c.x + r * 0.18, c.y - r * 0.12, r * 0.56, r * 0.44), color.darkened(0.2))
+				draw_circle(Vector2(c.x - r * 0.40, c.y + r * 0.46), r * 0.22, color.darkened(0.35))
+				draw_circle(Vector2(c.x + r * 0.44, c.y + r * 0.46), r * 0.22, color.darkened(0.35))
+			"room_parking":
+				draw_rect(Rect2(c.x - r * 0.74, c.y - r * 0.74, r * 1.48, r * 1.48), color.darkened(0.35))
+				var font_p := ThemeDB.fallback_font
+				var fs_p := maxi(8, int(r * 1.35))
+				var ts_p := font_p.get_string_size("P", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_p)
+				draw_string(font_p, Vector2(c.x - ts_p.x * 0.5, c.y + ts_p.y * 0.32), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_p, color)
+			"cart":
+				## Chariot de boutique (tuile BOUTIQUE du dock).
+				var cart := PackedVector2Array([
+					c + Vector2(-r * 0.82, -r * 0.62), c + Vector2(-r * 0.48, -r * 0.50),
+					c + Vector2(-r * 0.20, r * 0.30), c + Vector2(r * 0.66, r * 0.30),
+					c + Vector2(r * 0.86, -r * 0.34), c + Vector2(-r * 0.42, -r * 0.34),
+				])
+				draw_polyline(cart, color, maxf(4.2, r * 0.28), true)
+				draw_line(c + Vector2(-r * 0.10, -r * 0.08), c + Vector2(r * 0.76, -r * 0.08), color, maxf(3.2, r * 0.20), true)
+				draw_circle(c + Vector2(-r * 0.06, r * 0.66), r * 0.20, color)
+				draw_circle(c + Vector2(r * 0.52, r * 0.66), r * 0.20, color)
+			"grid":
+				## Grille logique 2 × 2 (tuile GRILLE du dock).
+				var gs := r * 0.76
+				for gx in 2:
+					for gy in 2:
+						var gx0 := c.x - gs * 0.5 + float(gx) * (gs * 0.5 + r * 0.16)
+						var gy0 := c.y - gs * 0.5 + float(gy) * (gs * 0.5 + r * 0.16)
+						var grect := Rect2(gx0, gy0, gs * 0.5, gs * 0.5)
+						draw_rect(grect, color)
+						draw_rect(grect.grow(-maxf(1.6, r * 0.10)), Color(color.r, color.g, color.b, 0.22))
+			"help":
+				## Point d'interrogation (tuile AIDE du dock).
+				draw_arc(c, r * 0.86, 0.0, TAU, 28, color, maxf(3.0, r * 0.20), true)
+				var font_h := ThemeDB.fallback_font
+				var fs_h := maxi(10, int(r * 1.35))
+				var ts_h := font_h.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_h)
+				draw_string(font_h, Vector2(c.x - ts_h.x * 0.5, c.y + ts_h.y * 0.32), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_h, color)
+			"warning":
+				## Triangle d'alerte rouge avec point d'exclamation (cartes employés PET).
+				var tri := PackedVector2Array([c + Vector2(0.0, -r * 0.86), c + Vector2(r * 0.94, r * 0.72), c + Vector2(-r * 0.94, r * 0.72)])
+				draw_colored_polygon(tri, color)
+				var tri_line := PackedVector2Array([tri[0], tri[1], tri[2], tri[0]])
+				draw_polyline(tri_line, color.darkened(0.35), maxf(1.2, r * 0.10), true)
+				var font_w := ThemeDB.fallback_font
+				var fs_w := maxi(8, int(r * 1.20))
+				var ts_w := font_w.get_string_size("!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_w)
+				draw_string(font_w, Vector2(c.x - ts_w.x * 0.5, c.y + ts_w.y * 0.52), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_w, Color.WHITE)
+			"arrow_down":
+				## Flèche orange (bulle de tutoriel).
+				var ad := PackedVector2Array([c + Vector2(-r * 0.78, -r * 0.50), c + Vector2(r * 0.78, -r * 0.50), c + Vector2(0.0, r * 0.78)])
+				draw_colored_polygon(ad, color)
+				draw_polyline(PackedVector2Array([ad[0], ad[1], ad[2], ad[0]]), color.darkened(0.32), maxf(1.2, r * 0.12), true)
+			"chair":
+				draw_rect(Rect2(c.x - r * 0.62, c.y - r * 0.72, r * 0.42, r * 1.15), color.darkened(0.2))
+				draw_rect(Rect2(c.x - r * 0.36, c.y - r * 0.06, r * 1.16, r * 0.26), color)
+				draw_rect(Rect2(c.x + r * 0.50, c.y + r * 0.20, r * 0.18, r * 0.55), color.darkened(0.15))
+				draw_rect(Rect2(c.x - r * 0.30, c.y + r * 0.20, r * 0.18, r * 0.55), color.darkened(0.15))
+			"shelf":
+				draw_rect(Rect2(c.x - r * 0.76, c.y - r * 0.72, r * 1.52, r * 0.78), color)
+				draw_rect(Rect2(c.x - r * 0.64, c.y - r * 0.60, r * 0.26, r * 0.52), color.darkened(0.3))
+				draw_rect(Rect2(c.x - r * 0.26, c.y - r * 0.58, r * 0.34, r * 0.50), color.lightened(0.18))
+				draw_rect(Rect2(c.x + r * 0.20, c.y - r * 0.64, r * 0.30, r * 0.56), color.darkened(0.2))
+				draw_rect(Rect2(c.x - r * 0.82, c.y + r * 0.10, r * 1.64, r * 0.16), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.82, c.y + r * 0.54, r * 1.64, r * 0.16), color.darkened(0.25))
+				for gi in 3:
+					draw_rect(Rect2(c.x - r * 0.66 + float(gi) * r * 0.44, c.y + r * 0.24, r * 0.28, r * 0.30), color.lightened(0.05))
+			"box":
+				draw_rect(Rect2(c.x - r * 0.72, c.y - r * 0.46, r * 1.44, r * 1.20), color.darkened(0.22))
+				draw_rect(Rect2(c.x - r * 0.62, c.y - r * 0.36, r * 1.24, r * 1.00), color)
+				draw_rect(Rect2(c.x - r * 0.12, c.y - r * 0.36, r * 0.24, r * 1.00), color.lightened(0.28))
+				draw_line(c + Vector2(-r * 0.62, -r * 0.08), c + Vector2(r * 0.62, -r * 0.08), color.darkened(0.32), maxf(1.4, r * 0.12), true)
+			"plant":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.54, r * 0.22), c + Vector2(r * 0.54, r * 0.22), c + Vector2(r * 0.36, r * 0.86), c + Vector2(-r * 0.36, r * 0.86)]), color.darkened(0.35))
+				draw_circle(c + Vector2(-r * 0.36, -r * 0.16), r * 0.42, color)
+				draw_circle(c + Vector2(r * 0.34, -r * 0.20), r * 0.44, color.lightened(0.10))
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0.0, -r * 0.92), c + Vector2(r * 0.34, -r * 0.10), c + Vector2(-r * 0.34, -r * 0.10)]), color.lightened(0.18))
+				draw_line(c + Vector2(0.0, -r * 0.56), c + Vector2(0.0, r * 0.26), color.darkened(0.35), maxf(1.4, r * 0.12), true)
+			"monitor":
+				draw_rect(Rect2(c.x - r * 0.80, c.y - r * 0.68, r * 1.60, r * 1.12), color.darkened(0.30))
+				draw_rect(Rect2(c.x - r * 0.66, c.y - r * 0.54, r * 1.32, r * 0.82), color)
+				draw_rect(Rect2(c.x - r * 0.54, c.y - r * 0.42, r * 0.62, r * 0.44), Color(1, 1, 1, 0.35))
+				draw_rect(Rect2(c.x - r * 0.14, c.y + r * 0.44, r * 0.28, r * 0.26), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.46, c.y + r * 0.68, r * 0.92, r * 0.14), color.darkened(0.25))
+			"machine":
+				draw_rect(Rect2(c.x - r * 0.78, c.y - r * 0.66, r * 1.56, r * 1.38), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.64, c.y - r * 0.52, r * 1.28, r * 0.54), color)
+				for gi in 2:
+					draw_rect(Rect2(c.x - r * 0.48 + float(gi) * r * 0.58, c.y + r * 0.14, r * 0.38, r * 0.22), color.lightened(0.20))
+				draw_circle(c + Vector2(-r * 0.38, c.y + r * 0.52), r * 0.14, color.lightened(0.35))
+				draw_circle(c + Vector2(r * 0.38, c.y + r * 0.52), r * 0.14, color.lightened(0.35))
+			"cabinet":
+				draw_rect(Rect2(c.x - r * 0.62, c.y - r * 0.80, r * 1.24, r * 1.62), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.50, c.y - r * 0.68, r * 1.00, r * 0.56), color)
+				draw_rect(Rect2(c.x - r * 0.50, c.y + r * 0.02, r * 1.00, r * 0.66), color)
+				draw_rect(Rect2(c.x - r * 0.18, c.y - r * 0.44, r * 0.36, r * 0.12), color.lightened(0.45))
+				draw_rect(Rect2(c.x - r * 0.18, c.y + r * 0.28, r * 0.36, r * 0.12), color.lightened(0.45))
+			"table":
+				draw_rect(Rect2(c.x - r * 0.86, c.y - r * 0.56, r * 1.72, r * 0.28), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.72, c.y - r * 0.28, r * 0.20, r * 1.06), color)
+				draw_rect(Rect2(c.x + r * 0.52, c.y - r * 0.28, r * 0.20, r * 1.06), color)
+			"counter":
+				draw_rect(Rect2(c.x - r * 0.84, c.y - r * 0.16, r * 1.68, r * 0.86), color.darkened(0.30))
+				draw_rect(Rect2(c.x - r * 0.92, c.y - r * 0.34, r * 1.84, r * 0.26), color)
+				draw_rect(Rect2(c.x + r * 0.08, c.y - r * 0.74, r * 0.56, r * 0.40), color.lightened(0.30))
+				draw_rect(Rect2(c.x + r * 0.20, c.y - r * 0.58, r * 0.32, r * 0.12), color.darkened(0.35))
+			"light":
+				draw_circle(c + Vector2(0.0, -r * 0.26), r * 0.56, color)
+				draw_rect(Rect2(c.x - r * 0.30, c.y + r * 0.34, r * 0.60, r * 0.18), color.darkened(0.25))
+				draw_rect(Rect2(c.x - r * 0.22, c.y + r * 0.58, r * 0.44, r * 0.16), color.darkened(0.35))
 			_:
 				draw_circle(c, r, color)
+
+## Main pointeuse bleue à contour blanc du tutoriel (référence Prison Empire Tycoon 06/08/12).
+class PointingHand extends Control:
+	const APK := preload("res://scripts/apk_asset_library.gd")
+	var _t: float = 0.0
+	var _tex: Texture2D = null
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(92, 92)
+		size = Vector2(92, 92)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tex = APK.sprite_texture("prison_hand")
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func pet_texture() -> Texture2D:
+		## Sprite réel de la main PET (null si absent, repli vectoriel).
+		return _tex
+
+	func _draw() -> void:
+		var bob := sin(_t * 4.8) * 5.0
+		var pulse := 1.0 + sin(_t * 4.8) * 0.035
+		if _tex != null:
+			# Sprite réel de la main pointeuse de Prison Empire Tycoon (APK décompilé).
+			var tex_size := _tex.get_size()
+			var scale_f := 84.0 / maxf(1.0, tex_size.y)
+			# Rotation positive : l'index pointe vers le haut-gauche comme dans les captures PET.
+			draw_set_transform(Vector2(size.x * 0.5, size.y * 0.5 + 6.0 + bob), 0.38 + sin(_t * 4.8) * 0.05, Vector2(pulse * scale_f, pulse * scale_f))
+			draw_texture_rect(_tex, Rect2(-tex_size * 0.5, tex_size), false)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
+		var rot := -0.30 + sin(_t * 4.8) * 0.07
+		draw_set_transform(Vector2(size.x * 0.5, size.y * 0.5 + 6.0 + bob), rot, Vector2(pulse, pulse))
+		var outline := PackedVector2Array([
+			Vector2(-8.0, -38.0), Vector2(-8.0, -6.0), Vector2(-22.0, -3.0), Vector2(-36.0, 4.0),
+			Vector2(-41.0, 18.0), Vector2(-36.0, 34.0), Vector2(-21.0, 44.0), Vector2(4.0, 46.0),
+			Vector2(25.0, 43.0), Vector2(39.0, 34.0), Vector2(44.0, 20.0), Vector2(40.0, 6.0),
+			Vector2(27.0, -3.0), Vector2(9.0, -8.0), Vector2(8.0, -38.0),
+		])
+		var white := Color.WHITE
+		var blue := Color(0.20, 0.56, 0.98)
+		draw_circle(Vector2(0.0, -42.0), 12.0, white)
+		draw_polyline(outline, white, 11.0, true)
+		draw_colored_polygon(outline, blue)
+		draw_circle(Vector2(0.0, -42.0), 8.5, blue)
+		# Ombre sur le bas de la paume.
+		draw_colored_polygon(PackedVector2Array([Vector2(-30.0, 20.0), Vector2(-12.0, 26.0), Vector2(14.0, 28.0), Vector2(36.0, 20.0), Vector2(38.0, 32.0), Vector2(22.0, 42.0), Vector2(-16.0, 41.0), Vector2(-32.0, 31.0)]), Color(0.13, 0.42, 0.88))
+		# Doigts repliés et pouce.
+		var line_col := Color(0.08, 0.32, 0.78)
+		draw_line(Vector2(10.0, -4.0), Vector2(32.0, 6.0), line_col, 2.6, true)
+		draw_line(Vector2(10.0, 8.0), Vector2(36.0, 18.0), line_col, 2.6, true)
+		draw_line(Vector2(10.0, 20.0), Vector2(32.0, 30.0), line_col, 2.6, true)
+		draw_line(Vector2(-10.0, -2.0), Vector2(-27.0, 10.0), line_col, 2.6, true)
+		# Reflet sur l'index.
+		draw_line(Vector2(-3.0, -34.0), Vector2(-3.0, -10.0), Color(0.62, 0.86, 1.0), 3.2, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 var game: TycoonGame
 var world: ShopWorld
 
 var root: Control
 var left_col: VBoxContainer
+var help_popup: PanelContainer
+var help_btn: Button
+var home_btn: Button
 var top_bar: PanelContainer
 var money_label: Label
 var rep_label: Label
 var level_label: Label
+var level_caption: Label
+var level_chip: PanelContainer
+var level_tip: PanelContainer
+var level_tip_label: Label
+var _level_tip_zone: String = ""
 var xp_bar: ProgressBar
 var clients_label: Label
 var speed_buttons: Dictionary = {}
@@ -182,8 +436,30 @@ var obj_repairs: Label
 var obj_event: Label
 var obj_review: Label
 var obj_reward: Label
+var obj_kicker: Label
+var obj_count: Label
+var obj_icon: HudGlyph
+var obj_icon_tile: PanelContainer
+var obj_ready_badge: PanelContainer
+var stats_card: PanelContainer
+var express_card: PanelContainer
+var express_icon: HudGlyph
+var express_title: Label
+var express_desc: Label
+var express_count: Label
+var express_timer: Label
+var express_bar: ProgressBar
+var express_reward: Label
+var workshop_card: PanelContainer
+var workshop_icon: HudGlyph
+var workshop_title: Label
+var workshop_desc: Label
+var workshop_count: Label
+var workshop_timer: Label
+var workshop_bar: ProgressBar
+var workshop_reward: Label
 var daily_popup: Control
-var daily_tiles_box: HBoxContainer
+var daily_tiles_box: GridContainer
 var daily_streak_label: Label
 var daily_claim_button: Button
 var offline_popup: Control
@@ -192,6 +468,9 @@ var offline_claim_button: Button
 var _bg_focus_saved: Dictionary = {}
 var _boost_style_key: String = ""
 var _daily_style_key: String = ""
+var bottom_dock: HBoxContainer
+var dock_buttons: Dictionary = {}
+var _dock_grid_active: bool = false
 var menu_panel: PanelContainer
 var menu_money_label: Label
 var tab_buttons: Dictionary = {}
@@ -202,11 +481,34 @@ var confirm_title: Label
 var confirm_price: Label
 var confirm_ok: Button
 var room_panel: PanelContainer
+var room_icon: HudGlyph
 var room_title: Label
 var room_subtitle: Label
 var room_scroll: ScrollContainer
 var room_body: VBoxContainer
+var room_header: PanelContainer
+var room_count_chip: PanelContainer
+var room_count_label: Label
+var room_count_glyph: HudGlyph
+var room_cost_chip: PanelContainer
+var room_cost_label: Label
+var room_status_chip: PanelContainer
+var room_status_label: Label
+var room_tabs: Dictionary = {}
+var room_buy_button: Button
+var room_detail_card: PanelContainer
+var tutorial_layer: Control
+var tutorial_hand: PointingHand
+var tutorial_hint: PanelContainer
+var tutorial_label: Label
+var tutorial_target: Control
 var toast_box: VBoxContainer
+var placement_bar: PanelContainer
+var placement_title: Label
+var placement_status: Label
+var placement_rotate_btn: Button
+var placement_confirm_btn: Button
+var placement_cancel_btn: Button
 
 var menu_open: bool = false
 var active_tab: String = "shop"
@@ -224,7 +526,16 @@ var _menu_refresh_cooldown: float = 0.0
 var _objective_accum: float = 0.0
 var _room_panel_sig: String = ""
 var _room_armed: String = ""
+var _room_selected_item: String = ""
 var _speed_style_key: String = ""
+var _objective_done_timer: float = 0.0
+var _last_objective_cycle: int = -1
+var _objective_style_done: bool = false
+var _express_style_key: int = -1
+var _workshop_style_key: int = -1
+var _room_fit_token: int = 0
+var _tutorial_active: bool = false
+var _tutorial_step: String = ""
 
 # ───────────────────────────── Mise en place ─────────────────────────────
 
@@ -239,16 +550,32 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_top_bar()
 	_build_left_column()
+	_build_bottom_dock()
+	# Toasts construits avant les panneaux : en portrait, le menu et le panneau de pièce
+	# (pleine largeur) les recouvrent et restent cliquables sans interception.
+	_build_toasts()
 	_build_room_panel()
 	_build_menu()
-	_build_toasts()
+	_build_placement_bar()
 	_build_modals()
+	_build_level_tip()
+	_build_tutorial_overlay()
 	game.toast_requested.connect(_on_toast)
 	game.state_changed.connect(_on_state_changed)
 	game.room_updated.connect(_on_room_updated)
 	game.game_reset.connect(_on_game_reset)
 	game.offline_report.connect(_on_offline_report)
+	game.placement_requested.connect(_on_placement_requested)
+	game.placement_move_requested.connect(_on_placement_move_requested)
+	if world != null and world.placement_manager != null:
+		var pm := world.placement_manager
+		pm.placement_changed.connect(_on_placement_mode_changed)
+		pm.preview_updated.connect(_on_placement_preview_updated)
+		pm.placed.connect(_on_placement_placed)
+		pm.moved.connect(_on_placement_moved)
+		pm.removed.connect(_on_placement_removed)
 	_refresh_all()
+	_start_boutique_tutorial()
 
 # ───────────────────────────── Styles ─────────────────────────────
 
@@ -278,6 +605,101 @@ func _btn_sb(bg: Color, border: Color, has_border: bool, pad_x: float, pad_y: fl
 	sb.content_margin_top = pad_y
 	sb.content_margin_bottom = pad_y
 	return sb
+
+func _pet_icon_rect(key: String, fallback_kind: String, fallback_color: Color, height: float = 15.0, tint: Color = Color.WHITE) -> Control:
+	## Icône réelle d'un sprite de Prison Empire Tycoon, avec repli HudGlyph si absente.
+	var tex: Texture2D = APK.sprite_texture(key)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		var aspect := float(tex.get_width()) / maxf(1.0, float(tex.get_height()))
+		tr.custom_minimum_size = Vector2(height * aspect, height)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.modulate = tint
+		return tr
+	return HudGlyph.new(fallback_kind, fallback_color, height)
+
+func _pet_button_tex_key(kind: String) -> String:
+	match kind:
+		"red":
+			return "prison_button_red"
+		"armed":
+			return "prison_button_gold"
+		"disabled":
+			return "prison_button_grey"
+		"owned", "active":
+			return "button_dark_blue"
+	return "prison_button_green"
+
+func _style_pet_button(btn: Button, kind: String, pad_x: float = 12.0, pad_y: float = 6.0) -> void:
+	## Bouton d'action aux textures 9-slice réelles de Prison Empire Tycoon
+	## (vert RECRUTER/INSTALLER, rouge LICENCIER, or CONFIRMER, gris bloqué).
+	var tex: Texture2D = APK.sprite_texture(_pet_button_tex_key(kind))
+	if tex != null:
+		var margin := 12.0 if tex.get_height() <= 40 else 16.0
+		for state in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+			if state == "focus":
+				# Contour clair net par-dessus la texture pour le focus clavier.
+				var ring := StyleBoxFlat.new()
+				ring.bg_color = Color(0, 0, 0, 0)
+				ring.border_color = C_PET_TEXT
+				ring.set_border_width_all(3)
+				ring.set_corner_radius_all(10)
+				ring.expand_margin_left = 2.0
+				ring.expand_margin_right = 2.0
+				ring.expand_margin_top = 2.0
+				ring.expand_margin_bottom = 2.0
+				btn.add_theme_stylebox_override(state, ring)
+				continue
+			var sb := StyleBoxTexture.new()
+			sb.texture = tex
+			sb.texture_margin_left = margin
+			sb.texture_margin_right = margin
+			sb.texture_margin_top = margin
+			sb.texture_margin_bottom = margin
+			sb.content_margin_left = pad_x
+			sb.content_margin_right = pad_x
+			sb.content_margin_top = pad_y
+			sb.content_margin_bottom = pad_y
+			match state:
+				"hover":
+					sb.modulate_color = Color(1.07, 1.07, 1.07, 1.0)
+				"pressed", "hover_pressed":
+					sb.modulate_color = Color(0.86, 0.86, 0.86, 1.0)
+				"disabled":
+					sb.modulate_color = Color.WHITE if kind == "disabled" else Color(0.80, 0.82, 0.90, 0.95)
+				_:
+					sb.modulate_color = Color.WHITE
+			btn.add_theme_stylebox_override(state, sb)
+		return
+	# Repli StyleBoxFlat si les sprites PET manquent.
+	var bg := C_PET_GREEN
+	var border := Color(0.49, 0.91, 0.52)
+	match kind:
+		"red":
+			bg = C_PET_RED
+			border = Color(1.0, 0.42, 0.44)
+		"armed":
+			bg = C_PET_ORANGE
+			border = Color(1.0, 0.82, 0.55)
+		"disabled":
+			bg = Color(0.16, 0.25, 0.40)
+			border = C_PET_BLUE_DARK
+		"owned":
+			bg = Color(0.11, 0.40, 0.20)
+			border = C_PET_GREEN_LIGHT
+		"active":
+			bg = Color(0.11, 0.46, 0.25)
+			border = C_PET_GREEN_LIGHT
+	btn.add_theme_stylebox_override("normal", _btn_sb(bg, border, true, pad_x, pad_y, 10))
+	btn.add_theme_stylebox_override("hover", _btn_sb(bg.lightened(0.10), border, true, pad_x, pad_y, 10))
+	btn.add_theme_stylebox_override("pressed", _btn_sb(bg.darkened(0.14), border, true, pad_x, pad_y, 10))
+	btn.add_theme_stylebox_override("focus", _btn_sb(bg.lightened(0.06), C_PET_TEXT, true, pad_x, pad_y, 10))
+	btn.add_theme_stylebox_override("disabled", _btn_sb(bg, border, true, pad_x, pad_y, 10))
+	btn.add_theme_stylebox_override("hover_pressed", _btn_sb(bg.darkened(0.10), border, true, pad_x, pad_y, 10))
 
 func _style_button(btn: Button, bg: Color, fg: Color, border: Color = Color(0, 0, 0, 0), font_size: int = 13, pad_x: float = 12.0, pad_y: float = 6.0) -> void:
 	var has_border := border.a > 0.001
@@ -326,8 +748,8 @@ func _chip(tint: Color, pad_x: float = 10.0, pad_y: float = 3.0) -> PanelContain
 	## Pastille de ressource « candy » (inspiration tycoons idle) : fond teinté, bord coloré, coins arrondis.
 	var p := PanelContainer.new()
 	var base := Color(0.085, 0.13, 0.22, 0.96)
-	var bg := base.lerp(Color(tint.r * 0.32, tint.g * 0.32, tint.b * 0.36, 0.96), 0.45)
-	var border := Color(tint.r, tint.g, tint.b, 0.55)
+	var bg := base.lerp(Color(tint.r * 0.40, tint.g * 0.40, tint.b * 0.44, 0.98), 0.62)
+	var border := Color(tint.r, tint.g, tint.b, 0.85)
 	var sb := _sb(bg, border, 2, 14, 0.0, false)
 	sb.content_margin_left = pad_x
 	sb.content_margin_right = pad_x
@@ -354,57 +776,71 @@ func _clear_children(node: Node) -> void:
 # ───────────────────────────── Barre supérieure ─────────────────────────────
 
 func _build_top_bar() -> void:
+	# Format vertical : deux pastilles flottantes empilées (ressources au-dessus,
+	# actions en dessous) pour tenir dans 720 px de large sans masquer la scène.
 	top_bar = PanelContainer.new()
 	top_bar.name = "TopBar"
-	top_bar.add_theme_stylebox_override("panel", _sb(C_BG, C_BORDER, 2, 18, 0.0, true))
-	top_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_bar)
-	_place(top_bar, Control.PRESET_TOP_WIDE, 14, 10, -14, 74)
+	_place(top_bar, Control.PRESET_TOP_WIDE, 10, 8, -10, 132)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 7)
-	margin.add_theme_constant_override("margin_bottom", 7)
+	margin.add_theme_constant_override("margin_left", 0)
+	margin.add_theme_constant_override("margin_right", 0)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(margin)
+	var row := VBoxContainer.new()
+	row.name = "HeaderColumn"
+	row.add_theme_constant_override("separation", 6)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+	# Pastille haute : ressources.
+	var left_pill := PanelContainer.new()
+	left_pill.name = "HeaderResources"
+	left_pill.add_theme_stylebox_override("panel", _sb(C_BG, C_BORDER, 2, 18, 0.0, true))
+	left_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	left_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	row.add_child(left_pill)
+	var lmargin := MarginContainer.new()
+	lmargin.add_theme_constant_override("margin_left", 12)
+	lmargin.add_theme_constant_override("margin_right", 12)
+	lmargin.add_theme_constant_override("margin_top", 5)
+	lmargin.add_theme_constant_override("margin_bottom", 5)
+	lmargin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_pill.add_child(lmargin)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 8)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(hb)
-	# Marque
-	var brand_hb := HBoxContainer.new()
-	brand_hb.add_theme_constant_override("separation", 8)
-	brand_hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	brand_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(brand_hb)
+	lmargin.add_child(hb)
 	var logo := PanelContainer.new()
-	logo.custom_minimum_size = Vector2(38, 38)
+	logo.custom_minimum_size = Vector2(36, 36)
 	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.tooltip_text = "Electro Fix"
 	logo.add_theme_stylebox_override("panel", _sb(C_ORANGE, C_WHITE_WARM, 2, 12, 6.0, false))
-	brand_hb.add_child(logo)
-	logo.add_child(HudGlyph.new("bolt", C_ON_ACCENT, 20.0))
-	var brand := VBoxContainer.new()
-	brand.add_theme_constant_override("separation", 0)
-	brand.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	brand_hb.add_child(brand)
-	brand.add_child(_mk_label("ELECTRO FIX", 20, C_CYAN_SOFT))
-	brand.add_child(_mk_label("ATELIER DE RÉPARATION", 9, C_MUTED))
-	hb.add_child(_vsep_bar(38))
+	hb.add_child(logo)
+	logo.add_child(HudGlyph.new("bolt", C_ON_ACCENT, 19.0))
 	# Argent
 	money_label = _stat_block(hb, "ARGENT", C_GOLD, 104.0, "coin")
 	# Réputation
 	rep_label = _stat_block(hb, "RÉPUTATION", C_MINT, 52.0, "star")
 	# Niveau + XP
-	var lvl_chip := _chip(C_CYAN, 10.0, 3.0)
-	lvl_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hb.add_child(lvl_chip)
+	level_chip = _chip(C_CYAN, LEVEL_CHIP_PAD_X, 3.0)
+	level_chip.name = "LevelChip"
+	level_chip.custom_minimum_size.x = LEVEL_CHIP_MIN_WIDTH
+	level_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	level_chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	level_chip.mouse_entered.connect(_on_level_chip_entered)
+	level_chip.mouse_exited.connect(_hide_level_tip)
+	level_chip.gui_input.connect(_on_level_chip_input)
+	hb.add_child(level_chip)
 	var lvl_vb := VBoxContainer.new()
 	lvl_vb.add_theme_constant_override("separation", 0)
 	lvl_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lvl_chip.add_child(lvl_vb)
-	lvl_vb.add_child(_mk_label("NIVEAU", 9, C_MUTED))
+	level_chip.add_child(lvl_vb)
+	level_caption = _mk_label("NIVEAU · +0 % VITESSE", LEVEL_CAPTION_FONT_SIZE, C_CYAN_SOFT)
+	lvl_vb.add_child(level_caption)
 	var lvl_row := HBoxContainer.new()
 	lvl_row.add_theme_constant_override("separation", 6)
 	lvl_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -412,29 +848,43 @@ func _build_top_bar() -> void:
 	lvl_row.add_child(HudGlyph.new("level", C_GOLD, 14.0))
 	level_label = _mk_label("1", 17, C_CYAN_SOFT)
 	level_label.custom_minimum_size.x = 28.0
-	level_label.tooltip_text = "Niveau du joueur"
-	level_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lvl_row.add_child(level_label)
-	xp_bar = _mk_bar(C_CYAN, 7.0)
-	xp_bar.custom_minimum_size = Vector2(88.0, 7.0)
-	xp_bar.max_value = 100.0
+	xp_bar = _mk_bar(C_CYAN, XP_BAR_HEIGHT)
+	xp_bar.add_theme_stylebox_override("background", _sb(Color(0.035, 0.065, 0.12, 1.0), Color(0.38, 0.55, 0.74, 0.95), 1, 4, 0.0, false))
+	xp_bar.add_theme_stylebox_override("fill", _sb(C_CYAN, C_CYAN_SOFT, 1, 4, 0.0, false))
+	xp_bar.custom_minimum_size = Vector2(XP_BAR_WIDTH, XP_BAR_HEIGHT)
+	xp_bar.max_value = float(TycoonGame.XP_PER_LEVEL)
 	xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	xp_bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lvl_row.add_child(xp_bar)
 	# Clients
 	clients_label = _stat_block(hb, "CLIENTS", C_CYAN_SOFT, 40.0, "people")
 	clients_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	# Ressort
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(sp)
+	# Pastille basse : actions (vitesse, boost, cadeau, menu).
+	var right_pill := PanelContainer.new()
+	right_pill.name = "HeaderActions"
+	right_pill.add_theme_stylebox_override("panel", _sb(C_BG, C_BORDER, 2, 18, 0.0, true))
+	right_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	right_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	row.add_child(right_pill)
+	var rmargin := MarginContainer.new()
+	rmargin.add_theme_constant_override("margin_left", 10)
+	rmargin.add_theme_constant_override("margin_right", 10)
+	rmargin.add_theme_constant_override("margin_top", 5)
+	rmargin.add_theme_constant_override("margin_bottom", 5)
+	rmargin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_pill.add_child(rmargin)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rmargin.add_child(actions)
 	# Vitesse
 	var speed_hb := HBoxContainer.new()
 	speed_hb.add_theme_constant_override("separation", 4)
 	speed_hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	speed_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(speed_hb)
+	actions.add_child(speed_hb)
 	for m in [1, 2, 4]:
 		var b := Button.new()
 		b.text = "×%d" % m
@@ -450,7 +900,7 @@ func _build_top_bar() -> void:
 	boost_button.custom_minimum_size = Vector2(124, 36)
 	boost_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	boost_button.pressed.connect(_on_boost_pressed)
-	hb.add_child(boost_button)
+	actions.add_child(boost_button)
 	# Cadeau du jour (inspiration des récompenses de connexion quotidiennes)
 	daily_button = Button.new()
 	daily_button.name = "DailyButton"
@@ -458,7 +908,7 @@ func _build_top_bar() -> void:
 	daily_button.custom_minimum_size = Vector2(94, 36)
 	daily_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	daily_button.pressed.connect(_on_daily_pressed)
-	hb.add_child(daily_button)
+	actions.add_child(daily_button)
 	daily_badge = PanelContainer.new()
 	daily_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	daily_badge.add_theme_stylebox_override("panel", _sb(C_DANGER, C_WHITE_WARM, 2, 9, 0.0, true))
@@ -478,8 +928,64 @@ func _build_top_bar() -> void:
 	menu_button.custom_minimum_size = Vector2(146, 36)
 	menu_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_button.pressed.connect(_on_menu_button_pressed)
-	hb.add_child(menu_button)
+	actions.add_child(menu_button)
 	_style_menu_button()
+
+func _build_level_tip() -> void:
+	level_tip = PanelContainer.new()
+	level_tip.name = "LevelTip"
+	level_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level_tip.add_theme_stylebox_override("panel", _sb(C_PANEL, C_CYAN, 1, 12, 10.0, true))
+	root.add_child(level_tip)
+	level_tip_label = _mk_label("", 13, C_TEXT, true)
+	level_tip_label.custom_minimum_size.x = LEVEL_TIP_TEXT_WIDTH
+	level_tip_label.add_theme_constant_override("line_spacing", 2)
+	level_tip.add_child(level_tip_label)
+	level_tip.visible = false
+
+func _place_level_tip() -> void:
+	if level_tip == null or level_chip == null or top_bar == null:
+		return
+	var bar_rect := top_bar.get_global_rect()
+	var view_w := root.size.x if root != null and root.size.x > 1.0 else 720.0
+	# Largeur utile du panneau (marge interne, bordure) + marge droite de l'en-tête.
+	var max_x := maxf(8.0, view_w - LEVEL_TIP_TEXT_WIDTH - 34.0)
+	var tip_x := clampf(level_chip.get_global_rect().position.x, 8.0, max_x)
+	level_tip.position = Vector2(tip_x, bar_rect.end.y + 6.0)
+
+func _level_tip_zone_at(global_pos: Vector2) -> String:
+	if xp_bar != null and xp_bar.get_global_rect().has_point(global_pos):
+		return "xp"
+	return "level"
+
+func _show_level_tip(zone: String) -> void:
+	if level_tip == null or level_tip_label == null:
+		return
+	var text := xp_bar.tooltip_text if zone == "xp" else level_label.tooltip_text
+	if text == "":
+		_hide_level_tip()
+		return
+	var text_changed := level_tip_label.text != text
+	if level_tip.visible and _level_tip_zone == zone and not text_changed:
+		return
+	_level_tip_zone = zone
+	if text_changed:
+		level_tip_label.text = text
+	_place_level_tip()
+	level_tip.visible = true
+
+func _hide_level_tip() -> void:
+	_level_tip_zone = ""
+	if level_tip != null:
+		level_tip.visible = false
+
+func _on_level_chip_entered() -> void:
+	_show_level_tip("level")
+
+func _on_level_chip_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var global_pos: Vector2 = level_chip.get_global_transform() * event.position
+		_show_level_tip(_level_tip_zone_at(global_pos))
 
 func _vsep_bar(height: float) -> ColorRect:
 	var sep := ColorRect.new()
@@ -516,112 +1022,464 @@ func _stat_block(hb: HBoxContainer, caption: String, color: Color, min_width: fl
 func _build_left_column() -> void:
 	left_col = VBoxContainer.new()
 	left_col.name = "LeftColumn"
-	left_col.add_theme_constant_override("separation", 10)
+	left_col.add_theme_constant_override("separation", 8)
 	left_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(left_col)
-	_place(left_col, Control.PRESET_TOP_LEFT, 14, 84, 344, 84)
-	# Carte objectif
+	_place(left_col, Control.PRESET_TOP_LEFT, 12, 142, 332, 142)
+	# Cartes missions bleu nuit / vert et bandeau de stats (référence Prison Empire Tycoon 12/13).
 	objective_card = PanelContainer.new()
-	objective_card.add_theme_stylebox_override("panel", _sb(C_PANEL, C_BORDER, 2, 16, 12.0, true))
+	objective_card.name = "ObjectiveCard"
+	objective_card.add_theme_stylebox_override("panel", _mission_sb(false))
 	objective_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	left_col.add_child(objective_card)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 5)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	objective_card.add_child(vb)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 5)
+	head.add_theme_constant_override("separation", 8)
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(head)
-	head.add_child(HudGlyph.new("star", C_GOLD, 13.0))
-	var ttl := _mk_label("OBJECTIF DU MOMENT", 11, C_GOLD)
-	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(ttl)
-	obj_timer = _mk_label("05:00", 12, C_MUTED)
-	head.add_child(obj_timer)
-	obj_title_value = _mk_label("Réparer des appareils — 0 / 5", 15, C_TEXT, true)
-	vb.add_child(obj_title_value)
-	obj_progress = _mk_bar(C_CYAN, 8.0)
+	obj_icon_tile = PanelContainer.new()
+	obj_icon_tile.name = "ObjectiveIconTile"
+	obj_icon_tile.custom_minimum_size = Vector2(34, 34)
+	obj_icon_tile.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	obj_icon_tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_icon_tile.add_theme_stylebox_override("panel", _sb(C_PET_BLUE_DARK, Color(0.56, 0.76, 1.0, 0.85), 2, 10, 6.0, false))
+	head.add_child(obj_icon_tile)
+	obj_icon = HudGlyph.new("tab_contracts", C_PET_GOLD, 20.0)
+	obj_icon_tile.add_child(obj_icon)
+	var head_text := VBoxContainer.new()
+	head_text.add_theme_constant_override("separation", 0)
+	head_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(head_text)
+	obj_kicker = _mk_label("OBJECTIF DU MOMENT", 10, C_PET_BLUE_SOFT)
+	head_text.add_child(obj_kicker)
+	obj_title_value = _mk_label("Réparer des appareils", 14, C_PET_TEXT, true)
+	obj_title_value.clip_text = true
+	obj_title_value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head_text.add_child(obj_title_value)
+	var head_right := VBoxContainer.new()
+	head_right.add_theme_constant_override("separation", 0)
+	head_right.custom_minimum_size.x = 62.0
+	head_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(head_right)
+	obj_count = _mk_label("0 / 5", 16, C_PET_GOLD)
+	obj_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head_right.add_child(obj_count)
+	obj_timer = _mk_label("05:00", 11, C_PET_BLUE_SOFT)
+	obj_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head_right.add_child(obj_timer)
+	obj_progress = _mk_bar(C_PET_GREEN_LIGHT, 8.0)
+	obj_progress.add_theme_stylebox_override("background", _sb(Color(0.055, 0.095, 0.17, 1.0), C_PET_BLUE_DARK, 1, 4, 0.0, false))
+	obj_progress.add_theme_stylebox_override("fill", _sb(C_PET_GREEN_LIGHT, Color(0.56, 0.86, 0.42), 1, 4, 0.0, false))
 	obj_progress.max_value = 5.0
+	obj_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(obj_progress)
-	obj_reward = _mk_label("Récompense : +150 € · +2 rép.", 12, C_GOLD)
-	vb.add_child(obj_reward)
-	vb.add_child(_hsep())
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(foot)
+	obj_reward = _mk_label("Récompense : +150 € · +20 rép.", 11, C_PET_GOLD)
+	obj_reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	obj_reward.clip_text = true
+	foot.add_child(obj_reward)
+	obj_ready_badge = PanelContainer.new()
+	obj_ready_badge.name = "ObjectiveReadyBadge"
+	obj_ready_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge_sb := _sb(Color(0.07, 0.40, 0.13), Color(0.68, 0.97, 0.62), 1, 8, 0.0, false)
+	badge_sb.content_margin_left = 7.0
+	badge_sb.content_margin_right = 7.0
+	badge_sb.content_margin_top = 2.0
+	badge_sb.content_margin_bottom = 2.0
+	obj_ready_badge.add_theme_stylebox_override("panel", badge_sb)
+	obj_ready_badge.add_child(_mk_label("RÉCUPÉRÉ", 10, C_PET_TEXT))
+	obj_ready_badge.visible = false
+	foot.add_child(obj_ready_badge)
+	var express := _make_mission_skeleton("ExpressMissionCard", "bolt")
+	express_card = express["card"]
+	express_icon = express["icon"]
+	express_title = express["title"]
+	express_desc = express["desc"]
+	express_count = express["count"]
+	express_timer = express["timer"]
+	express_bar = express["bar"]
+	express_reward = express["reward"]
+	var shop_mission := _make_mission_skeleton("WorkshopMissionCard", "tab_shop")
+	workshop_card = shop_mission["card"]
+	workshop_icon = shop_mission["icon"]
+	workshop_title = shop_mission["title"]
+	workshop_desc = shop_mission["desc"]
+	workshop_count = shop_mission["count"]
+	workshop_timer = shop_mission["timer"]
+	workshop_bar = shop_mission["bar"]
+	workshop_reward = shop_mission["reward"]
+	# Bandeau de statistiques bleu nuit compact.
+	stats_card = PanelContainer.new()
+	stats_card.name = "StatsCard"
+	stats_card.add_theme_stylebox_override("panel", _sb(C_PET_CARD, C_PET_BLUE_DARK, 1, 14, 8.0, false))
+	stats_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_col.add_child(stats_card)
+	var svb := VBoxContainer.new()
+	svb.add_theme_constant_override("separation", 3)
+	svb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_card.add_child(svb)
+	svb.add_child(_mk_label("STATS DE L'ATELIER", 10, C_PET_BLUE_SOFT))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("v_separation", 1)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(grid)
+	svb.add_child(grid)
 	obj_sat = _add_stat_line(grid, "Satisfaction")
 	obj_quality = _add_stat_line(grid, "Qualité")
 	obj_rating = _add_stat_line(grid, "Note moyenne")
 	obj_repairs = _add_stat_line(grid, "Réparations")
-	obj_event = _mk_label("", 12, C_GOLD, true)
+	obj_event = _mk_label("", 11, C_PET_GOLD, true)
 	obj_event.visible = false
-	vb.add_child(obj_event)
-	obj_review = _mk_label("", 12, C_MUTED, true)
+	svb.add_child(obj_event)
+	obj_review = _mk_label("", 11, C_PET_BLUE_SOFT, true)
 	obj_review.visible = false
-	vb.add_child(obj_review)
-	# Carte aide / contrôles
-	var help := PanelContainer.new()
-	help.add_theme_stylebox_override("panel", _sb(Color(0.06, 0.10, 0.17, 0.93), C_BORDER, 2, 16, 12.0, true))
-	help.mouse_filter = Control.MOUSE_FILTER_STOP
-	left_col.add_child(help)
-	var hvb := VBoxContainer.new()
-	hvb.add_theme_constant_override("separation", 6)
-	help.add_child(hvb)
-	hvb.add_child(_mk_label("COMMANDES", 11, C_CYAN_SOFT))
-	var help_lbl := _mk_label("CLIC GAUCHE   Inspecter une pièce\nCLIC DROIT / ZQSD / FLÈCHES   Déplacer la caméra\nMOLETTE   Zoomer   •   ÉCHAP   Fermer", 12, C_MUTED)
-	help_lbl.add_theme_constant_override("line_spacing", 3)
-	hvb.add_child(help_lbl)
-	var home_btn := Button.new()
+	svb.add_child(obj_review)
+	# Dock discret : aide repliable et recentrage, sans carte commandes permanente.
+	var dock := HBoxContainer.new()
+	dock.add_theme_constant_override("separation", 6)
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_col.add_child(dock)
+	help_btn = Button.new()
+	help_btn.name = "HelpButton"
+	help_btn.text = "AIDE ?"
+	help_btn.tooltip_text = "Afficher ou masquer les commandes"
+	help_btn.custom_minimum_size = Vector2(92, 32)
+	help_btn.pressed.connect(_toggle_help_popup)
+	_style_button(help_btn, C_PANEL, C_CYAN_SOFT, C_BORDER, 12, 10, 6)
+	dock.add_child(help_btn)
+	home_btn = Button.new()
 	home_btn.text = "VUE ATELIER"
-	home_btn.custom_minimum_size = Vector2(0, 32)
 	home_btn.tooltip_text = "Recentrer la caméra sur l'atelier"
+	home_btn.custom_minimum_size = Vector2(118, 32)
 	home_btn.pressed.connect(_on_home_pressed)
-	_style_button(home_btn, C_BLUE, C_WHITE, C_BORDER_BLUE, 12, 10, 8)
-	hvb.add_child(home_btn)
+	_style_button(home_btn, C_NAVY_BTN, C_TEXT, C_BTN_BORDER, 12, 10, 6)
+	dock.add_child(home_btn)
+	help_popup = PanelContainer.new()
+	help_popup.name = "HelpPopup"
+	help_popup.add_theme_stylebox_override("panel", _sb(Color(0.06, 0.10, 0.17, 0.96), C_BORDER, 2, 14, 10.0, true))
+	help_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	help_popup.visible = false
+	left_col.add_child(help_popup)
+	var help_lbl := _mk_label("CLIC GAUCHE   Inspecter une pièce\nCLIC DROIT / ZQSD / FLÈCHES\nDéplacer la caméra\nMOLETTE   Zoomer\nF9   Grille logique (debug)\nÉCHAP   Fermer", 12, C_MUTED, true)
+	help_lbl.add_theme_constant_override("line_spacing", 3)
+	help_popup.add_child(help_lbl)
+
+func _toggle_help_popup() -> void:
+	if help_popup == null:
+		return
+	help_popup.visible = not help_popup.visible
 
 func _add_stat_line(grid: GridContainer, caption: String) -> Label:
-	var cap := _mk_label(caption, 12, C_MUTED)
+	var cap := _mk_label(caption, 11, C_PET_BLUE_SOFT)
 	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(cap)
-	var val := _mk_label("—", 12, C_TEXT)
+	var val := _mk_label("—", 11, C_PET_TEXT)
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	val.custom_minimum_size.x = 68.0
+	val.custom_minimum_size.x = 66.0
 	grid.add_child(val)
 	return val
+
+func _mission_sb(done: bool, dim: bool = false) -> StyleBoxFlat:
+	if done:
+		return _sb(C_PET_GREEN, Color(0.68, 0.97, 0.60), 2, 14, 8.0, true)
+	return _sb(C_PET_NAVY if not dim else C_PET_CARD, C_PET_BLUE if not dim else C_PET_BLUE_DARK, 2, 14, 8.0, true)
+
+func _make_mission_skeleton(node_name: String, glyph_kind: String) -> Dictionary:
+	## Carte mission secondaire bleu nuit (icône, titre, compteur, jauge, récompense).
+	var card := PanelContainer.new()
+	card.name = node_name
+	card.add_theme_stylebox_override("panel", _mission_sb(false, true))
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_col.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(vb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 7)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(hb)
+	var tile := PanelContainer.new()
+	tile.custom_minimum_size = Vector2(28, 28)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_theme_stylebox_override("panel", _sb(C_PET_DARK, Color(C_PET_BLUE.r, C_PET_BLUE.g, C_PET_BLUE.b, 0.55), 1, 8, 4.0, false))
+	hb.add_child(tile)
+	var icon := HudGlyph.new(glyph_kind, C_PET_GOLD, 16.0)
+	tile.add_child(icon)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(tv)
+	var title := _mk_label("", 12, C_PET_TEXT)
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tv.add_child(title)
+	var desc := _mk_label("", 10, C_PET_BLUE_SOFT, true)
+	tv.add_child(desc)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 0)
+	rv.custom_minimum_size.x = 62.0
+	rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(rv)
+	var count := _mk_label("", 13, C_PET_GOLD)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rv.add_child(count)
+	var timer := _mk_label("", 10, C_PET_BLUE_SOFT)
+	timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rv.add_child(timer)
+	var bar := _mk_bar(C_PET_BLUE, 6.0)
+	bar.add_theme_stylebox_override("background", _sb(Color(0.055, 0.095, 0.17, 1.0), C_PET_BLUE_DARK, 1, 3, 0.0, false))
+	bar.add_theme_stylebox_override("fill", _sb(C_PET_BLUE, C_PET_TEXT, 1, 3, 0.0, false))
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(bar)
+	var reward := _mk_label("", 10, C_PET_GOLD)
+	reward.clip_text = true
+	vb.add_child(reward)
+	return {"card": card, "icon": icon, "title": title, "desc": desc, "count": count, "timer": timer, "bar": bar, "reward": reward}
+
+# ───────────────────────────── Dock d'action ─────────────────────────────
+
+func _build_bottom_dock() -> void:
+	## Grandes tuiles d'action mobiles ancrées en bas (inspiration des tycoons de référence).
+	## Masqué quand un panneau plein écran ou la barre de placement occupe le bas de l'écran.
+	bottom_dock = HBoxContainer.new()
+	bottom_dock.name = "BottomDock"
+	bottom_dock.add_theme_constant_override("separation", 10)
+	bottom_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bottom_dock)
+	_place(bottom_dock, Control.PRESET_BOTTOM_WIDE, 14, -128, -14, -10)
+	_add_dock_button("shop", "BOUTIQUE", "cart", C_DOCK_GOLD, C_DOCK_TEXT_DARK, "Ouvrir la boutique et les améliorations", _on_dock_shop_pressed)
+	_add_dock_button("place", "PLACER", "tab_tools", C_DOCK_BLUE, C_WHITE, "Ouvrir le catalogue de placement", _on_dock_place_pressed)
+	_add_dock_button("grid", "GRILLE", "grid", C_DOCK_VIOLET, C_WHITE, "Afficher ou masquer la grille logique (F9)", _on_dock_grid_pressed)
+	_add_dock_button("help", "AIDE", "help", C_DOCK_SAND, C_DOCK_TEXT_DARK, "Afficher ou masquer les commandes", _on_dock_help_pressed)
+	_refresh_dock_states()
+	_refresh_bottom_dock()
+
+func _add_dock_button(id: String, label: String, glyph: String, base: Color, fg: Color, tip: String, action: Callable) -> Button:
+	var btn := Button.new()
+	btn.name = "Dock_" + id
+	btn.tooltip_text = tip
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0, 108)
+	btn.pressed.connect(action)
+	_style_dock_button(btn, base, fg)
+	bottom_dock.add_child(btn)
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 1)
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.offset_left = 4.0
+	vb.offset_right = -4.0
+	vb.offset_top = 6.0
+	vb.offset_bottom = -5.0
+	btn.add_child(vb)
+	var glyph_node := HudGlyph.new(glyph, fg, 40.0)
+	glyph_node.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(glyph_node)
+	var lbl := _mk_label(label, 15, fg)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(lbl)
+	dock_buttons[id] = {"button": btn, "base": base, "fg": fg, "glyph": glyph_node, "label": lbl}
+	return btn
+
+func _dock_sb(bg: Color, border: Color, border_bottom: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.border_width_left = 2
+	sb.border_width_right = 2
+	sb.border_width_top = 2
+	sb.border_width_bottom = border_bottom
+	sb.set_corner_radius_all(18)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.32)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 3)
+	return sb
+
+func _style_dock_button(btn: Button, base: Color, fg: Color) -> void:
+	var edge := base.lightened(0.38)
+	btn.add_theme_stylebox_override("normal", _dock_sb(base, edge, 6))
+	btn.add_theme_stylebox_override("hover", _dock_sb(base.lightened(0.10), edge.lightened(0.15), 6))
+	btn.add_theme_stylebox_override("pressed", _dock_sb(base.darkened(0.12), edge, 3))
+	btn.add_theme_stylebox_override("focus", _dock_sb(base, C_WHITE_WARM, 6))
+	btn.add_theme_stylebox_override("disabled", _dock_sb(Color(0.25, 0.28, 0.34), Color(0.4, 0.44, 0.5), 4))
+	btn.add_theme_color_override("font_color", fg)
+	btn.add_theme_color_override("font_hover_color", fg)
+	btn.add_theme_color_override("font_pressed_color", fg)
+	btn.add_theme_color_override("font_focus_color", fg)
+
+func _bottom_dock_should_show() -> bool:
+	if menu_open:
+		return false
+	if room_panel != null and room_panel.visible:
+		return false
+	if placement_bar != null and placement_bar.visible:
+		return false
+	if daily_popup != null and daily_popup.visible:
+		return false
+	if offline_popup != null and offline_popup.visible:
+		return false
+	return true
+
+func _refresh_bottom_dock() -> void:
+	if bottom_dock == null:
+		return
+	bottom_dock.visible = _bottom_dock_should_show()
+
+func _refresh_dock_states() -> void:
+	if game == null or not dock_buttons.has("grid"):
+		return
+	var active: bool = game.grid_debug_visible
+	if active == _dock_grid_active:
+		return
+	_dock_grid_active = active
+	var def: Dictionary = dock_buttons["grid"]
+	var btn := def["button"] as Button
+	var glyph_node := def["glyph"] as HudGlyph
+	var lbl := def["label"] as Label
+	var base: Color = C_MINT if active else C_DOCK_VIOLET
+	var fg: Color = C_DOCK_TEXT_DARK if active else C_WHITE
+	_style_dock_button(btn, base, fg)
+	if glyph_node != null:
+		glyph_node.color = fg
+		glyph_node.queue_redraw()
+	if lbl != null:
+		lbl.add_theme_color_override("font_color", fg)
+
+func _on_dock_shop_pressed() -> void:
+	if game == null:
+		return
+	hide_tutorial_pointer()
+	_set_menu_open(true)
+	_switch_tab("shop")
+
+func _on_dock_place_pressed() -> void:
+	if game == null:
+		return
+	hide_tutorial_pointer()
+	_set_menu_open(true)
+	_switch_tab("placement")
+
+func _on_dock_grid_pressed() -> void:
+	if game == null:
+		return
+	hide_tutorial_pointer()
+	game.request_grid_debug_toggle()
+	_refresh_dock_states()
+	_refresh_bottom_dock()
+
+func _on_dock_help_pressed() -> void:
+	hide_tutorial_pointer()
+	if help_popup != null and help_popup.visible:
+		help_popup.visible = false
+	else:
+		if menu_open:
+			_set_menu_open(false)
+		if room_panel != null and room_panel.visible:
+			_close_room_panel()
+		if placement_bar != null and placement_bar.visible:
+			_on_placement_cancel_pressed()
+		_toggle_help_popup()
+	_refresh_bottom_dock()
 
 # ───────────────────────────── Panneau de pièce ─────────────────────────────
 
 func _build_room_panel() -> void:
 	room_panel = PanelContainer.new()
 	room_panel.name = "RoomPanel"
-	room_panel.add_theme_stylebox_override("panel", _sb(C_PANEL, C_BORDER, 2, 16, 14.0, true))
+	room_panel.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_PET_BLUE, 3, 18, 10.0, true))
 	room_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(room_panel)
-	_place(room_panel, Control.PRESET_RIGHT_WIDE, -394, 84, -14, -14)
+	# Panneau en feuille basse pleine largeur, comme la fiche « CELLULE 101 » de PET.
+	_place(room_panel, Control.PRESET_BOTTOM_WIDE, 12, -660, -12, -12)
 	room_panel.visible = false
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	room_panel.add_child(vb)
+	# Bandeau bleu clair style « CELLULE 101 » : icône, titre, compteurs et bouton X.
+	room_header = PanelContainer.new()
+	room_header.name = "RoomHeader"
+	room_header.add_theme_stylebox_override("panel", _sb(C_PET_BLUE, Color(0.68, 0.86, 1.0), 2, 14, 10.0, false))
+	room_header.mouse_filter = Control.MOUSE_FILTER_STOP
+	vb.add_child(room_header)
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	vb.add_child(header)
-	room_title = _mk_label("Pièce", 19, C_TEXT)
-	room_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_theme_constant_override("separation", 9)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room_header.add_child(header)
+	room_icon = HudGlyph.new("room_default", C_PET_TEXT, 30.0)
+	room_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(room_icon)
+	var title_vb := VBoxContainer.new()
+	title_vb.add_theme_constant_override("separation", 0)
+	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(title_vb)
+	title_vb.add_child(_mk_label("PIÈCE", 10, Color(0.88, 0.96, 1.0, 0.92)))
+	room_title = _mk_label("Pièce", 20, C_PET_TEXT)
 	room_title.clip_text = true
-	header.add_child(room_title)
+	room_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vb.add_child(room_title)
+	room_subtitle = _mk_label("", 11, Color(0.90, 0.97, 1.0, 0.95))
+	room_subtitle.clip_text = true
+	title_vb.add_child(room_subtitle)
+	room_count_chip = PanelContainer.new()
+	room_count_chip.name = "RoomCountChip"
+	room_count_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	room_count_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room_count_chip.add_theme_stylebox_override("panel", _pet_pill(C_PET_NAVY, C_PET_DARK))
+	header.add_child(room_count_chip)
+	var cc_hb := HBoxContainer.new()
+	cc_hb.add_theme_constant_override("separation", 5)
+	cc_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room_count_chip.add_child(cc_hb)
+	room_count_glyph = HudGlyph.new("tab_contracts", C_PET_GOLD, 15.0)
+	cc_hb.add_child(room_count_glyph)
+	room_count_label = _mk_label("0 / 0", 13, C_PET_GOLD)
+	cc_hb.add_child(room_count_label)
+	room_cost_chip = PanelContainer.new()
+	room_cost_chip.name = "RoomCostChip"
+	room_cost_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	room_cost_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room_cost_chip.add_theme_stylebox_override("panel", _pet_pill(C_PET_NAVY, C_PET_DARK))
+	room_cost_chip.visible = false
+	header.add_child(room_cost_chip)
+	var cost_hb := HBoxContainer.new()
+	cost_hb.add_theme_constant_override("separation", 5)
+	cost_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room_cost_chip.add_child(cost_hb)
+	cost_hb.add_child(_pet_icon_rect("prison_money", "coin", C_PET_GOLD, 15.0))
+	room_cost_label = _mk_label("0 €", 13, C_PET_GOLD)
+	cost_hb.add_child(room_cost_label)
+	room_status_chip = PanelContainer.new()
+	room_status_chip.name = "RoomStatusChip"
+	room_status_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	room_status_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room_status_chip.add_theme_stylebox_override("panel", _pet_pill(C_PET_GREEN, C_PET_GREEN_LIGHT))
+	header.add_child(room_status_chip)
+	room_status_label = _mk_label("OUVERTE", 10, C_PET_TEXT)
+	room_status_chip.add_child(room_status_label)
 	var close_b := Button.new()
 	close_b.text = "X"
 	close_b.custom_minimum_size = Vector2(34, 34)
+	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_b.focus_mode = Control.FOCUS_NONE
 	close_b.tooltip_text = "Fermer le panneau (Échap)"
-	_style_button(close_b, C_GHOST, C_MUTED, C_BORDER, 13, 8, 2)
+	_style_button(close_b, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color(0.72, 0.88, 1.0, 0.9), 13, 8, 2)
 	close_b.pressed.connect(_close_room_panel)
 	header.add_child(close_b)
-	room_subtitle = _mk_label("", 12, C_CYAN_SOFT, true)
-	vb.add_child(room_subtitle)
-	vb.add_child(_hsep())
 	room_scroll = ScrollContainer.new()
 	room_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	room_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -631,33 +1489,60 @@ func _build_room_panel() -> void:
 	room_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_scroll.add_child(room_body)
 
+func _pet_pill(bg: Color, border: Color, pad_x: float = 8.0, pad_y: float = 4.0) -> StyleBoxFlat:
+	var sb := _sb(bg, border, 2, 10, 0.0, false)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
 # ───────────────────────────── Menu améliorations ─────────────────────────────
 
 func _build_menu() -> void:
 	menu_panel = PanelContainer.new()
 	menu_panel.name = "MenuPanel"
-	menu_panel.add_theme_stylebox_override("panel", _sb(C_PANEL, C_BORDER, 2, 16, 14.0, true))
+	menu_panel.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_PET_BLUE, 3, 18, 10.0, true))
 	menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(menu_panel)
-	_place(menu_panel, Control.PRESET_RIGHT_WIDE, -554, 84, -14, -14)
+	_place(menu_panel, Control.PRESET_FULL_RECT, 12, 142, -12, -12)
 	menu_panel.visible = false
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	menu_panel.add_child(vb)
+	# Bandeau bleu clair style PET : titre, argent dans une pastille bleu nuit, bouton X.
+	var header_panel := PanelContainer.new()
+	header_panel.name = "MenuHeader"
+	header_panel.add_theme_stylebox_override("panel", _sb(C_PET_BLUE, Color(0.68, 0.86, 1.0), 2, 14, 9.0, false))
+	vb.add_child(header_panel)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
-	vb.add_child(header)
-	var title := _mk_label("AMÉLIORATIONS", 19, C_TEXT)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_panel.add_child(header)
+	header.add_child(HudGlyph.new("tab_shop", C_PET_TEXT, 24.0))
+	var title := _mk_label("AMÉLIORATIONS", 19, C_PET_TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	menu_money_label = _mk_label("0 €", 15, C_GOLD)
-	menu_money_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(menu_money_label)
+	var money_chip := PanelContainer.new()
+	money_chip.add_theme_stylebox_override("panel", _pet_pill(C_PET_NAVY, C_PET_DARK, 10.0, 5.0))
+	money_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	money_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(money_chip)
+	var mhb := HBoxContainer.new()
+	mhb.add_theme_constant_override("separation", 6)
+	mhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	money_chip.add_child(mhb)
+	mhb.add_child(_pet_icon_rect("prison_money", "coin", C_PET_GOLD, 15.0))
+	menu_money_label = _mk_label("0 €", 14, C_PET_GOLD)
+	mhb.add_child(menu_money_label)
 	var close_b := Button.new()
 	close_b.text = "X"
 	close_b.custom_minimum_size = Vector2(34, 34)
+	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_b.focus_mode = Control.FOCUS_NONE
 	close_b.tooltip_text = "Fermer le menu (Échap)"
-	_style_button(close_b, C_GHOST, C_MUTED, C_BORDER, 13, 8, 2)
+	_style_button(close_b, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color(0.72, 0.88, 1.0, 0.9), 13, 8, 2)
 	close_b.pressed.connect(_close_menu)
 	header.add_child(close_b)
 	# Grille à 4 colonnes : les 3 onglets de la 2e rangée restent alignés sur la 1re.
@@ -671,13 +1556,12 @@ func _build_menu() -> void:
 		var tab_def: Array = TABS[i]
 		var btn := Button.new()
 		btn.text = str(tab_def[1])
-		btn.custom_minimum_size = Vector2(0, 32)
+		btn.custom_minimum_size = Vector2(0, 34)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(_switch_tab.bind(str(tab_def[0])))
 		tabs_grid.add_child(btn)
 		tab_buttons[str(tab_def[0])] = btn
 	_refresh_tab_styles()
-	vb.add_child(_hsep())
 	menu_scroll = ScrollContainer.new()
 	menu_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	menu_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -687,10 +1571,10 @@ func _build_menu() -> void:
 	rows_box.add_theme_constant_override("separation", 8)
 	rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_scroll.add_child(rows_box)
-	# Barre de confirmation en deux temps (comme le panneau de confirmation Unity)
+	# Barre de confirmation en deux temps (VERT = confirmer, ROUGE = action dangereuse).
 	confirm_panel = PanelContainer.new()
 	confirm_panel.name = "ConfirmPanel"
-	confirm_panel.add_theme_stylebox_override("panel", _sb(Color(0.085, 0.075, 0.050, 0.96), C_GOLD.darkened(0.25), 1, 10, 8.0, false))
+	confirm_panel.add_theme_stylebox_override("panel", _sb(C_PET_CARD, C_PET_BLUE, 2, 12, 8.0, true))
 	confirm_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	confirm_panel.visible = false
 	vb.add_child(confirm_panel)
@@ -703,11 +1587,11 @@ func _build_menu() -> void:
 	ctv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ctv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chb.add_child(ctv)
-	confirm_title = _mk_label("Confirmer", 12, C_TEXT)
+	confirm_title = _mk_label("Confirmer", 12, C_PET_TEXT)
 	confirm_title.clip_text = true
 	confirm_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	ctv.add_child(confirm_title)
-	confirm_price = _mk_label("", 11, C_GOLD)
+	confirm_price = _mk_label("", 11, C_PET_GOLD)
 	ctv.add_child(confirm_price)
 	var cancel_btn := Button.new()
 	cancel_btn.text = "ANNULER"
@@ -715,7 +1599,7 @@ func _build_menu() -> void:
 	cancel_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cancel_btn.tooltip_text = "Annuler l'action sélectionnée"
 	cancel_btn.pressed.connect(_cancel_armed)
-	_style_button(cancel_btn, Color(0.09, 0.145, 0.21), C_MUTED, C_BORDER, 11, 8, 5)
+	_style_button(cancel_btn, C_PET_NAVY, C_PET_BLUE_SOFT, C_PET_BLUE_DARK, 11, 8, 5)
 	chb.add_child(cancel_btn)
 	confirm_ok = Button.new()
 	confirm_ok.text = "CONFIRMER"
@@ -723,14 +1607,14 @@ func _build_menu() -> void:
 	confirm_ok.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	confirm_ok.tooltip_text = "Confirmer l'action sélectionnée"
 	confirm_ok.pressed.connect(_confirm_armed)
-	_style_button(confirm_ok, C_ORANGE, C_ON_ACCENT, C_WHITE_WARM, 11, 8, 7)
+	_style_button(confirm_ok, C_PET_GREEN, C_PET_TEXT, Color(0.66, 0.95, 0.62), 11, 8, 7)
 	chb.add_child(confirm_ok)
 
 func _refresh_tab_styles() -> void:
 	for tab in tab_buttons.keys():
 		var b: Button = tab_buttons[tab]
 		var on: bool = tab == active_tab
-		_style_button(b, C_BLUE if on else C_NAVY_BTN, C_WHITE if on else C_MUTED, Color(0.88, 0.95, 1.0) if on else C_BTN_BORDER, 11, 4, 6)
+		_style_button(b, C_PET_BLUE if on else C_PET_CARD, C_PET_TEXT if on else C_PET_BLUE_SOFT, Color(0.86, 0.95, 1.0) if on else C_PET_BLUE_DARK, 11, 4, 6)
 
 func _style_menu_button() -> void:
 	if menu_button == null:
@@ -741,7 +1625,7 @@ func _style_menu_button() -> void:
 		_style_button(menu_button, C_ORANGE, C_ON_ACCENT, C_WHITE_WARM, 13, 12, 9)
 
 func _switch_tab(tab: String) -> void:
-	if not ["shop", "workbenches", "employees", "training", "tools", "contracts", "system"].has(tab):
+	if not ["shop", "workbenches", "employees", "training", "tools", "contracts", "placement", "system"].has(tab):
 		return
 	active_tab = tab
 	_clear_armed()
@@ -794,6 +1678,20 @@ func _first_button_in(node: Node) -> Button:
 func _build_row(row: Dictionary) -> void:
 	var kind := str(row.get("type", ""))
 	if kind == "section":
+		if active_tab == "employees":
+			var band := PanelContainer.new()
+			band.add_theme_stylebox_override("panel", _sb(C_PET_BLUE, Color(0.68, 0.86, 1.0), 2, 12, 8.0, false))
+			band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rows_box.add_child(band)
+			var bhb := HBoxContainer.new()
+			bhb.add_theme_constant_override("separation", 8)
+			bhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			band.add_child(bhb)
+			bhb.add_child(HudGlyph.new("tab_employees", C_PET_TEXT, 18.0))
+			var bl := _mk_label(str(row.get("title", "")), 13, C_PET_TEXT)
+			bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bhb.add_child(bl)
+			return
 		var sec := _mk_label(str(row.get("title", "")), 11, C_GOLD)
 		sec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rows_box.add_child(sec)
@@ -811,11 +1709,219 @@ func _build_row(row: Dictionary) -> void:
 		return
 	if kind != "row":
 		return
+	if _is_employee_card_key(str(row.get("key", ""))):
+		_build_employee_card(row)
+		return
 	var state := str(row.get("state", "action"))
 	if state == "locked":
 		_build_locked_row(row)
 	else:
 		_build_action_row(row)
+
+func _is_employee_card_key(key: String) -> bool:
+	if active_tab != "employees":
+		return false
+	if key == "tech_hire" or key == "cashier_hire":
+		return true
+	for prefix in ["tech_promo_", "tech_level_", "tech_fire_", "tech_max_", "cashier_promo_", "cashier_level_", "cashier_fire_", "cashier_max_"]:
+		if key.begins_with(prefix):
+			return true
+	return false
+
+func _employee_role_type(key: String) -> String:
+	return "cashier" if key.begins_with("cashier_") else "technician"
+
+func _employee_counts(role_type: String) -> Array:
+	if role_type == "cashier":
+		return [game.hired_cashier_count(), game.max_cashiers()]
+	return [game.hired_tech_count(), mini(game.max_technicians(), game.c.bench_slots.size())]
+
+func _employee_total_wage(role_type: String) -> float:
+	var total := 0.0
+	var list: Array = game.cashier_employees() if role_type == "cashier" else game.tech_employees()
+	for e in list:
+		total += float(e.daily_wage)
+	return total
+
+func _employee_wage_from_row(row: Dictionary) -> String:
+	if row.has("wage"):
+		return game.fmt_money(float(row.wage))
+	var sub := str(row.get("subtitle", ""))
+	var start := sub.find("Salaire ")
+	if start >= 0:
+		var rest := sub.substr(start + 7)
+		var end := rest.find("/min")
+		if end > 0:
+			return rest.substr(0, end)
+	return ""
+
+func _employee_button_fg(kind: String) -> Color:
+	match kind:
+		"armed":
+			return C_ON_ACCENT
+		"disabled":
+			return Color(0.93, 0.95, 1.0)
+		_:
+			return C_PET_TEXT
+
+func _style_employee_button(btn: Button, kind: String) -> void:
+	_style_pet_button(btn, kind, 8.0, 4.0)
+
+func _build_employee_card(row: Dictionary) -> void:
+	## Carte employé style Prison Empire Tycoon (écran 18) : portrait, titre doré, description,
+	## bouton vert chiffré, effectif et salaires négatifs en rouge avec triangle d'alerte.
+	var key := str(row.get("key", ""))
+	var state := str(row.get("state", "action"))
+	var title := str(row.get("title", ""))
+	var subtitle := str(row.get("subtitle", ""))
+	var price := str(row.get("price", ""))
+	var button_text := str(row.get("button", "OK"))
+	var can_act := bool(row.get("can_act", false)) and state != "locked"
+	var reason := str(row.get("reason", ""))
+	var active := bool(row.get("active", false))
+	var danger := bool(row.get("danger", false))
+	var no_autosave := bool(row.get("no_autosave", false))
+	var act: Callable = row.get("action", Callable())
+	var status := str(row.get("status", ""))
+	var role_type := str(row.get("emp_category", _employee_role_type(key)))
+	var counts := _employee_counts(role_type)
+	if row.has("hired") and row.has("cap"):
+		counts = [int(row.get("hired", counts[0])), int(row.get("cap", counts[1]))]
+	var hired := int(counts[0])
+	var cap := int(counts[1])
+	var wage_txt := _employee_wage_from_row(row)
+	var card := PanelContainer.new()
+	card.name = "Row_" + key
+	var armed_row := confirm_key == key
+	card.add_theme_stylebox_override("panel", _sb(C_PET_NAVY, C_PET_ORANGE if armed_row else C_PET_BLUE_DARK, 2, 14, 10.0, false))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	if state != "locked":
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if can_act else Control.CURSOR_ARROW
+		card.gui_input.connect(_on_row_body_input.bind(key, act, no_autosave, danger, title, price, button_text, can_act))
+	rows_box.add_child(card)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(hb)
+	var avatar := PanelContainer.new()
+	avatar.name = "Avatar"
+	# Portrait 3D réel de Prison Empire Tycoon : gardien pour technicien, agent en vert pour caissier.
+	var portrait_key := "prison_guard" if role_type == "technician" else "prison_janitor"
+	var portrait_tex: Texture2D = APK.sprite_texture(portrait_key)
+	avatar.custom_minimum_size = Vector2(64, 72) if portrait_tex != null else Vector2(56, 56)
+	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var avatar_bg := C_PET_PORTRAIT_TECH if role_type == "technician" else C_PET_PORTRAIT_CASHIER
+	avatar.add_theme_stylebox_override("panel", _sb(avatar_bg, C_PET_BLUE, 2, 12, 3.0, false))
+	hb.add_child(avatar)
+	if portrait_tex != null:
+		var portrait := TextureRect.new()
+		portrait.name = "Portrait"
+		portrait.texture = portrait_tex
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		avatar.add_child(portrait)
+	else:
+		var avatar_glyph := HudGlyph.new("people", C_PET_TEXT, 32.0)
+		avatar_glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		avatar.add_child(avatar_glyph)
+	var center := VBoxContainer.new()
+	center.add_theme_constant_override("separation", 2)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(center)
+	var title_lbl := _mk_label(title.to_upper(), 13, C_PET_GOLD, true)
+	title_lbl.name = "Title"
+	center.add_child(title_lbl)
+	center.add_child(_mk_label(subtitle, 11, C_PET_BLUE_SOFT, true))
+	if not can_act and reason != "":
+		var reason_row := HBoxContainer.new()
+		reason_row.add_theme_constant_override("separation", 5)
+		reason_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.add_child(reason_row)
+		reason_row.add_child(HudGlyph.new("warning", C_PET_RED_VIF, 13.0))
+		var rl := _mk_label(reason, 11, C_PET_RED_VIF, true)
+		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reason_row.add_child(rl)
+	var alert_row := HBoxContainer.new()
+	alert_row.name = "AlertRow"
+	alert_row.add_theme_constant_override("separation", 7)
+	alert_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(alert_row)
+	var alert_on := state == "locked" or hired < cap or not can_act
+	var alert_col := C_PET_RED_VIF if alert_on else C_PET_GREEN_LIGHT
+	alert_row.add_child(_pet_icon_rect("prison_people", "people", alert_col, 14.0, alert_col))
+	var eff_lbl := _mk_label("%d/%d" % [hired, cap], 12, alert_col)
+	eff_lbl.name = "EffectifLabel"
+	alert_row.add_child(eff_lbl)
+	var tri := HudGlyph.new("warning", C_PET_RED_VIF, 16.0)
+	tri.name = "AlertTriangle"
+	tri.visible = alert_on
+	alert_row.add_child(tri)
+	if wage_txt != "":
+		alert_row.add_child(_pet_icon_rect("prison_money", "coin", C_PET_RED_VIF, 14.0))
+		var wage_lbl := _mk_label("-%s/min" % wage_txt, 11, C_PET_RED_VIF)
+		wage_lbl.name = "WageLabel"
+		alert_row.add_child(wage_lbl)
+	var total := _employee_total_wage(role_type)
+	var total_lbl := _mk_label(("TOTAL : -%s/min" % game.fmt_money(total)) if total > 0.0 else "TOTAL : 0 €/min", 11, C_PET_RED_VIF)
+	total_lbl.name = "TotalLabel"
+	total_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	total_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	total_lbl.clip_text = true
+	alert_row.add_child(total_lbl)
+	# Gros bouton à droite : vert chiffré (action) ou rouge (licenciement).
+	var btn := Button.new()
+	btn.name = "EmployeeButton"
+	btn.custom_minimum_size = Vector2(132, 58)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.focus_mode = Control.FOCUS_ALL
+	var action_txt := button_text
+	var btn_kind := "green"
+	if state == "locked":
+		action_txt = status.to_upper() if status != "" else "BLOQUÉ"
+		btn_kind = "disabled"
+	elif danger:
+		btn_kind = "red"
+	elif active:
+		btn_kind = "active"
+	elif not can_act:
+		btn_kind = "disabled"
+	if armed_row:
+		action_txt = "CONFIRMER"
+		btn_kind = "armed"
+	btn.disabled = (state == "locked") or (not can_act)
+	btn.tooltip_text = reason if (not can_act and reason != "") else title
+	_style_employee_button(btn, btn_kind)
+	hb.add_child(btn)
+	var bvb := VBoxContainer.new()
+	bvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	bvb.add_theme_constant_override("separation", 2)
+	bvb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Le bas de la texture PET porte une lèvre plus sombre : on remonte le texte.
+	bvb.offset_bottom = -4.0
+	btn.add_child(bvb)
+	var action_lbl := _mk_label(action_txt, 12, _employee_button_fg(btn_kind))
+	action_lbl.name = "ActionLabel"
+	action_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bvb.add_child(action_lbl)
+	if price != "" and state != "locked":
+		var prow := HBoxContainer.new()
+		prow.alignment = BoxContainer.ALIGNMENT_CENTER
+		prow.add_theme_constant_override("separation", 4)
+		prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bvb.add_child(prow)
+		prow.add_child(_pet_icon_rect("prison_money", "coin", _employee_button_fg(btn_kind), 14.0))
+		var pl := _mk_label(price, 12, _employee_button_fg(btn_kind))
+		pl.name = "PriceLabel"
+		pl.clip_text = true
+		prow.add_child(pl)
+	if state != "locked":
+		btn.pressed.connect(_on_row_pressed.bind(key, act, no_autosave, danger, title, price, button_text))
 
 func _status_color(status: String) -> Color:
 	match status:
@@ -990,9 +2096,9 @@ func _refresh_confirm_panel() -> void:
 	confirm_price.text = _armed_price
 	confirm_price.visible = _armed_price != ""
 	if _armed_danger:
-		_style_button(confirm_ok, Color(0.82, 0.22, 0.22), C_WHITE, C_WHITE_WARM, 11, 8, 7)
+		_style_button(confirm_ok, C_PET_RED, C_PET_TEXT, Color(1.0, 0.45, 0.47), 11, 8, 7)
 	else:
-		_style_button(confirm_ok, C_ORANGE, C_ON_ACCENT, C_WHITE_WARM, 11, 8, 7)
+		_style_button(confirm_ok, C_PET_GREEN, C_PET_TEXT, Color(0.66, 0.95, 0.62), 11, 8, 7)
 
 func _cancel_armed() -> void:
 	if confirm_key == "":
@@ -1043,6 +2149,163 @@ func _confirm_armed() -> void:
 	_ui_dirty = false
 	_refresh_all()
 
+# ───────────────────────────── Barre de placement ─────────────────────────────
+
+func _build_placement_bar() -> void:
+	placement_bar = PanelContainer.new()
+	placement_bar.name = "PlacementBar"
+	placement_bar.add_theme_stylebox_override("panel", _sb(Color(0.06, 0.09, 0.16, 0.96), C_CYAN, 2, 14, 10.0, true))
+	placement_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(placement_bar)
+	_place(placement_bar, Control.PRESET_CENTER_BOTTOM, -348, -136, 348, -12)
+	placement_bar.visible = false
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 6)
+	placement_bar.add_child(outer)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.add_child(vb)
+	placement_title = _mk_label("Placer", 15, C_TEXT, true)
+	vb.add_child(placement_title)
+	placement_status = _mk_label("", 12, C_MUTED, true)
+	placement_status.custom_minimum_size = Vector2(0, 18)
+	placement_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	placement_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	placement_status.clip_text = true
+	placement_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	vb.add_child(placement_status)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	outer.add_child(buttons)
+	placement_rotate_btn = Button.new()
+	placement_rotate_btn.text = "PIVOTER (R)"
+	placement_rotate_btn.custom_minimum_size = Vector2(0, 40)
+	placement_rotate_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	placement_rotate_btn.focus_mode = Control.FOCUS_NONE
+	placement_rotate_btn.tooltip_text = "Faire pivoter le fantôme de 90° (touche R)"
+	_style_button(placement_rotate_btn, C_NAVY_BTN, C_TEXT, C_BORDER, 12, 10, 7)
+	placement_rotate_btn.pressed.connect(_on_placement_rotate_pressed)
+	buttons.add_child(placement_rotate_btn)
+	placement_confirm_btn = Button.new()
+	placement_confirm_btn.text = "PLACER"
+	placement_confirm_btn.custom_minimum_size = Vector2(0, 40)
+	placement_confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	placement_confirm_btn.focus_mode = Control.FOCUS_NONE
+	placement_confirm_btn.tooltip_text = "Confirmer le placement (Entrée ou clic gauche)"
+	_style_button(placement_confirm_btn, C_MINT, Color(0.04, 0.12, 0.08), C_MINT.lightened(0.2), 12, 10, 7)
+	placement_confirm_btn.pressed.connect(_on_placement_confirm_pressed)
+	buttons.add_child(placement_confirm_btn)
+	placement_cancel_btn = Button.new()
+	placement_cancel_btn.text = "ANNULER"
+	placement_cancel_btn.custom_minimum_size = Vector2(0, 40)
+	placement_cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	placement_cancel_btn.focus_mode = Control.FOCUS_NONE
+	placement_cancel_btn.tooltip_text = "Annuler le placement (Échap ou clic droit)"
+	_style_button(placement_cancel_btn, Color(0.12, 0.16, 0.24), C_MUTED, C_BORDER, 12, 10, 7)
+	placement_cancel_btn.pressed.connect(_on_placement_cancel_pressed)
+	buttons.add_child(placement_cancel_btn)
+
+func _on_placement_requested(_building_id: String) -> void:
+	_enter_placement_ui()
+
+func _on_placement_move_requested(_uid: String) -> void:
+	_enter_placement_ui()
+
+func _enter_placement_ui() -> void:
+	if menu_open:
+		_set_menu_open(false)
+	if room_panel != null and room_panel.visible:
+		_close_room_panel()
+	if is_inside_tree():
+		get_viewport().gui_release_focus()
+	_refresh_placement_bar()
+	_refresh_bottom_dock()
+
+func _on_placement_mode_changed(active: bool) -> void:
+	if placement_bar != null:
+		placement_bar.visible = active
+	if active:
+		if is_inside_tree():
+			get_viewport().gui_release_focus()
+		_refresh_placement_bar()
+	_refresh_bottom_dock()
+
+func _on_placement_preview_updated(_result: Dictionary) -> void:
+	if world != null and world.placement_manager != null and world.placement_manager.is_active():
+		if placement_bar != null:
+			placement_bar.visible = true
+		_refresh_placement_bar()
+		_refresh_bottom_dock()
+
+func _refresh_placement_bar() -> void:
+	if placement_bar == null or world == null or world.placement_manager == null:
+		return
+	var pm := world.placement_manager
+	var data := pm.get_active_data()
+	if data == null or not pm.is_active():
+		placement_bar.visible = false
+		_refresh_bottom_dock()
+		return
+	var moving: bool = pm.active_mode == "move"
+	placement_title.text = "%s : %s" % ["Déplacer" if moving else "Placer", data.display_name]
+	var valid := pm.is_preview_valid()
+	var res := pm.get_preview_result()
+	if valid:
+		var ok_txt := "Placement valide — cliquez sur la grille ou sur %s (Entrée)." % ("DÉPLACER" if moving else "PLACER")
+		placement_status.text = ok_txt
+		placement_status.tooltip_text = ok_txt
+		placement_status.add_theme_color_override("font_color", C_MINT)
+	else:
+		var reasons: Array = res.get("reasons", [])
+		var txt := "Refusé : " + (" · ".join(reasons) if not reasons.is_empty() else "placement invalide.")
+		placement_status.text = txt
+		placement_status.tooltip_text = txt
+		placement_status.add_theme_color_override("font_color", C_WARN)
+	placement_confirm_btn.disabled = not valid
+	placement_confirm_btn.text = "DÉPLACER" if moving else "PLACER"
+	placement_rotate_btn.text = "PIVOTER (R) · %d°" % pm.get_preview_rotation()
+
+func _on_placement_rotate_pressed() -> void:
+	if world != null and world.placement_manager != null:
+		world.placement_manager.rotate_preview()
+
+func _on_placement_confirm_pressed() -> void:
+	if world != null and world.placement_manager != null and world.placement_manager.is_active():
+		world.placement_manager.confirm_preview()
+
+func _on_placement_cancel_pressed() -> void:
+	if world != null and world.placement_manager != null:
+		world.placement_manager.cancel_active()
+
+func _on_placement_placed(record: Dictionary) -> void:
+	if game == null:
+		return
+	game.save_game()
+	var data := BuildingCatalog.by_id(str(record.get("building_id", "")))
+	var nm := data.display_name if data != null else str(record.get("building_id", "Élément"))
+	game._toast("%s installé (%d, %d)." % [nm, int(record.get("cell_x", 0)), int(record.get("cell_z", 0))], "success")
+	_clear_armed()
+	_refresh_all()
+
+func _on_placement_moved(record: Dictionary) -> void:
+	if game == null:
+		return
+	game.save_game()
+	var data := BuildingCatalog.by_id(str(record.get("building_id", "")))
+	var nm := data.display_name if data != null else str(record.get("building_id", "Élément"))
+	game._toast("%s déplacé (%d, %d)." % [nm, int(record.get("cell_x", 0)), int(record.get("cell_z", 0))], "success")
+	_clear_armed()
+	_refresh_all()
+
+func _on_placement_removed(record: Dictionary) -> void:
+	if game == null:
+		return
+	game.save_game()
+	game._toast("Élément retiré : +%s remboursés." % game.fmt_money(float(record.get("refund", 0.0))), "info")
+	_clear_armed()
+	_refresh_all()
+
 # ───────────────────────────── Toasts ─────────────────────────────
 
 func _build_toasts() -> void:
@@ -1053,10 +2316,10 @@ func _build_toasts() -> void:
 	toast_box.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(toast_box)
 	toast_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	toast_box.offset_left = 14.0
-	toast_box.offset_right = 354.0
-	toast_box.offset_top = -330.0
-	toast_box.offset_bottom = -16.0
+	toast_box.offset_left = 12.0
+	toast_box.offset_right = 352.0
+	toast_box.offset_top = -420.0
+	toast_box.offset_bottom = -146.0
 
 func _toast_color(kind: String) -> Color:
 	match kind:
@@ -1118,7 +2381,7 @@ func _build_daily_popup() -> void:
 	daily_popup.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(780, 0)
+	panel.custom_minimum_size = Vector2(680, 0)
 	panel.add_theme_stylebox_override("panel", _sb(Color(0.065, 0.11, 0.195, 0.99), C_GOLD.darkened(0.12), 3, 22, 18.0, true))
 	center.add_child(panel)
 	var vb := VBoxContainer.new()
@@ -1142,9 +2405,10 @@ func _build_daily_popup() -> void:
 	_style_button(close_b, C_GHOST, C_MUTED, C_BORDER, 13, 8, 2)
 	head.add_child(close_b)
 	vb.add_child(_hsep())
-	daily_tiles_box = HBoxContainer.new()
-	daily_tiles_box.add_theme_constant_override("separation", 8)
-	daily_tiles_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	daily_tiles_box = GridContainer.new()
+	daily_tiles_box.columns = 4
+	daily_tiles_box.add_theme_constant_override("h_separation", 8)
+	daily_tiles_box.add_theme_constant_override("v_separation", 8)
 	daily_tiles_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(daily_tiles_box)
 	vb.add_child(_hsep())
@@ -1302,8 +2566,11 @@ func _open_daily_popup() -> void:
 		_set_menu_open(false)
 	if room_panel != null and room_panel.visible:
 		_close_room_panel()
+	_hide_level_tip()
+	hide_tutorial_pointer()
 	_refresh_daily_popup()
 	daily_popup.visible = true
+	_refresh_bottom_dock()
 	_sync_modal_focus()
 	if world != null:
 		world.input_locked = blocks_world_input()
@@ -1313,6 +2580,7 @@ func _open_daily_popup() -> void:
 func _close_daily_popup() -> void:
 	if daily_popup != null:
 		daily_popup.visible = false
+	_refresh_bottom_dock()
 	_sync_modal_focus()
 	if world != null:
 		world.input_locked = blocks_world_input()
@@ -1434,8 +2702,11 @@ func _open_offline_popup() -> void:
 		_close_daily_popup()
 	if room_panel != null and room_panel.visible:
 		_close_room_panel()
+	_hide_level_tip()
+	hide_tutorial_pointer()
 	_refresh_offline_popup()
 	offline_popup.visible = true
+	_refresh_bottom_dock()
 	_sync_modal_focus()
 	if world != null:
 		world.input_locked = blocks_world_input()
@@ -1445,6 +2716,7 @@ func _open_offline_popup() -> void:
 func _close_offline_popup() -> void:
 	if offline_popup != null:
 		offline_popup.visible = false
+	_refresh_bottom_dock()
 	_sync_modal_focus()
 	if world != null:
 		world.input_locked = blocks_world_input()
@@ -1528,12 +2800,19 @@ func _set_menu_open(open: bool) -> void:
 		return
 	menu_open = open
 	if open:
+		_hide_level_tip()
+		hide_tutorial_pointer()
+		if help_popup != null:
+			help_popup.visible = false
 		_close_daily_popup()
 	menu_panel.visible = open
 	if not open:
 		_menu_dirty = false
 	if open:
 		_close_room_panel()
+	if left_col != null:
+		# Le menu plein panneau masque les widgets de gauche, comme sur les APK.
+		left_col.visible = not open
 	_clear_armed()
 	if world != null:
 		world.input_locked = blocks_world_input()
@@ -1546,6 +2825,7 @@ func _set_menu_open(open: bool) -> void:
 		if tab_buttons.has(active_tab):
 			var active_btn: Button = tab_buttons[active_tab]
 			active_btn.grab_focus()
+	_refresh_bottom_dock()
 
 func _close_room_panel() -> void:
 	var was_open: bool = current_room_id != "" or (room_panel != null and room_panel.visible)
@@ -1556,12 +2836,18 @@ func _close_room_panel() -> void:
 	current_room_id = ""
 	_room_panel_sig = ""
 	_room_armed = ""
+	_room_selected_item = ""
+	room_tabs.clear()
+	room_buy_button = null
 	if was_open and world != null:
 		# Fin de l'inspection : on revient à la vue d'ensemble de l'atelier.
 		world.set_panel_inset(0.0)
 		world.reset_camera()
+	_refresh_bottom_dock()
 
 func _on_home_pressed() -> void:
+	if help_popup != null:
+		help_popup.visible = false
 	_close_room_panel()
 	if menu_open:
 		_set_menu_open(false)
@@ -1571,10 +2857,15 @@ func _on_home_pressed() -> void:
 func open_room(room_id: String) -> void:
 	if game == null or game.room_def(room_id).is_empty():
 		return
+	_hide_level_tip()
+	hide_tutorial_pointer()
+	if help_popup != null:
+		help_popup.visible = false
 	if menu_open:
 		_set_menu_open(false)
 	current_room_id = room_id
 	_room_armed = ""
+	_room_selected_item = ""
 	_refresh_room_panel()
 	if room_panel != null:
 		room_panel.visible = true
@@ -1582,8 +2873,9 @@ func open_room(room_id: String) -> void:
 	if left_col != null:
 		left_col.visible = false
 	if world != null:
-		world.set_panel_inset(190.0)
+		world.set_panel_inset(0.0 if world._is_portrait_layout() else 190.0)
 		world.focus_room(room_id)
+	_refresh_bottom_dock()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -1594,6 +2886,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif daily_popup != null and daily_popup.visible:
 				_close_daily_popup()
+				get_viewport().set_input_as_handled()
+			elif help_popup != null and help_popup.visible:
+				help_popup.visible = false
 				get_viewport().set_input_as_handled()
 			elif menu_open:
 				if confirm_key != "":
@@ -1610,11 +2905,19 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if game == null:
 		return
+	if _objective_done_timer > 0.0:
+		_objective_done_timer = maxf(0.0, _objective_done_timer - delta)
+		if _objective_done_timer <= 0.0:
+			_refresh_objective()
+	if _tutorial_active:
+		_place_tutorial()
 	_objective_accum += delta
 	if _objective_accum >= 0.2:
 		_objective_accum = 0.0
 		_refresh_objective()
 		_refresh_boost_button()
+		_refresh_dock_states()
+		_refresh_bottom_dock()
 	_menu_refresh_cooldown = maxf(0.0, _menu_refresh_cooldown - delta)
 	if menu_open and _menu_dirty and _menu_refresh_cooldown <= 0.0:
 		# Ne pas reconstruire les lignes pendant un clic maintenu : le bouton serait détruit
@@ -1650,18 +2953,30 @@ func _on_game_reset() -> void:
 	_boost_style_key = ""
 	_daily_style_key = ""
 	_close_room_panel()
+	_last_objective_cycle = -1
+	_objective_done_timer = 0.0
+	_express_style_key = -1
+	_workshop_style_key = -1
 	if menu_open or (menu_panel != null and menu_panel.visible):
 		_set_menu_open(false)
 	if world != null:
+		if world.placement_manager != null and world.placement_manager.is_active():
+			world.placement_manager.cancel_active()
 		world.reset_camera()
+	if placement_bar != null:
+		placement_bar.visible = false
 	_refresh_tab_styles()
 	_refresh_all()
+	_refresh_bottom_dock()
+	_start_boutique_tutorial.call_deferred()
 
 func _refresh_all(include_menu_rows: bool = true) -> void:
 	if game == null or root == null:
 		return
 	_refresh_top_bar()
 	_refresh_objective()
+	_refresh_dock_states()
+	_refresh_bottom_dock()
 	if room_panel != null and room_panel.visible and _room_panel_signature() != _room_panel_sig:
 		_room_armed = ""
 		_refresh_room_panel()
@@ -1681,8 +2996,18 @@ func _refresh_top_bar() -> void:
 	money_label.text = game.fmt_money(game.money)
 	rep_label.text = game.fmt_rep(game.reputation)
 	level_label.text = str(game.level)
-	xp_bar.value = float(game.xp % 100)
-	xp_bar.tooltip_text = "%d XP au total — %d / 100 vers le niveau suivant" % [game.xp, game.xp % 100]
+	xp_bar.value = float(game.xp_progress_in_level())
+	var level_bonus_pct := int(round(game.player_level_speed_bonus() * 100.0))
+	if game.player_level_is_maxed():
+		level_caption.text = "NIVEAU MAX · +%d %% VITESSE" % level_bonus_pct
+		level_label.tooltip_text = "Niveau maximum %d — bonus permanent +%d %% vitesse de réparation" % [game.level, level_bonus_pct]
+		xp_bar.tooltip_text = "Niveau max (%d) — bonus permanent +%d %% vitesse de réparation (%d XP au total)" % [game.level, level_bonus_pct, game.xp]
+	else:
+		level_caption.text = "NIVEAU · +%d %% VITESSE" % level_bonus_pct
+		level_label.tooltip_text = "Niveau %d — bonus permanent +%d %% vitesse de réparation" % [game.level, level_bonus_pct]
+		xp_bar.tooltip_text = "Niveau %d : +%d %% vitesse de réparation — %d / %d XP (%d XP avant le niveau %d)" % [game.level, level_bonus_pct, game.xp_progress_in_level(), TycoonGame.XP_PER_LEVEL, game.xp_remaining_in_level(), game.level + 1]
+	if level_tip != null and level_tip.visible and _level_tip_zone != "":
+		_show_level_tip(_level_tip_zone)
 	clients_label.text = str(game.customers.size())
 	var customer_count := game.customers.size()
 	clients_label.tooltip_text = "%d %s dans l'atelier · %d en file d'attente" % [customer_count, "client" if customer_count == 1 else "clients", game.queue_occupancy()]
@@ -1707,16 +3032,40 @@ func _fmt_time(seconds: float) -> String:
 func _refresh_objective() -> void:
 	if game == null or obj_progress == null:
 		return
+	var cycle := int(game.ops.get("objective_cycle", 0))
+	if _last_objective_cycle < 0:
+		_last_objective_cycle = cycle
+	elif cycle > _last_objective_cycle:
+		_last_objective_cycle = cycle
+		_objective_done_timer = 2.6
+	elif cycle < _last_objective_cycle:
+		_last_objective_cycle = cycle
+		_objective_done_timer = 0.0
+	var done := _objective_done_timer > 0.0
 	var target := maxi(1, int(game.ops.get("objective_target", 5)))
 	var prog := clampi(int(game.ops.get("objective_progress", 0)), 0, target)
 	obj_progress.max_value = float(target)
-	obj_progress.value = float(prog)
-	obj_title_value.text = "Réparer des appareils — %d / %d" % [prog, target]
-	var time_left: float = game.objective_time_left()
-	obj_timer.text = _fmt_time(time_left)
-	obj_timer.add_theme_color_override("font_color", C_DANGER if time_left <= 30.0 else C_MUTED)
-	if obj_reward != null:
-		obj_reward.text = "Récompense : +%s · +%d rép." % [game.fmt_money(TycoonGame.OBJECTIVE_REWARD_MONEY), int(TycoonGame.OBJECTIVE_REWARD_REP)]
+	obj_progress.value = float(target if done else prog)
+	obj_count.text = "%d / %d" % [target if done else prog, target]
+	var reward_txt := "+%s · +%d rép." % [game.fmt_money(TycoonGame.OBJECTIVE_REWARD_MONEY), int(TycoonGame.OBJECTIVE_REWARD_REP)]
+	if done:
+		obj_kicker.text = "MISSION ACCOMPLIE"
+		obj_title_value.text = "Objectif atteint !"
+		obj_timer.text = "OK"
+		obj_timer.add_theme_color_override("font_color", C_PET_TEXT)
+		obj_reward.text = "Récompense créditée : %s" % reward_txt
+		obj_count.add_theme_color_override("font_color", C_PET_TEXT)
+	else:
+		obj_kicker.text = "OBJECTIF DU MOMENT"
+		obj_title_value.text = "Réparer des appareils"
+		var time_left: float = game.objective_time_left()
+		obj_timer.text = _fmt_time(time_left)
+		obj_timer.add_theme_color_override("font_color", C_PET_RED_VIF if time_left <= 30.0 else C_PET_BLUE_SOFT)
+		obj_reward.text = "Récompense : %s" % reward_txt
+		obj_count.add_theme_color_override("font_color", C_PET_GOLD)
+	if obj_ready_badge != null:
+		obj_ready_badge.visible = done
+	_apply_objective_done_style(done)
 	obj_sat.text = "%d %%" % int(round(float(game.ops.get("satisfaction", 0.0)) * 100.0))
 	obj_quality.text = "%d %%" % int(round(float(game.ops.get("quality_score", 0.0)) * 100.0))
 	if int(game.ops.get("reviews_received", 0)) > 0:
@@ -1735,6 +3084,128 @@ func _refresh_objective() -> void:
 		obj_review.text = "Dernier avis : %s — « %s »" % [last_r, last_t]
 	else:
 		obj_review.visible = false
+	_refresh_extra_missions()
+
+func _apply_objective_done_style(done: bool) -> void:
+	## État vert « Récupérer » de la carte mission (référence PET 12), sans reconstruire la carte.
+	if objective_card == null:
+		return
+	if _objective_style_done == done and objective_card.has_theme_stylebox_override("panel"):
+		return
+	_objective_style_done = done
+	objective_card.add_theme_stylebox_override("panel", _mission_sb(done))
+	if obj_icon_tile != null:
+		var tile_bg := Color(0.06, 0.38, 0.14) if done else C_PET_BLUE_DARK
+		var tile_border := Color(0.70, 0.97, 0.64) if done else Color(0.56, 0.76, 1.0, 0.85)
+		obj_icon_tile.add_theme_stylebox_override("panel", _sb(tile_bg, tile_border, 2, 10, 6.0, false))
+	if obj_icon != null:
+		obj_icon.kind = "check" if done else "tab_contracts"
+		obj_icon.color = C_PET_TEXT if done else C_PET_GOLD
+		obj_icon.queue_redraw()
+	if obj_progress != null:
+		if done:
+			obj_progress.add_theme_stylebox_override("fill", _sb(C_PET_TEXT, Color.WHITE, 1, 4, 0.0, false))
+		else:
+			obj_progress.add_theme_stylebox_override("fill", _sb(C_PET_GREEN_LIGHT, Color(0.56, 0.86, 0.42), 1, 4, 0.0, false))
+
+func _refresh_extra_missions() -> void:
+	if game == null or express_card == null or workshop_card == null:
+		return
+	_refresh_express_mission()
+	_refresh_workshop_mission()
+
+func _refresh_express_mission() -> void:
+	var slot: Dictionary = {}
+	for i in mini(game.express_slots.size(), TycoonGame.EXPRESS_SLOT_COUNT):
+		if game._express_slot_unlocked(i) and bool(game.express_slots[i].get("active", false)):
+			slot = game.express_slots[i]
+			break
+	if not slot.is_empty():
+		var req := maxi(1, int(slot.get("required", 1)))
+		var prog := clampi(int(slot.get("progress", 0)), 0, req)
+		express_title.text = "Commande express"
+		express_desc.text = "Réparer %d appareils avant expiration" % req
+		express_count.text = "%d / %d" % [prog, req]
+		express_bar.max_value = float(req)
+		express_bar.value = float(prog)
+		var rem := float(slot.get("remaining", 0.0))
+		express_timer.text = _fmt_time(rem)
+		express_timer.add_theme_color_override("font_color", C_PET_RED_VIF if rem <= 10.0 else C_PET_BLUE_SOFT)
+		express_reward.text = "Récompense : %s · +%s rép." % [game.fmt_money(float(slot.get("reward", 0.0))), game.fmt_num(float(slot.get("rep", 0.0)), 1)]
+		if _express_style_key != 1:
+			_express_style_key = 1
+			express_card.add_theme_stylebox_override("panel", _mission_sb(false))
+		return
+	var cd := 0.0
+	if not game.express_slots.is_empty() and bool(game._express_slot_unlocked(0)):
+		cd = float(game.express_slots[0].get("cooldown", 0.0))
+	express_title.text = "Commande express"
+	express_desc.text = "Prochaine commande en préparation"
+	express_count.text = "—"
+	express_bar.max_value = 1.0
+	express_bar.value = 0.0
+	express_timer.text = _fmt_time(cd)
+	express_timer.add_theme_color_override("font_color", C_PET_BLUE_SOFT)
+	express_reward.text = "Récompense : argent et réputation"
+	if _express_style_key != 0:
+		_express_style_key = 0
+		express_card.add_theme_stylebox_override("panel", _mission_sb(false, true))
+
+func _refresh_workshop_mission() -> void:
+	var active_cid := ""
+	var active_data: Dictionary = {}
+	for cid in game.contracts_active.keys():
+		active_cid = str(cid)
+		active_data = game.contracts_active[cid]
+		break
+	if active_cid != "":
+		var def := game.contract_by_id(active_cid)
+		if not def.is_empty():
+			var req := maxi(1, int(def.get("required", 1)))
+			var prog := clampi(int(active_data.get("progress", 0)), 0, req)
+			workshop_icon.kind = "tab_contracts"
+			workshop_icon.queue_redraw()
+			workshop_title.text = str(def.get("title", "Contrat en cours"))
+			workshop_desc.text = str(def.get("description", ""))
+			workshop_count.text = "%d / %d" % [prog, req]
+			workshop_timer.text = _fmt_time(float(active_data.get("remaining", 0.0)))
+			workshop_timer.add_theme_color_override("font_color", C_PET_BLUE_SOFT)
+			workshop_bar.max_value = float(req)
+			workshop_bar.value = float(prog)
+			workshop_reward.text = "Récompense : %s · +%d rép." % [game.fmt_money(float(def.get("money", 0.0))), int(def.get("rep", 0))]
+			if _workshop_style_key != 1:
+				_workshop_style_key = 1
+				workshop_card.add_theme_stylebox_override("panel", _mission_sb(false))
+			return
+	var nxt := game.next_shop()
+	workshop_icon.kind = "tab_shop"
+	workshop_icon.queue_redraw()
+	if nxt.is_empty():
+		workshop_title.text = "Objectif boutique"
+		workshop_desc.text = "Votre atelier est au sommet de son développement."
+		workshop_count.text = "MAX"
+		workshop_timer.text = ""
+		workshop_bar.max_value = 1.0
+		workshop_bar.value = 1.0
+		workshop_reward.text = "Tous les locaux sont ouverts"
+		if _workshop_style_key != 0:
+			_workshop_style_key = 0
+			workshop_card.add_theme_stylebox_override("panel", _mission_sb(false, true))
+		return
+	var cost := maxf(1.0, float(nxt.get("cost", 0.0)))
+	var rep_req := float(nxt.get("rep", 0.0))
+	var funded := clampf(game.money, 0.0, cost)
+	workshop_title.text = "Objectif boutique : %s" % str(nxt.get("name", "Local suivant"))
+	workshop_desc.text = "Financer le prochain local"
+	workshop_count.text = "%d / %d" % [int(funded), int(cost)]
+	workshop_timer.text = "%d %%" % int(round(funded / cost * 100.0))
+	workshop_timer.add_theme_color_override("font_color", C_PET_BLUE_SOFT)
+	workshop_bar.max_value = cost
+	workshop_bar.value = funded
+	workshop_reward.text = "Coût : %s · Rép. %d/%d" % [game.fmt_money(cost), int(game.reputation), int(rep_req)]
+	if _workshop_style_key != 1:
+		_workshop_style_key = 1
+		workshop_card.add_theme_stylebox_override("panel", _mission_sb(false))
 
 func _set_speed(mult: float) -> void:
 	if game == null:
@@ -1761,7 +3232,7 @@ func _room_panel_signature() -> String:
 	var can_buy := not nxt.is_empty() and game.money >= float(nxt.get("cost", 0.0))
 	return "%s|unlocked|%d|%s|%s" % [current_room_id, owned, str(nxt.get("id", "")), str(can_buy)]
 
-func _refresh_room_panel() -> void:
+func _refresh_room_panel(keep_scroll: bool = false) -> void:
 	if game == null or room_body == null:
 		return
 	var room := game.room_def(current_room_id)
@@ -1769,117 +3240,378 @@ func _refresh_room_panel() -> void:
 		_close_room_panel()
 		return
 	var rid := current_room_id
+	var sv := room_scroll.scroll_vertical if (keep_scroll and room_scroll != null) else 0
 	_room_panel_sig = _room_panel_signature()
 	var unlocked: bool = game.unlocked_rooms.has(rid)
+	if room_icon != null:
+		room_icon.kind = APK.room_icon_key(rid)
+		room_icon.queue_redraw()
 	room_title.text = str(room.get("name", "Pièce"))
 	room_subtitle.text = "%s  ·  %s" % [str(room.get("theme", "")), "Déverrouillée" if unlocked else "Verrouillée"]
-	room_subtitle.add_theme_color_override("font_color", C_MINT if unlocked else C_MUTED)
+	room_subtitle.add_theme_color_override("font_color", Color(0.93, 0.98, 1.0, 0.96))
+	if room_status_chip != null:
+		if unlocked:
+			room_status_label.text = "OUVERTE"
+			room_status_chip.add_theme_stylebox_override("panel", _pet_pill(C_PET_GREEN, C_PET_GREEN_LIGHT))
+		else:
+			room_status_label.text = "VERROUILLÉE"
+			room_status_chip.add_theme_stylebox_override("panel", _pet_pill(C_PET_RED, Color(1.0, 0.45, 0.47)))
+	if room_count_chip != null and room_cost_chip != null:
+		room_count_chip.visible = unlocked
+		room_cost_chip.visible = not unlocked
+		if unlocked:
+			var max_items := game.get_room_max_progress(rid)
+			room_count_label.text = ("%d / %d" % [game.get_room_progress(rid), max_items]) if max_items > 0 else "—"
+			room_count_glyph.kind = "check"
+			room_count_glyph.color = C_PET_GOLD
+			room_count_glyph.queue_redraw()
+		else:
+			room_cost_label.text = game.fmt_money(float(room.get("cost", 0.0)))
 	_clear_children(room_body)
-	room_body.add_child(_mk_label(str(room.get("description", "")), 13, C_MUTED, true))
-	room_body.add_child(_hsep())
+	room_body.add_child(_mk_label(str(room.get("description", "")), 12, C_PET_BLUE_SOFT, true))
 	if not unlocked:
 		_build_locked_room_content(room)
 	else:
 		_build_unlocked_room_content(room)
 	if room_scroll != null:
-		room_scroll.set_deferred("scroll_vertical", 0)
+		room_scroll.set_deferred("scroll_vertical", sv if keep_scroll else 0)
+	_room_fit_token += 1
+	_fit_room_panel_to_content.call_deferred(_room_fit_token)
+
+func _fit_room_panel_to_content(token: int) -> void:
+	## Ajuste la hauteur de la feuille basse au contenu (onglets + fiche), sans grand vide bleu.
+	## Attend deux images : la largeur réelle de la grille et des textes doit être calculée.
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if token != _room_fit_token or room_panel == null or not room_panel.visible or room_header == null or room_body == null:
+		return
+	var body_h := maxf(room_body.size.y, room_body.get_combined_minimum_size().y)
+	var head_h := maxf(room_header.size.y, room_header.get_combined_minimum_size().y)
+	var panel_h := clampf(body_h + head_h + 44.0, 260.0, 1080.0)
+	room_panel.offset_left = 12.0
+	room_panel.offset_right = -12.0
+	room_panel.offset_bottom = -12.0
+	room_panel.offset_top = -panel_h
 
 func _build_locked_room_content(room: Dictionary) -> void:
 	var rid := current_room_id
 	var issues := game.room_unlock_issues(rid)
 	var cond_card := PanelContainer.new()
-	cond_card.add_theme_stylebox_override("panel", _sb(Color(0.075, 0.062, 0.055, 0.88), Color(0.34, 0.25, 0.14), 1, 10, 10.0, false))
+	cond_card.name = "RoomConditionsCard"
+	cond_card.add_theme_stylebox_override("panel", _sb(C_PET_CARD, C_PET_BLUE_DARK, 2, 14, 10.0, false))
 	room_body.add_child(cond_card)
 	var cvb := VBoxContainer.new()
-	cvb.add_theme_constant_override("separation", 4)
+	cvb.add_theme_constant_override("separation", 5)
 	cond_card.add_child(cvb)
-	cvb.add_child(_mk_label("CONDITIONS DE DÉBLOCAGE", 11, C_GOLD))
+	var chead := HBoxContainer.new()
+	chead.add_theme_constant_override("separation", 7)
+	cvb.add_child(chead)
+	chead.add_child(HudGlyph.new("warning" if not issues.is_empty() else "check", C_PET_GOLD, 17.0))
+	chead.add_child(_mk_label("CONDITIONS DE DÉBLOCAGE", 12, C_PET_GOLD))
 	if issues.is_empty():
-		cvb.add_child(_mk_label("Toutes les conditions sont remplies.", 12, C_MINT, true))
+		cvb.add_child(_mk_label("Toutes les conditions sont remplies.", 12, C_PET_GREEN_LIGHT, true))
 	else:
 		for issue in issues:
-			cvb.add_child(_mk_label("• " + str(issue), 12, C_TEXT.darkened(0.06), true))
+			cvb.add_child(_mk_label("• " + str(issue), 12, C_PET_TEXT, true))
 	var req_box := VBoxContainer.new()
-	req_box.add_theme_constant_override("separation", 2)
+	req_box.add_theme_constant_override("separation", 3)
 	room_body.add_child(req_box)
-	req_box.add_child(_mk_label("Coût : %s   ·   Réputation requise : %d" % [game.fmt_money(float(room.get("cost", 0.0))), int(room.get("rep", 0.0))], 13, C_GOLD, true))
+	req_box.add_child(_mk_label("Coût : %s   ·   Réputation requise : %d" % [game.fmt_money(float(room.get("cost", 0.0))), int(room.get("rep", 0.0))], 12, C_PET_GOLD, true))
 	if int(room.get("shop_level", 0)) > 0:
-		req_box.add_child(_mk_label("Boutique requise : %s" % game.c.shop_levels[int(room.shop_level)].name, 12, C_MUTED, true))
+		req_box.add_child(_mk_label("Boutique requise : %s" % game.c.shop_levels[int(room.shop_level)].name, 12, C_PET_BLUE_SOFT, true))
 	var req_room := str(room.get("required_room", ""))
 	if req_room != "":
-		req_box.add_child(_mk_label("Pièce préalable : %s (niveau %d)" % [game.room_name(req_room), int(room.get("required_level", 0))], 12, C_MUTED, true))
+		req_box.add_child(_mk_label("Pièce préalable : %s (niveau %d)" % [game.room_name(req_room), int(room.get("required_level", 0))], 12, C_PET_BLUE_SOFT, true))
 	for tid in room.get("required_trainings", []):
-		req_box.add_child(_mk_label("Formation requise : %s" % game._name_for_id(str(tid)), 12, C_MUTED, true))
+		req_box.add_child(_mk_label("Formation requise : %s" % game._name_for_id(str(tid)), 12, C_PET_BLUE_SOFT, true))
 	var can_unlock := game.can_unlock_room(rid)
-	var btn := Button.new()
-	btn.text = ("DÉBLOQUER — %s" % game.fmt_money(float(room.get("cost", 0.0)))) if float(room.get("cost", 0.0)) > 0.0 else "DÉBLOQUER LA PIÈCE"
-	btn.custom_minimum_size = Vector2(0, 40)
-	btn.disabled = not can_unlock
-	btn.tooltip_text = str(issues[0]) if not issues.is_empty() else "Débloquer cette pièce"
 	var unlock_armed := _room_armed == ("unlock:" + rid)
+	var cost := float(room.get("cost", 0.0))
+	var action_txt := "CONFIRMER" if unlock_armed else "DÉBLOQUER"
+	var price_txt := game.fmt_money(cost) if cost > 0.0 else ""
+	var btn_kind := "normal"
 	if unlock_armed:
-		btn.text = "CONFIRMER — %s" % game.fmt_money(float(room.get("cost", 0.0))) if float(room.get("cost", 0.0)) > 0.0 else "CONFIRMER"
-	_style_button(btn, C_ORANGE, C_ON_ACCENT, C_WHITE_WARM, 13, 10, 9)
-	btn.pressed.connect(_on_unlock_pressed.bind(rid))
-	room_body.add_child(btn)
+		btn_kind = "armed"
+	elif not can_unlock:
+		btn_kind = "disabled"
+	var unlock_btn := _big_pet_button("RoomUnlockButton", action_txt, price_txt, btn_kind, Vector2(0, 58))
+	unlock_btn.disabled = not can_unlock
+	unlock_btn.tooltip_text = str(issues[0]) if not issues.is_empty() else "Débloquer cette pièce"
+	unlock_btn.pressed.connect(_on_unlock_pressed.bind(rid))
+	room_body.add_child(unlock_btn)
 	if unlock_armed:
-		room_body.add_child(_mk_label("Cliquez à nouveau pour confirmer.", 11, C_GOLD, true))
+		room_body.add_child(_mk_label("Cliquez à nouveau pour confirmer.", 11, C_PET_GOLD, true))
+
+func _big_pet_button(node_name: String, action_text: String, price_text: String, kind: String = "normal", min_size: Vector2 = Vector2(132, 62)) -> Button:
+	## Gros bouton vert chiffré style PET (INSTALLER / DÉBLOQUER / RECRUTER), or quand armé.
+	var btn := Button.new()
+	btn.name = node_name
+	btn.custom_minimum_size = min_size
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if min_size.x <= 0.0 else Control.SIZE_SHRINK_END
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.focus_mode = Control.FOCUS_NONE
+	var fg := C_PET_TEXT
+	match kind:
+		"armed":
+			fg = C_ON_ACCENT
+		"disabled":
+			fg = Color(0.93, 0.95, 1.0)
+		"owned":
+			fg = Color(0.88, 0.98, 0.90)
+	_style_pet_button(btn, kind, 10.0, 6.0)
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 1)
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.offset_bottom = -5.0
+	btn.add_child(vb)
+	var action_lbl := _mk_label(action_text, 14, fg)
+	action_lbl.name = "ActionLabel"
+	action_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(action_lbl)
+	if price_text != "":
+		var prow := HBoxContainer.new()
+		prow.alignment = BoxContainer.ALIGNMENT_CENTER
+		prow.add_theme_constant_override("separation", 5)
+		prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(prow)
+		if kind == "owned":
+			prow.add_child(HudGlyph.new("check", fg, 15.0))
+		else:
+			prow.add_child(_pet_icon_rect("prison_money", "coin", C_PET_GOLD if kind != "disabled" else fg, 15.0))
+		var price_lbl := _mk_label(price_text, 13, fg)
+		price_lbl.name = "PriceLabel"
+		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		prow.add_child(price_lbl)
+	return btn
+
+func _room_item_def(defs: Array, item_id: String) -> Dictionary:
+	for d in defs:
+		if str(d.get("id", "")) == item_id:
+			return d
+	return {}
+
+func _room_item_glyph(kind: String) -> String:
+	match kind:
+		"bench":
+			return "tab_workbenches"
+		"chair":
+			return "chair"
+		"cabinet":
+			return "cabinet"
+		"monitor":
+			return "monitor"
+		"machine":
+			return "machine"
+		"shelf":
+			return "shelf"
+		"plant":
+			return "plant"
+		"table":
+			return "table"
+		"box":
+			return "box"
+		"counter":
+			return "counter"
+		"light":
+			return "light"
+	return "tab_tools"
+
+func _style_room_tab(btn: Button, selected: bool, owned: bool) -> void:
+	# Références PET 07/08/09 : onglet sélectionné cyan pâle, installé bleu vif, verrouillé bleu nuit.
+	var bg := C_PET_TAB_SELECTED if selected else (C_PET_TAB_OWNED if owned else C_PET_TAB_LOCKED)
+	var border := Color(0.95, 0.99, 1.0) if selected else (Color(0.62, 0.81, 1.0) if owned else Color(0.16, 0.27, 0.44))
+	var bw := 3 if selected else 2
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var col := bg
+		if state == "hover":
+			col = bg.lightened(0.08)
+		elif state == "pressed":
+			col = bg.darkened(0.10)
+		var sb := _btn_sb(col, border, true, 4.0, 4.0, 12)
+		sb.set_border_width_all(bw)
+		btn.add_theme_stylebox_override(state, sb)
+
+func _on_room_tab_selected(item_id: String) -> void:
+	if game == null or current_room_id == "":
+		return
+	_room_armed = ""
+	_room_selected_item = item_id
+	_refresh_room_panel(true)
 
 func _build_unlocked_room_content(room: Dictionary) -> void:
+	## Panneau bleu à onglets et fiche style « CELLULE 101 » (références PET 07/08/09/15).
 	var rid := current_room_id
 	var defs := game.room_build_items(rid)
 	var owned: Dictionary = game.room_items.get(rid, {})
 	var next_item := game.next_room_item(rid)
 	var max_items := game.get_room_max_progress(rid)
-	if max_items > 0:
-		room_body.add_child(_mk_label("AMÉNAGEMENT — %d / %d installations" % [game.get_room_progress(rid), max_items], 11, C_GOLD))
+	room_tabs.clear()
+	room_buy_button = null
 	if defs.is_empty():
-		room_body.add_child(_mk_label("Cette pièce ne propose pas d'aménagement.", 12, C_MUTED, true))
+		var empty_card := PanelContainer.new()
+		empty_card.add_theme_stylebox_override("panel", _sb(C_PET_NAVY, C_PET_BLUE_DARK, 2, 14, 12.0, false))
+		room_body.add_child(empty_card)
+		empty_card.add_child(_mk_label("Cette pièce ne propose pas d'aménagement.", 13, C_PET_TEXT, true))
 		return
-	var list_card := PanelContainer.new()
-	list_card.add_theme_stylebox_override("panel", _sb(Color(0.08, 0.13, 0.21, 0.86), Color(0.17, 0.27, 0.40), 1, 12, 10.0, false))
-	room_body.add_child(list_card)
-	var lvb := VBoxContainer.new()
-	lvb.add_theme_constant_override("separation", 4)
-	list_card.add_child(lvb)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	room_body.add_child(head)
+	var ttl := _mk_label("AMÉNAGEMENT", 12, C_PET_TEXT)
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(ttl)
+	if max_items > 0:
+		head.add_child(_mk_label("%d / %d installations" % [game.get_room_progress(rid), max_items], 12, C_PET_GOLD))
+	# Grille d'onglets 4 colonnes avec badge « + » orange ou « x1 » vert.
+	var tabs_grid := GridContainer.new()
+	tabs_grid.name = "RoomTabsGrid"
+	tabs_grid.columns = 4
+	tabs_grid.add_theme_constant_override("h_separation", 8)
+	tabs_grid.add_theme_constant_override("v_separation", 8)
+	tabs_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room_body.add_child(tabs_grid)
+	if _room_selected_item == "" or _room_item_def(defs, _room_selected_item).is_empty():
+		_room_selected_item = str(next_item.get("id", "")) if not next_item.is_empty() else str(defs[0].get("id", ""))
 	for item in defs:
-		var has_it: bool = owned.has(item.id)
-		var is_next: bool = not next_item.is_empty() and str(item.id) == str(next_item.id)
-		var col := C_MINT if has_it else (C_TEXT if is_next else C_MUTED)
-		var suffix := " · installée" if has_it else ""
-		lvb.add_child(_mk_label("•  %s — %s%s" % [str(item.get("name", "")), str(item.get("effect", "")), suffix], 12, col, true))
-	if next_item.is_empty():
-		room_body.add_child(_mk_label("Pièce entièrement aménagée.", 13, C_MINT, true))
-		return
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _sb(C_PANEL_2, C_BORDER, 2, 12, 10.0, false))
-	room_body.add_child(card)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	card.add_child(vb)
-	vb.add_child(_mk_label("PROCHAINE INSTALLATION", 11, C_GOLD))
-	vb.add_child(_mk_label(str(next_item.get("name", "")), 15, C_TEXT, true))
-	vb.add_child(_mk_label(str(next_item.get("desc", "")), 12, C_MUTED, true))
-	vb.add_child(_mk_label("Gain : " + str(next_item.get("effect", "")), 12, C_MINT, true))
-	var cost := float(next_item.get("cost", 0.0))
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
-	vb.add_child(hb)
-	var price := _mk_label(game.fmt_money(cost), 15, C_GOLD)
-	price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hb.add_child(price)
-	var btn := Button.new()
-	var buy_armed := _room_armed == ("buy:" + rid)
-	btn.text = "CONFIRMER" if buy_armed else "ACHETER"
-	btn.custom_minimum_size = Vector2(112, 36)
-	btn.disabled = game.money < cost
-	btn.tooltip_text = "Fonds insuffisants." if game.money < cost else ("Cliquez à nouveau pour confirmer" if buy_armed else "Installer cet équipement")
-	_style_button(btn, C_ORANGE if buy_armed else C_BLUE, C_ON_ACCENT if buy_armed else C_WHITE, C_WHITE_WARM if buy_armed else C_BORDER_BLUE, 12, 10, 8)
-	btn.pressed.connect(_on_buy_item_pressed.bind(rid))
-	hb.add_child(btn)
+		var item_id := str(item.get("id", ""))
+		var has_it: bool = owned.has(item_id)
+		var selected := item_id == _room_selected_item
+		var tab := Button.new()
+		tab.name = "RoomTab_" + item_id
+		tab.custom_minimum_size = Vector2(0, 80)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.tooltip_text = "%s — %s" % [str(item.get("name", "")), str(item.get("effect", ""))]
+		_style_room_tab(tab, selected, has_it)
+		tab.pressed.connect(_on_room_tab_selected.bind(item_id))
+		tabs_grid.add_child(tab)
+		# Onglet à icône seule comme PET (07/08/09) : le nom s'affiche dans la fiche.
+		var icon_center := CenterContainer.new()
+		icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tab.add_child(icon_center)
+		var glyph_col := C_PET_TAB_ICON_DARK if selected else (Color.WHITE if has_it else Color(0.55, 0.67, 0.82))
+		icon_center.add_child(HudGlyph.new(_room_item_glyph(str(item.get("type", ""))), glyph_col, 40.0))
+		var badge := PanelContainer.new()
+		badge.name = "Badge"
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var badge_sb := _sb(C_PET_GREEN if has_it else C_PET_ORANGE, Color(1, 1, 1, 0.45), 1, 6, 0.0, false)
+		badge_sb.content_margin_left = 5.0
+		badge_sb.content_margin_right = 5.0
+		badge_sb.content_margin_top = 1.0
+		badge_sb.content_margin_bottom = 1.0
+		badge.add_theme_stylebox_override("panel", badge_sb)
+		badge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		badge.offset_left = -32.0
+		badge.offset_top = -26.0
+		badge.offset_right = -5.0
+		badge.offset_bottom = -5.0
+		var badge_lbl := _mk_label("x1" if has_it else "+", 12 if has_it else 15, Color(0.04, 0.14, 0.06) if has_it else C_PET_TEXT)
+		badge_lbl.name = "BadgeLabel"
+		badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_child(badge_lbl)
+		tab.add_child(badge)
+		room_tabs[item_id] = tab
+	# Fiche détail de l'onglet sélectionné.
+	var sel := _room_item_def(defs, _room_selected_item)
+	if sel.is_empty():
+		sel = next_item if not next_item.is_empty() else defs[0]
+	var sel_id := str(sel.get("id", ""))
+	var sel_owned: bool = owned.has(sel_id)
+	var sel_next: bool = not next_item.is_empty() and sel_id == str(next_item.id)
+	room_detail_card = PanelContainer.new()
+	room_detail_card.name = "RoomDetailCard"
+	# Fiche bleu royal de PET (07/09) : icône sur carré cyan pâle, description claire, barre de stats sombre.
+	room_detail_card.add_theme_stylebox_override("panel", _sb(C_PET_BLUE_DARK, Color(0.62, 0.80, 1.0), 2, 14, 10.0, false))
+	room_body.add_child(room_detail_card)
+	var dvb := VBoxContainer.new()
+	dvb.add_theme_constant_override("separation", 7)
+	room_detail_card.add_child(dvb)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 9)
+	dvb.add_child(top)
+	var icon_tile := PanelContainer.new()
+	icon_tile.custom_minimum_size = Vector2(70, 70)
+	icon_tile.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	icon_tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_tile.add_theme_stylebox_override("panel", _sb(C_PET_TILE_LIGHT, C_PET_BLUE, 2, 12, 8.0, false))
+	top.add_child(icon_tile)
+	icon_tile.add_child(HudGlyph.new(_room_item_glyph(str(sel.get("type", ""))), C_PET_TILE_ICON, 40.0))
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 2)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(info)
+	var item_name := _mk_label(str(sel.get("name", "")).to_upper(), 16, C_PET_TEXT, true)
+	item_name.name = "ItemName"
+	info.add_child(item_name)
+	info.add_child(_mk_label(str(sel.get("desc", "")), 11, C_PET_CARD_DESC, true))
+	var cost := float(sel.get("cost", 0.0))
+	var buy_armed := sel_next and _room_armed == ("buy:" + rid)
+	var btn_kind := "normal"
+	var action_txt := "INSTALLER"
+	var price_txt := game.fmt_money(cost)
+	if sel_owned:
+		btn_kind = "owned"
+		action_txt = "INSTALLÉ"
+		price_txt = ""
+	elif not sel_next:
+		btn_kind = "disabled"
+		action_txt = "VERROUILLÉ"
+	elif buy_armed:
+		btn_kind = "armed"
+		action_txt = "CONFIRMER"
+	elif game.money < cost:
+		btn_kind = "disabled"
+	var buy_btn := _big_pet_button("RoomBuyButton", action_txt, price_txt, btn_kind, Vector2(132, 64))
+	room_buy_button = buy_btn
+	var can_buy := sel_next and not sel_owned and game.money >= cost
+	buy_btn.disabled = not can_buy
+	if sel_owned:
+		buy_btn.tooltip_text = "Équipement installé."
+	elif not sel_next:
+		buy_btn.tooltip_text = ("Achetez d'abord : %s" % str(next_item.get("name", ""))) if not next_item.is_empty() else "Équipement déjà installé."
+	elif game.money < cost:
+		buy_btn.tooltip_text = "Fonds insuffisants (%s requis)." % game.fmt_money(cost)
+	elif buy_armed:
+		buy_btn.tooltip_text = "Cliquez à nouveau pour confirmer"
+	else:
+		buy_btn.tooltip_text = "Installer cet équipement"
+	if can_buy:
+		buy_btn.pressed.connect(_on_buy_item_pressed.bind(rid))
+	top.add_child(buy_btn)
+	# Ligne de statistiques : gain et état de l'équipement.
+	var stat_strip := PanelContainer.new()
+	var stat_sb := _sb(C_PET_DARK, Color(0.12, 0.22, 0.36), 1, 10, 0.0, false)
+	stat_sb.content_margin_left = 9.0
+	stat_sb.content_margin_right = 9.0
+	stat_sb.content_margin_top = 6.0
+	stat_sb.content_margin_bottom = 6.0
+	stat_strip.add_theme_stylebox_override("panel", stat_sb)
+	dvb.add_child(stat_strip)
+	var shb := HBoxContainer.new()
+	shb.add_theme_constant_override("separation", 8)
+	stat_strip.add_child(shb)
+	shb.add_child(HudGlyph.new("bolt", C_PET_GREEN_LIGHT, 15.0))
+	var eff_lbl := _mk_label("Gain : %s" % str(sel.get("effect", "")), 12, C_PET_TEXT)
+	eff_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eff_lbl.clip_text = true
+	shb.add_child(eff_lbl)
+	var state_txt := "Installé" if sel_owned else ("Prochaine installation" if sel_next else "À débloquer")
+	var state_col := C_PET_GREEN_LIGHT if sel_owned else (C_PET_GOLD if sel_next else C_PET_BLUE_SOFT)
+	shb.add_child(_mk_label(state_txt, 11, state_col))
 	if buy_armed:
-		vb.add_child(_mk_label("Cliquez à nouveau pour confirmer (%s)." % game.fmt_money(cost), 11, C_GOLD, true))
+		dvb.add_child(_mk_label("Cliquez à nouveau sur CONFIRMER pour installer (%s)." % game.fmt_money(cost), 11, C_PET_GOLD, true))
+	elif not sel_next and not sel_owned and not next_item.is_empty():
+		dvb.add_child(_mk_label("Achetez d'abord : %s." % str(next_item.get("name", "")), 11, C_PET_GOLD, true))
+	if next_item.is_empty():
+		var done_card := PanelContainer.new()
+		done_card.add_theme_stylebox_override("panel", _sb(Color(0.07, 0.30, 0.12), C_PET_GREEN_LIGHT, 1, 12, 9.0, false))
+		room_body.add_child(done_card)
+		done_card.add_child(_mk_label("Pièce entièrement aménagée.", 12, C_PET_TEXT, true))
 
 func _on_unlock_pressed(room_id: String) -> void:
 	if game == null:
@@ -1891,6 +3623,7 @@ func _on_unlock_pressed(room_id: String) -> void:
 		return
 	_room_armed = ""
 	if game.unlock_room(room_id):
+		_room_selected_item = ""
 		game.save_game()
 		_refresh_all()
 	else:
@@ -1906,7 +3639,110 @@ func _on_buy_item_pressed(room_id: String) -> void:
 		return
 	_room_armed = ""
 	if game.purchase_room_item(room_id):
+		_room_selected_item = ""
 		game.save_game()
 		_refresh_all()
+		# L'événement room_updated a pu rafraîchir le panneau avant la remise à zéro de
+		# la sélection : on réaffiche la fiche sur le nouvel équipement à installer.
+		_refresh_room_panel()
 	else:
 		_refresh_room_panel()
+
+# ───────────────────────────── Tutoriel : main pointeuse ─────────────────────────────
+
+func _build_tutorial_overlay() -> void:
+	tutorial_layer = Control.new()
+	tutorial_layer.name = "TutorialLayer"
+	tutorial_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(tutorial_layer)
+	tutorial_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tutorial_layer.visible = false
+	tutorial_hint = PanelContainer.new()
+	tutorial_hint.name = "TutorialHint"
+	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tutorial_hint.add_theme_stylebox_override("panel", _sb(C_PET_BUBBLE, C_PET_BLUE, 3, 14, 9.0, true))
+	tutorial_hint.visible = false
+	tutorial_layer.add_child(tutorial_hint)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tutorial_hint.add_child(hb)
+	hb.add_child(HudGlyph.new("arrow_down", C_PET_ORANGE, 18.0))
+	tutorial_label = _mk_label("", 13, Color(0.11, 0.23, 0.40), true)
+	tutorial_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(tutorial_label)
+	hb.add_child(HudGlyph.new("bolt", C_PET_BLUE, 16.0))
+	tutorial_hand = PointingHand.new()
+	tutorial_hand.name = "TutorialPointingHand"
+	tutorial_layer.add_child(tutorial_hand)
+	tutorial_hand.visible = false
+	tutorial_hand.set_process(false)
+
+func show_tutorial_pointer(target: Control, text: String, step: String = "custom") -> void:
+	## Affiche la main pointeuse bleue et sa bulle sur une cible (tuile du dock, carte…).
+	if tutorial_layer == null or tutorial_hand == null or target == null:
+		return
+	tutorial_target = target
+	_tutorial_step = step
+	tutorial_label.text = text
+	_tutorial_active = true
+	tutorial_layer.visible = true
+	tutorial_hint.visible = true
+	tutorial_hand.visible = true
+	tutorial_hand.set_process(true)
+	_place_tutorial.call_deferred()
+
+func hide_tutorial_pointer(step: String = "") -> void:
+	if step != "" and _tutorial_step != step:
+		return
+	_tutorial_active = false
+	_tutorial_step = ""
+	tutorial_target = null
+	if tutorial_layer != null:
+		tutorial_layer.visible = false
+	if tutorial_hand != null:
+		tutorial_hand.visible = false
+		tutorial_hand.set_process(false)
+	if tutorial_hint != null:
+		tutorial_hint.visible = false
+
+func _start_boutique_tutorial() -> void:
+	if game == null or dock_buttons.is_empty() or not dock_buttons.has("shop"):
+		return
+	if menu_open or is_modal_open() or (room_panel != null and room_panel.visible):
+		return
+	var target := dock_buttons["shop"]["button"] as Control
+	show_tutorial_pointer(target, "Touchez BOUTIQUE pour ouvrir les améliorations.", "boutique")
+
+func _place_tutorial() -> void:
+	if not _tutorial_active or tutorial_target == null or not is_instance_valid(tutorial_target) or tutorial_layer == null:
+		return
+	var origin := root.get_global_rect().position if root != null else Vector2.ZERO
+	var gr := tutorial_target.get_global_rect()
+	var tr := Rect2(gr.position - origin, gr.size)
+	if tr.size.x <= 0.0 or tr.size.y <= 0.0:
+		return
+	var center := tr.get_center()
+	var root_size := root.size if (root != null and root.size.x > 1.0) else Vector2(720.0, 1280.0)
+	# Fingertip near the right part of the target: the hand body sits out of the text.
+	var hand_pos := Vector2(tr.end.x - 10.0, center.y + 24.0) - tutorial_hand.size * 0.5
+	hand_pos.x = clampf(hand_pos.x, 4.0, root_size.x - tutorial_hand.size.x - 4.0)
+	hand_pos.y = clampf(hand_pos.y, 140.0, root_size.y - tutorial_hand.size.y - 16.0)
+	tutorial_hand.position = hand_pos
+	if tutorial_hint != null and tutorial_label != null:
+		var side_hint := tr.position.y >= 138.0 and tr.end.x < root_size.x * 0.52 and tr.position.y < 430.0
+		var hint_w := 430.0
+		var hx := clampf(center.x - hint_w * 0.5, 10.0, root_size.x - hint_w - 10.0)
+		var hy := tr.position.y - 62.0
+		if side_hint:
+			hx = tr.end.x + 24.0
+			hint_w = clampf(root_size.x - hx - 10.0, 280.0, 430.0)
+			hy = clampf(tr.position.y + 2.0, 144.0, root_size.y - 120.0)
+		else:
+			if hy < 148.0:
+				hy = tr.end.y + 16.0
+			hy = clampf(hy, 144.0, root_size.y - 120.0)
+		tutorial_label.custom_minimum_size.x = hint_w - 76.0
+		var hint_h := maxf(46.0, tutorial_hint.get_combined_minimum_size().y)
+		tutorial_hint.position = Vector2(hx, hy)
+		tutorial_hint.size = Vector2(hint_w, hint_h)

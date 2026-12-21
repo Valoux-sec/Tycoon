@@ -264,10 +264,16 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
      pièces de bras repérées par `ApkAssetLibrary.arm_weighted_mesh` (masque UV2) et
      tournant en bloc autour de l'épaule avec pli au coude, marche avec pas et genoux,
      position assise, tapotement au travail, respiration),
-     icônes du HUD (billets, étoile, badge de
-     niveau, personnes, éclair, engrenage, coffre, coche) et fond de bouton bleu nuit
+     icônes du HUD (pièces, étoile, niveau, personnes, éclair, engrenage, cadeau,
+     coche, mobilier, tables, missions, serveur, TV, casier, van, zones et gestion),
+     5 pictogrammes d'onglets, 11 pictogrammes de pièce et fond de bouton bleu nuit
      `button_dark_blue` des lignes de menu, avec repli procédural automatique si un
-     asset manque. Le décor 3D utilise des **vrais modèles 3D Kenney en CC0**
+     asset manque. Passe multi-jeux : Hotel Empire Tycoon, Idle Police Tycoon, Police
+     Chief, TV Empire Tycoon et Empire TV Tycoon alimentent aussi les intérieurs
+     (mobilier, labo, cartons, plantes, armoire d'armurerie, écrans muraux), les
+     véhicules (sedan, taxi, berline de luxe, SUV, van, compacte), les pins et le
+     panneau de bus ; préfixe `jeu:nom` dans `ApkAssetLibrary.ROOTS`, repli
+     Kenney puis procédural ; personnages inchangés ; seul Lumber Inc reste inutilisé. Le décor 3D utilise des **vrais modèles 3D Kenney en CC0**
      (`scripts/kenney_asset_library.gd`, 80 GLB chargés sur les 81 de `Godot/assets/kenney/`,
      6 packs dont City Kit Suburban conservé mais non chargé : Nature Kit, Furniture Kit,
      City Kit Commercial, City Kit Roads, Car Kit, voir `assets/kenney/README.md`) : arbres, buissons, rochers et fleurs (Nature Kit),
@@ -286,8 +292,8 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
      microscope, et comme repli du mobilier Kenney. Boutique, pièces débloquées, parkings et
      zone de livraison sont réaménagés (sols dallés, tapis, haies, herbe MultiMesh,
      mobilier urbain, abribus, marquages, chantier sur les parcelles verrouillées) ; le
-     texte du HUD reste procédural et aucun asset Lumber Inc n'est utilisé dans le jeu
-     principal. Les références `_extraits/` restent en complément.
+     texte du HUD reste procédural et seul Lumber Inc reste sans asset utilisé dans le
+     jeu principal. Les références `_extraits/` restent en complément.
 6. **Enseignes, plaques et HUD à pictogrammes** (inspirations Prison Empire / Lumber) :
    - `scripts/shop_world.gd` : l'enseigne flottante « ELECTRO FIX » est remplacée par
      un panneau bleu nuit à cadre blanc, liseré orange et ampoules dorées, texte fixe
@@ -369,7 +375,15 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
 ## 6. Vérifications
 
 - Import Godot : 0 erreur ; démarrage headless de `Main.tscn` : sortie 0.
-- Intégration APK : test de fumée **267 vérifications, 0 échec** et test galerie
+- Passe **multi-jeux** : 48 GLB (18 Hotel Empire Tycoon, 17 Idle Police Tycoon, 8 TV
+  Empire Tycoon, 5 Police Chief) et 25 nouveaux sprites (22 icônes et 3 affiches
+  d'Empire TV Tycoon) réutilisés dans le HUD, les pièces, les véhicules et l'extérieur,
+  avec repli vérifié (Kenney puis procédural, y compris le mobilier acheté) ; 6
+  vérifications ajoutées au test de fumée (**273 vérifications, 0 échec**), import
+  sortie 0, 66 captures Vulkan 1280×720 régénérées et contrôlées ; export sélectif à
+  jour (200 GLB = 102 APK + 81 Kenney + 17 Sculta, 4 palettes, 26 sprites), exécutable
+  non réexporté.
+- Intégration APK : test de fumée **273 vérifications, 0 échec** et test galerie
   **77 vérifications, 0 échec** inchangés ; contrôle visuel Vulkan 1600×900 de la scène
   principale (personnages GLB des rôles, pièces verrouillées, icônes du
   HUD, menu, popup cadeau, popup « Bon retour ! ») ; animation des GLB contrôlée par
@@ -386,7 +400,7 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   véhicule APK retirés car remplacés). Contrôle visuel Vulkan 1600×900 : vue d'atelier
   jour/nuit, rue, skyline, parcelles verrouillées et débloquées, 7 pièces meublées,
   gros plans véhicules, aucun chevauchement ni façade à l'envers. Test de fumée
-  **267 vérifications, 0 échec**, test galerie **77 vérifications, 0 échec**, démarrage
+  **273 vérifications, 0 échec**, test galerie **77 vérifications, 0 échec**, démarrage
   headless de `Main.tscn` et de l'exécutable : sortie 0.
 - Passe **Sculta (Sculpta)** : moteur 3D headless pour agents installé dans
   `tools/sculpta/` (release Windows v0.4.7, SHA-256 vérifié ; skill
@@ -397,12 +411,12 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   critique sans avertissement, 1,22 × 0,86 × 1,36 m) chargé par
   `scripts/sculpta_asset_library.gd` avec repli procédural. Contrôle visuel Vulkan
   1600×900 de la Salle d'exposition (écusson éclair et vitrine côté caméra) ; test de
-  fumée **267 vérifications, 0 échec**, galerie **77 vérifications, 0 échec** ;
+  fumée **273 vérifications, 0 échec**, galerie **77 vérifications, 0 échec** ;
   exécutable réexporté (136 GLB = 54 APK + 81 Kenney + 1 Sculta, 4 palettes, 9 sprites,
   107 801 200 octets, headless sortie 0).
 - Passe **complexe unifié** : `room_shell`, `room_locked`, `map_ground` et
   `map_greenery` réévalués en strict (`WT=ok NM=0`, sans `PART_INTERSECTION`), import
-  Godot sortie 0, test de fumée **267 vérifications, 0 échec**, galerie **77
+  Godot sortie 0, test de fumée **273 vérifications, 0 échec**, galerie **77
   vérifications, 0 échec**, captures Vulkan 1280×720 régénérées (**66 vues**, dont
   `27_grande_vue_complexe`, `33_parking_livraison`, `66_accueil_ensemble`) et vue sonde
   de l'état initial (coques de chantier) et du complexe complet. Le repli procédural
@@ -411,7 +425,7 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   reproduites (`_build_locked_room_shell`, branche sans coque de `_build_room_node`,
   sans liseré) et parcelles jointives, sans bâtiment Kenney décalé ; contrôlé par sonde
   Vulkan (état initial verrouillé et complexe complet) et 3 vérifications de fumée.
-- Test de fumée : **267 vérifications, 0 échec** (133 vérifications de base + 15 sur
+- Test de fumée : **273 vérifications, 0 échec** (133 vérifications de base + 15 sur
   les commandes express + 8 vérifications caméra/personnages/placement + 18 de
   l'audit 1 + 12 de l'audit 2 + 3 sur le clic du corps des lignes du menu + 12 sur
   les animations + 22 sur le cadeau quotidien, le boost et le bonus de retour + 12
@@ -444,7 +458,11 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   retour), réinitialisation en nouvelle partie) + 3 sur le repli procédural sans GLB
   Sculta (socle continu, parvis Accueil et rampe uniques présents ; 10 coques
   verrouillées et parcelles jointives dans 14 × 8 sans bâtiment décalé ; 8 coques
-  débloquées strictement dans 14 × 8). Le test utilise son
+  débloquées strictement dans 14 × 8) + 6 contrôles multi-jeux (48 modèles préfixés
+  chargés, préfixe inconnu ou modèle absent refusé, 24 icônes/4 sprites/11
+  pictogrammes, pictogramme du panneau Réserve, décor des pièces et extérieur avec
+  GLB des 4 jeux et 3 écrans Empire TV, repli Kenney d'un mobilier APK manquant avec
+  2 chaises). Le test utilise son
   propre fichier `user://savegame_test.json` et ne touche jamais la sauvegarde réelle
   du joueur.
 - Captures réelles Vulkan Forward+ 1280×720 : **66 vues** dans
@@ -585,13 +603,13 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
 - Les assets graphiques des sept jeux (Prison Empire Tycoon, Idle Lumber Empire, Hotel
   Empire Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon, TV Empire Tycoon)
   sont copiés dans `Godot/assets/apk/`.
-  Seuls ceux de Prison Empire Tycoon sont partiellement intégrés à `Main.tscn` :
-  personnages GLB, icônes et fond de bouton du HUD (repli procédural si un fichier
-  manque). Le reste du monde et du HUD
-  demeure procédural ; aucun asset d'Idle Lumber Empire, d'Hotel Empire Tycoon, d'Idle
-  Police Tycoon, de Police Chief, d'Empire TV Tycoon ou de TV Empire Tycoon n'est
-  utilisé dans le jeu principal (tout est consultable dans la galerie
-  `ApkGallery.tscn`). Le contenu Addressables de Lumber Inc est distant ; prefabs UI,
+  Ceux de Prison Empire Tycoon, Hotel Empire Tycoon, Idle Police Tycoon, Police Chief,
+  TV Empire Tycoon et Empire TV Tycoon sont intégrés à `Main.tscn` : personnages GLB
+  (Prison), HUD (icônes, onglets, pictogrammes de pièce, fond de bouton, affiches),
+  mobilier et labo, cartons, plantes, véhicules, pins et panneau de bus (repli
+  Kenney puis procédural si un fichier manque). Le reste du monde et le texte du HUD
+  demeurent procéduraux ; seul Idle Lumber Empire n'est pas utilisé dans le jeu
+  principal (tout reste consultable dans la galerie `ApkGallery.tscn`). Le contenu Addressables de Lumber Inc est distant ; prefabs UI,
   animations, squelettes Spine, vidéos, scripts, polices TTF et audio ne sont pas
   convertis ; 25 textures 0×0, 12 sprites transparents, 1 sprite illisible et 5 textures
   illisibles sont listés dans `skipped`. Les GLB n'ont pas de

@@ -31,6 +31,9 @@ var preview_anchor: Vector2i = Vector2i.ZERO
 var preview_rotation: int = 0
 var preview_valid: bool = false
 var preview_result: Dictionary = {}
+## Nombre de validations complètes lancées par l'aperçu (une seule par changement de
+## cellule, de rotation ou d'objet ; jamais à chaque frame).
+var preview_validation_count: int = 0
 
 var _next_uid: int = 1
 
@@ -75,6 +78,10 @@ func get_preview_rotation() -> int:
 
 func is_preview_valid() -> bool:
 	return is_active() and preview_valid
+
+
+func get_preview_validation_count() -> int:
+	return preview_validation_count
 
 
 # ───────────────────────────── Démarrage / aperçu ─────────────────────────────
@@ -170,6 +177,7 @@ func _clear_active_state() -> void:
 
 
 func _show_preview(data: BuildingData, anchor: Vector2i, rot: int, ignore_uid: String, is_move: bool) -> void:
+	preview_validation_count += 1
 	var ctx := _make_context(data, anchor, rot, ignore_uid, not is_move)
 	var result := validator.validate(ctx)
 	_apply_preview_result(data, anchor, rot, result)
@@ -533,6 +541,42 @@ func scan_scene() -> Dictionary:
 				if str(grec.get("building_id", "")) != data.id or gx != anchor.x or gz != anchor.y or posmod(int(grec.get("rotation", 0)), 360) != posmod(rot, 360):
 					errors.append(_err("save_mismatch", obj_name, obj_path, center,
 						"Enregistrement sauvegarde (%s, case %d,%d, %d°) ≠ grille (%s, case %d,%d, %d°)." % [str(grec.get("building_id", "")), gx, gz, int(grec.get("rotation", 0)), data.id, anchor.x, anchor.y, rot]))
+	# 1b) Règles propres au jeu : cellules d'accès, contraintes de zone, connectivité.
+	if validator != null:
+		var rule_error_types := {
+			"access": "access_blocked", "required_zone": "zone_constraint",
+			"entry_distance": "entry_distance", "connectivity": "path_blocked",
+		}
+		for uid_key in object_uids:
+			var vuid := str(uid_key)
+			var vrec: Dictionary = objects[uid_key]
+			var vdata := _record_data(vrec)
+			if vdata == null:
+				continue
+			var vanchor: Vector2i = vrec.get("anchor", Vector2i.ZERO)
+			var vrot := int(vrec.get("rotation", 0))
+			var vres := validator.validate({
+				"grid": grid, "data": vdata, "cell": vanchor, "rotation": vrot,
+				"ignore_uid": vuid, "check_funds": false, "money": 0.0,
+			})
+			var vcodes: Array = vres.get("codes", [])
+			var vreasons: Array = vres.get("reasons", [])
+			for vi in vcodes.size():
+				var vcode := str(vcodes[vi])
+				if not rule_error_types.has(vcode):
+					continue
+				var vlabel := "%s [%s]" % [vdata.display_name, vuid]
+				var vpath := "grid/objects/" + vuid
+				var vvisual: Node3D = visuals.get(vuid, null)
+				if vvisual != null and is_instance_valid(vvisual):
+					vpath = str(vvisual.get_path())
+				errors.append(_err(str(rule_error_types[vcode]), vlabel, vpath, grid.cell_to_world_center(vanchor), str(vreasons[vi])))
+		# 1c) Réseau d'ancrages fixes de chaque zone débloquée, même sans objet placé.
+		for failure in validator.check_network_connectivity(grid):
+			var fzid := str(failure.get("zone_id", ""))
+			var fcoord := grid.get_zone_entry_cell(fzid)
+			var fpos := grid.cell_to_world_center(fcoord) if fcoord.x >= 0 and fcoord.y >= 0 else Vector3.ZERO
+			errors.append(_err("path_blocked", "Ancrages — zone %s" % fzid, "grid/zones/" + fzid, fpos, str(failure.get("reason", ""))))
 	# 2) Cellules occupées par plusieurs objets + cellules orphelines.
 	for coord_key in cell_claims.keys():
 		var coord: Vector2i = coord_key
@@ -772,6 +816,7 @@ func _record_meta(data: BuildingData, anchor: Vector2i, rot: int) -> Dictionary:
 		"anchor": anchor, "rotation": posmod(rot, 360),
 		"footprint": data.footprint_cells(rot),
 		"expanded_cells": data.expanded_rect(anchor, rot, grid.cell_size),
+		"access_cells": data.access_cells_for(anchor, rot),
 		"min_distance_cells": data.min_distance_cells,
 		"floor_y": _floor_y_at(anchor),
 		"data": data,
@@ -781,7 +826,7 @@ func _record_meta(data: BuildingData, anchor: Vector2i, rot: int) -> Dictionary:
 func _meta_from_record(rec: Dictionary) -> Dictionary:
 	var data := _record_data(rec)
 	var out := {"anchor": rec.get("anchor", Vector2i.ZERO), "rotation": int(rec.get("rotation", 0)), "footprint": rec.get("footprint", Vector2i.ONE)}
-	for key in ["expanded_cells", "min_distance_cells", "floor_y", "data"]:
+	for key in ["expanded_cells", "access_cells", "min_distance_cells", "floor_y", "data"]:
 		if rec.has(key):
 			out[key] = rec[key]
 	if data != null and not out.has("data"):

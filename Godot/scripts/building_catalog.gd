@@ -9,6 +9,7 @@ const RESOURCE_PATHS: Array[String] = [
 	"res://data/buildings/waiting_bench.tres",
 	"res://data/buildings/display_shelf.tres",
 	"res://data/buildings/outdoor_kiosk.tres",
+	"res://data/buildings/cash_register.tres",
 ]
 
 static var _cache: Dictionary = {}

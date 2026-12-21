@@ -2,13 +2,16 @@
 
 Ce dossier rassemble les **références visuelles** extraites des APK de `base référentielle/`
 et les **captures d'écran réelles** du jeu Godot (`Electro Fix`). Les images de ce
-dossier servent d'inspiration ; depuis la copie demandée, **tous les assets
-extractibles des deux vrais jeux sont aussi copiés dans `Godot/assets/apk/`**
+dossier servent d'inspiration ; tous les APK sont aussi **décompilés** (apktool, jadx,
+Il2CppDumper, ILSpy) dans `base référentielle/_decompilation/` (voir
+`_decompilation/LISEZ-MOI.md`). Depuis la copie demandée, **tous les assets extractibles des sept jeux Unity de
+référence (Prison Empire Tycoon, Idle Lumber Empire, Hotel Empire Tycoon, Idle Police
+Tycoon, Police Chief, Empire TV Tycoon et TV Empire Tycoon) sont aussi copiés dans `Godot/assets/apk/`**
 (interfaces et images 2D en PNG, textes et hiérarchies UI, modèles 3D en GLB,
 manifestes et galerie `Godot/scenes/ApkGallery.tscn`). Le jeu principal `Main.tscn` utilise
-désormais une partie de ces assets (personnages GLB, bâtiments des pièces intérieures
-verrouillées, icônes et fond de bouton du HUD, avec repli procédural) ; la galerie montre
-tout le catalogue copié.
+une partie des assets de Prison Empire Tycoon (personnages GLB, bâtiments des pièces
+intérieures verrouillées, icônes et fond de bouton du HUD, avec repli procédural) ; la
+galerie montre tout le catalogue copié.
 
 ## Contenu
 
@@ -18,13 +21,15 @@ tout le catalogue copié.
 | `prison_empire/ui_contact.jpg` | Planche des icônes d'interface (61 sprites). |
 | `prison_empire/ui/` | Les 61 icônes d'interface extraites (PNG transparents). |
 | `prison_empire/icone.png` | Icône d'application Android. |
+| `prison_empire_live/` | **21 captures de jeu réelles** (2026-12-21, 557 × 1014) de Prison Empire Tycoon : tutoriel du Gardien, admissions, cellule 101 et ses équipements, construction, missions, employés, peaux, boutique, vue jour/nuit et autobus, planche `planche_contact.png`, palette `palette_couleurs.png` et notes `LISEZ-MOI.md`. |
 | `lumber_inc/contact.png` | Planche des textures de Lumber Inc (XAPK). |
 | `lumber_inc/icone.png` | Icône d'application (style isométrique cyan/bleu, machine orange). |
 | `electro_fix/avant/` | Captures Godot 1280×720 **avant** les améliorations inspirées des assets (6 vues, historique). |
 | `electro_fix/apres/` | Captures Godot 1280×720 **après** ces améliorations (6 vues, historique). |
 | `electro_fix/isometrique/` | **65 captures Godot 1280×720** de la version actuelle : vue isométrique orthographique, ambiances et météo, 7 onglets du menu (OUTILS en haut, au milieu pour les machines, et en bas) et confirmation armée, galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), les 11 panneaux de pièce dont le panneau verrouillé, notifications, **popups cadeau du jour (disponible puis récupéré) et bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet (boutique, établis, employés, formation, contrats, bas de SYSTÈME) — 4 vues sans HUD + 2 panneaux de pièce. |
 | `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste) et `extract_apk_assets.py` (extraction complète vers PNG + GLB + manifeste). |
-| `../../../Godot/assets/apk/` | **Assets copiés** : `prison_empire/` (1 920 sprites UI, 302 textures, 532 textes, 10 118 modèles GLB, 132 matériaux) et `lumber_inc/` (47 sprites, 68 textures, 7 textes, 13 modèles), leurs hiérarchies UI, `manifest.json` et `README.md`. |
+| `../../../Godot/assets/apk/` | **Assets copiés** : `prison_empire/` (1 920 sprites UI, 302 textures, 532 textes, 10 118 modèles GLB, 132 matériaux), `lumber_inc/` (47 sprites, 68 textures, 7 textes, 13 modèles), `hotel_empire_tycoon/` (785 sprites, 128 textures, 523 textes, 7 670 modèles GLB, 48 matériaux), `idle_police_tycoon/` (516 sprites, 340 textures, 395 textes, 3 406 modèles GLB, 60 matériaux), `police_chief/` (2 669 sprites, 1 427 textures, 2 309 textes, 1 494 modèles GLB, 273 matériaux), `empire_tv_tycoon/` (1 285 sprites, 302 textures, 13 textes, 13 modèles GLB, 4 matériaux) et `tv_empire_tycoon/` (473 sprites, 199 textures, 342 textes, 3 540 modèles GLB, 49 matériaux), avec leurs hiérarchies UI, `manifest.json` et `README.md`. |
+| `../_decompilation/` | **Décompilation complète** de tous les APK/XAPK : `apktool/` (manifeste, ressources, smali, assets bruts), `jadx/sources/` (Java/Kotlin), `il2cpp/` (dump.cs, il2cpp.h, script.json, DummyDll), `mono/` (DLL + C# ILSpy pour Empire TV Tycoon) ; 583 038 fichiers, 8,90 Go. Détail dans `../_decompilation/LISEZ-MOI.md`. |
 
 ### Ce qui a été retenu des références
 
@@ -69,6 +74,21 @@ python "base référentielle/_extraits/outils/extract_apk_assets.py" prison \
 python "base référentielle/_extraits/outils/extract_apk_assets.py" lumber \
   --apk "base référentielle/Idle+Lumber+Empire_+Tycoon+Inc_1.13.4_APKPure.xapk" \
   --out "Godot/assets/apk/lumber_inc"
+python "base référentielle/_extraits/outils/extract_apk_assets.py" hotel \
+  --src "base référentielle/_decompilation/hotel-empire-tycoon_4.4.0_APKPure.xapk" \
+  --out "Godot/assets/apk/hotel_empire_tycoon"
+python "base référentielle/_extraits/outils/extract_apk_assets.py" idlepolice \
+  --src "base référentielle/_decompilation/idle-police-tycoon_1.3_APKPure.xapk" \
+  --out "Godot/assets/apk/idle_police_tycoon"
+python "base référentielle/_extraits/outils/extract_apk_assets.py" policechief \
+  --src "base référentielle/_decompilation/police-chief_0.1.259_APKPure.xapk" \
+  --out "Godot/assets/apk/police_chief"
+python "base référentielle/_extraits/outils/extract_apk_assets.py" empiretv \
+  --apk "base référentielle/empire-tv-tycoon_1.3_APTOIDE.apk" \
+  --out "Godot/assets/apk/empire_tv_tycoon"
+python "base référentielle/_extraits/outils/extract_apk_assets.py" tvempire \
+  --src "base référentielle/_decompilation/tv-empire-tycoon_1.29_APKPure.xapk" \
+  --out "Godot/assets/apk/tv_empire_tycoon"
 ```
 
 - **Prison Empire Tycoon** : 1 920 sprites UI (`ui/sprites/`), 302 textures
@@ -80,21 +100,110 @@ python "base référentielle/_extraits/outils/extract_apk_assets.py" lumber \
   GLB, 4 Canvas techniques (27 nœuds, 538 RectTransform), 7 textures 0×0 dans `skipped`.
   Le contenu de jeu Addressables (7 720 entrées de catalogue vers
   `$$url$$/assets/addressables`) est téléchargé à la demande et absent du XAPK.
-- **Faux APK** : `hotel-empire-tycoon.apk`, `idle-police-tycoon.apk` et
-  `police-chief.apk` sont identiques (SHA-256 `65752217…`) et contiennent
-  l'application Aptoide Games, pas un jeu : aucun asset de tycoon à copier.
-- **Non converti** : prefabs UI (seule la hiérarchie est exportée), animations,
-  squelettes, scripts IL2CPP, polices TTF, audio (clips FMOD illisibles sans le lecteur
-  d'origine).
-- **Import Godot** : 12 468 fichiers `.import` générés, 0 erreur (cache `.godot/imported`
-  d'environ 337 Mo, ignoré par Git).
-- **Galerie Godot** : `godot --path Godot res://scenes/ApkGallery.tscn` (8 onglets :
-  images/textures, modèles 3D, textes et interfaces pour chaque jeu ; recherche,
-  pagination, aperçu 2D agrandi, aperçu 3D, aperçu des TextAssets en lecture seule,
-  arborescence des interfaces avec détail RectTransform/JSON, `Échap` pour fermer
-  l'aperçu). Test headless : `godot --headless --path Godot --script
-  res://tests/apk_gallery_test.gd` (37 vérifications). Détail dans
+- **Hotel Empire Tycoon** (XAPK APKPure décompilé dans
+  `../_decompilation/hotel-empire-tycoon_4.4.0_APKPure.xapk/`, lu par `--src`) :
+  785 sprites UI, 128 textures, 523 textes, 7 670 modèles GLB (1 393 473 triangles),
+  48 matériaux, 73 Canvas (10 132 nœuds, 5 813 RectTransform, `data.unity3d` +
+  `datapack.unity3d` du split `UnityDataAssetPack`). 17 sprites/textures 0×0 ou vides et
+  textures de police sans pixels dans `skipped` ; 252 AnimationClips non convertis.
+- **Idle Police Tycoon** (XAPK APKPure, `data.unity3d` unique) : 516 sprites UI,
+  340 textures, 395 textes, 3 406 modèles GLB (1 456 203 triangles), 60 matériaux,
+  56 Canvas (4 951 nœuds, 2 840 RectTransform) ; 2 textures 0×0 dans `skipped`.
+- **Police Chief** (XAPK APKPure, 3 186 bundles `.bytes` de `assets/Bundles/Android/`
+  chargés dans un même environnement UnityPy pour résoudre les références croisées par
+  nom de CAB) : 2 669 sprites UI, 1 427 textures, 2 309 textes (dont données Spine),
+  1 494 modèles GLB (1 216 551 triangles), 273 matériaux, 1 072 Canvas (43 642 nœuds,
+  63 210 RectTransform, JSON compact d'environ 8 Mo) ; 5 textures non décodables et
+  audio/vidéos non extraits.
+- **Empire TV Tycoon** (APK Aptoide `empire-tv-tycoon_1.3_APTOIDE.apk`, Unity Mono
+  5.5.0f3, lu par `--apk`) : 1 285 sprites UI (recadrés depuis les atlas avec
+  `m_RD.textureRect`), 302 textures, 13 textes XML, 13 maillages primitifs GLB
+  (3 710 triangles), 4 matériaux, aucun Canvas ; 11 sprites transparents, 1 sprite
+  illisible et 1 texture 0×0 dans `skipped`.
+- **TV Empire Tycoon** (XAPK APKPure, `data.unity3d` unique) : 473 sprites UI,
+  199 textures, 342 textes, 3 540 modèles GLB (1 065 245 triangles), 49 matériaux,
+  54 Canvas (6 278 nœuds, 3 754 RectTransform) ; 7 textures 0×0 dans `skipped`.
+- **Anciens faux APK Aptoide** : `hotel-empire-tycoon.apk`, `idle-police-tycoon.apk` et
+  `police-chief.apk` étaient identiques (application Aptoide Games 1.23.4, SHA-256
+  `65752217…`), pas des jeux. Ils sont rangés dans `../_faux_aptoide/` et décompilés une
+  seule fois dans `../_decompilation/faux-aptoide-games_1.23.4/`. Les **vrais jeux** ont
+  été téléchargés le 2026-12-20 depuis APKPure (XAPK), décompilés puis extraits :
+  `hotel-empire-tycoon_4.4.0_APKPure.xapk` (Hotel Empire Tycoon, Codigames),
+  `idle-police-tycoon_1.3_APKPure.xapk` (Idle Police Tycoon, Codigames) et
+  `police-chief_0.1.259_APKPure.xapk` (Police Chief, VoyagerOne IE) ; leurs assets sont
+  copiés dans `Godot/assets/apk/` (voir ci-dessus).
+- **Empire TV Tycoon (Aptoide, 2026-12-21)** : `empire-tv-tycoon_1.3_APTOIDE.apk`
+  (`com.kalypsomedia.empiretv`, Vivid Games / Kalypso Media, 43 094 625 octets, MD5
+  `fe54f715af4fdde1c5344480127f9cea`), téléchargé depuis le dépôt `catappult`
+  d'Aptoide, puis décompilé dans `../_decompilation/empire-tv-tycoon_1.3_APTOIDE.apk/`
+  (`apktool/`, `jadx/`, `mono/`). C'est un jeu Unity **Mono 5.5.0f3** : le code C# est
+  décompilé par ILSpy dans `mono/sources/`. Ses assets sont extraits dans
+  `Godot/assets/apk/empire_tv_tycoon/` (voir ci-dessus).
+- **TV Empire Tycoon - Idle Game (APKPure, 2026-12-21)** :
+  `tv-empire-tycoon_1.29_APKPure.xapk` (`com.codigames.idle.tv.empire.tycoon`,
+  Codigames, 214 763 415 octets, SHA-256 `4e97697a…`), téléchargé depuis APKPure puis
+  décompilé dans `../_decompilation/tv-empire-tycoon_1.29_APKPure.xapk/` (`_apks/`,
+  `apktool/`, `apktool_config_arm64_v8a/`, `jadx/`, `il2cpp/`). Jeu Unity IL2CPP v31.
+  Ses assets sont extraits dans `Godot/assets/apk/tv_empire_tycoon/` (voir ci-dessus).
+- **Non converti lors de l'extraction UnityPy** : prefabs UI (seule la hiérarchie est
+  exportée), animations (252 AnimationClips pour Hotel, 403 pour TV Empire), squelettes
+  Spine (Police Chief), corps de méthodes IL2CPP (les types, champs et signatures sont
+  dans `../_decompilation/<apk>/il2cpp/dump.cs`), polices TTF, audio FMOD/FSB, vidéos.
+- **Import Godot** : 36 715 fichiers `.import` générés, 0 erreur (cache `.godot/imported` d'environ 794 Mo, 74 036 fichiers, ignoré par Git).
+- **Galerie Godot** : `godot --path Godot res://scenes/ApkGallery.tscn` (7 jeux ×
+  4 types : sélecteur de jeu et sélecteur 2D/UI, modèles 3D, textes et interface ;
+  recherche, pagination, aperçu 2D agrandi, aperçu 3D, aperçu des TextAssets en lecture
+  seule, arborescence des interfaces chargée à la demande avec détail
+  RectTransform/JSON, `Échap` pour fermer l'aperçu). Test headless :
+  `godot --headless --path Godot --script res://tests/apk_gallery_test.gd`
+  (77 vérifications, dont l'aperçu GLB et l'aperçu de sprite de TV Empire). Détail dans
   `Godot/assets/apk/README.md`.
+
+## Décompilation complète des APK (`_decompilation/`)
+
+Tous les fichiers de `base référentielle/` ont été décompilés dans
+`base référentielle/_decompilation/<nom du fichier>/` :
+
+- **apktool 3.0.3** : `AndroidManifest.xml`, `res/`, smali (`smali*`), copie de
+  `assets/`, `lib/` et `original/`.
+- **jadx 1.5.7** : code Java/Kotlin dans `jadx/sources/` (`--no-res`).
+- **Il2CppDumper** (fork `c01ns` v108.0, .NET 8, copié dans `outils/il2cppdumper/`) :
+  pour les six jeux Unity IL2CPP — Prison Empire Tycoon, Hotel Empire Tycoon, Idle
+  Police Tycoon, Police Chief et TV Empire Tycoon (métadonnées IL2CPP v31) et Lumber
+  Inc (v39) — écrit `dump.cs`, `il2cpp.h`, `script.json`, `stringliteral.json` et
+  `DummyDll/`.
+- **ILSpy** (`ilspycmd` 11.3.0.10298, dans `outils/ilspycmd/`) : pour Empire TV
+  Tycoon (Unity Mono 5.5.0f3), extrait les DLL .NET de `assets/bin/Data/Managed/`
+  (`mono/Managed/`) et décompile le code C# dans `mono/sources/`.
+
+| Source | Sortie | Contenu clé |
+| --- | --- | --- |
+| `prison-empire-tycoon-mod_4.6.1-an1.com.apk` | `_decompilation/prison-empire-tycoon-mod_4.6.1-an1.com.apk/` | 65 270 `.smali` (12 dex), 38 127 `.java`, `dump.cs` 961 463 lignes, `DummyDll` 182 fichiers |
+| `Idle+Lumber+Empire_+Tycoon+Inc_1.13.4_APKPure.xapk` | `_decompilation/Idle+Lumber+Empire_+Tycoon+Inc_1.13.4_APKPure.xapk/` | `_apks/` (APK de base + split `config.armeabi_v7a.apk`), 83 985 `.smali` (14 dex), 49 484 `.java`, `dump.cs` 1 699 271 lignes, `DummyDll` 143 fichiers |
+| `hotel-empire-tycoon_4.4.0_APKPure.xapk` | `_decompilation/hotel-empire-tycoon_4.4.0_APKPure.xapk/` | `_apks/` (base + `UnityDataAssetPack` + `config.arm64_v8a`), 46 840 `.smali` (8 dex), 28 199 `.java`, `dump.cs` 991 411 lignes, `DummyDll` 205 fichiers |
+| `idle-police-tycoon_1.3_APKPure.xapk` | `_decompilation/idle-police-tycoon_1.3_APKPure.xapk/` | `_apks/` (base + `config.arm64_v8a`), 50 114 `.smali` (6 dex), 29 478 `.java`, `dump.cs` 833 093 lignes, `DummyDll` 146 fichiers |
+| `police-chief_0.1.259_APKPure.xapk` | `_decompilation/police-chief_0.1.259_APKPure.xapk/` | `_apks/` (base + `config.arm64_v8a`), 18 261 `.smali` (3 dex), 9 878 `.java`, `dump.cs` 757 252 lignes, `DummyDll` 93 fichiers |
+| `empire-tv-tycoon_1.3_APTOIDE.apk` | `_decompilation/empire-tv-tycoon_1.3_APTOIDE.apk/` | `apktool/` (54 `.smali`, 1 dex), 21 `.java`, 15 DLL (`mono/Managed/`) et 601 `.cs` ILSpy (`mono/sources/`, 4 projets) ; Unity Mono 5.5.0f3 |
+| `tv-empire-tycoon_1.29_APKPure.xapk` | `_decompilation/tv-empire-tycoon_1.29_APKPure.xapk/` | `_apks/` (base + `config.arm64_v8a`), 52 313 `.smali` (6 dex), 31 161 `.java`, `dump.cs` 827 552 lignes, `DummyDll` 145 fichiers |
+| `_faux_aptoide/` (3 faux APK identiques) | `_decompilation/faux-aptoide-games_1.23.4/` | 32 464 `.smali` (4 dex), 26 284 `.java` ; application Aptoide Games, pas Unity |
+
+Total : 583 038 fichiers, 8,90 Go, plus les journaux dans `_decompilation/_journaux/`.
+`dump.cs` donne les types, champs et signatures de méthodes ; les corps de méthodes
+sont dans `libil2cpp.so` (scripts Ghidra fournis dans `outils/il2cppdumper/`). Pour
+le jeu Unity Mono Empire TV Tycoon, le code C# est dans `mono/sources/`.
+
+```bash
+python "base référentielle/_extraits/outils/decompiler_apks_reference.py"
+python "base référentielle/_extraits/outils/decompiler_apks_reference.py" --force
+# Une seule cible : prison, lumber, hotel, idlepolice, policechief, empiretv, tvempire ou fauxaptoide
+python "base référentielle/_extraits/outils/decompiler_apks_reference.py" --only hotel
+python "base référentielle/_extraits/outils/decompiler_apks_reference.py" --only idlepolice
+python "base référentielle/_extraits/outils/decompiler_apks_reference.py" --only policechief
+python "base référentielle/_extraits/outils/decompiler_apks_reference.py" --only empiretv
+python "base référentielle/_extraits/outils/decompiler_apks_reference.py" --only tvempire
+python "base référentielle/_extraits/outils/decompiler_apks_reference.py" --only fauxaptoide
+python "base référentielle/_extraits/outils/stats_decompilation.py"
+```
 
 ## Outils installés sur ce poste
 
@@ -113,6 +222,8 @@ Git Bash (scripts sans extension) et en `cmd.exe` / PowerShell (fichiers `.cmd`)
 | `apk-install` | Script maison | `apk-install fichier.apk` ou `apk-install fichier.xapk` (installe tous les splits avec `adb install-multiple`). |
 | `apk-screenshot` | Script maison | `apk-screenshot sortie.png` (capture via `adb exec-out screencap -p`). |
 | `ffmpeg` | Déjà présent | Enregistrement vidéo, conversion, montage. |
+| `dotnet` + `outils/il2cppdumper/Il2CppDumper.dll` | Il2CppDumper (fork `c01ns` v108.0, .NET 8) | Extraire types, champs, signatures et offsets IL2CPP depuis `libil2cpp.so` + `global-metadata.dat` (métadonnées 16 à 108, dont v31 et v39). Le binaire officiel Perfare 6.7.46 s'arrête à v31. |
+| `outils/ilspycmd/` | ILSpy (`ilspycmd` 11.3.0.10298, .NET, hors PATH) | Décompiler les DLL .NET des jeux Unity Mono en C# (utilisé pour Empire TV Tycoon). |
 
 Outils Python (Python 3.13, `C:\Python313`) : **UnityPy 1.25.4**, **Pillow 11.2.1**,
 **pefile**, **capstone**, **minidump**. Scripts d'extraction fournis :
