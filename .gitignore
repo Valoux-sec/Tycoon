@@ -115,8 +115,9 @@ Godot/.godot/
 # Heavy reference XAPK archive (APK files are already ignored by *.apk above)
 base référentielle/*.xapk
 
-# Generated APK decompilation (local reference, about 9 GB)
-base référentielle/_decompilation/
+# Generated APK decompilation (local reference, about 9 GB; keep its README)
+base référentielle/_decompilation/*
+!base référentielle/_decompilation/LISEZ-MOI.md
 
 # Python caches
 __pycache__/
