@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building_data.gd" id="1_bd"]
+
+[resource]
+script = ExtResource("1_bd")
+id = "outdoor_kiosk"
+display_name = "Kiosque extérieur"
+description = "Un comptoir d'appoint sur les parcelles extérieures. Orientation limitée à 0° et 180°."
+width_cells = 2
+length_cells = 1
+height = 1.1
+safety_margin = 0.0
+min_distance_cells = 1
+allowed_rotations = Array[int]([0, 180])
+allowed_zones = Array[String](["exterior"])
+cost = 900.0
+prop_type = "counter"
+prop_id = "outdoor_kiosk"
+prop_color = Color(0.18, 0.42, 0.58, 1)
+prop_scale = Vector3(1.2, 1, 1)
+prop_yaw = 0.0

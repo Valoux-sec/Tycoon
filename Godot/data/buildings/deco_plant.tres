@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building_data.gd" id="1_bd"]
+
+[resource]
+script = ExtResource("1_bd")
+id = "deco_plant"
+display_name = "Plante décorative"
+description = "Une plante en pot pour égayer l'atelier."
+width_cells = 1
+length_cells = 1
+height = 1.4
+safety_margin = 0.0
+min_distance_cells = 0
+allowed_rotations = Array[int]([0, 90, 180, 270])
+allowed_zones = Array[String](["interior", "exterior"])
+cost = 180.0
+prop_type = "plant"
+prop_id = "deco_plant"
+prop_color = Color(0.24, 0.62, 0.34, 1)
+prop_scale = Vector3(1, 1, 1)
+prop_yaw = 0.0

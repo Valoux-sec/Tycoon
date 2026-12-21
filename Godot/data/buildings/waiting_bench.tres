@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building_data.gd" id="1_bd"]
+
+[resource]
+script = ExtResource("1_bd")
+id = "waiting_bench"
+display_name = "Banc d'attente"
+description = "Un banc confortable de deux places pour les clients."
+width_cells = 2
+length_cells = 1
+height = 1.0
+safety_margin = 0.0
+min_distance_cells = 1
+allowed_rotations = Array[int]([0, 90, 180, 270])
+allowed_zones = Array[String](["interior"])
+cost = 450.0
+prop_type = "table"
+prop_id = "break_sofa"
+prop_color = Color(0.5, 0.32, 0.2, 1)
+prop_scale = Vector3(1, 1, 1)
+prop_yaw = 0.0

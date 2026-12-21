@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building_data.gd" id="1_bd"]
+
+[resource]
+script = ExtResource("1_bd")
+id = "display_shelf"
+display_name = "Présentoir"
+description = "Une étagère de présentation pour les accessoires et pièces détachées."
+width_cells = 1
+length_cells = 2
+height = 1.86
+safety_margin = 0.0
+min_distance_cells = 1
+allowed_rotations = Array[int]([0, 90, 180, 270])
+allowed_zones = Array[String](["interior"])
+cost = 700.0
+prop_type = "shelf"
+prop_id = "display_shelf"
+prop_color = Color(0.72, 0.48, 0.22, 1)
+prop_scale = Vector3(1, 1, 1)
+prop_yaw = 90.0
