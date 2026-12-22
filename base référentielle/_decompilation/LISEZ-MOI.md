@@ -16,8 +16,9 @@ Tous les fichiers APK et XAPK de `base référentielle/` sont décompilés ici :
   DLL brutes).
 
 Les assets Unity (sprites PNG, textures, textes, modèles GLB, audio OGG/WAV, polices
-TTF/OTF, animations brutes) restent convertis dans `Godot/assets/apk/` (voir
-`_extraits/LISEZ-MOI.md` et `Godot/assets/apk/README.md`).
+TTF/OTF, animations brutes) et les icônes d'application (`icone.png`, depuis
+`res/mipmap`, `res/drawable` ou `_apks/icon.png`) restent convertis dans
+`Godot/assets/apk/` (voir `_extraits/LISEZ-MOI.md` et `Godot/assets/apk/README.md`).
 
 ## Fichiers traités
 

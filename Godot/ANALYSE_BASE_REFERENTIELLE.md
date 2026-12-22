@@ -227,34 +227,38 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
    `_extraits/outils/extract_apk_assets.py`) : tous les assets extractibles des sept
    jeux Unity de référence (Prison Empire Tycoon, Idle Lumber Empire, Hotel Empire
    Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon et TV Empire Tycoon) sont
-   copiés en PNG et GLB.
+   copiés en PNG, GLB, audio OGG/MP3, polices TTF/OTF, animations brutes et icônes
+   d'application (`icone.png`).
    - Prison Empire Tycoon : 1 920 sprites UI, 302 textures, 532 textes UI, 10 118 modèles GLB
-     (4 873 115 triangles, 6 636 969 sommets, 132 matériaux, 8 Canvas, 441,7 Mo).
+     (4 873 115 triangles, 6 636 969 sommets, 132 matériaux, 8 Canvas, 522,3 Mo).
    - Idle Lumber Empire : 47 sprites UI, 68 textures, 7 textes, 13 maillages primitifs GLB,
-     4 Canvas, 2,0 Mo ; le contenu de jeu Addressables reste distant (absent du XAPK).
+     4 Canvas, 4,5 Mo ; le contenu de jeu Addressables reste distant (absent du XAPK).
    - Hotel Empire Tycoon : 785 sprites UI, 128 textures, 523 textes, 7 670 modèles GLB
-     (1 393 473 triangles, 48 matériaux, 73 Canvas, 120,9 Mo).
+     (1 393 473 triangles, 48 matériaux, 73 Canvas, 155,5 Mo).
    - Idle Police Tycoon : 516 sprites UI, 340 textures, 395 textes, 3 406 modèles GLB
-     (1 456 203 triangles, 60 matériaux, 56 Canvas, 133,2 Mo).
+     (1 456 203 triangles, 60 matériaux, 56 Canvas, 157,0 Mo).
    - Police Chief : 2 669 sprites UI, 1 427 textures, 2 309 textes, 1 494 modèles GLB
-     (1 216 551 triangles, 273 matériaux, 1 072 Canvas, 349,1 Mo ; 3 186 bundles Android
+     (1 216 551 triangles, 273 matériaux, 1 072 Canvas, 415,5 Mo ; 3 186 bundles Android
      chargés ensemble pour résoudre les références croisées par nom de CAB).
    - Empire TV Tycoon (Unity Mono 5.5.0f3, fichiers `.split`) : 1 285 sprites UI
      recadrés depuis les atlas, 302 textures, 13 textes XML, 13 maillages primitifs GLB
-     (3 710 triangles, 4 matériaux), 0 Canvas, 7,4 Mo.
+     (3 710 triangles, 4 matériaux), 0 Canvas, 7,6 Mo.
    - TV Empire Tycoon (`data.unity3d` unique) : 473 sprites UI, 199 textures, 342 textes,
-     3 540 modèles GLB (1 065 245 triangles, 49 matériaux, 54 Canvas, 90,6 Mo).
+     3 540 modèles GLB (1 065 245 triangles, 49 matériaux, 54 Canvas, 144,1 Mo).
    - Interfaces : `ui/hierarchy.json` (Prison : 8 Canvas, 276 nœuds, 145 RectTransform ;
      Hotel : 73 Canvas, 10 132 nœuds ; Idle Police : 56 Canvas, 4 951 nœuds ; Police
      Chief : 1 072 Canvas, 43 642 nœuds ; TV Empire : 54 Canvas, 6 278 nœuds ; Empire TV
      Tycoon : 0 Canvas, JSON vide) et `ui/text/` (4 121 TextAssets : localisations XML,
      configs JSON, données Spine) ; 25 textures 0×0, 12 sprites transparents, 1 sprite
      illisible et 5 textures illisibles listés dans `skipped`.
-   - Audio, polices et animations : 772 clips audio (766 OGG Vorbis + 6 MP3, 70,1 Mo),
-     20 polices TTF/OTF (4,9 Mo) et 2 538 `AnimationClip` brutes (142,1 Mo : 909 Prison,
-     252 Hotel, 127 Idle Police, 847 Police Chief, 403 TV Empire).
-   - Import Godot validé : 37 507 `.import` (dont 772 audio et 20 polices), 0 erreur,
-     cache `.godot/imported` ~981 Mo (75 652 fichiers) ignoré.
+   - Audio, polices, animations et icônes : 772 clips audio (766 OGG Vorbis + 6 MP3,
+     70,1 Mo), 20 polices TTF/OTF (4,9 Mo), 2 538 `AnimationClip` brutes (142,1 Mo :
+     909 Prison, 252 Hotel, 127 Idle Police, 847 Police Chief, 403 TV Empire) et
+     7 icônes d'application `icone.png` (0,8 Mo : 512×512 pour Lumber et Hotel depuis
+     l'`icon.png` du XAPK / `_apks/icon.png`, sources JPEG réencodées en PNG ; 192×192
+     pour les cinq autres depuis `res/mipmap` ou `res/drawable`).
+   - Import Godot validé : 37 514 `.import` (dont 772 audio, 20 polices et 7 icônes),
+     0 erreur, cache `.godot/imported` ~982 Mo (75 666 fichiers) ignoré.
    - Galerie autonome : `Godot/scenes/ApkGallery.tscn` + `scripts/apk_gallery.gd`
      (7 jeux × 5 types : sélecteur de jeu + 2D/UI, modèles 3D, textes, interface et
      audio & polices ; recherche, pagination, aperçu 2D agrandi, aperçu 3D réel des GLB,

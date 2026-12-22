@@ -41,6 +41,9 @@ Sorties :
     audio/*.ogg|wav     AudioClips (FSB5 decode en WAV, converti en OGG Vorbis si ffmpeg est present)
     fonts/*.ttf|otf      polices TrueType/OpenType incorporees (Font Unity et assets/fonts)
     animations/*.bin     AnimationClips brutes (donnees Unity serialisees, non decodees en pistes)
+    icone.png            icone d'application du jeu (512 px si le XAPK fournit icon.png, sinon le
+                         plus grand res/mipmap-*|drawable-*/(app_icon|ic_launcher).png ;
+                         reencodee en PNG quand la source est un JPEG nomme icon.png)
     manifest.json        inventaire detaille + liste des assets ignores en echec
 
 Les modeles sont convertis depuis les Mesh Unity (UnityPy) en GLB : positions,
@@ -53,6 +56,7 @@ from __future__ import annotations
 import argparse
 import gc
 import hashlib
+import io
 import json
 import os
 import re
@@ -75,6 +79,8 @@ DEFAULT_EMPIRE_TV_MATERIAL = "lightMaterial"
 DEFAULT_TV_EMPIRE_MATERIAL = "tv_resources_atlas_interior"
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 SFNT_MAGICS = (b"\x00\x01\x00\x00", b"OTTO", b"true")
+APP_ICON_RE = re.compile(r"^res/(?:mipmap|drawable)-[^/]+/(app_icon|ic_launcher)\.png$")
+MANIFEST_ICON_RE = re.compile(r'android:icon="@(?:mipmap|drawable)/([A-Za-z0-9_]+)"')
 
 
 def log(*args):
@@ -1083,6 +1089,121 @@ def _sum_by_source(rows, key):
     return out
 
 
+def _png_size(data: bytes) -> tuple[int, int]:
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+        return struct.unpack(">II", data[16:24])
+    return 0, 0
+
+
+def _icon_info(data: bytes) -> tuple[int, int, str]:
+    """Largeur, hauteur et format d'une image (PNG, JPEG...) ; (0, 0, "") si illisible."""
+    w, h = _png_size(data)
+    if w > 0 and h > 0:
+        return w, h, "PNG"
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            return img.width, img.height, (img.format or "").upper()
+    except Exception:
+        return 0, 0, ""
+
+
+def _pick_icon(candidates):
+    """candidates : liste de (octets, source). Renvoie la plus grande image lisible (aire, puis octets)."""
+    best = None
+    for data, source in candidates:
+        w, h, fmt = _icon_info(data)
+        if w <= 0 or h <= 0:
+            continue
+        key = (w * h, len(data))
+        if best is None or key > best[0]:
+            best = (key, data, source, w, h, fmt)
+    return best
+
+
+def find_icon_in_apk(apk_path: str):
+    """Icone d'application d'un APK ou XAPK : icon.png a la racine du XAPK (512 px, prioritaire),
+    sinon le plus grand res/mipmap-*|drawable-*/(app_icon|ic_launcher).png de l'APK
+    (noms standard app_icon et ic_launcher, les variantes _round/_background/_foreground sont exclues)."""
+    candidates = []
+    try:
+        with zipfile.ZipFile(apk_path) as zf:
+            names = zf.namelist()
+            if "icon.png" in names:
+                candidates.append((zf.read("icon.png"), "icon.png (XAPK)"))
+            for name in names:
+                if APP_ICON_RE.match(name):
+                    candidates.append((zf.read(name), name))
+    except (zipfile.BadZipFile, OSError):
+        return None
+    return _pick_icon(candidates)
+
+
+def _res_icon_candidates(res_dir: str, names: list[str]):
+    candidates = []
+    if not os.path.isdir(res_dir):
+        return candidates
+    for entry in sorted(os.listdir(res_dir)):
+        if not entry.startswith(("mipmap-", "drawable-")):
+            continue
+        for name in names:
+            path = os.path.join(res_dir, entry, name + ".png")
+            if os.path.isfile(path):
+                with open(path, "rb") as fh:
+                    candidates.append((fh.read(), f"apktool/res/{entry}/{name}.png"))
+    return candidates
+
+
+def find_icon_in_dir(game_dir: str):
+    """Icone d'application d'un dossier decompile : _apks/icon.png (512 px, prioritaire),
+    sinon le plus grand apktool/res/mipmap-*|drawable-*/<icone declaree>.png. Sans ressource
+    declaree dans apktool/AndroidManifest.xml (ou si elle est absente), repli sur les noms
+    standard app_icon et ic_launcher."""
+    game_dir = os.path.abspath(game_dir)
+    candidates = []
+    for rel in ("_apks/icon.png", "icon.png"):
+        path = os.path.join(game_dir, *rel.split("/"))
+        if os.path.isfile(path):
+            with open(path, "rb") as fh:
+                candidates.append((fh.read(), rel))
+    declared = ""
+    manifest_xml = os.path.join(game_dir, "apktool", "AndroidManifest.xml")
+    if os.path.isfile(manifest_xml):
+        with open(manifest_xml, encoding="utf-8", errors="replace") as fh:
+            match = MANIFEST_ICON_RE.search(fh.read())
+        if match:
+            declared = match.group(1)
+    res_dir = os.path.join(game_dir, "apktool", "res")
+    if declared:
+        named = _res_icon_candidates(res_dir, [declared])
+        if named:
+            return _pick_icon(candidates + named)
+    return _pick_icon(candidates + _res_icon_candidates(res_dir, ["app_icon", "ic_launcher"]))
+
+
+def store_app_icon(manifest, out_dir: str, found):
+    """Ecrit icone.png (octets d'origine si PNG, sinon reencode en PNG) et remplit manifest['icon']."""
+    manifest["icon"] = {}
+    if not found:
+        return
+    _, data, source, width, height, fmt = found
+    if _png_size(data)[0] > 0:
+        out_bytes = data
+    else:
+        with Image.open(io.BytesIO(data)) as img:
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGBA")
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", optimize=False)
+            out_bytes = buf.getvalue()
+    with open(os.path.join(out_dir, "icone.png"), "wb") as fh:
+        fh.write(out_bytes)
+    manifest["icon"] = {
+        "file": "icone.png", "source": source, "source_format": fmt,
+        "width": width, "height": height, "bytes": len(out_bytes),
+    }
+    log(f"  icone : {source} ({fmt} {width}x{height}, {len(data)} octets) -> icone.png (PNG, {len(out_bytes)} octets)")
+
+
 def extract_prison(apk_path: str, out_dir: str):
     out_dir = os.path.abspath(out_dir)
     if os.path.isdir(out_dir):
@@ -1096,10 +1217,11 @@ def extract_prison(apk_path: str, out_dir: str):
         "extracted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "ui": {"sprites": [], "textures": [], "texts": [], "hierarchy": {}},
         "models": [], "materials": {}, "audio": [], "fonts": [], "animations": [],
-        "skipped": [], "notes": [],
+        "icon": {}, "skipped": [], "notes": [],
     }
     try:
         log("Lecture de l'APK Prison Empire Tycoon...")
+        store_app_icon(manifest, out_dir, find_icon_in_apk(apk_path))
         with zipfile.ZipFile(apk_path) as zf:
             for member in ("assets/bin/Data/data.unity3d", "assets/bin/Data/datapack.unity3d"):
                 target = os.path.join(tmp, os.path.basename(member))
@@ -1163,6 +1285,7 @@ def extract_prison(apk_path: str, out_dir: str):
         "materials": len(manifest.get("materials", {})),
         "canvases": len(manifest["ui"]["hierarchy"].get("canvases", [])),
         **_media_counts(manifest),
+        "icon": 1 if manifest.get("icon") else 0,
         "skipped": len(skipped),
     }
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
@@ -1184,7 +1307,7 @@ def extract_lumber(xapk_path: str, out_dir: str):
         "extracted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "ui": {"sprites": [], "textures": [], "texts": [], "hierarchy": {}},
         "models": [], "materials": {}, "audio": [], "fonts": [], "animations": [],
-        "skipped": [], "notes": [],
+        "icon": {}, "skipped": [], "notes": [],
     }
     try:
         log("Lecture du XAPK Idle Lumber Empire...")
@@ -1194,6 +1317,7 @@ def extract_lumber(xapk_path: str, out_dir: str):
             member = next((n for n in names if n.endswith(".apk") and "config." not in n), names[0])
             with zf.open(member) as src, open(base_apk, "wb") as dst:
                 shutil.copyfileobj(src, dst, length=1024 * 1024)
+        store_app_icon(manifest, out_dir, find_icon_in_apk(xapk_path) or find_icon_in_apk(base_apk))
         env = UnityPy.load(base_apk)
         manifest["ui"]["hierarchy"] = build_ui_hierarchy(env, out_dir)
         materials_meta = collect_materials(env)
@@ -1225,6 +1349,7 @@ def extract_lumber(xapk_path: str, out_dir: str):
         "materials": len(manifest.get("materials", {})),
         "canvases": len(manifest["ui"]["hierarchy"].get("canvases", [])),
         **_media_counts(manifest),
+        "icon": 1 if manifest.get("icon") else 0,
         "skipped": len(skipped),
     }
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
@@ -1239,7 +1364,7 @@ def _new_manifest(game, package, version, source_key, source_name):
         "extracted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "ui": {"sprites": [], "textures": [], "texts": [], "hierarchy": {}},
         "models": [], "materials": {}, "audio": [], "fonts": [], "animations": [],
-        "skipped": [], "notes": [],
+        "icon": {}, "skipped": [], "notes": [],
     }
 
 
@@ -1253,6 +1378,7 @@ def _finalize_manifest(out_dir, manifest, skipped):
         "materials": len(manifest.get("materials", {})),
         "canvases": len(manifest["ui"]["hierarchy"].get("canvases", [])),
         **_media_counts(manifest),
+        "icon": 1 if manifest.get("icon") else 0,
         "skipped": len(skipped),
     }
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
@@ -1280,6 +1406,7 @@ def extract_hotel(src_dir: str, out_dir: str):
     skipped = []
     manifest = _new_manifest("Hotel Empire Tycoon", "com.codigames.hotel.empire.tycoon.idle.game", "4.4.0",
                              "source_xapk", "hotel-empire-tycoon_4.4.0_APKPure.xapk")
+    store_app_icon(manifest, out_dir, find_icon_in_dir(src_dir))
     log("Extraction Hotel Empire Tycoon depuis la decompilation...")
     log("Extraction data.unity3d (interface)...")
     env_data = UnityPy.load(data_path)
@@ -1335,6 +1462,7 @@ def extract_idlepolice(src_dir: str, out_dir: str):
     skipped = []
     manifest = _new_manifest("Idle Police Tycoon", "com.codigames.idle.police.department.tycoon.cop", "1.3",
                              "source_xapk", "idle-police-tycoon_1.3_APKPure.xapk")
+    store_app_icon(manifest, out_dir, find_icon_in_dir(src_dir))
     log("Extraction Idle Police Tycoon depuis la decompilation...")
     env = UnityPy.load(data_path)
     manifest["ui"]["hierarchy"] = build_ui_hierarchy(env, out_dir)
@@ -1376,6 +1504,7 @@ def extract_policechief(src_dir: str, out_dir: str):
     skipped = []
     manifest = _new_manifest("Police Chief", "com.slg.policewar", "0.1.259",
                              "source_xapk", "police-chief_0.1.259_APKPure.xapk")
+    store_app_icon(manifest, out_dir, find_icon_in_dir(src_dir))
     log("Extraction Police Chief depuis les bundles de la decompilation...")
     env = UnityPy.load(bundles_dir)
     log(f"  {len(env.files)} fichiers Unity charges")
@@ -1420,6 +1549,7 @@ def extract_empiretv(apk_path: str, out_dir: str):
     skipped = []
     manifest = _new_manifest("Empire TV Tycoon", "com.kalypsomedia.empiretv", "1.3",
                              "source_apk", "empire-tv-tycoon_1.3_APTOIDE.apk")
+    store_app_icon(manifest, out_dir, find_icon_in_apk(apk_path))
     log("Extraction Empire TV Tycoon depuis l'APK (Unity Mono 5.5)...")
     env = UnityPy.load(apk_path)
     manifest["ui"]["hierarchy"] = build_ui_hierarchy(env, out_dir)
@@ -1461,6 +1591,7 @@ def extract_tvempire(src_dir: str, out_dir: str):
     skipped = []
     manifest = _new_manifest("TV Empire Tycoon", "com.codigames.idle.tv.empire.tycoon", "1.29",
                              "source_xapk", "tv-empire-tycoon_1.29_APKPure.xapk")
+    store_app_icon(manifest, out_dir, find_icon_in_dir(src_dir))
     log("Extraction TV Empire Tycoon depuis la decompilation...")
     env = UnityPy.load(data_path)
     manifest["ui"]["hierarchy"] = build_ui_hierarchy(env, out_dir)

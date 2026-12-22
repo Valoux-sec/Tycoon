@@ -28,7 +28,7 @@ galerie montre tout le catalogue copié.
 | `electro_fix/apres/` | Captures Godot 1280×720 **après** ces améliorations (6 vues, historique). |
 | `electro_fix/isometrique/` | **65 captures Godot 1280×720** de la version actuelle : vue isométrique orthographique, ambiances et météo, 7 onglets du menu (OUTILS en haut, au milieu pour les machines, et en bas) et confirmation armée, galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), les 11 panneaux de pièce dont le panneau verrouillé, notifications, **popups cadeau du jour (disponible puis récupéré) et bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet (boutique, établis, employés, formation, contrats, bas de SYSTÈME) — 4 vues sans HUD + 2 panneaux de pièce. |
 | `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste) et `extract_apk_assets.py` (extraction complète vers PNG + GLB + manifeste). |
-| `../../../Godot/assets/apk/` | **Assets copiés** : `prison_empire/` (1 920 sprites UI, 302 textures, 532 textes, 10 118 modèles GLB, 132 matériaux), `lumber_inc/` (47 sprites, 68 textures, 7 textes, 13 modèles), `hotel_empire_tycoon/` (785 sprites, 128 textures, 523 textes, 7 670 modèles GLB, 48 matériaux), `idle_police_tycoon/` (516 sprites, 340 textures, 395 textes, 3 406 modèles GLB, 60 matériaux), `police_chief/` (2 669 sprites, 1 427 textures, 2 309 textes, 1 494 modèles GLB, 273 matériaux), `empire_tv_tycoon/` (1 285 sprites, 302 textures, 13 textes, 13 modèles GLB, 4 matériaux) et `tv_empire_tycoon/` (473 sprites, 199 textures, 342 textes, 3 540 modèles GLB, 49 matériaux), avec 772 clips audio, 20 polices TTF/OTF et 2 538 animations brutes, leurs hiérarchies UI, `manifest.json` et `README.md`. |
+| `../../../Godot/assets/apk/` | **Assets copiés** : `prison_empire/` (1 920 sprites UI, 302 textures, 532 textes, 10 118 modèles GLB, 132 matériaux), `lumber_inc/` (47 sprites, 68 textures, 7 textes, 13 modèles), `hotel_empire_tycoon/` (785 sprites, 128 textures, 523 textes, 7 670 modèles GLB, 48 matériaux), `idle_police_tycoon/` (516 sprites, 340 textures, 395 textes, 3 406 modèles GLB, 60 matériaux), `police_chief/` (2 669 sprites, 1 427 textures, 2 309 textes, 1 494 modèles GLB, 273 matériaux), `empire_tv_tycoon/` (1 285 sprites, 302 textures, 13 textes, 13 modèles GLB, 4 matériaux) et `tv_empire_tycoon/` (473 sprites, 199 textures, 342 textes, 3 540 modèles GLB, 49 matériaux), avec 772 clips audio, 20 polices TTF/OTF, 2 538 animations brutes et 7 icônes d'application `icone.png`, leurs hiérarchies UI, `manifest.json` et `README.md`. |
 | `../_decompilation/` | **Décompilation complète** de tous les APK/XAPK : `apktool/` (manifeste, ressources, smali, assets bruts), `jadx/sources/` (Java/Kotlin), `il2cpp/` (dump.cs, il2cpp.h, script.json, DummyDll), `mono/` (DLL + C# ILSpy pour Empire TV Tycoon) ; 521 571 fichiers, 8,24 Go (583 038 fichiers, 8,90 Go avec `empire-tv-tycoon_1.3_APTOIDE.apk/` et `faux-aptoide-games_1.23.4/`, absents de `_decompilation/` au 2026-12-22). Détail dans `../_decompilation/LISEZ-MOI.md`. |
 
 ### Ce qui a été retenu des références
@@ -104,9 +104,10 @@ python "base référentielle/_extraits/outils/extract_apk_assets.py" tvempire \
   `../_decompilation/hotel-empire-tycoon_4.4.0_APKPure.xapk/`, lu par `--src`) :
   785 sprites UI, 128 textures, 523 textes, 7 670 modèles GLB (1 393 473 triangles),
   48 matériaux, 73 Canvas (10 132 nœuds, 5 813 RectTransform, `data.unity3d` +
-  `datapack.unity3d` du split `UnityDataAssetPack`). 17 sprites/textures 0×0 ou vides et
-  textures de police sans pixels dans `skipped` ; 252 AnimationClips copiés en données
-  brutes dans `animations/` (non décodés en pistes).
+  `datapack.unity3d` du split `UnityDataAssetPack`). 5 textures 0×0 sans pixels
+  (placeholders de polices) et 1 sprite transparent (`pixel_alpha`) dans `skipped` ;
+  252 AnimationClips copiés en données brutes dans `animations/` (non décodés en
+  pistes).
 - **Idle Police Tycoon** (XAPK APKPure, `data.unity3d` unique) : 516 sprites UI,
   340 textures, 395 textes, 3 406 modèles GLB (1 456 203 triangles), 60 matériaux,
   56 Canvas (4 951 nœuds, 2 840 RectTransform) ; 2 textures 0×0 dans `skipped`.
@@ -133,8 +134,11 @@ python "base référentielle/_extraits/outils/extract_apk_assets.py" tvempire \
   `Font` Unity (`m_FontData`, y compris Arial d'Empire TV Tycoon en Unity 5.5) ou de
   `assets/fonts/` (Police Chief). `animations/` contient 2 538 `AnimationClip` en
   données binaires brutes (909 Prison, 252 Hotel, 127 Idle Police, 847 Police Chief,
-  403 TV Empire), non décodées en pistes : format Unity compressé. Détail par jeu dans
-  `Godot/assets/apk/README.md`.
+  403 TV Empire), non décodées en pistes : format Unity compressé. `icone.png` à la
+  racine de chaque jeu contient l'icône d'application : 512×512 pour Lumber et Hotel
+  (`icon.png` du XAPK, identique à `_apks/icon.png`, sources JPEG réencodées en PNG),
+  192×192 pour les cinq autres depuis `res/mipmap` (ou `res/drawable` pour Empire TV).
+  Détail par jeu dans `Godot/assets/apk/README.md`.
 - **Anciens faux APK Aptoide** : `hotel-empire-tycoon.apk`, `idle-police-tycoon.apk` et
   `police-chief.apk` étaient identiques (application Aptoide Games 1.23.4, SHA-256
   `65752217…`), pas des jeux. Ils sont rangés dans `../_faux_aptoide/` et décompilés une
@@ -163,7 +167,7 @@ python "base référentielle/_extraits/outils/extract_apk_assets.py" tvempire \
   méthodes IL2CPP (les types, champs et signatures sont dans
   `../_decompilation/<apk>/il2cpp/dump.cs`), aucune vidéo (`VideoClip` absent des sept
   jeux ; `assets/meta.mp4`, identique dans cinq APK, n'est pas copié).
-- **Import Godot** : 37 507 fichiers `.import` générés (dont 772 audio et 20 polices), 0 erreur (cache `.godot/imported` d'environ 981 Mo, 75 652 fichiers, ignoré par Git).
+- **Import Godot** : 37 514 fichiers `.import` générés (dont 772 audio, 20 polices et 7 icônes), 0 erreur (cache `.godot/imported` d'environ 982 Mo, 75 666 fichiers, ignoré par Git).
 - **Galerie Godot** : `godot --path Godot res://scenes/ApkGallery.tscn` (7 jeux ×
   4 types : sélecteur de jeu et sélecteur 2D/UI, modèles 3D, textes et interface ;
   recherche, pagination, aperçu 2D agrandi, aperçu 3D, aperçu des TextAssets en lecture
