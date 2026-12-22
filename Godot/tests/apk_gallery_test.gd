@@ -1,6 +1,7 @@
 extends SceneTree
-## Test headless de la galerie ApkGallery : 7 jeux (4 types d'onglets chacun), compteurs,
-## TextAssets, interfaces, aperçus GLB et sprite TV Empire, sélecteurs de jeu et de type.
+## Test headless de la galerie ApkGallery : 7 jeux (5 types d'onglets chacun), compteurs,
+## TextAssets, interfaces, aperçus GLB et sprite TV Empire, onglet Audio (lecture des
+## 772 clips OGG/MP3 et aperçu des 20 polices), sélecteurs de jeu et de type.
 ## Lancer : godot --headless --path Godot --script res://tests/apk_gallery_test.gd
 
 var _checks := 0
@@ -79,7 +80,7 @@ func _run() -> void:
 	var g = packed.instantiate()
 	root.add_child(g)
 	await _wait(5)
-	_check(g._game_buttons.size() == 7 and g._kind_buttons.size() == 4, "7 jeux, 4 types d'onglets")
+	_check(g._game_buttons.size() == 7 and g._kind_buttons.size() == 5, "7 jeux, 5 types d'onglets")
 	_check(g._hierarchies.is_empty(), "hiérarchies chargées à la demande")
 
 	# --- Compteurs des onglets 2D/UI et modèles ---
@@ -359,5 +360,151 @@ func _run() -> void:
 		g._on_overlay_input(click)
 		await _wait(2)
 		_check(not g._overlay.visible, "clic ferme l'overlay du sprite TV Empire")
+
+	# --- Onglet Audio & polices ---
+	var audio_expected := {"prison": 210, "lumber": 0, "hotel": 116, "idlepolice": 111, "policechief": 189, "empiretv": 0, "tvempire": 146}
+	var font_expected := {"prison": 2, "lumber": 6, "hotel": 4, "idlepolice": 1, "policechief": 2, "empiretv": 1, "tvempire": 4}
+	_check(g._kind_buttons.has("audio"), "onglet Audio présent dans le sélecteur de type")
+	var audio_total := 0
+	var font_total := 0
+	for game in audio_expected:
+		g._on_tab_selected("audio_" + str(game))
+		await _wait(3)
+		audio_total += g._items.size()
+		font_total += g._font_items.size()
+		_check(g._items.size() == int(audio_expected[game]) and g._font_items.size() == int(font_expected[game]), "Audio %s = %d clip(s), %d police(s)" % [str(game), int(audio_expected[game]), int(font_expected[game])])
+	_check(audio_total == 772 and font_total == 20, "Audio : 772 clips et 20 polices sur les 7 jeux")
+
+	# Prison : pagination, sélection, lecture OGG, pause, reprise, arrêt
+	g._on_tab_selected("audio_prison")
+	await _wait(3)
+	_check(g._audio_buttons.size() == 20 and g._page_label.text == "Page 1 / 11" and g._font_buttons.size() == 2, "Prison audio : 20 clips par page (11 pages) et 2 polices")
+	var first_clip: Dictionary = g._items[0]
+	_check(g._selected_audio_file == str(first_clip.get("file", "")) and g._audio_stream != null and g._audio_player.stream == g._audio_stream and not g._audio_player.playing, "Prison audio : premier clip chargé sans lecture automatique")
+	_check(g._audio_title.text == str(first_clip.get("name", "")) and g._audio_info.text.contains("OGG") and g._audio_info.text.contains("Hz") and g._audio_info.text.contains("stéréo") and g._audio_time_label.text == "0:00 / " + g._fmt_time(g._audio_stream.get_length()), "Prison audio : fiche du clip et durée affichée")
+	_check(not g._audio_play_button.disabled and not g._audio_stop_button.disabled and g._audio_play_button.text == "▶ Écouter", "Prison audio : boutons de lecture actifs")
+	var clip_btn: Button = g._audio_buttons[str(first_clip.get("file", ""))]
+	clip_btn.pressed.emit()
+	await _wait(3)
+	var first_len: float = g._audio_stream.get_length() if g._audio_stream != null else -1.0
+	_check(g._audio_player.playing and g._audio_stream is AudioStreamOggVorbis and absf(first_len - float(first_clip.get("duration", 0.0))) < 0.2 and g._audio_play_button.text == "Pause", "Prison audio : clic sur %s lance la lecture OGG (%.3f s)" % [str(first_clip.get("name", "")), first_len])
+	g._audio_play_button.pressed.emit()
+	await _wait(2)
+	_check(not g._audio_player.playing and g._audio_player.stream_paused and g._audio_play_button.text == "▶ Reprendre", "Prison audio : pause")
+	g._audio_play_button.pressed.emit()
+	await _wait(2)
+	_check(g._audio_player.playing and not g._audio_player.stream_paused and g._audio_play_button.text == "Pause", "Prison audio : reprise après pause")
+	g._audio_stop_button.pressed.emit()
+	await _wait(2)
+	_check(not g._audio_player.playing and not g._audio_player.stream_paused and g._audio_play_button.text == "▶ Écouter" and g._audio_progress.value == 0.0 and g._audio_time_label.text.begins_with("0:00 / "), "Prison audio : arrêt remet la lecture à zéro")
+	g._search_edit.text = "music"
+	g._search = "music"
+	g._apply_search()
+	await _wait(3)
+	var music_count := 0
+	for a in g._manifests["prison"].get("audio", []):
+		if str(a.get("name", "")).to_lower().contains("music") or str(a.get("file", "")).to_lower().contains("music"):
+			music_count += 1
+	_check(music_count > 0 and g._items.size() == music_count and g._count_label.text.contains("clip(s) audio") and g._count_label.text.contains("police(s)") and g._count_label.text.contains("filtre"), "recherche audio « music » = %d clip(s)" % music_count)
+	g._search_edit.text = ""
+	g._search = ""
+	g._apply_search()
+	await _wait(3)
+
+	# Polices Prison : aperçu et changement par bouton
+	_check(g._font_buttons.size() == 2 and g._font_items.size() == 2, "Prison polices : 2 boutons")
+	var lib_item: Dictionary = {}
+	var fff_item: Dictionary = {}
+	for f in g._font_items:
+		if str(f.get("name", "")) == "LiberationSans":
+			lib_item = f
+		elif str(f.get("name", "")) == "FFF Forward":
+			fff_item = f
+	_check(not lib_item.is_empty() and g._selected_font_file == str(lib_item.get("file", "")) and g._font_title.text == "LiberationSans", "Prison polices : LiberationSans sélectionnée automatiquement")
+	_check(g._font_font is FontFile and g._font_preview.get_theme_font("font") == g._font_font and g._font_preview.text.contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ") and g._font_preview.text.contains("Économie") and g._font_info.text.contains("TTF") and g._font_info.text.contains("fonts/LiberationSans.ttf"), "Prison polices : aperçu rendu avec la police chargée")
+	if not fff_item.is_empty() and g._font_buttons.has(str(fff_item.get("file", ""))):
+		var fff_btn: Button = g._font_buttons[str(fff_item.get("file", ""))]
+		_check(fff_btn.get_theme_font("font") == g._load_font(fff_item), "bouton de police rendu avec sa propre police")
+		fff_btn.pressed.emit()
+		await _wait(2)
+		_check(g._selected_font_file == str(fff_item.get("file", "")) and g._font_title.text == "FFF Forward" and g._font_font is FontFile and g._font_preview.get_theme_font("font") == g._font_font, "clic sur FFF Forward change l'aperçu")
+	g._on_next_page()
+	await _wait(3)
+	_check(g._page == 1 and g._page_label.text == "Page 2 / 11" and g._audio_buttons.size() == 20 and g._selected_audio_file == str(g._items[20].get("file", "")) and not g._audio_player.playing, "Prison audio : page 2 sélectionne le premier clip sans jouer")
+
+	# Police Chief : les 6 clips MP3 se lisent
+	g._on_tab_selected("audio_policechief")
+	await _wait(3)
+	var mp3_item: Dictionary = {}
+	for a in g._manifests["policechief"].get("audio", []):
+		if str(a.get("format", "")) == "mp3":
+			mp3_item = a
+			break
+	_check(not mp3_item.is_empty(), "Police Chief : un clip MP3 présent")
+	if not mp3_item.is_empty():
+		g._on_audio_button(mp3_item)
+		await _wait(3)
+		var mp3_len: float = g._audio_stream.get_length() if g._audio_stream != null else -1.0
+		_check(g._audio_stream is AudioStreamMP3 and g._audio_player.playing and absf(mp3_len - float(mp3_item.get("duration", 0.0))) < 0.2 and g._audio_info.text.contains("MP3") and g._audio_title.text == str(mp3_item.get("name", "")), "Police Chief : le clip MP3 %s se lit (%.3f s)" % [str(mp3_item.get("name", "")), mp3_len])
+		g._on_audio_stop_pressed()
+
+	# Jeux sans clip audio : seules les polices sont listées
+	g._on_tab_selected("audio_lumber")
+	await _wait(3)
+	_check(g._items.is_empty() and g._font_items.size() == 6 and g._font_buttons.size() == 6 and g._audio_buttons.is_empty(), "Lumber audio : 0 clip, 6 polices listées")
+	_check(g._audio_stream == null and g._audio_player.stream == null and g._audio_play_button.disabled and g._audio_stop_button.disabled and g._audio_title.text == "Aucun clip audio", "Lumber audio : lecteur vide et boutons désactivés")
+	_check(g._font_title.text == "PerfectDOSVGA437" and g._font_font is FontFile and g._font_preview.get_theme_font("font") == g._font_font and g._count_label.text.contains("0 clip(s) audio") and g._count_label.text.contains("6 police(s)"), "Lumber audio : première police PerfectDOSVGA437 et compteur")
+	g._on_tab_selected("audio_empiretv")
+	await _wait(3)
+	_check(g._items.is_empty() and g._font_items.size() == 1 and g._font_title.text == "Arial" and g._font_font is FontFile and g._font_preview.get_theme_font("font") == g._font_font, "Empire TV audio : 0 clip, police Arial affichée")
+
+	# Sélecteurs de jeu et de type depuis l'onglet Audio
+	g._on_kind_selected("audio")
+	await _wait(3)
+	_check(g._tab == "audio_empiretv" and g._items.is_empty() and g._font_items.size() == 1, "sélecteur de type Audio garde le jeu")
+	g._on_game_selected("hotel")
+	await _wait(3)
+	_check(g._tab == "audio_hotel" and g._items.size() == 116 and g._font_items.size() == 4 and g._audio_buttons.size() == 20, "sélecteur de jeu garde le type Audio")
+	g._on_kind_selected("ui")
+	await _wait(3)
+	_check(g._tab == "ui_hotel" and g._items.size() == 913, "sélecteur de type garde le jeu depuis Audio")
+
+	# Tous les clips et toutes les polices se décodent
+	var clips_loaded := 0
+	var clips_bad := 0
+	for game in audio_expected:
+		if int(audio_expected[game]) == 0:
+			continue
+		g._on_tab_selected("audio_" + str(game))
+		await _wait(2)
+		for a in g._manifests[str(game)].get("audio", []):
+			var stream: AudioStream = g._load_audio_stream(a)
+			if stream != null and stream.get_length() > 0.01:
+				clips_loaded += 1
+			else:
+				clips_bad += 1
+	_check(clips_loaded == 772 and clips_bad == 0, "les 772 clips audio se décodent (OGG/MP3)")
+	var fonts_loaded := 0
+	var fonts_bad := 0
+	for game in font_expected:
+		g._on_tab_selected("audio_" + str(game))
+		await _wait(2)
+		for f in g._manifests[str(game)].get("fonts", []):
+			var font: Font = g._load_font(f)
+			if font is FontFile and (font as FontFile).get_face_count() >= 1:
+				fonts_loaded += 1
+			else:
+				fonts_bad += 1
+	_check(fonts_loaded == 20 and fonts_bad == 0, "les 20 polices se chargent (TTF/OTF)")
+
+	# Changer d'onglet arrête la lecture
+	g._on_tab_selected("audio_prison")
+	await _wait(3)
+	g._on_audio_button(g._items[0])
+	await _wait(3)
+	_check(g._audio_player.playing, "lecture lancée avant changement d'onglet")
+	g._on_tab_selected("ui_prison")
+	await _wait(2)
+	_check(not g._audio_player.playing and g._audio_stream == null and g._audio_player.stream == null, "changer d'onglet arrête la lecture audio")
 
 	_finish()

@@ -723,10 +723,10 @@ func _test_save_load_and_v1_migration() -> void:
 	await process_frame
 
 
-# ───────────────────────────── 5. Monde réel + HUD + sauvegarde ─────────────────────────────
+# ───────────────────────────── 5. Monde réel + sauvegarde (grille interne, sans UI joueur) ─────────────────────────────
 
 func _test_real_world_and_hud() -> void:
-	print("[5] Monde réel : grille 56×32, obstacles auto, scan existant, HUD PLACER, sauvegarde")
+	print("[5] Monde réel : grille 56×32, obstacles auto, scan existant, équipements prédéfinis, sauvegarde")
 	TycoonGame.save_path = TEST_WORLD_SAVE
 	_cleanup_test_saves()
 	var g := _new_game(505)
@@ -755,17 +755,12 @@ func _test_real_world_and_hud() -> void:
 	check(world.grid_config != null and world.grid_config.resource_path == "res://data/grid/grid_config.tres" and is_equal_approx(grid.cell_size, world.grid_config.cell_size) and grid.origin == world.grid_config.sanitized_origin(), "grille réelle : cell_size et grid_origin lus depuis GridConfig, sans lecture du carrelage")
 	var overlay_snap: Dictionary = world.grid_debug_overlay.get_config_snapshot() if world.grid_debug_overlay != null else {}
 	check(world.grid_debug_overlay != null and not world.grid_debug_overlay.visible and int(overlay_snap.get("cells", 0)) == 1792 and Rect2(overlay_snap.get("bounds", Rect2())) == Rect2(-35, -4, 56, 32) and int(overlay_snap.get("line_segments", 0)) > 0 and int(overlay_snap.get("obstacle_cells", 0)) > 0, "overlay debug : grille logique 56×32 et obstacles dessinés depuis la config, masqué au repos")
-	var dbg_row_off := {}
+	var dbg_row := {}
 	for r in g.get_menu_rows("system"):
 		if typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")) == "system_grid_debug":
-			dbg_row_off = r
-	check(not dbg_row_off.is_empty() and str(dbg_row_off.get("button", "")) == "AFFICHER" and not bool(dbg_row_off.get("active", true)) and bool(dbg_row_off.get("no_autosave", false)), "HUD : option Grille logique (debug) dans SYSTÈME, bouton AFFICHER au repos")
-	check(g.request_grid_debug_toggle() and g.grid_debug_visible and world.grid_debug_overlay.visible, "overlay debug : activation par l'option du menu (signal grid_debug_toggled)")
-	var dbg_row_on := {}
-	for r in g.get_menu_rows("system"):
-		if typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")) == "system_grid_debug":
-			dbg_row_on = r
-	check(str(dbg_row_on.get("button", "")) == "MASQUER" and bool(dbg_row_on.get("active", false)), "overlay debug : ligne du menu actualisée (bouton MASQUER, actif)")
+			dbg_row = r
+	check(dbg_row.is_empty(), "HUD : aucune option Grille logique dans le menu SYSTÈME (debug réservé à F9)")
+	check(g.request_grid_debug_toggle() and g.grid_debug_visible and world.grid_debug_overlay.visible, "overlay debug : activation par F9 (signal grid_debug_toggled)")
 	var ev_f9 := InputEventKey.new()
 	ev_f9.keycode = KEY_F9
 	ev_f9.pressed = true
@@ -847,35 +842,19 @@ func _test_real_world_and_hud() -> void:
 	check(bool(report0.get("ok", false)) and int(report0.get("error_count", 0)) == 0 and int(report0.get("checked_objects", 0)) == 0, "scan complet du contenu existant : 0 erreur (aucun objet placé, 1792 cellules)")
 	check(pm.restore_issues.is_empty(), "aucun objet fixe existant n'est entré dans la grille comme objet plaçable")
 
-	# UI : onglet PLACER, lignes et barre de placement.
-	check(hud.tab_buttons.has("placement") and GameHUD.TABS.size() == 8, "HUD : 8e onglet PLACER présent")
-	hud._set_menu_open(true)
+	# UI : aucune grille côté joueur ; les équipements passent par le panneau de pièce.
+	check(not hud.tab_buttons.has("placement") and GameHUD.TABS.size() == 7, "HUD : aucun onglet PLACER (7 onglets, pas de grille joueur)")
+	check(not hud.dock_buttons.has("place") and not hud.dock_buttons.has("grid") and hud.dock_buttons.size() == 2 and hud.dock_buttons.has("shop") and hud.dock_buttons.has("help"), "HUD : dock à 2 tuiles (BOUTIQUE, AIDE) sans PLACER ni GRILLE")
+	check(hud.find_child("PlacementBar", true, false) == null and g.get_menu_rows("placement").is_empty(), "HUD : aucune barre de placement ni catalogue grille côté joueur")
 	hud._switch_tab("placement")
+	check(hud.active_tab == "shop", "HUD : onglet placement refusé, onglet courant inchangé")
+	hud._set_menu_open(true)
 	await process_frame
-	check(hud.menu_open and hud.active_tab == "placement", "HUD : onglet PLACER ouvert dans le menu")
+	check(hud.menu_open and hud.active_tab == "shop", "HUD : menu ouvert sur l'onglet boutique")
 	var menu_rect := hud.menu_panel.get_global_rect()
 	check(menu_rect.position.x >= 0.0 and menu_rect.end.x <= vp_size.x + 0.5 and menu_rect.position.y >= 0.0 and menu_rect.end.y <= vp_size.y + 0.5 and menu_rect.size.x >= vp_size.x * 0.9, "HUD vertical : menu pleine largeur contenu dans l'écran (%s)" % str(menu_rect))
-	var rows := g.get_menu_rows("placement")
-	var keys := _row_keys(rows)
-	check(keys.has("place_new_deco_plant") and keys.has("place_new_waiting_bench") and keys.has("place_new_display_shelf") and keys.has("place_new_outdoor_kiosk") and keys.has("place_new_cash_register") and keys.has("place_scan"), "HUD : catalogue complet + bouton scanner dans l'onglet PLACER")
-	var cash_row := {}
-	for r in rows:
-		if typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")) == "place_new_cash_register":
-			cash_row = r as Dictionary
-	var cash_subtitle := str(cash_row.get("subtitle", ""))
-	check(not cash_row.is_empty() and cash_subtitle.contains("accès") and cash_subtitle.contains("max de l'entrée"), "HUD : la ligne Caisse affiche ses cellules d'accès et sa contrainte de proximité (%s)" % cash_subtitle)
-	check(hud.placement_bar != null and not hud.placement_bar.visible, "HUD : barre de placement masquée au repos")
-	# Demande de placement depuis le menu ouvert : le menu se ferme et la barre apparaît.
-	check(g.request_placement("waiting_bench"), "HUD : demande de placement du banc depuis le menu")
-	check(not hud.menu_open and pm.is_active() and pm.active_mode == "place", "HUD : demande lancée → menu fermé, mode placement actif")
+	hud._set_menu_open(false)
 	await process_frame
-	var bar_rect := hud.placement_bar.get_global_rect()
-	check(hud.placement_bar.visible and hud.placement_title.text.contains("Banc d'attente"), "HUD : barre de placement visible avec le nom du bâtiment")
-	check(bar_rect.position.x >= 0.0 and bar_rect.end.x <= vp_size.x + 0.5 and bar_rect.position.y >= 0.0 and bar_rect.end.y <= vp_size.y + 0.5 and bar_rect.size.x >= vp_size.x * 0.9, "HUD vertical : barre de placement en bas, pleine largeur (%s)" % str(bar_rect))
-	check(pm.is_preview_valid() and not hud.placement_confirm_btn.disabled, "HUD : fantôme initial valide, bouton PLACER actif")
-	hud._on_placement_cancel_pressed()
-	check(not pm.is_active() and not hud.placement_bar.visible and not hud.menu_open, "HUD : bouton ANNULER ferme le mode placement et masque la barre")
-	check(is_equal_approx(g.money, 5000.0) and g.placed_objects.is_empty(), "HUD : annulation sans débit ni objet créé")
 	# Panneau de pièce en portrait : plein écran, la caméra ne décale pas latéralement.
 	hud.open_room("main_workshop")
 	await process_frame
@@ -886,54 +865,51 @@ func _test_real_world_and_hud() -> void:
 	hud._close_room_panel()
 	await process_frame
 
-	# Cycle HUD complet : plante.
-	check(g.request_placement("deco_plant"), "HUD : demande de placement de la plante")
-	check(pm.is_active() and pm.is_preview_valid() and hud.placement_bar.visible and not hud.placement_confirm_btn.disabled, "HUD : fantôme vert et confirmation possible")
-	check(pm.preview.get_ghost_node() != null and pm.preview.is_showing_valid() and hud.placement_status.text.contains("valide"), "HUD : statut « placement valide » affiché (%s)" % hud.placement_status.text)
+	# Cycle interne de la grille (outils/tests uniquement, sans UI joueur) : plante.
+	var plant_bd := BuildingCatalog.by_id("deco_plant")
+	check(plant_bd != null and world.begin_placement("deco_plant"), "grille interne : demande de placement de la plante")
+	check(pm.is_active() and pm.active_mode == "place" and pm.is_preview_valid(), "grille interne : fantôme vert et confirmation possible")
+	check(pm.preview.get_ghost_node() != null and pm.preview.is_showing_valid(), "grille interne : fantôme affiché en vert")
 	var wall_coord := grid.world_to_cell(Vector3(-6.5, 0, 0))
 	pm.set_preview_anchor(wall_coord)
-	check(not pm.is_preview_valid() and not pm.preview.is_showing_valid() and hud.placement_confirm_btn.disabled, "HUD : fantôme rouge sur un mur → bouton PLACER désactivé")
-	check(pm.preview.get_ghost_color() == GridPlacementPreview.COLOR_INVALID, "HUD : fantôme rouge (couleur invalide)")
-	check(hud.placement_status.text.contains("Refusé") and hud.placement_status.text.contains("mur"), "HUD : raison de refus affichée dans la barre (%s)" % hud.placement_status.text)
+	check(not pm.is_preview_valid() and not pm.preview.is_showing_valid(), "grille interne : fantôme rouge sur un mur")
+	check(pm.preview.get_ghost_color() == GridPlacementPreview.COLOR_INVALID, "grille interne : fantôme rouge (couleur invalide)")
 	var bad_confirm := pm.confirm_preview()
-	check(not _valid(bad_confirm) and g.placed_objects.is_empty() and is_equal_approx(g.money, 5000.0), "HUD : confirmation sur case invalide refusée, aucun débit")
+	check(not _valid(bad_confirm) and g.placed_objects.is_empty() and is_equal_approx(g.money, 5000.0), "grille interne : confirmation sur case invalide refusée, aucun débit")
 	pm.set_preview_anchor(anchor_plant)
-	check(pm.is_preview_valid() and not hud.placement_confirm_btn.disabled, "HUD : retour sur case libre → fantôme vert")
-	hud._on_placement_confirm_pressed()
-	var plant_uid := ""
-	if not g.placed_objects.is_empty():
-		plant_uid = str((g.placed_objects[0] as Dictionary).get("uid", ""))
-	check(not pm.is_active() and not hud.placement_bar.visible and g.placed_objects.size() == 1, "HUD : clic sur PLACER construit l'objet et ferme la barre")
-	check(is_equal_approx(g.money, 4820.0), "HUD : paiement débité après validation (5000 → 4820 €)")
-	check(plant_uid != "" and grid.get_cell(anchor_plant).occupant_id == plant_uid, "HUD : cellule de la plante occupée dans la grille")
-	check(FileAccess.file_exists(TycoonGame.save_path), "HUD : sauvegarde automatique écrite après placement")
+	check(pm.is_preview_valid(), "grille interne : retour sur case libre → fantôme vert")
+	var plant_res := pm.confirm_preview()
+	var plant_uid := str(plant_res.get("uid", ""))
+	check(_valid(plant_res) and not pm.is_active() and g.placed_objects.size() == 1, "grille interne : confirmation construit l'objet et termine le mode")
+	check(is_equal_approx(g.money, 4820.0), "grille interne : paiement débité après validation (5000 → 4820 €)")
+	check(plant_uid != "" and grid.get_cell(anchor_plant).occupant_id == plant_uid, "grille interne : cellule de la plante occupée dans la grille")
+	check(g.save_game() and FileAccess.file_exists(TycoonGame.save_path), "grille interne : sauvegarde explicite écrite après placement")
 	var report_after_plant := world.scan_grid()
 	_print_scan_if_bad(report_after_plant, "après plante")
-	check(bool(report_after_plant.get("ok", false)) and int(report_after_plant.get("checked_objects", 0)) == 1, "scan monde réel après placement HUD : 1 objet, 0 erreur")
+	check(bool(report_after_plant.get("ok", false)) and int(report_after_plant.get("checked_objects", 0)) == 1, "scan monde réel après placement interne : 1 objet, 0 erreur")
 	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
 	check(int(overlay_snap.get("occupied_cells", 0)) == 1, "overlay debug : cellule occupée par la plante reflétée (1 case verte)")
 
-	# Demande de déplacement puis retrait via les signaux du jeu.
-	check(g.request_move_placement(plant_uid), "HUD : demande de déplacement de la plante")
-	check(pm.is_active() and pm.active_mode == "move" and hud.placement_bar.visible and hud.placement_title.text.begins_with("Déplacer"), "HUD : mode déplacement actif avec titre « Déplacer »")
-	var move_target := _find_valid_anchor(pm, BuildingCatalog.by_id("deco_plant"), 0, "main_workshop")
+	# Déplacement puis retrait internes (sans UI).
+	check(pm.begin_move(plant_uid), "grille interne : demande de déplacement de la plante")
+	check(pm.is_active() and pm.active_mode == "move", "grille interne : mode déplacement actif")
+	var move_target := _find_valid_anchor(pm, plant_bd, 0, "main_workshop")
 	if move_target == anchor_plant:
 		pm.cancel_active()
 	else:
 		pm.set_preview_anchor(move_target)
-		check(pm.is_preview_valid(), "HUD : cible de déplacement valide")
-		hud._on_placement_confirm_pressed()
-		check(not pm.is_active() and grid.get_cell(anchor_plant).state == GridManager.STATE_FREE and grid.get_cell(move_target).occupant_id == plant_uid, "HUD : déplacement confirme et libère les anciennes cellules")
-		check(is_equal_approx(g.money, 4820.0), "HUD : déplacement sans frais")
-	check(g.request_remove_placement(plant_uid), "HUD : demande de retrait de la plante")
-	check(not pm.is_active() and g.placed_objects.is_empty() and grid.get_cell(anchor_plant).state == GridManager.STATE_FREE, "HUD : retrait exécuté, cellules libérées")
-	check(is_equal_approx(g.money, 4910.0), "HUD : remboursement 50 % crédité (4820 → 4910 €)")
-	check(_visual_for(pm, plant_uid) == null, "HUD : visuel retiré de la scène")
+		check(pm.is_preview_valid(), "grille interne : cible de déplacement valide")
+		var moved_res := pm.confirm_preview()
+		check(_valid(moved_res) and not pm.is_active() and grid.get_cell(anchor_plant).state == GridManager.STATE_FREE and grid.get_cell(move_target).occupant_id == plant_uid, "grille interne : déplacement confirme et libère les anciennes cellules")
+		check(is_equal_approx(g.money, 4820.0), "grille interne : déplacement sans frais")
+	var remove_res := pm.remove_object(plant_uid)
+	check(_valid(remove_res) and not pm.is_active() and g.placed_objects.is_empty() and grid.get_cell(anchor_plant).state == GridManager.STATE_FREE, "grille interne : retrait exécuté, cellules libérées")
+	check(is_equal_approx(g.money, 4910.0), "grille interne : remboursement 50 % crédité (4820 → 4910 €)")
+	check(_visual_for(pm, plant_uid) == null, "grille interne : visuel retiré de la scène")
 	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
 	check(int(overlay_snap.get("occupied_cells", 0)) == 0, "overlay debug : cellule libérée après retrait (0 case occupée)")
-	# Scan depuis le menu (signal de diagnostic).
-	g.request_grid_scan()
-	check(bool(world.last_scan_report.get("ok", false)), "HUD : bouton scanner → rapport sans erreur")
+	var scan_report := world.scan_grid()
+	check(bool(scan_report.get("ok", false)) and int(scan_report.get("checked_objects", 0)) == 0, "diagnostic interne : scan sans objet, 0 erreur")
 
 	# Chemin d'entrée réel : touches R, Échap, Entrée et clic droit passent par _handle_placement_input.
 	var money_before_keys := g.money
@@ -945,7 +921,7 @@ func _test_real_world_and_hud() -> void:
 	var ev_esc := InputEventKey.new()
 	ev_esc.keycode = KEY_ESCAPE
 	ev_esc.pressed = true
-	check(world._handle_placement_input(ev_esc) and not pm.is_active() and not hud.placement_bar.visible, "entrées réelles : Échap annule le placement et masque la barre")
+	check(world._handle_placement_input(ev_esc) and not pm.is_active(), "entrées réelles : Échap annule le placement interne")
 	check(world.begin_placement("deco_plant") and pm.is_active(), "entrées réelles : nouveau placement actif")
 	var ev_right := InputEventMouseButton.new()
 	ev_right.button_index = MOUSE_BUTTON_RIGHT
@@ -960,7 +936,7 @@ func _test_real_world_and_hud() -> void:
 	if not g.placed_objects.is_empty():
 		key_uid = str((g.placed_objects[0] as Dictionary).get("uid", ""))
 	check(enter_ok and not pm.is_active() and g.placed_objects.size() == 1 and is_equal_approx(g.money, money_before_keys - 180.0), "entrées réelles : Entrée confirme et débite 180 €")
-	check(g.request_remove_placement(key_uid) and g.placed_objects.is_empty() and bool(world.scan_grid().get("ok", false)), "entrées réelles : retrait via signal nettoie l'objet créé au clavier")
+	check(_valid(pm.remove_object(key_uid)) and g.placed_objects.is_empty() and bool(world.scan_grid().get("ok", false)), "entrées réelles : retrait interne nettoie l'objet créé au clavier")
 
 	# Déverrouillage de test d'une parcelle extérieure pour vérifier les zones extérieures réelles.
 	g.unlocked_rooms["delivery_zone"] = true

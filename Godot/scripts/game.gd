@@ -9,6 +9,7 @@ signal state_changed
 signal customer_added(customer: Dictionary)
 signal customer_removed(customer: Dictionary, reason: String)
 signal repair_paid(bench_id: String, payout: float, rep: float, xp: int, customer_name: String, device_name: String)
+signal staffing_bonus_paid(bench_id: String, money: float, rep: float)
 signal level_up(new_level: int)
 signal room_updated(room_id: String)
 signal bench_added(bench_id: String)
@@ -17,16 +18,16 @@ signal game_reset
 signal toast_requested(text: String, kind: String)
 signal review_added(text: String, rating: float)
 signal offline_report(text: String)
-signal placement_requested(building_id: String)
-signal placement_move_requested(uid: String)
-signal placement_remove_requested(uid: String)
-signal placement_scan_requested
 signal grid_debug_toggled(enabled: bool)
 
 ## Chemin de sauvegarde (surchargeable par les tests pour ne jamais toucher la vraie partie).
 static var save_path: String = "user://savegame.json"
 const SAVE_VERSION := 2
 const FREE_AGENT := "free_agent"
+## Modules de pièce : 3 niveaux (installation = niveau 1, puis 2 améliorations).
+const ROOM_ITEM_MAX_LEVEL := 3
+const ROOM_ITEM_UPGRADE_COST_RATIO := 0.6
+const ROOM_ITEM_UPGRADE_BONUS_STEP := 0.5
 const WEATHER_RAIN := 1
 const WEATHER_FOG := 2
 const WEATHER_STORM := 4
@@ -44,6 +45,9 @@ const RATING_QUALITY_WEIGHT := 1.0
 const RATING_PATIENCE_WEIGHT := 2.0
 const MAX_SEGMENT_BUDGET := 2.0
 const MAX_SEGMENT_REP_MULT := 1.5
+# Staffing par zone (mode Refondation) : seuil critique sous 50 % de la demande (comme PET).
+const STAFF_CRITICAL_FACTOR := 0.5
+const STAFF_OWNER_TECHNICIANS := 1
 # Niveau du joueur : 100 XP par niveau, +2 % de vitesse de réparation par niveau, plafond +30 % au niveau 16.
 const XP_PER_LEVEL := 100
 const PLAYER_LEVEL_SPEED_STEP := 0.02
@@ -71,6 +75,8 @@ const QUEUE_SPOTS := 6
 const OBJECTIVE_DURATION := 300.0
 const OBJECTIVE_REWARD_MONEY := 150.0
 const OBJECTIVE_REWARD_REP := 20.0
+const LOCAL_MISSION_TYPES := ["repairs", "category", "min_rating", "no_warranty_streak", "equipment"]
+# Contrôles qualité (inspiration des Ordres de Prison Empire Tycoon)
 const MARKET_EVENT_INTERVAL := 240.0
 const MARKET_EVENT_DURATION := 120.0
 # Commandes express (inspiration Lumber Inc : emplacements + recharge + superviseur)
@@ -116,7 +122,9 @@ var purchased_ids: Dictionary = {}
 var completed_trainings: Dictionary = {}
 var unlocked_rooms: Dictionary = {}
 var room_items: Dictionary = {}
-## Objets placés sur la grille (format v2, additif) : {uid, building_id, cell_x, cell_z, rotation}.
+## Niveaux des modules installés : {room_id: {item_id: 1..ROOM_ITEM_MAX_LEVEL}} (absent = niveau 1).
+var room_item_levels: Dictionary = {}
+## Anciens objets placés sur la grille (compatibilité sauvegardes) : {uid, building_id, cell_x, cell_z, rotation}.
 var placed_objects: Array = []
 ## Overlay de debug de la grille logique (non sauvegardé, masqué au démarrage).
 var grid_debug_visible: bool = false
@@ -130,8 +138,12 @@ var express_slots: Array = []
 var express_auto: bool = false
 var daily_last_day: int = -1
 var daily_streak: int = 0
+var parts_policy: String = "standard"
+var repair_pass: Dictionary = {}
 var boost_remaining: float = 0.0
 var boost_cooldown: float = 0.0
+var _reno_progress_cache_key: String = ""
+var _reno_progress_cache: Dictionary = {}
 
 # Employés et clients
 var employees: Array = []
@@ -192,13 +204,21 @@ func _default_ops() -> Dictionary:
 		"objective_target": 5,
 		"objective_cycle": 0,
 		"objective_remaining": OBJECTIVE_DURATION,
+		"mission_current": {},
+		"mission_deck": [],
+		"mission_successes": 0,
+		"mission_total": 0,
+		"mission_bonus_count": 0,
+		"mission_last": {},
+		"quality_control": _default_quality_control_state(),
+		"quality_labels": [],
 		"active_market_event": "",
 		"active_event_category": "",
 		"market_event_remaining": 0.0,
 		"event_timer": 0.0,
 		"word_of_mouth_count": 0,
 		"word_of_mouth_remaining": 0.0,
-		"offline": {"repairs": 0, "clients": 0, "money": 0.0, "reputation": 0.0, "contracts": 0, "xp": 0, "elapsed": 0.0, "staffed_benches": 0},
+		"offline": {"repairs": 0, "clients": 0, "money": 0.0, "reputation": 0.0, "contracts": 0, "xp": 0, "elapsed": 0.0, "staffed_benches": 0, "pass_points": 0},
 	}
 
 func _init_fresh_state() -> void:
@@ -216,6 +236,7 @@ func _init_fresh_state() -> void:
 	completed_trainings = {}
 	unlocked_rooms = {"main_workshop": true}
 	room_items = {"main_workshop": {"workbench": true}}
+	room_item_levels = {}
 	placed_objects = []
 	bench_levels = {"bench_1": 0}
 	bench_staff = {"bench_1": FREE_AGENT}
@@ -227,6 +248,8 @@ func _init_fresh_state() -> void:
 	express_slots = [_new_express_order(), _express_waiting_slot()]
 	daily_last_day = -1
 	daily_streak = 0
+	parts_policy = parts_policy_default()
+	repair_pass = _default_repair_pass()
 	boost_remaining = 0.0
 	boost_cooldown = 0.0
 	last_offline_summary = {}
@@ -235,6 +258,7 @@ func _init_fresh_state() -> void:
 	intakes = []
 	checkouts = []
 	ops = _default_ops()
+	_setup_fresh_missions()
 	time_of_day = "day"
 	weather_mask = 0
 	time_multiplier = 1.0
@@ -399,8 +423,15 @@ func _room_bonus(stat: String) -> float:
 		for item_id in items.keys():
 			var bonuses: Dictionary = c.room_bonuses.get(item_id, {})
 			if bonuses.has(stat):
-				total += float(bonuses[stat])
+				var lvl := room_item_level(str(room_id), str(item_id))
+				total += float(bonuses[stat]) * room_item_bonus_multiplier(maxi(1, lvl))
 	return total
+
+func total_satisfaction_bonus() -> float:
+	return _room_bonus("satisfaction") + renovation_bonus("satisfaction")
+
+func total_patience_bonus() -> float:
+	return _room_bonus("patience") + renovation_bonus("patience")
 
 func total_speed_bonus() -> float:
 	var b := 0.0
@@ -411,7 +442,7 @@ func total_speed_bonus() -> float:
 		for d in c[key]:
 			if purchased_ids.has(d.id):
 				b += float(d.speed)
-	b += _room_bonus("speed")
+	b += _room_bonus("speed") + renovation_bonus("speed")
 	return b
 
 func total_quality_bonus() -> float:
@@ -442,11 +473,12 @@ func employee_quality_bonus(emp_quality: float) -> float:
 	return clampf((emp_quality - 1.0) * EMP_QUALITY_BONUS_PER_POINT, EMP_QUALITY_MIN_BONUS, EMP_QUALITY_MAX_BONUS)
 
 func repair_quality_modifier(bench_id: String) -> float:
-	## Qualité de l'établi : parts additives global (bornée), employé (bornée) et palier (0..+0,30).
+	## Qualité de l'établi : parts additives global (bornée), employé (bornée), palier (0..+0,30)
+	## et politique qualité des pièces (Économique -0,08 / Standard 0 / Premium +0,12).
 	var emp := bench_operator(bench_id)
 	var tier := bench_tier(bench_id)
 	var emp_quality := float(emp.get("quality", 1.0)) if not emp.is_empty() else 1.0
-	var qmod := 1.0 + global_quality_bonus() + employee_quality_bonus(emp_quality) + (float(tier.quality) - 1.0)
+	var qmod := 1.0 + global_quality_bonus() + employee_quality_bonus(emp_quality) + (float(tier.quality) - 1.0) + parts_policy_quality_delta()
 	return maxf(0.1, qmod)
 
 func active_seats() -> int:
@@ -590,6 +622,642 @@ func cashier_employees() -> Array:
 		if emp.get("role_type", "technician") == "cashier":
 			out.append(emp)
 	return out
+
+# ───────────────────────────── Staffing par zone (mode Refondation) ─────────────────────────────
+# Chaque pièce débloquée demande des employés (workers_required / workers_type_required).
+# La demande est mutualisée par type ; la couverture = fournis / demandés (0..1).
+# Chaque zone porte un besoin (need_name) dont la récompense (argent, réputation) est
+# multipliée par la couverture du type. Le gérant gratuit compte comme 1 technicien.
+
+func room_staff_def(room_id: String) -> Dictionary:
+	return c.get("room_staffing", {}).get(room_id, {})
+
+func staff_type_name(worker_type: String) -> String:
+	return "caissier" if worker_type == "cashier" else "technicien"
+
+func staff_type_label(worker_type: String) -> String:
+	return "Caissiers" if worker_type == "cashier" else "Techniciens"
+
+func staff_need_text(required: int, worker_type: String) -> String:
+	return _plur(maxi(0, required), staff_type_name(worker_type))
+
+func staff_supplied(worker_type: String) -> int:
+	if worker_type == "cashier":
+		return hired_cashier_count()
+	if worker_type == "technician":
+		return hired_tech_count() + STAFF_OWNER_TECHNICIANS
+	return 0
+
+func staff_required(worker_type: String) -> int:
+	var total := 0
+	for room_id in unlocked_rooms.keys():
+		var def := room_staff_def(str(room_id))
+		if def.is_empty():
+			continue
+		if str(def.get("workers_type_required", "technician")) == worker_type:
+			total += maxi(0, int(def.get("workers_required", 0)))
+	return total
+
+func staff_coverage_factor(worker_type: String) -> float:
+	var required := staff_required(worker_type)
+	if required <= 0:
+		return 1.0
+	return clampf(float(staff_supplied(worker_type)) / float(required), 0.0, 1.0)
+
+func staffing_state(hired: int, required: int) -> String:
+	## Seuils PET Refondation : complet à 100 %, critique sous 50 % (CRITICAL_STAFF_FACTOR).
+	if required <= 0:
+		return "none"
+	if hired >= required:
+		return "complete"
+	if float(hired) < float(required) * STAFF_CRITICAL_FACTOR:
+		return "critical"
+	return "short"
+
+func staffing_state_label(state: String) -> String:
+	match state:
+		"complete":
+			return "Complet"
+		"short":
+			return "Partiel"
+		"critical":
+			return "Critique"
+		"locked":
+			return "Verrouillé"
+		_:
+			return "Aucun besoin"
+
+func staffing_room_entry(room_id: String) -> Dictionary:
+	var def := room_staff_def(room_id)
+	if def.is_empty():
+		return {}
+	var worker_type := str(def.get("workers_type_required", "technician"))
+	var unlocked: bool = unlocked_rooms.has(room_id)
+	var zone_required := maxi(0, int(def.get("workers_required", 0)))
+	var required := staff_required(worker_type) if unlocked else zone_required
+	var supplied := staff_supplied(worker_type)
+	var factor := 0.0
+	var state := "locked"
+	if unlocked:
+		factor = staff_coverage_factor(worker_type)
+		state = staffing_state(supplied, required)
+	var base_money := float(def.get("reward_money", 0.0))
+	var base_rep := float(def.get("reward_rep", 0.0))
+	return {
+		"room_id": room_id,
+		"room_name": room_name(room_id),
+		"need_id": str(def.get("need_id", "")),
+		"need_name": str(def.get("need_name", "")),
+		"need_desc": str(def.get("need_desc", "")),
+		"worker_type": worker_type,
+		"worker_label": staff_type_name(worker_type),
+		"worker_label_plural": staff_type_label(worker_type),
+		"workers_required": zone_required,
+		"total_required": required,
+		"hired": supplied,
+		"owner_included": STAFF_OWNER_TECHNICIANS if worker_type == "technician" and unlocked else 0,
+		"factor": factor,
+		"percent": int(round(factor * 100.0)),
+		"state": state,
+		"state_label": staffing_state_label(state),
+		"unlocked": unlocked,
+		"reward_money": base_money,
+		"reward_rep": base_rep,
+		"current_money": base_money * factor,
+		"current_rep": base_rep * factor,
+	}
+
+func staff_type_summary(worker_type: String) -> Dictionary:
+	var supplied := staff_supplied(worker_type)
+	var required := staff_required(worker_type)
+	var factor := staff_coverage_factor(worker_type)
+	var state := staffing_state(supplied, required)
+	var zones: Array = []
+	var uncovered: Array = []
+	var full_money := 0.0
+	var full_rep := 0.0
+	for room in c.rooms:
+		var rid := str(room.id)
+		if not unlocked_rooms.has(rid):
+			continue
+		var def := room_staff_def(rid)
+		if def.is_empty() or str(def.get("workers_type_required", "technician")) != worker_type:
+			continue
+		zones.append(rid)
+		full_money += float(def.get("reward_money", 0.0))
+		full_rep += float(def.get("reward_rep", 0.0))
+		var entry := staffing_room_entry(rid)
+		if str(entry.get("state", "")) != "complete":
+			uncovered.append(entry)
+	return {
+		"worker_type": worker_type,
+		"label": staff_type_label(worker_type),
+		"singular": staff_type_name(worker_type),
+		"hired": supplied,
+		"required": required,
+		"missing": maxi(0, required - supplied),
+		"factor": factor,
+		"percent": int(round(factor * 100.0)),
+		"state": state,
+		"state_label": staffing_state_label(state),
+		"owner_included": STAFF_OWNER_TECHNICIANS if worker_type == "technician" else 0,
+		"zones": zones,
+		"uncovered": uncovered,
+		"needs_total": zones.size(),
+		"needs_covered": zones.size() - uncovered.size(),
+		"full_money": full_money,
+		"full_rep": full_rep,
+		"current_money": full_money * factor,
+		"current_rep": full_rep * factor,
+	}
+
+func staffing_need_rewards() -> Dictionary:
+	## Somme des récompenses de besoins des pièces débloquées, pondérée par la couverture
+	## du type d'employé (0..1). Une zone sous-staffée rapporte moins, jamais zéro.
+	var money_reward := 0.0
+	var rep_reward := 0.0
+	var needs_total := 0
+	var complete := 0
+	var short_count := 0
+	var critical := 0
+	var required_by_type := {"technician": staff_required("technician"), "cashier": staff_required("cashier")}
+	var supplied_by_type := {"technician": staff_supplied("technician"), "cashier": staff_supplied("cashier")}
+	var factor_by_type := {
+		"technician": clampf(float(supplied_by_type.technician) / float(maxi(1, int(required_by_type.technician))), 0.0, 1.0) if int(required_by_type.technician) > 0 else 1.0,
+		"cashier": clampf(float(supplied_by_type.cashier) / float(maxi(1, int(required_by_type.cashier))), 0.0, 1.0) if int(required_by_type.cashier) > 0 else 1.0,
+	}
+	for room in c.rooms:
+		var rid := str(room.id)
+		if not unlocked_rooms.has(rid):
+			continue
+		var def := room_staff_def(rid)
+		if def.is_empty():
+			continue
+		var worker_type := str(def.get("workers_type_required", "technician"))
+		var factor: float = factor_by_type.get(worker_type, 0.0)
+		money_reward += float(def.get("reward_money", 0.0)) * factor
+		rep_reward += float(def.get("reward_rep", 0.0)) * factor
+		needs_total += 1
+		match staffing_state(int(supplied_by_type.get(worker_type, 0)), int(required_by_type.get(worker_type, 0))):
+			"complete":
+				complete += 1
+			"short":
+				short_count += 1
+			"critical":
+				critical += 1
+	return {
+		"money": money_reward,
+		"rep": rep_reward,
+		"needs_total": needs_total,
+		"complete": complete,
+		"short": short_count,
+		"critical": critical,
+	}
+
+func staffing_overview() -> Dictionary:
+	var tech := staff_type_summary("technician")
+	var cash := staff_type_summary("cashier")
+	return {"technician": tech, "cashier": cash, "types": [tech, cash], "rewards": staffing_need_rewards()}
+
+func staffing_room_signature(room_id: String) -> String:
+	## Signature stable de la couverture d'une zone (utilisée par les tests et l'onglet EMPLOYÉS ;
+	## le panneau de pièce n'affiche plus la carte personnel).
+	var entry := staffing_room_entry(room_id)
+	if entry.is_empty():
+		return "none"
+	return "%s|%d|%d|%d|%d|%s" % [str(entry.get("worker_type", "")), int(entry.get("hired", 0)), int(entry.get("total_required", 0)), int(entry.get("workers_required", 0)), int(entry.get("percent", 0)), str(entry.get("state", ""))]
+
+# ───────────────────────────── Besoins des clients en attente ─────────────────────────────
+# Dès que l'Accueil est ouvert, chaque client en attente exprime un besoin parmi
+# `reception_needs` (content.gd). Un équipement d'Accueil installé satisfait le
+# besoin correspondant : patience préservée et satisfaction en hausse ; sinon la
+# patience s'écoule plus vite et la satisfaction baisse. Sans Accueil ouvert, les
+# formules existantes restent inchangées.
+
+func reception_needs() -> Array:
+	return c.get("reception_needs", {}).get("needs", [])
+
+func reception_need_rules() -> Dictionary:
+	return c.get("reception_needs", {}).get("rules", {})
+
+func reception_need_rules_text() -> String:
+	var rules := reception_need_rules()
+	var bonus_pct := int(round(float(rules.get("satisfaction_bonus", 0.08)) * 100.0))
+	var penalty_pct := int(round(float(rules.get("satisfaction_penalty", 0.05)) * 100.0))
+	return "Satisfait : patience ×%s · satisfaction +%d %% — non satisfait : patience ×%s · satisfaction −%d %%" % [
+		fmt_num(float(rules.get("patience_mult_satisfied", 0.75)), 2), bonus_pct,
+		fmt_num(float(rules.get("patience_mult_unmet", 1.15)), 2), penalty_pct,
+	]
+
+func reception_need_def(need_id: String) -> Dictionary:
+	for need in reception_needs():
+		if str(need.get("id", "")) == need_id:
+			return need
+	return {}
+
+func _default_reception_need_id(customer_id: String = "") -> String:
+	var needs := reception_needs()
+	if needs.is_empty():
+		return ""
+	if customer_id != "":
+		return str(needs[posmod(customer_id.hash(), needs.size())].get("id", ""))
+	return str(needs[0].get("id", ""))
+
+func customer_need_id(cust: Dictionary) -> String:
+	var need_id := str(cust.get("need_id", ""))
+	if not reception_need_def(need_id).is_empty():
+		return need_id
+	return _default_reception_need_id(str(cust.get("id", "")))
+
+func customer_need_def(cust: Dictionary) -> Dictionary:
+	return reception_need_def(customer_need_id(cust))
+
+func reception_needs_active() -> bool:
+	return unlocked_rooms.has("reception") and not reception_needs().is_empty()
+
+func reception_need_equipment_owned(need_id: String) -> bool:
+	var need := reception_need_def(need_id)
+	if need.is_empty():
+		return false
+	var equipment := str(need.get("equipment", ""))
+	return equipment != "" and is_room_item_purchased("reception", equipment)
+
+func customer_need_satisfied(cust: Dictionary) -> bool:
+	return reception_need_equipment_owned(customer_need_id(cust))
+
+func customer_need_patience_mult(cust: Dictionary) -> float:
+	if not reception_needs_active():
+		return 1.0
+	var rules := reception_need_rules()
+	if customer_need_satisfied(cust):
+		return float(rules.get("patience_mult_satisfied", 0.75))
+	return float(rules.get("patience_mult_unmet", 1.15))
+
+func customer_waiting_satisfaction(cust: Dictionary) -> float:
+	## Satisfaction recalculée pendant l'attente depuis la patience restante.
+	var ratio := clampf(float(cust.get("patience", 0.0)) / maxf(1.0, float(cust.get("max_patience", 60.0))), 0.0, 1.0)
+	if not reception_needs_active():
+		return ratio
+	var rules := reception_need_rules()
+	if customer_need_satisfied(cust):
+		return clampf(ratio + float(rules.get("satisfaction_bonus", 0.08)), 0.0, 1.0)
+	return clampf(ratio - float(rules.get("satisfaction_penalty", 0.05)), 0.0, 1.0)
+
+func _customer_in_service(cust: Dictionary) -> bool:
+	var cid := str(cust.get("id", ""))
+	return is_customer_in_repair(cid) or bool(cust.get("is_in_intake", false)) or bool(cust.get("checkout_pending", false)) or _has_intake_for(cid) or _has_checkout_for(cid)
+
+func customer_is_waiting(cust: Dictionary) -> bool:
+	return bool(cust.get("arrived", false)) and not _customer_in_service(cust)
+
+func reception_need_summary() -> Dictionary:
+	var rules := reception_need_rules()
+	var active := reception_needs_active()
+	var entries: Array = []
+	var owned_count := 0
+	for need in reception_needs():
+		var entry: Dictionary = need.duplicate(true)
+		var owned := reception_need_equipment_owned(str(need.get("id", "")))
+		entry["owned"] = owned
+		if owned:
+			owned_count += 1
+		entries.append(entry)
+	var waiting := 0
+	var satisfied := 0
+	var by_need: Dictionary = {}
+	for cust in customers:
+		if not customer_is_waiting(cust):
+			continue
+		waiting += 1
+		var nid := customer_need_id(cust)
+		by_need[nid] = int(by_need.get(nid, 0)) + 1
+		if active and customer_need_satisfied(cust):
+			satisfied += 1
+	return {
+		"active": active, "rules": rules, "needs": entries,
+		"owned_count": owned_count, "needs_total": entries.size(),
+		"waiting": waiting, "satisfied": satisfied, "unmet": waiting - satisfied,
+		"waiting_by_need": by_need,
+	}
+
+# ───────────────────────────── Plan de rénovation ─────────────────────────────
+# Plan dérivé de l'état sauvegardé (aucun champ supplémentaire) : tâches par pièce
+# (ouverture, équipements, besoin de personnel couvert) et par niveau de boutique
+# (objectifs de progression). La complétion globale en pourcentage débloque les
+# paliers de bonus (vitesse, satisfaction, patience, revenus de réparation).
+
+func renovation_plan() -> Dictionary:
+	return c.get("renovation", {})
+
+func renovation_milestones() -> Array:
+	return renovation_plan().get("milestones", [])
+
+func renovation_shop_phases() -> Array:
+	return renovation_plan().get("shop_tasks", [])
+
+func _reno_percent(done: int, total: int) -> int:
+	if total <= 0:
+		return 0
+	return clampi(int(floor(100.0 * float(done) / float(total))), 0, 100)
+
+func renovation_room_tasks(room_id: String) -> Array:
+	## Tâches d'une pièce : ouvrir, installer chaque équipement, couvrir le personnel.
+	var tasks: Array = []
+	if room_def(room_id).is_empty():
+		return tasks
+	var unlocked: bool = unlocked_rooms.has(room_id)
+	tasks.append({"id": "open", "type": "room_open", "label": "Ouvrir la pièce", "done": unlocked})
+	for item in room_build_items(room_id):
+		var iid := str(item.get("id", ""))
+		tasks.append({
+			"id": "item_" + iid, "type": "room_item", "item_id": iid,
+			"label": "Installer : %s" % str(item.get("name", iid)),
+			"hint": str(item.get("effect", "")),
+			"done": is_room_item_purchased(room_id, iid),
+		})
+	var staff_def := room_staff_def(room_id)
+	if not staff_def.is_empty():
+		var entry := staffing_room_entry(room_id)
+		var hint := "Ouvrir la pièce d'abord"
+		if unlocked:
+			hint = "Effectif : %d / %d %s" % [int(entry.get("hired", 0)), int(entry.get("total_required", 0)), str(entry.get("worker_label_plural", "")).to_lower()]
+		tasks.append({
+			"id": "staff", "type": "staff_covered",
+			"label": "Couvrir le besoin : %s" % str(entry.get("need_name", "Personnel")),
+			"hint": hint,
+			"done": unlocked and str(entry.get("state", "")) == "complete",
+		})
+	return tasks
+
+func _renovation_shop_task_done(task: Dictionary) -> bool:
+	match str(task.get("type", "")):
+		"shop_level":
+			return shop_level_index >= int(task.get("value", 0))
+		"repairs":
+			return repairs_completed >= int(task.get("value", 0))
+		"reputation":
+			return reputation >= float(task.get("value", 0.0))
+		"technicians":
+			return hired_tech_count() >= int(task.get("value", 0))
+		"cashiers":
+			return hired_cashier_count() >= int(task.get("value", 0))
+		"training":
+			return completed_trainings.has(str(task.get("value", "")))
+		"contracts":
+			return contracts_completed.size() >= int(task.get("value", 0))
+		"cash_desk":
+			return cash_desk_level >= int(task.get("value", 0))
+		"benches":
+			return bench_levels.size() >= int(task.get("value", 0))
+	return false
+
+func renovation_shop_task_entries(level_index: int) -> Array:
+	var out: Array = []
+	for phase in renovation_shop_phases():
+		if int(phase.get("level", -1)) != level_index:
+			continue
+		for task in phase.get("tasks", []):
+			var entry: Dictionary = task.duplicate(true)
+			entry["done"] = _renovation_shop_task_done(task)
+			entry["level"] = level_index
+			out.append(entry)
+		return out
+	return out
+
+func _reno_done_count(tasks: Array) -> int:
+	var done := 0
+	for task in tasks:
+		if bool(task.get("done", false)):
+			done += 1
+	return done
+
+func renovation_room_summary(room_id: String) -> Dictionary:
+	var tasks := renovation_room_tasks(room_id)
+	var done := _reno_done_count(tasks)
+	var room := room_def(room_id)
+	return {
+		"room_id": room_id,
+		"room_name": room_name(room_id),
+		"shop_level": int(room.get("shop_level", 0)),
+		"tasks": tasks,
+		"done": done,
+		"total": tasks.size(),
+		"percent": _reno_percent(done, tasks.size()),
+		"completed": not tasks.is_empty() and done >= tasks.size(),
+	}
+
+func _renovation_phase_entry(level_index: int, room_summaries: Array = []) -> Dictionary:
+	## Vue « par niveau de boutique » : objectifs du niveau + tâches des pièces
+	## rattachées à ce niveau (même découpage que le plan global, sans doublon).
+	var phase: Dictionary = {}
+	for p in renovation_shop_phases():
+		if int(p.get("level", -1)) == level_index:
+			phase = p
+			break
+	var shop_tasks := renovation_shop_task_entries(level_index)
+	var room_groups: Array = []
+	var done := 0
+	var total := 0
+	for task in shop_tasks:
+		total += 1
+		if bool(task.get("done", false)):
+			done += 1
+	var source_rooms: Array = room_summaries
+	if source_rooms.is_empty():
+		for room in c.rooms:
+			if int(room.get("shop_level", 0)) != level_index:
+				continue
+			source_rooms.append(renovation_room_summary(str(room.id)))
+	for rs_variant in source_rooms:
+		var rs: Dictionary = rs_variant
+		if int(rs.get("shop_level", 0)) != level_index:
+			continue
+		total += int(rs.total)
+		done += int(rs.done)
+		room_groups.append({"room_id": str(rs.room_id), "room_name": str(rs.room_name), "done": int(rs.done), "total": int(rs.total), "percent": int(rs.percent), "tasks": rs.tasks})
+	return {
+		"level": level_index,
+		"shop_id": str(phase.get("shop_id", "")),
+		"title": str(phase.get("title", "Niveau %d" % (level_index + 1))),
+		"desc": str(phase.get("desc", "")),
+		"shop_tasks": shop_tasks,
+		"rooms": room_groups,
+		"done": done,
+		"total": total,
+		"percent": _reno_percent(done, total),
+	}
+
+func renovation_phase_summary(level_index: int) -> Dictionary:
+	return _renovation_phase_entry(level_index)
+
+func _renovation_progress_key() -> String:
+	## Empreinte de l'état sauvegardé dont dépend la complétion (aucune écriture).
+	var rooms_sig := ""
+	for room in c.rooms:
+		var rid := str(room.id)
+		rooms_sig += "1" if unlocked_rooms.has(rid) else "0"
+		var owned: Dictionary = room_items.get(rid, {})
+		var owned_n := 0
+		for item in room_build_items(rid):
+			if owned.has(str(item.get("id", ""))):
+				owned_n += 1
+		rooms_sig += str(owned_n) + ","
+	return "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d" % [
+		rooms_sig, shop_level_index, repairs_completed, int(floor(reputation)),
+		hired_tech_count(), hired_cashier_count(),
+		1 if completed_trainings.has("training_diagnostic") else 0,
+		contracts_completed.size(), cash_desk_level, bench_levels.size(),
+	]
+
+func renovation_progress() -> Dictionary:
+	## Complétion globale dérivée : tâches de pièce (source unique renovation_room_tasks)
+	## + objectifs de niveau. Cache indexé sur l'état pour ne pas reconstruire les
+	## 71 tâches à chaque tick de réparation.
+	var key := _renovation_progress_key()
+	if key == _reno_progress_cache_key and not _reno_progress_cache.is_empty():
+		return _reno_progress_cache.duplicate()
+	var done := 0
+	var total := 0
+	for room in c.rooms:
+		var tasks := renovation_room_tasks(str(room.id))
+		total += tasks.size()
+		done += _reno_done_count(tasks)
+	for phase in renovation_shop_phases():
+		for task in phase.get("tasks", []):
+			total += 1
+			if _renovation_shop_task_done(task):
+				done += 1
+	_reno_progress_cache_key = key
+	_reno_progress_cache = {"done": done, "total": total, "percent": _reno_percent(done, total)}
+	return _reno_progress_cache.duplicate()
+
+func renovation_next_milestone(percent: int = -1) -> Dictionary:
+	var pct := percent if percent >= 0 else int(renovation_progress().get("percent", 0))
+	for m in renovation_milestones():
+		if pct < int(m.get("percent", 0)):
+			var out: Dictionary = m.duplicate(true)
+			out["unlocked"] = false
+			return out
+	return {}
+
+func renovation_bonus(stat: String) -> float:
+	var pct := int(renovation_progress().get("percent", 0))
+	var total := 0.0
+	for m in renovation_milestones():
+		if pct >= int(m.get("percent", 0)):
+			total += float(m.get("bonus", {}).get(stat, 0.0))
+	return total
+
+func renovation_plan_summary() -> Dictionary:
+	var rooms: Array = []
+	var rooms_done := 0
+	var rooms_total := 0
+	for room in c.rooms:
+		var rs := renovation_room_summary(str(room.id))
+		rooms.append(rs)
+		rooms_done += int(rs.done)
+		rooms_total += int(rs.total)
+	var phases: Array = []
+	var shop_done := 0
+	var shop_total := 0
+	for i in c.shop_levels.size():
+		var phase := _renovation_phase_entry(i, rooms)
+		phases.append(phase)
+		for task in phase.get("shop_tasks", []):
+			shop_total += 1
+			if bool(task.get("done", false)):
+				shop_done += 1
+	var total := rooms_total + shop_total
+	var done := rooms_done + shop_done
+	var pct := _reno_percent(done, total)
+	var milestones: Array = []
+	var unlocked_count := 0
+	var next_milestone: Dictionary = {}
+	for m in renovation_milestones():
+		var entry: Dictionary = m.duplicate(true)
+		entry["unlocked"] = pct >= int(entry.get("percent", 0))
+		if bool(entry.unlocked):
+			unlocked_count += 1
+		elif next_milestone.is_empty():
+			next_milestone = entry.duplicate(true)
+		milestones.append(entry)
+	var bonuses := {"speed": 0.0, "satisfaction": 0.0, "patience": 0.0, "payout": 0.0}
+	for m in milestones:
+		if bool(m.get("unlocked", false)):
+			var b: Dictionary = m.get("bonus", {})
+			for key in bonuses.keys():
+				bonuses[key] = float(bonuses[key]) + float(b.get(key, 0.0))
+	return {
+		"done": done, "total": total, "percent": pct,
+		"rooms_done": rooms_done, "rooms_total": rooms_total,
+		"shop_done": shop_done, "shop_total": shop_total,
+		"rooms": rooms, "phases": phases,
+		"milestones": milestones,
+		"unlocked_milestones": unlocked_count,
+		"next_milestone": next_milestone,
+		"bonuses": bonuses,
+	}
+
+func _rows_renovation() -> Array:
+	## Détail du plan dans l'onglet BOUTIQUE : global, paliers, niveaux, pièces.
+	var rows: Array = []
+	var summary := renovation_plan_summary()
+	rows.append(_section("PLAN DE RÉNOVATION"))
+	var sub := "Pièces : %d / %d tâches · Niveaux de boutique : %d / %d tâches" % [int(summary.rooms_done), int(summary.rooms_total), int(summary.shop_done), int(summary.shop_total)]
+	var next_m: Dictionary = summary.get("next_milestone", {})
+	if not next_m.is_empty():
+		sub += " · Prochain palier : %d %% (%s)" % [int(next_m.percent), str(next_m.name)]
+	else:
+		sub += " · Tous les paliers sont débloqués"
+	var plan_row := _info_row("Rénovation globale : %d %% (%d / %d tâches)" % [int(summary.percent), int(summary.done), int(summary.total)], sub)
+	plan_row["renov_plan"] = true
+	rows.append(plan_row)
+	rows.append(_section("PALIERS — BONUS"))
+	for m in summary.milestones:
+		var unlocked := bool(m.unlocked)
+		var m_sub := "Bonus : %s · %s" % [str(m.get("bonus_text", "")), "Débloqué" if unlocked else "À venir"]
+		if not unlocked:
+			var needed := int(ceil(float(int(m.percent)) * float(summary.total) / 100.0)) - int(summary.done)
+			m_sub += " · encore %s" % _plur(maxi(1, needed), "tâche")
+		rows.append(_info_row("%d %% — %s" % [int(m.percent), str(m.name)], m_sub))
+	var levels_section := _section("PAR NIVEAU DE BOUTIQUE")
+	levels_section["collapse"] = "renov_detail"
+	rows.append(levels_section)
+	for phase in summary.phases:
+		var phase_sub := "%d / %d tâches" % [int(phase.done), int(phase.total)]
+		var pending: Array = []
+		for task in phase.shop_tasks:
+			if not bool(task.done):
+				pending.append(str(task.label))
+		for rg in phase.rooms:
+			for task in rg.tasks:
+				if not bool(task.done):
+					pending.append("%s : %s" % [str(rg.room_name), str(task.label)])
+		if pending.is_empty():
+			phase_sub += " · terminé"
+		else:
+			phase_sub += " · reste : " + ", ".join(pending.slice(0, 3))
+			if pending.size() > 3:
+				phase_sub += "…"
+		var phase_row := _info_row("%s — %d %%" % [str(phase.title), int(phase.percent)], phase_sub)
+		phase_row["collapse"] = "renov_detail"
+		rows.append(phase_row)
+	var rooms_section := _section("PAR PIÈCE")
+	rooms_section["collapse"] = "renov_detail"
+	rows.append(rooms_section)
+	for rs in summary.rooms:
+		var room_sub := "%d / %d tâches" % [int(rs.done), int(rs.total)]
+		if bool(rs.completed):
+			room_sub += " · rénovée"
+		else:
+			for task in rs.tasks:
+				if not bool(task.done):
+					room_sub += " · prochaine tâche : %s" % str(task.label)
+					break
+		var room_row := _info_row("%s — %d %%" % [str(rs.room_name), int(rs.percent)], room_sub)
+		room_row["collapse"] = "renov_detail"
+		rows.append(room_row)
+	return rows
 
 func _role_for_employee(emp: Dictionary) -> Dictionary:
 	var is_cashier := str(emp.get("role_type", "technician")) == "cashier"
@@ -944,6 +1612,147 @@ func is_room_item_purchased(room_id: String, item_id: String) -> bool:
 	var owned: Dictionary = room_items.get(room_id, {})
 	return owned.has(item_id)
 
+func room_item_def(room_id: String, item_id: String) -> Dictionary:
+	for item in room_build_items(room_id):
+		if typeof(item) == TYPE_DICTIONARY and str((item as Dictionary).get("id", "")) == item_id:
+			return item
+	return {}
+
+func room_item_level_cap(room_id: String, item_id: String) -> int:
+	## Niveau maximal utile : 1 pour un module non améliorable (poste de base), sinon ROOM_ITEM_MAX_LEVEL.
+	if room_item_def(room_id, item_id).is_empty() or not c.room_bonuses.has(item_id):
+		return 1
+	return ROOM_ITEM_MAX_LEVEL
+
+func room_item_level(room_id: String, item_id: String) -> int:
+	## 0 = module non installé ; sinon niveau 1..plafond du module.
+	if not is_room_item_purchased(room_id, item_id):
+		return 0
+	var by_room: Dictionary = room_item_levels.get(room_id, {})
+	return clampi(int(by_room.get(item_id, 1)), 1, room_item_level_cap(room_id, item_id))
+
+func get_room_upgrade_progress(room_id: String) -> int:
+	## Avancement complet de la pièce : somme des niveaux des modules installés.
+	var total := 0
+	for raw in room_build_items(room_id):
+		var item: Dictionary = raw
+		total += room_item_level(room_id, str(item.get("id", "")))
+	return total
+
+func get_room_upgrade_max_progress(room_id: String) -> int:
+	## Plafond de la pièce : 1 pour le poste de base, ROOM_ITEM_MAX_LEVEL pour les modules améliorables.
+	var total := 0
+	for raw in room_build_items(room_id):
+		var item: Dictionary = raw
+		total += room_item_level_cap(room_id, str(item.get("id", "")))
+	return total
+
+func is_room_fully_upgraded(room_id: String) -> bool:
+	## Vrai quand tous les modules sont installés et au niveau maximal : la barre orange est pleine.
+	var max_p := get_room_upgrade_max_progress(room_id)
+	return max_p > 0 and get_room_upgrade_progress(room_id) >= max_p
+
+func room_item_bonus_multiplier(level: int) -> float:
+	return 1.0 + ROOM_ITEM_UPGRADE_BONUS_STEP * float(maxi(0, level - 1))
+
+func _fmt_effect_number(v: float) -> String:
+	var s := fmt_num(v, 1)
+	if s.ends_with(",0"):
+		s = s.left(s.length() - 2)
+	return s
+
+func room_item_effects(room_id: String, item_id: String, level: int = 1) -> Array:
+	## Source unique des effets d'un module, pour le texte complet et les pastilles du HUD :
+	## {kind, value, short, full, need_id?}, dérivés de `content.room_bonuses` multipliés
+	## par le bonus de niveau (comme `_room_bonus` et les gains d'installation).
+	var bonuses: Dictionary = c.room_bonuses.get(item_id, {})
+	var mult := room_item_bonus_multiplier(maxi(1, level))
+	var out: Array = []
+	if bonuses.has("instant_rep"):
+		var rep_v := float(bonuses.instant_rep) * mult
+		out.append({"kind": "instant_rep", "value": rep_v, "short": "+%s" % _fmt_effect_number(rep_v), "full": "+%s réputation" % _fmt_effect_number(rep_v)})
+	if bonuses.has("speed"):
+		var sp_v := float(bonuses.speed) * mult * 100.0
+		out.append({"kind": "speed", "value": sp_v, "short": "+%s %%" % _fmt_effect_number(sp_v), "full": "+%s %% vitesse de réparation" % _fmt_effect_number(sp_v)})
+	if bonuses.has("quality"):
+		var qu_v := float(bonuses.quality) * mult * 100.0
+		out.append({"kind": "quality", "value": qu_v, "short": "+%s %%" % _fmt_effect_number(qu_v), "full": "+%s %% qualité de réparation" % _fmt_effect_number(qu_v)})
+	if bonuses.has("satisfaction"):
+		var sa_v := float(bonuses.satisfaction) * mult * 100.0
+		out.append({"kind": "satisfaction", "value": sa_v, "short": "+%s %%" % _fmt_effect_number(sa_v), "full": "+%s %% satisfaction" % _fmt_effect_number(sa_v)})
+	if bonuses.has("patience"):
+		var pa_v := float(bonuses.patience) * mult
+		out.append({"kind": "patience", "value": pa_v, "short": "+%s s" % _fmt_effect_number(pa_v), "full": "+%s s patience" % _fmt_effect_number(pa_v)})
+	if bonuses.has("seats"):
+		var seats := int(roundf(float(bonuses.seats) * mult))
+		out.append({"kind": "seats", "value": float(seats), "short": "+%d" % seats, "full": "+%d %s d'attente" % [seats, "place" if seats <= 1 else "places"]})
+	if bonuses.has("reception_speed"):
+		var rs_v := float(bonuses.reception_speed) * mult * 100.0
+		out.append({"kind": "reception_speed", "value": rs_v, "short": "+%s %%" % _fmt_effect_number(rs_v), "full": "+%s %% vitesse de réception" % _fmt_effect_number(rs_v)})
+	if bonuses.has("contract_money"):
+		var cm_v := float(bonuses.contract_money) * mult * 100.0
+		out.append({"kind": "contract_money", "value": cm_v, "short": "+%s %%" % _fmt_effect_number(cm_v), "full": "+%s %% revenus des contrats" % _fmt_effect_number(cm_v)})
+	if bonuses.has("xp"):
+		var xp_v := float(bonuses.xp) * mult * 100.0
+		out.append({"kind": "xp", "value": xp_v, "short": "+%s %%" % _fmt_effect_number(xp_v), "full": "+%s %% XP" % _fmt_effect_number(xp_v)})
+	for need in reception_needs():
+		if str(need.get("equipment", "")) == item_id:
+			out.append({"kind": "need", "need_id": str(need.get("id", "")), "value": 0.0, "short": str(need.get("name", "")), "full": "satisfait « %s »" % str(need.get("name", ""))})
+	if out.is_empty():
+		var fallback := str(room_item_def(room_id, item_id).get("effect", ""))
+		out.append({"kind": "effect", "value": 0.0, "short": fallback, "full": fallback})
+	return out
+
+func room_item_effect_text(room_id: String, item_id: String, level: int = 1) -> String:
+	## Texte complet des effets (infobulles, journal) assemblé depuis `room_item_effects`.
+	var parts: Array = []
+	for raw in room_item_effects(room_id, item_id, level):
+		var full := str((raw as Dictionary).get("full", ""))
+		if full != "":
+			parts.append(full)
+	return ", ".join(parts)
+
+func room_item_upgrade_cost(room_id: String, item_id: String) -> float:
+	## Coût du prochain niveau (0 si module non installé, au niveau max ou non améliorable).
+	var lvl := room_item_level(room_id, item_id)
+	if lvl <= 0 or lvl >= ROOM_ITEM_MAX_LEVEL:
+		return 0.0
+	var item := room_item_def(room_id, item_id)
+	var base := float(item.get("cost", 0.0))
+	if base <= 0.0 or not c.room_bonuses.has(item_id):
+		return 0.0
+	return snappedf(base * ROOM_ITEM_UPGRADE_COST_RATIO * float(lvl), 5.0)
+
+func can_upgrade_room_item(room_id: String, item_id: String) -> bool:
+	if not unlocked_rooms.has(room_id):
+		return false
+	var cost := room_item_upgrade_cost(room_id, item_id)
+	return cost > 0.0 and money >= cost
+
+func upgrade_room_item(room_id: String, item_id: String) -> bool:
+	if not unlocked_rooms.has(room_id):
+		return false
+	var lvl := room_item_level(room_id, item_id)
+	var cost := room_item_upgrade_cost(room_id, item_id)
+	if lvl <= 0 or lvl >= ROOM_ITEM_MAX_LEVEL or cost <= 0.0:
+		return false
+	if money < cost:
+		_toast("Fonds insuffisants.", "warning")
+		return false
+	_add_money_no_notify(-cost)
+	if not room_item_levels.has(room_id):
+		room_item_levels[room_id] = {}
+	room_item_levels[room_id][item_id] = lvl + 1
+	var bonus: Dictionary = c.room_bonuses.get(item_id, {})
+	if bonus.has("instant_rep"):
+		_add_rep_no_notify(float(bonus.instant_rep) * ROOM_ITEM_UPGRADE_BONUS_STEP)
+	_promote_queue_customers()
+	room_updated.emit(room_id)
+	_notify()
+	var def := room_item_def(room_id, item_id)
+	_toast("Module amélioré : %s — niveau %d." % [str(def.get("name", item_id)), lvl + 1], "success")
+	return true
+
 func room_unlock_issues(room_id: String) -> Array:
 	var issues: Array = []
 	var room := room_def(room_id)
@@ -967,6 +1776,58 @@ func room_unlock_issues(room_id: String) -> Array:
 			issues.append("Formation requise : %s." % _name_for_id(tid))
 	return issues
 
+func room_benefit_tags(room_id: String) -> Array:
+	## Avantages courts affichés dans la bande « AMÉLIORER » d'une pièce verrouillée : {kind, label}.
+	var room := room_def(room_id)
+	if room.is_empty():
+		return []
+	var found: Dictionary = {}
+	for raw in room_build_items(room_id):
+		var item: Dictionary = raw
+		var bonuses: Dictionary = c.room_bonuses.get(str(item.get("id", "")), {})
+		for key in bonuses.keys():
+			found[str(key)] = true
+	var labels := {
+		"speed": "VITESSE", "quality": "QUALITÉ", "instant_rep": "RÉPUTATION",
+		"satisfaction": "SATISFACTION", "seats": "PLACES", "patience": "PATIENCE",
+		"reception_speed": "RÉCEPTION", "contract_money": "CONTRATS", "xp": "XP",
+	}
+	var out: Array = []
+	for key in ["speed", "quality", "instant_rep", "satisfaction", "seats", "patience", "reception_speed", "contract_money", "xp"]:
+		if found.has(key) and out.size() < 4:
+			out.append({"kind": key, "label": str(labels[key])})
+	if out.size() < 4 and (room.get("slots", []) as Array).size() > 0:
+		out.append({"kind": "slots", "label": "ÉTABLIS"})
+	if out.is_empty():
+		var theme := str(room.get("theme", "")).to_upper()
+		out.append({"kind": "theme", "label": theme if theme != "" else "PIÈCE"})
+	return out
+
+func room_unlock_requirements(room_id: String) -> Array:
+	## Prérequis bloquants affichés dans la bande « REQUIERT » d'une pièce verrouillée :
+	## {kind, text, met, ...} (rep, shop, room, training). Le personnel est un besoin
+	## d'après déblocage (onglet EMPLOYÉS), jamais un prérequis de construction.
+	var room := room_def(room_id)
+	if room.is_empty():
+		return []
+	var out: Array = []
+	var rep_req := float(room.get("rep", 0.0))
+	if rep_req > 0.0:
+		out.append({"kind": "rep", "value": rep_req, "text": fmt_num(rep_req, 0), "met": reputation >= rep_req})
+	var shop_idx := int(room.get("shop_level", 0))
+	if shop_idx > 0 and shop_idx < c.shop_levels.size():
+		out.append({"kind": "shop", "value": float(shop_idx + 1), "name": str(c.shop_levels[shop_idx].name), "text": "NIV. %d" % (shop_idx + 1), "met": shop_level_index >= shop_idx})
+	var req_room := str(room.get("required_room", ""))
+	if req_room != "":
+		var req_level := int(room.get("required_level", 0))
+		var req_met: bool = unlocked_rooms.has(req_room) and (req_level <= 0 or get_room_progress(req_room) >= req_level)
+		var req_txt := "%s · NIV. %d" % [room_name(req_room), req_level] if req_level > 0 else room_name(req_room)
+		out.append({"kind": "room", "room_id": req_room, "name": room_name(req_room), "level": float(req_level), "text": req_txt, "met": req_met})
+	for tid in room.get("required_trainings", []):
+		var tname := _name_for_id(str(tid))
+		out.append({"kind": "training", "id": str(tid), "name": tname, "text": tname, "met": completed_trainings.has(str(tid))})
+	return out
+
 func can_unlock_room(room_id: String) -> bool:
 	if unlocked_rooms.has(room_id):
 		return false
@@ -988,19 +1849,30 @@ func unlock_room(room_id: String) -> bool:
 	_promote_queue_customers()
 	room_updated.emit(room_id)
 	_notify()
-	_toast("Pièce débloquée : %s." % room.name, "success")
+	var need_suffix := ""
+	var staff_def := room_staff_def(room_id)
+	if not staff_def.is_empty():
+		need_suffix = " — besoin : %s" % staff_need_text(int(staff_def.get("workers_required", 0)), str(staff_def.get("workers_type_required", "technician")))
+	_toast("Pièce débloquée : %s%s." % [room.name, need_suffix], "success")
 	return true
 
-func can_purchase_room_item(room_id: String) -> bool:
+func _room_item_purchase_target(room_id: String, item_id: String = "") -> Dictionary:
+	## Module ciblé par un achat : `item_id` explicite (tuile sélectionnée, façon PET) ou
+	## sans identifiant le prochain module non installé dans l'ordre de la pièce.
 	if not unlocked_rooms.has(room_id):
-		return false
-	var item := next_room_item(room_id)
+		return {}
+	if item_id == "":
+		return next_room_item(room_id)
+	if is_room_item_purchased(room_id, item_id):
+		return {}
+	return room_item_def(room_id, item_id)
+
+func can_purchase_room_item(room_id: String, item_id: String = "") -> bool:
+	var item := _room_item_purchase_target(room_id, item_id)
 	return not item.is_empty() and money >= float(item.cost)
 
-func purchase_room_item(room_id: String) -> bool:
-	if not unlocked_rooms.has(room_id):
-		return false
-	var item := next_room_item(room_id)
+func purchase_room_item(room_id: String, item_id: String = "") -> bool:
+	var item := _room_item_purchase_target(room_id, item_id)
 	if item.is_empty():
 		return false
 	if money < float(item.cost):
@@ -1010,9 +1882,13 @@ func purchase_room_item(room_id: String) -> bool:
 	if not room_items.has(room_id):
 		room_items[room_id] = {}
 	room_items[room_id][item.id] = true
+	if not room_item_levels.has(room_id):
+		room_item_levels[room_id] = {}
+	room_item_levels[room_id][item.id] = 1
 	var bonus: Dictionary = c.room_bonuses.get(item.id, {})
 	if bonus.has("instant_rep"):
 		_add_rep_no_notify(float(bonus.instant_rep))
+	_advance_local_mission_for_equipment(1)
 	_promote_queue_customers()
 	room_updated.emit(room_id)
 	_notify()
@@ -1406,6 +2282,289 @@ func claim_offline_bonus() -> bool:
 	_toast("Bonus de retour : boost ×2 activé pendant %d s !" % int(BOOST_DURATION), "reward")
 	return true
 
+# ───────────────────────────── Politique qualité des pièces ─────────────────────────────
+# Trois profils (Économique, Standard, Premium) sélectionnables dans la Réserve.
+# Standard est neutre : coût ×1,00, qualité +0,00, seuil de garantie 3,40, satisfaction +0,00.
+# Les effets s'appliquent au checkout (coût, qualité, avis, garantie) et au coût hors ligne.
+
+func parts_policy_def() -> Dictionary:
+	return c.get("parts_policy", {})
+
+func parts_policy_profiles() -> Array:
+	return parts_policy_def().get("profiles", [])
+
+func parts_policy_def_by_id(policy_id: String) -> Dictionary:
+	for profile in parts_policy_profiles():
+		if typeof(profile) == TYPE_DICTIONARY and str(profile.get("id", "")) == policy_id:
+			return profile
+	return {}
+
+func parts_policy_default() -> String:
+	var fallback := str(parts_policy_def().get("default", "standard"))
+	if not parts_policy_def_by_id(fallback).is_empty():
+		return fallback
+	var profiles := parts_policy_profiles()
+	if not profiles.is_empty() and typeof(profiles[0]) == TYPE_DICTIONARY:
+		return str(profiles[0].get("id", "standard"))
+	return "standard"
+
+func parts_policy_active_id() -> String:
+	return parts_policy if not parts_policy_def_by_id(parts_policy).is_empty() else parts_policy_default()
+
+func parts_policy_active() -> Dictionary:
+	var profile := parts_policy_def_by_id(parts_policy_active_id())
+	if profile.is_empty():
+		var profiles := parts_policy_profiles()
+		if not profiles.is_empty() and typeof(profiles[0]) == TYPE_DICTIONARY:
+			profile = profiles[0]
+	return profile
+
+func parts_policy_room_id() -> String:
+	return str(parts_policy_def().get("room_id", "storage"))
+
+func can_select_parts_policy() -> bool:
+	return unlocked_rooms.has(parts_policy_room_id())
+
+func set_parts_policy(policy_id: String) -> bool:
+	if parts_policy_def_by_id(policy_id).is_empty():
+		return false
+	if not can_select_parts_policy():
+		_toast("Ouvrez la Réserve pour choisir la qualité des pièces.", "warning")
+		return false
+	if parts_policy == policy_id:
+		return true
+	parts_policy = policy_id
+	_notify()
+	_toast("Politique pièces : %s." % str(parts_policy_def_by_id(policy_id).get("name", policy_id)), "info")
+	return true
+
+func parts_policy_summary(policy_id: String = "") -> Dictionary:
+	## Résumé normalisé d'un profil (ou du profil actif) : source unique pour les calculs
+	## du jeu et l'affichage du sélecteur de la Réserve.
+	var profile := parts_policy_def_by_id(policy_id) if policy_id != "" else parts_policy_def_by_id(parts_policy_active_id())
+	if profile.is_empty():
+		profile = parts_policy_active()
+	var base_threshold := float(parts_policy_def().get("base_warranty_threshold", 3.4))
+	return {
+		"id": str(profile.get("id", "")),
+		"name": str(profile.get("name", "")),
+		"description": str(profile.get("description", "")),
+		"cost_mult": maxf(0.0, float(profile.get("cost_mult", 1.0))),
+		"quality_delta": float(profile.get("quality_delta", 0.0)),
+		"satisfaction_delta": float(profile.get("satisfaction_delta", 0.0)),
+		"warranty_threshold": clampf(base_threshold + float(profile.get("warranty_threshold_delta", 0.0)), 1.0, 5.0),
+	}
+
+func parts_policy_cost_mult() -> float:
+	return float(parts_policy_summary().get("cost_mult", 1.0))
+
+func parts_policy_quality_delta() -> float:
+	return float(parts_policy_summary().get("quality_delta", 0.0))
+
+func parts_policy_satisfaction_delta() -> float:
+	return float(parts_policy_summary().get("satisfaction_delta", 0.0))
+
+func parts_policy_warranty_threshold() -> float:
+	return float(parts_policy_summary().get("warranty_threshold", 3.4))
+
+# ───────────────────────────── Passe de réparation gratuite ─────────────────────────────
+# Inspirée du Pass de réforme de Prison Empire Tycoon, sans étage payant ni gemme :
+# 7 jours, 15 paliers de 100 points. Points au checkout (10 pts par réparation,
+# +5 si le client est satisfait à 70 % ou plus) et hors ligne (5 pts par réparation
+# hors ligne, plafonnés à 300 pts par retour). L'état est sauvegardé (points,
+# paliers récupérés, saison, échéance) et les anciennes sauvegardes sans champ
+# repair_pass reçoivent un passe neuf valide.
+
+func repair_pass_def() -> Dictionary:
+	return c.get("repair_pass", {})
+
+func repair_pass_tiers() -> Array:
+	return repair_pass_def().get("tiers", [])
+
+func repair_pass_duration() -> float:
+	return maxf(1.0, float(repair_pass_def().get("duration_days", 7))) * DAY_SECONDS
+
+func _pass_now(now: float = -1.0) -> float:
+	return Time.get_unix_time_from_system() if now < 0.0 else now
+
+func _is_number_value(v) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
+
+func _default_repair_pass(now: float = -1.0) -> Dictionary:
+	return {"season": 1, "points": 0, "claimed": [], "ends_at": _pass_now(now) + repair_pass_duration()}
+
+func repair_pass_max_points() -> int:
+	var tiers := repair_pass_tiers()
+	if tiers.is_empty():
+		return 0
+	return int(tiers[tiers.size() - 1].get("points", 0))
+
+func repair_pass_tier_def(tier_number: int) -> Dictionary:
+	for def in repair_pass_tiers():
+		if int(def.get("tier", 0)) == tier_number:
+			return def
+	return {}
+
+func repair_pass_tier_claimed(tier_number: int) -> bool:
+	var claimed: Array = repair_pass.get("claimed", [])
+	return claimed.has(tier_number)
+
+func repair_pass_tier_state(tier_number: int) -> String:
+	## État unique d'un palier, partagé par les lignes et la frise de statut du HUD.
+	var def := repair_pass_tier_def(tier_number)
+	if def.is_empty():
+		return "upcoming"
+	if repair_pass_tier_claimed(tier_number):
+		return "claimed"
+	if int(repair_pass.get("points", 0)) >= int(def.get("points", 0)):
+		return "claimable"
+	return "upcoming"
+
+func _sanitize_repair_pass(raw) -> Dictionary:
+	var now := _pass_now()
+	if typeof(raw) != TYPE_DICTIONARY:
+		return _default_repair_pass(now)
+	var max_pts := repair_pass_max_points()
+	var raw_season = raw.get("season", 1)
+	var season := maxi(1, int(raw_season)) if _is_number_value(raw_season) else 1
+	var raw_points = raw.get("points", 0)
+	var pts := clampi(int(raw_points), 0, max_pts) if _is_number_value(raw_points) else 0
+	var raw_ends = raw.get("ends_at", 0.0)
+	var ends := float(raw_ends) if _is_number_value(raw_ends) and float(raw_ends) > 0.0 else now + repair_pass_duration()
+	var claimed: Array = []
+	var raw_claimed = raw.get("claimed", [])
+	if typeof(raw_claimed) == TYPE_ARRAY:
+		for value in raw_claimed:
+			if not _is_number_value(value):
+				continue
+			var tier_number := int(value)
+			var tier_def := repair_pass_tier_def(tier_number)
+			if tier_def.is_empty() or claimed.has(tier_number) or pts < int(tier_def.get("points", 0)):
+				continue
+			claimed.append(tier_number)
+	claimed.sort()
+	return {"season": season, "points": pts, "claimed": claimed, "ends_at": ends}
+
+func refresh_repair_pass(now: float = -1.0) -> bool:
+	var now_ts := _pass_now(now)
+	if repair_pass.is_empty():
+		repair_pass = _default_repair_pass(now_ts)
+		return false
+	var dur := repair_pass_duration()
+	var ends := float(repair_pass.get("ends_at", 0.0))
+	if ends <= 0.0:
+		repair_pass["ends_at"] = now_ts + dur
+		return false
+	if now_ts < ends:
+		return false
+	repair_pass["season"] = maxi(1, int(repair_pass.get("season", 1))) + 1
+	repair_pass["points"] = 0
+	repair_pass["claimed"] = []
+	repair_pass["ends_at"] = now_ts + dur
+	return true
+
+func repair_pass_remaining(now: float = -1.0) -> float:
+	return maxf(0.0, float(repair_pass.get("ends_at", 0.0)) - _pass_now(now))
+
+func repair_pass_time_left_text(now: float = -1.0) -> String:
+	var s := int(ceil(repair_pass_remaining(now)))
+	if s >= 86400:
+		return "%d j %d h" % [s / 86400, (s % 86400) / 3600]
+	if s >= 3600:
+		return "%d h %02d min" % [s / 3600, (s % 3600) / 60]
+	if s >= 60:
+		return "%d min" % (s / 60)
+	return "%d s" % s
+
+func repair_pass_points_for_repair(customer_sat: float) -> int:
+	var def := repair_pass_def()
+	var gain := int(def.get("points_per_repair", 10))
+	if customer_sat >= float(def.get("satisfied_threshold", 0.70)):
+		gain += int(def.get("satisfied_bonus", 5))
+	return gain
+
+func add_repair_pass_points(amount: int, silent: bool = false) -> int:
+	if amount <= 0:
+		return 0
+	refresh_repair_pass()
+	var before := int(repair_pass.get("points", 0))
+	var after := mini(repair_pass_max_points(), before + amount)
+	if after == before:
+		return 0
+	repair_pass["points"] = after
+	var newly_ready := false
+	for def in repair_pass_tiers():
+		var threshold := int(def.get("points", 0))
+		var tier_number := int(def.get("tier", 0))
+		if threshold > before and threshold <= after and not repair_pass_tier_claimed(tier_number):
+			newly_ready = true
+			break
+	if not silent:
+		if newly_ready:
+			_toast("Passe de réparation : une récompense est prête (onglet Contrats).", "reward")
+		_notify()
+	return after - before
+
+func repair_pass_reward_text(def: Dictionary) -> String:
+	return "+%s · +%d rép. · +%d XP" % [fmt_money(float(def.get("money", 0.0))), int(round(float(def.get("rep", 0.0)))), int(def.get("xp", 0))]
+
+func repair_pass_info(now: float = -1.0) -> Dictionary:
+	var tiers := repair_pass_tiers()
+	var pts := int(repair_pass.get("points", 0))
+	var reached := 0
+	var claimed_count := 0
+	var claimable: Array = []
+	var next_def: Dictionary = {}
+	for def in tiers:
+		var threshold := int(def.get("points", 0))
+		var tier_number := int(def.get("tier", 0))
+		if pts >= threshold:
+			reached += 1
+			if repair_pass_tier_claimed(tier_number):
+				claimed_count += 1
+			else:
+				claimable.append(def)
+		elif next_def.is_empty():
+			next_def = def
+	return {
+		"season": int(repair_pass.get("season", 1)),
+		"points": pts,
+		"max_points": repair_pass_max_points(),
+		"tier": reached,
+		"tiers_total": tiers.size(),
+		"claimed_count": claimed_count,
+		"claimable": claimable,
+		"next_tier": next_def,
+		"remaining_seconds": repair_pass_remaining(now),
+		"time_text": repair_pass_time_left_text(now),
+	}
+
+func claim_repair_pass_tier(tier_number: int) -> bool:
+	refresh_repair_pass()
+	var def := repair_pass_tier_def(tier_number)
+	if def.is_empty():
+		return false
+	if int(repair_pass.get("points", 0)) < int(def.get("points", 0)) or repair_pass_tier_claimed(tier_number):
+		return false
+	var claimed: Array = repair_pass.get("claimed", [])
+	claimed.append(tier_number)
+	claimed.sort()
+	repair_pass["claimed"] = claimed
+	var money_reward := float(def.get("money", 0.0))
+	var rep_reward := float(def.get("rep", 0.0))
+	var xp_reward := int(def.get("xp", 0))
+	_add_money_no_notify(money_reward)
+	_add_rep_no_notify(rep_reward)
+	_add_xp_no_notify(xp_reward)
+	_toast("Passe de réparation · palier %d : +%s · +%d rép. · +%d XP" % [tier_number, fmt_money(money_reward), int(round(rep_reward)), xp_reward], "reward")
+	_notify()
+	return true
+
+func _tick_repair_pass() -> void:
+	if refresh_repair_pass():
+		_toast("Nouveau passe de réparation gratuit : 7 jours, 15 paliers.", "info")
+		_notify()
+
 # ───────────────────────────── Opérations / avis / objectifs ─────────────────────────────
 
 func _add_money_no_notify(amount: float) -> void:
@@ -1473,13 +2632,723 @@ func _start_market_event() -> void:
 	_toast("Événement marché : %s — demande en hausse !" % ev.label, "info")
 	_notify()
 
+# ───────────────────────────── Contrôles qualité ─────────────────────────────
+
+func quality_controls_def() -> Dictionary:
+	var raw = c.get("quality_controls", {}) if not c.is_empty() else {}
+	return raw if typeof(raw) == TYPE_DICTIONARY else {}
+
+func quality_control_defs() -> Array:
+	var raw = quality_controls_def().get("controls", [])
+	return raw if typeof(raw) == TYPE_ARRAY else []
+
+func quality_control_def(id: String) -> Dictionary:
+	for raw in quality_control_defs():
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("id", "")) == id:
+			return (raw as Dictionary).duplicate(true)
+	return {}
+
+func quality_label_def(label_id: String) -> Dictionary:
+	for raw in quality_control_defs():
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("label_id", "")) == label_id:
+			return (raw as Dictionary).duplicate(true)
+	return {}
+
+func _default_quality_control_state() -> Dictionary:
+	return {"id": "", "reviews": 0, "good_reviews": 0, "warranties": 0, "lost_customers": 0}
+
+func quality_control_instance(id: String) -> Dictionary:
+	var state := _default_quality_control_state()
+	state["id"] = id
+	return state
+
+func quality_active_control() -> Dictionary:
+	var raw = ops.get("quality_control", {})
+	if typeof(raw) != TYPE_DICTIONARY:
+		return _default_quality_control_state()
+	var state: Dictionary = raw
+	return state if not str(state.get("id", "")).is_empty() else _default_quality_control_state()
+
+func quality_active_id() -> String:
+	return str(quality_active_control().get("id", ""))
+
+func quality_labels() -> Array:
+	var raw = ops.get("quality_labels", [])
+	return raw if typeof(raw) == TYPE_ARRAY else []
+
+func quality_control_is_labeled(id: String) -> bool:
+	var def := quality_control_def(id)
+	if def.is_empty():
+		return false
+	return quality_labels().has(str(def.get("label_id", "")))
+
+func quality_control_prereq_met(def: Dictionary) -> bool:
+	var req_id := str(def.get("requires", ""))
+	return req_id == "" or quality_control_is_labeled(req_id)
+
+func quality_control_reward_text(def: Dictionary) -> String:
+	return "+%s · +%d rép. · +%d XP" % [fmt_money(float(def.get("money", 0.0))), int(round(float(def.get("rep", 0.0)))), int(def.get("xp", 0))]
+
+func quality_control_label_text(def: Dictionary) -> String:
+	return "Label permanent : %s" % str(def.get("label_name", ""))
+
+func quality_good_review_threshold() -> float:
+	## Seuil des avis exigeants dérivé des objectifs du contenu (0 si aucun).
+	for raw_def in quality_control_defs():
+		if typeof(raw_def) != TYPE_DICTIONARY:
+			continue
+		var objectives = (raw_def as Dictionary).get("objectives", [])
+		if typeof(objectives) != TYPE_ARRAY:
+			continue
+		for raw_obj in objectives:
+			if typeof(raw_obj) == TYPE_DICTIONARY and float((raw_obj as Dictionary).get("min_rating", 0.0)) > 0.0:
+				return float((raw_obj as Dictionary).get("min_rating", 0.0))
+	return 0.0
+
+func quality_control_objective_current(objective: Dictionary, state: Dictionary) -> int:
+	match str(objective.get("metric", "")):
+		"reviews":
+			if float(objective.get("min_rating", 0.0)) > 0.0:
+				return int(state.get("good_reviews", 0))
+			return int(state.get("reviews", 0))
+		"warranties":
+			return int(state.get("warranties", 0))
+		"lost_customers":
+			return int(state.get("lost_customers", 0))
+	return 0
+
+func quality_objective_text(objective: Dictionary, current: int) -> String:
+	var label := str(objective.get("label", str(objective.get("metric", ""))))
+	var target := maxi(0, int(objective.get("target", 0)))
+	if str(objective.get("mode", "at_least")) == "at_most":
+		return "%s : %d (max %d)" % [label, current, target]
+	return "%s : %d/%d" % [label, mini(current, target), target]
+
+func quality_objective_requirement_text(objective: Dictionary) -> String:
+	var label := str(objective.get("label", str(objective.get("metric", ""))))
+	var target := maxi(0, int(objective.get("target", 0)))
+	if str(objective.get("mode", "at_least")) == "at_most":
+		return "%s : max %d" % [label, target]
+	return "%s : %d requis" % [label, target]
+
+func quality_control_objectives_text(def: Dictionary) -> String:
+	var parts: Array = []
+	if typeof(def.get("objectives", [])) != TYPE_ARRAY:
+		return ""
+	for raw_obj_req in def.get("objectives", []):
+		if typeof(raw_obj_req) != TYPE_DICTIONARY:
+			continue
+		parts.append(quality_objective_requirement_text(raw_obj_req))
+	return " · ".join(parts)
+
+func quality_control_state() -> Dictionary:
+	var state := quality_active_control()
+	var id := str(state.get("id", ""))
+	var def := quality_control_def(id)
+	if def.is_empty():
+		return {
+			"active": false, "id": "", "def": {}, "status": "none", "objectives": [],
+			"summary": "", "met_count": 0, "total": 0,
+		}
+	var objectives: Array = []
+	var texts: Array = []
+	var met_count := 0
+	var all_met := true
+	var any_failed := false
+	if typeof(def.get("objectives", [])) == TYPE_ARRAY:
+		for raw in def.get("objectives", []):
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			var objective: Dictionary = raw
+			var mode := str(objective.get("mode", "at_least"))
+			var target := maxi(0, int(objective.get("target", 0)))
+			var current := quality_control_objective_current(objective, state)
+			var met := current <= target if mode == "at_most" else current >= target
+			var failed := mode == "at_most" and current > target
+			if met:
+				met_count += 1
+			else:
+				all_met = false
+			if failed:
+				any_failed = true
+			var txt := quality_objective_text(objective, current)
+			texts.append(txt)
+			objectives.append({
+				"label": str(objective.get("label", "")), "metric": str(objective.get("metric", "")),
+				"mode": mode, "target": target, "min_rating": float(objective.get("min_rating", 0.0)),
+				"current": current, "met": met, "failed": failed, "text": txt,
+			})
+	var status := "in_progress"
+	if any_failed:
+		status = "failed"
+	elif all_met:
+		status = "ready"
+	return {
+		"active": true, "id": id, "def": def, "status": status, "objectives": objectives,
+		"summary": " · ".join(texts), "met_count": met_count, "total": objectives.size(),
+	}
+
+func start_quality_control(id: String) -> bool:
+	var def := quality_control_def(id)
+	if def.is_empty():
+		return false
+	if quality_active_id() != "":
+		_toast("Un seul contrôle qualité à la fois.", "warning")
+		return false
+	if quality_control_is_labeled(id):
+		_toast("Contrôle qualité déjà validé : %s." % str(def.get("name", "")), "warning")
+		return false
+	if not quality_control_prereq_met(def):
+		var req_def := quality_control_def(str(def.get("requires", "")))
+		_toast("Terminez d'abord : %s." % str(req_def.get("name", "contrôle précédent")), "warning")
+		return false
+	ops["quality_control"] = quality_control_instance(id)
+	_notify()
+	_toast("Contrôle qualité démarré : %s." % str(def.get("name", "")), "info")
+	return true
+
+func abandon_quality_control() -> bool:
+	var id := quality_active_id()
+	if id == "":
+		return false
+	var def := quality_control_def(id)
+	ops["quality_control"] = _default_quality_control_state()
+	_notify()
+	_toast("Contrôle qualité abandonné : %s." % str(def.get("name", "")), "info")
+	return true
+
+func claim_quality_control() -> bool:
+	var info := quality_control_state()
+	if not bool(info.get("active", false)) or str(info.get("status", "")) != "ready":
+		return false
+	var def: Dictionary = info.def
+	var label_id := str(def.get("label_id", ""))
+	if label_id == "":
+		return false
+	var labels: Array = quality_labels().duplicate()
+	if labels.has(label_id):
+		return false
+	labels.append(label_id)
+	# Ordre canonique des labels (ordre des contrôles).
+	var ordered: Array = []
+	for raw in quality_control_defs():
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var lid := str((raw as Dictionary).get("label_id", ""))
+		if labels.has(lid):
+			ordered.append(lid)
+	ops["quality_labels"] = ordered
+	var reward_money := maxf(0.0, float(def.get("money", 0.0)))
+	var reward_rep := maxf(0.0, float(def.get("rep", 0.0)))
+	var reward_xp := maxi(0, int(def.get("xp", 0)))
+	_add_money_no_notify(reward_money)
+	_add_rep_no_notify(reward_rep)
+	if reward_xp > 0:
+		_add_xp_no_notify(reward_xp)
+	ops["quality_control"] = _default_quality_control_state()
+	_toast("Contrôle qualité validé : %s · %s · Label permanent débloqué : %s" % [str(def.get("name", "")), quality_control_reward_text(def), str(def.get("label_name", ""))], "reward")
+	_notify()
+	return true
+
+func _after_quality_control_event(before_status: String) -> void:
+	var info := quality_control_state()
+	var after_status := str(info.get("status", ""))
+	if after_status == before_status:
+		return
+	var title := str(info.get("def", {}).get("name", "Contrôle qualité"))
+	if after_status == "ready":
+		_toast("Contrôle qualité prêt : %s · récompense à récupérer dans l'onglet Contrats." % title, "reward")
+	elif after_status == "failed":
+		_toast("Contrôle qualité échoué : %s · objectif dépassé." % title, "warning")
+
+func _report_quality_control_review(rating: float) -> void:
+	if quality_active_id() == "":
+		return
+	var before_status := str(quality_control_state().get("status", ""))
+	var state := quality_active_control()
+	state["reviews"] = int(state.get("reviews", 0)) + 1
+	var good_threshold := quality_good_review_threshold()
+	if good_threshold > 0.0 and rating >= good_threshold:
+		state["good_reviews"] = int(state.get("good_reviews", 0)) + 1
+	ops["quality_control"] = state
+	_after_quality_control_event(before_status)
+
+func _report_quality_control_warranty() -> void:
+	if quality_active_id() == "":
+		return
+	var before_status := str(quality_control_state().get("status", ""))
+	var state := quality_active_control()
+	state["warranties"] = int(state.get("warranties", 0)) + 1
+	ops["quality_control"] = state
+	_after_quality_control_event(before_status)
+
+func _report_quality_control_lost_customer() -> void:
+	if quality_active_id() == "":
+		return
+	var before_status := str(quality_control_state().get("status", ""))
+	var state := quality_active_control()
+	state["lost_customers"] = int(state.get("lost_customers", 0)) + 1
+	ops["quality_control"] = state
+	_after_quality_control_event(before_status)
+
+func _sanitize_loaded_quality_controls(saved_ops: Dictionary) -> bool:
+	## Reconstruit l'état des contrôles qualité depuis une sauvegarde. Une
+	## ancienne sauvegarde sans ces clés part des valeurs par défaut sans
+	## réécriture ; les champs mal typés, inconnus ou incohérents sont nettoyés
+	## et signalent une réécriture saine au prochain boot.
+	var changed := false
+	var clean := _default_quality_control_state()
+	var raw = saved_ops.get("quality_control", null)
+	if raw == null:
+		if saved_ops.has("quality_control"):
+			changed = true
+	elif typeof(raw) != TYPE_DICTIONARY:
+		changed = true
+	else:
+		var raw_state: Dictionary = raw
+		var raw_id = raw_state.get("id", "")
+		if typeof(raw_id) == TYPE_STRING and (str(raw_id) == "" or not quality_control_def(str(raw_id)).is_empty()):
+			clean["id"] = str(raw_id)
+		else:
+			changed = true
+		for key in ["reviews", "good_reviews", "warranties", "lost_customers"]:
+			var rv = raw_state.get(key, 0)
+			if not _is_number_value(rv):
+				changed = true
+				clean[key] = 0
+				continue
+			var iv := int(rv)
+			if iv < 0 or float(iv) != float(rv):
+				changed = true
+			clean[key] = maxi(0, iv)
+		if int(clean["good_reviews"]) > int(clean["reviews"]):
+			changed = true
+			clean["good_reviews"] = int(clean["reviews"])
+		if str(clean["id"]) == "":
+			if int(clean["reviews"]) != 0 or int(clean["good_reviews"]) != 0 or int(clean["warranties"]) != 0 or int(clean["lost_customers"]) != 0:
+				changed = true
+			clean = _default_quality_control_state()
+	ops["quality_control"] = clean
+	var labels: Array = []
+	var raw_labels = saved_ops.get("quality_labels", null)
+	if raw_labels == null:
+		if saved_ops.has("quality_labels"):
+			changed = true
+	elif typeof(raw_labels) != TYPE_ARRAY:
+		changed = true
+	else:
+		for raw_label in raw_labels:
+			if typeof(raw_label) != TYPE_STRING:
+				changed = true
+				continue
+			var lid := str(raw_label)
+			if quality_label_def(lid).is_empty() or labels.has(lid):
+				changed = true
+				continue
+			labels.append(lid)
+		var ordered: Array = []
+		for raw_def in quality_control_defs():
+			if typeof(raw_def) != TYPE_DICTIONARY:
+				continue
+			var def: Dictionary = raw_def
+			var lid := str(def.get("label_id", ""))
+			if not labels.has(lid):
+				continue
+			var req_def := quality_control_def(str(def.get("requires", "")))
+			if str(def.get("requires", "")) == "" or ordered.has(str(req_def.get("label_id", ""))):
+				ordered.append(lid)
+			else:
+				changed = true
+		if ordered != labels:
+			changed = true
+		labels = ordered
+	ops["quality_labels"] = labels
+	if str(clean["id"]) != "":
+		var active_def := quality_control_def(str(clean["id"]))
+		if labels.has(str(active_def.get("label_id", ""))):
+			ops["quality_control"] = _default_quality_control_state()
+			changed = true
+	return changed
+
+# ───────────────────────────── Missions locales (pioche) ─────────────────────────────
+
+func local_missions_def() -> Dictionary:
+	var raw = c.get("local_missions", {}) if not c.is_empty() else {}
+	return raw if typeof(raw) == TYPE_DICTIONARY else {}
+
+func local_mission_types() -> Array:
+	return LOCAL_MISSION_TYPES.duplicate()
+
+func local_mission_templates() -> Array:
+	var raw = local_missions_def().get("templates", [])
+	return raw if typeof(raw) == TYPE_ARRAY else []
+
+func local_mission_template(template_id: String) -> Dictionary:
+	for raw in local_mission_templates():
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("id", "")) == template_id:
+			return (raw as Dictionary).duplicate(true)
+	return {}
+
+func local_missions_bonus_step() -> int:
+	return maxi(1, int(local_missions_def().get("successes_per_bonus", 3)))
+
+func local_missions_bonus_money() -> float:
+	return maxf(0.0, float(local_missions_def().get("bonus_money", 300.0)))
+
+func local_missions_bonus_rep() -> float:
+	return maxf(0.0, float(local_missions_def().get("bonus_rep", 40.0)))
+
+func local_missions_bonus_xp() -> int:
+	return maxi(0, int(local_missions_def().get("bonus_xp", 50)))
+
+func local_mission_type_label(type_id: String) -> String:
+	var labels = local_missions_def().get("type_labels", {})
+	if typeof(labels) == TYPE_DICTIONARY:
+		return str((labels as Dictionary).get(type_id, type_id.to_upper()))
+	return type_id.to_upper()
+
+func local_mission_starter() -> Dictionary:
+	var template := local_mission_template(str(local_missions_def().get("starter_id", "mission_starter_repairs")))
+	if template.is_empty():
+		var templates := local_mission_templates()
+		if not templates.is_empty() and typeof(templates[0]) == TYPE_DICTIONARY:
+			template = (templates[0] as Dictionary).duplicate(true)
+	if template.is_empty():
+		template = {
+			"id": "mission_starter_repairs", "type": "repairs",
+			"title": "Réparer 5 appareils", "description": "Terminez 5 réparations pour lancer l'activité.",
+			"target": 5, "money": OBJECTIVE_REWARD_MONEY, "rep": OBJECTIVE_REWARD_REP,
+			"xp": 0, "duration": OBJECTIVE_DURATION,
+		}
+	return template
+
+func _mission_instance(template: Dictionary) -> Dictionary:
+	var m: Dictionary = template.duplicate(true)
+	m["id"] = str(m.get("id", "mission_starter_repairs"))
+	m["type"] = str(m.get("type", "repairs"))
+	m["title"] = str(m.get("title", "Mission locale"))
+	m["description"] = str(m.get("description", ""))
+	m["target"] = maxi(1, int(m.get("target", 1)))
+	m["progress"] = 0
+	m["money"] = maxf(0.0, float(m.get("money", OBJECTIVE_REWARD_MONEY)))
+	m["rep"] = maxf(0.0, float(m.get("rep", OBJECTIVE_REWARD_REP)))
+	m["xp"] = maxi(0, int(m.get("xp", 0)))
+	var duration := maxf(1.0, float(m.get("duration", OBJECTIVE_DURATION)))
+	m["duration"] = duration
+	m["remaining"] = duration
+	return m
+
+func local_mission_template_ids(exclude_id: String = "") -> Array:
+	var ids: Array = []
+	for raw in local_mission_templates():
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var tid := str((raw as Dictionary).get("id", ""))
+		if tid == "" or tid == exclude_id or ids.has(tid):
+			continue
+		ids.append(tid)
+	return ids
+
+func _shuffled_mission_ids(exclude_id: String = "") -> Array:
+	var ids := local_mission_template_ids(exclude_id)
+	for i in range(ids.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp := str(ids[i])
+		ids[i] = ids[j]
+		ids[j] = tmp
+	return ids
+
+func _setup_fresh_missions() -> void:
+	var starter := _mission_instance(local_mission_starter())
+	ops["mission_current"] = starter
+	ops["mission_deck"] = _shuffled_mission_ids(str(starter.get("id", "")))
+	ops["mission_successes"] = 0
+	ops["mission_total"] = 0
+	ops["mission_bonus_count"] = 0
+	ops["mission_last"] = {}
+	_mirror_mission_fields()
+
+func _mirror_mission_fields() -> void:
+	## Miroirs hérités de l'ancien objectif unique : dérivés de mission_current
+	## pour la compatibilité des sauvegardes et des lecteurs existants. La source
+	## de vérité reste mission_current.
+	var mission := local_mission_current()
+	if mission.is_empty():
+		return
+	ops["objective_target"] = int(mission.get("target", 1))
+	ops["objective_progress"] = int(mission.get("progress", 0))
+	ops["objective_remaining"] = float(mission.get("remaining", OBJECTIVE_DURATION))
+
+func local_mission_current() -> Dictionary:
+	var raw = ops.get("mission_current", {})
+	return raw if typeof(raw) == TYPE_DICTIONARY else {}
+
+func local_mission_last() -> Dictionary:
+	var raw = ops.get("mission_last", {})
+	return raw if typeof(raw) == TYPE_DICTIONARY else {}
+
+func local_mission_successes() -> int:
+	return int(ops.get("mission_successes", 0))
+
+func local_mission_bonus_progress() -> int:
+	return clampi(local_mission_successes(), 0, local_missions_bonus_step() - 1)
+
+func local_mission_total_completed() -> int:
+	return int(ops.get("mission_total", 0))
+
+func local_mission_bonus_count() -> int:
+	return int(ops.get("mission_bonus_count", 0))
+
+func local_mission_deck_size() -> int:
+	var raw = ops.get("mission_deck", [])
+	return (raw as Array).size() if typeof(raw) == TYPE_ARRAY else 0
+
+func local_mission_remaining() -> float:
+	var mission := local_mission_current()
+	if not mission.is_empty():
+		return maxf(0.0, float(mission.get("remaining", 0.0)))
+	return maxf(0.0, float(ops.get("objective_remaining", OBJECTIVE_DURATION)))
+
+func _set_current_local_mission(mission: Dictionary) -> void:
+	ops["mission_current"] = mission
+	_mirror_mission_fields()
+
+func _mission_from_template(template_id: String) -> Dictionary:
+	var template := local_mission_template(template_id)
+	return _mission_instance(template) if not template.is_empty() else {}
+
+func _draw_local_mission() -> Dictionary:
+	## Pioche la mission suivante sans remettre l'actuelle ; recharge la pioche
+	## mélangée quand elle est vide, en évitant la répétition immédiate.
+	var current_id := str(local_mission_current().get("id", ""))
+	var raw_deck = ops.get("mission_deck", [])
+	var deck: Array = (raw_deck as Array).duplicate() if typeof(raw_deck) == TYPE_ARRAY else []
+	var template: Dictionary = {}
+	var attempts := 0
+	while template.is_empty() and attempts < 64:
+		attempts += 1
+		if deck.is_empty():
+			var exclude_id := current_id if attempts == 1 else ""
+			deck = _shuffled_mission_ids(exclude_id)
+			if deck.is_empty():
+				deck = _shuffled_mission_ids("")
+			if deck.is_empty():
+				break
+		var tid := str(deck.pop_back())
+		template = local_mission_template(tid)
+	if template.is_empty():
+		template = local_mission_starter()
+	var mission := _mission_instance(template)
+	ops["mission_deck"] = deck
+	ops["mission_current"] = mission
+	_mirror_mission_fields()
+	return mission
+
+func _advance_local_mission(amount: int = 1) -> void:
+	var mission := local_mission_current()
+	if mission.is_empty():
+		return
+	var target := maxi(1, int(mission.get("target", 1)))
+	var progress := clampi(int(mission.get("progress", 0)) + maxi(0, amount), 0, target)
+	mission["progress"] = progress
+	ops["mission_current"] = mission
+	_mirror_mission_fields()
+	if progress >= target:
+		_complete_objective()
+
+func _reset_local_mission_progress() -> void:
+	var mission := local_mission_current()
+	if mission.is_empty() or int(mission.get("progress", 0)) == 0:
+		return
+	mission["progress"] = 0
+	ops["mission_current"] = mission
+	_mirror_mission_fields()
+
+func _advance_local_mission_for_repair(device: Dictionary, rating: float, warranty_triggered: bool) -> void:
+	var mission := local_mission_current()
+	if mission.is_empty():
+		return
+	match str(mission.get("type", "repairs")):
+		"repairs":
+			_advance_local_mission(1)
+		"category":
+			if str(device.get("category", "")) == str(mission.get("category", "")):
+				_advance_local_mission(1)
+		"min_rating":
+			if rating >= float(mission.get("min_rating", 4.0)):
+				_advance_local_mission(1)
+		"no_warranty_streak":
+			if warranty_triggered:
+				_reset_local_mission_progress()
+			else:
+				_advance_local_mission(1)
+		_:
+			pass
+
+func _advance_local_mission_for_equipment(amount: int = 1) -> void:
+	var mission := local_mission_current()
+	if mission.is_empty() or str(mission.get("type", "")) != "equipment":
+		return
+	_advance_local_mission(amount)
+
+func _mission_safe_int(value, fallback: int = 0) -> int:
+	return int(value) if (typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT) else fallback
+
+func _mission_safe_float(value, fallback: float = 0.0) -> float:
+	return float(value) if (typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT) else fallback
+
+func _sanitize_loaded_missions(saved_ops: Dictionary) -> bool:
+	## Reconstruit l'état de la pioche depuis une sauvegarde. Une ancienne
+	## sauvegarde à objectif unique migre sa cible, sa progression et son temps
+	## restant vers la première mission de réparations. Renvoie true si l'état
+	## chargé a été migré ou nettoyé (réécriture saine au prochain boot).
+	var changed := false
+	var step := local_missions_bonus_step()
+	var current: Dictionary = {}
+	var raw_current = saved_ops.get("mission_current", null)
+	if typeof(raw_current) == TYPE_DICTIONARY:
+		var raw_mission: Dictionary = raw_current
+		if LOCAL_MISSION_TYPES.has(str(raw_mission.get("type", ""))):
+			var template := local_mission_template(str(raw_mission.get("id", "")))
+			if not template.is_empty():
+				current = _mission_instance(template)
+				if not _local_mission_has_required_fields(current):
+					current = {}
+				else:
+					# La cible sauvegardée est conservée (une migration d'ancien objectif
+					# peut avoir une cible personnalisée, par exemple 7).
+					var raw_target = raw_mission.get("target", int(current.target))
+					var target := clampi(_mission_safe_int(raw_target, int(current.target)), 1, 999)
+					if target != _mission_safe_int(raw_target, -1):
+						changed = true
+					current["target"] = target
+					var raw_progress = raw_mission.get("progress", 0)
+					var progress := clampi(_mission_safe_int(raw_progress, 0), 0, target)
+					if progress != _mission_safe_int(raw_progress, -1):
+						changed = true
+					current["progress"] = progress
+					var raw_remaining = raw_mission.get("remaining", float(current.duration))
+					var remaining := clampf(_mission_safe_float(raw_remaining, float(current.duration)), 0.0, 86400.0)
+					if absf(remaining - _mission_safe_float(raw_remaining, -1.0)) > 0.001:
+						changed = true
+					current["remaining"] = remaining
+	if current.is_empty():
+		changed = true
+		var has_legacy := saved_ops.has("objective_target") or saved_ops.has("objective_progress") or saved_ops.has("objective_remaining")
+		current = _mission_instance(local_mission_starter())
+		if has_legacy:
+			var legacy_target := _mission_safe_int(saved_ops.get("objective_target", 0), 0)
+			var legacy_progress := _mission_safe_int(saved_ops.get("objective_progress", 0), 0)
+			var legacy_remaining := _mission_safe_float(saved_ops.get("objective_remaining", OBJECTIVE_DURATION), OBJECTIVE_DURATION)
+			current["target"] = clampi(legacy_target if legacy_target > 0 else 5, 1, 999)
+			current["progress"] = clampi(legacy_progress, 0, int(current.target))
+			current["remaining"] = clampf(legacy_remaining if legacy_remaining > 0.0 else float(current.duration), 0.0, 86400.0)
+	ops["mission_current"] = current
+	var current_id := str(current.get("id", ""))
+	var raw_deck = saved_ops.get("mission_deck", null)
+	var deck: Array = []
+	var rebuild_deck := typeof(raw_deck) != TYPE_ARRAY
+	if not rebuild_deck:
+		var raw_deck_arr: Array = raw_deck
+		for raw_id in raw_deck_arr:
+			if typeof(raw_id) != TYPE_STRING:
+				changed = true
+				continue
+			var tid := str(raw_id)
+			if tid == "" or tid == current_id or local_mission_template(tid).is_empty() or deck.has(tid):
+				changed = true
+				continue
+			deck.append(tid)
+		if deck.is_empty() and not raw_deck_arr.is_empty():
+			rebuild_deck = true
+	if rebuild_deck:
+		deck = _shuffled_mission_ids(current_id)
+		if not current_id.is_empty():
+			changed = true
+	ops["mission_deck"] = deck
+	var raw_successes = saved_ops.get("mission_successes", 0)
+	if typeof(raw_successes) != TYPE_INT and typeof(raw_successes) != TYPE_FLOAT:
+		changed = true
+	var successes := _mission_safe_int(raw_successes, 0)
+	if successes < 0 or successes >= step:
+		changed = true
+		successes = 0
+	ops["mission_successes"] = successes
+	var raw_total = saved_ops.get("mission_total", 0)
+	var total_count := _mission_safe_int(raw_total, 0)
+	if (typeof(raw_total) != TYPE_INT and typeof(raw_total) != TYPE_FLOAT) or total_count < 0:
+		changed = true
+	ops["mission_total"] = maxi(0, total_count)
+	var raw_bonus_count = saved_ops.get("mission_bonus_count", 0)
+	var bonus_count := _mission_safe_int(raw_bonus_count, 0)
+	if (typeof(raw_bonus_count) != TYPE_INT and typeof(raw_bonus_count) != TYPE_FLOAT) or bonus_count < 0:
+		changed = true
+	ops["mission_bonus_count"] = maxi(0, bonus_count)
+	var raw_last = saved_ops.get("mission_last", {})
+	if typeof(raw_last) == TYPE_DICTIONARY:
+		ops["mission_last"] = (raw_last as Dictionary).duplicate(true)
+	else:
+		ops["mission_last"] = {}
+		if raw_last != null:
+			changed = true
+	var raw_cycle = saved_ops.get("objective_cycle", 0)
+	var cycle_count := _mission_safe_int(raw_cycle, 0)
+	if (typeof(raw_cycle) != TYPE_INT and typeof(raw_cycle) != TYPE_FLOAT) or cycle_count < 0:
+		changed = true
+	ops["objective_cycle"] = maxi(0, cycle_count)
+	_mirror_mission_fields()
+	return changed
+
+func _local_mission_has_required_fields(mission: Dictionary) -> bool:
+	var mtype := str(mission.get("type", ""))
+	if not LOCAL_MISSION_TYPES.has(mtype):
+		return false
+	if mtype == "category" and str(mission.get("category", "")) == "":
+		return false
+	if mtype == "min_rating" and float(mission.get("min_rating", 0.0)) <= 0.0:
+		return false
+	return true
+
 func _complete_objective() -> void:
-	ops.objective_cycle = int(ops.objective_cycle) + 1
-	ops.objective_progress = 0
-	ops.objective_remaining = OBJECTIVE_DURATION
-	_add_money_no_notify(OBJECTIVE_REWARD_MONEY)
-	_add_rep_no_notify(OBJECTIVE_REWARD_REP)
-	_toast("Objectif atteint : +%s · +%d rép." % [fmt_money(OBJECTIVE_REWARD_MONEY), int(OBJECTIVE_REWARD_REP)], "reward")
+	## Réussite de la mission en cours : récompense de la carte, bonus toutes
+	## les N réussites (3 par défaut), puis pioche de la mission suivante.
+	var mission := local_mission_current()
+	if mission.is_empty():
+		mission = _mission_instance(local_mission_starter())
+	var step := local_missions_bonus_step()
+	var reward_money := maxf(0.0, float(mission.get("money", OBJECTIVE_REWARD_MONEY)))
+	var reward_rep := maxf(0.0, float(mission.get("rep", OBJECTIVE_REWARD_REP)))
+	var reward_xp := maxi(0, int(mission.get("xp", 0)))
+	var mission_title := str(mission.get("title", "Mission locale"))
+	ops["objective_cycle"] = int(ops.objective_cycle) + 1
+	ops["mission_total"] = int(ops.get("mission_total", 0)) + 1
+	var successes := int(ops.get("mission_successes", 0)) + 1
+	var bonus_triggered := successes >= step
+	var bonus_money := local_missions_bonus_money() if bonus_triggered else 0.0
+	var bonus_rep := local_missions_bonus_rep() if bonus_triggered else 0.0
+	var bonus_xp := local_missions_bonus_xp() if bonus_triggered else 0
+	if bonus_triggered:
+		successes = 0
+		ops["mission_bonus_count"] = int(ops.get("mission_bonus_count", 0)) + 1
+	ops["mission_successes"] = successes
+	ops["mission_last"] = {
+		"title": mission_title, "description": str(mission.get("description", "")), "type": str(mission.get("type", "")),
+		"target": maxi(1, int(mission.get("target", 1))),
+		"money": reward_money, "rep": reward_rep, "xp": reward_xp,
+		"bonus": bonus_triggered, "bonus_money": bonus_money, "bonus_rep": bonus_rep, "bonus_xp": bonus_xp,
+	}
+	_add_money_no_notify(reward_money + bonus_money)
+	_add_rep_no_notify(reward_rep + bonus_rep)
+	if reward_xp + bonus_xp > 0:
+		_add_xp_no_notify(reward_xp + bonus_xp)
+	var base_txt := "+%s · +%d rép." % [fmt_money(reward_money), int(reward_rep)]
+	if reward_xp > 0:
+		base_txt += " · +%d XP" % reward_xp
+	if bonus_triggered:
+		_toast("Mission accomplie : %s · %s · Bonus %d réussites : +%s · +%d rép. · +%d XP" % [mission_title, base_txt, step, fmt_money(bonus_money), int(bonus_rep), bonus_xp], "reward")
+	else:
+		_toast("Mission accomplie : %s · %s" % [mission_title, base_txt], "reward")
+	_draw_local_mission()
 
 func _resolve_warranty() -> void:
 	if int(ops.pending_warranty) <= 0:
@@ -1489,6 +3358,8 @@ func _resolve_warranty() -> void:
 	ops.satisfaction = clampf(float(ops.satisfaction) - 0.06, 0.0, 1.0)
 	_add_rep_no_notify(-6.0)
 	ops.warranty_timer = 45.0 if int(ops.pending_warranty) > 0 else 0.0
+	# Le compteur des contrôles qualité est incrémenté au déclenchement de la
+	# garantie (dans _report_repair_operations), pas à sa résolution différée.
 	_toast("Retour sous garantie : -6 réputation.", "warning")
 	_notify()
 
@@ -1513,7 +3384,7 @@ func _report_repair_operations(device: Dictionary, quality_mod: float, customer_
 	var qf := quality_factor(quality_mod)
 	var normalized := clampf(0.45 + qf * 0.55, 0.0, 1.0)
 	ops.quality_score = lerpf(float(ops.quality_score), normalized, 0.08)
-	var sat := clampf(customer_sat + _room_bonus("satisfaction"), 0.0, 1.0)
+	var sat := clampf(customer_sat + total_satisfaction_bonus() + parts_policy_satisfaction_delta(), 0.0, 1.0)
 	var rating := clampf(RATING_BASE + RATING_QUALITY_WEIGHT * qf + RATING_PATIENCE_WEIGHT * sat, 1.0, 5.0)
 	var tone := "La réparation a pris trop de temps, je reste déçu."
 	if rating >= 4.5:
@@ -1530,24 +3401,25 @@ func _report_repair_operations(device: Dictionary, quality_mod: float, customer_
 	ops.average_rating = rating if prev_reviews <= 0 else (float(ops.average_rating) * prev_reviews + rating) / (prev_reviews + 1)
 	ops.reviews_received = prev_reviews + 1
 	ops.satisfaction = clampf(lerpf(float(ops.satisfaction), rating / 5.0, 0.12), 0.0, 1.0)
-	ops.objective_progress = int(ops.objective_progress) + 1
+	var warranty_triggered := rating < parts_policy_warranty_threshold()
 	if rating >= 4.2:
 		ops.word_of_mouth_count = int(ops.word_of_mouth_count) + 1
 		ops.word_of_mouth_remaining = 90.0
-	# Qualité maximale sans patience : note 3,0 (sous 3,4, garantie déclenchée) ;
-	# patience pleine : note 5,0. La qualité est plafonnée, la patience reste décisive.
-	if rating < 3.4:
+	# La garantie se déclenche sous le seuil du profil de pièces (Standard : 3,4 ;
+	# Économique : 3,7 ; Premium : 3,1). La qualité est plafonnée, la patience reste décisive.
+	if warranty_triggered:
 		ops.pending_warranty = int(ops.pending_warranty) + 1
 		if float(ops.warranty_timer) <= 0.0:
 			ops.warranty_timer = 45.0
+		_report_quality_control_warranty()
 	elif rating >= 4.5:
 		_add_rep_no_notify(1.5)
 	if rating < 3.3:
 		_add_rep_no_notify(-2.5)
 	review_added.emit("%s · %s" % [rating_label, tone], rating)
 	_toast("Avis client : %s/5 · %s" % [fmt_num(rating, 1), tone], "success" if rating >= 4.3 else ("warning" if rating < 3.2 else "info"))
-	if int(ops.objective_progress) >= int(ops.objective_target):
-		_complete_objective()
+	_report_quality_control_review(rating)
+	_advance_local_mission_for_repair(device, rating, warranty_triggered)
 
 func _tick_operations(delta: float) -> void:
 	var changed := false
@@ -1571,17 +3443,22 @@ func _tick_operations(delta: float) -> void:
 		ops.warranty_timer = float(ops.warranty_timer) - delta
 		if float(ops.warranty_timer) <= 0.0:
 			_resolve_warranty()
-	ops.objective_remaining = float(ops.objective_remaining) - delta
-	if float(ops.objective_remaining) <= 0.0:
-		ops.objective_remaining = OBJECTIVE_DURATION
-		ops.objective_progress = 0
-		ops.objective_cycle = int(ops.objective_cycle) + 1
+	# Minuterie de la mission locale en cours (source : mission_current) : à
+	# l'expiration, la carte suivante est piochée sans récompense ni bonus.
+	var cur_mission := local_mission_current()
+	var remaining := maxf(0.0, local_mission_remaining() - delta)
+	if not cur_mission.is_empty():
+		cur_mission["remaining"] = remaining
+		ops["mission_current"] = cur_mission
+		ops["objective_remaining"] = remaining
+	if remaining <= 0.0:
+		_draw_local_mission()
 		changed = true
 	if changed:
 		_notify()
 
 func objective_time_left() -> float:
-	return max(0.0, float(ops.objective_remaining))
+	return local_mission_remaining()
 
 # ───────────────────────────── Clients : places & apparition ─────────────────────────────
 
@@ -1750,6 +3627,10 @@ func try_spawn_customer(ignore_cooldown: bool = false, from_phone: bool = false)
 	if place.is_empty():
 		return false
 	customer_counter += 1
+	var need_ids: Array = []
+	for need in reception_needs():
+		need_ids.append(str(need.get("id", "")))
+	var need_id := str(need_ids[posmod(customer_counter - 1, need_ids.size())]) if not need_ids.is_empty() else ""
 	var has_female := false
 	for cust in customers:
 		if bool(cust.get("female", false)):
@@ -1757,7 +3638,7 @@ func try_spawn_customer(ignore_cooldown: bool = false, from_phone: bool = false)
 			break
 	var is_female := not has_female or rng.randf() < 0.5
 	var names: Array = ["Alice", "Sofia", "Chloé", "Emma", "Léa", "Julie", "Sarah", "Manon"] if is_female else ["Marc", "Jean", "Pierre", "Luc", "Thomas", "David", "Nicolas", "Antoine"]
-	var max_patience := (rng.randf_range(45.0, 90.0) + _room_bonus("patience")) * maxf(0.5, float(segment.get("patience", 1.0)))
+	var max_patience := (rng.randf_range(45.0, 90.0) + total_patience_bonus()) * maxf(0.5, float(segment.get("patience", 1.0)))
 	var cust := {
 		"id": "cust_%d" % customer_counter,
 		"name": names[rng.randi_range(0, names.size() - 1)],
@@ -1766,6 +3647,7 @@ func try_spawn_customer(ignore_cooldown: bool = false, from_phone: bool = false)
 		"max_patience": max_patience,
 		"patience": max_patience,
 		"satisfaction": 1.0,
+		"need_id": need_id,
 		"segment_id": str(segment.get("id", "segment_individuals")),
 		"budget": float(segment.get("budget", 1.0)),
 		"patience_mult": float(segment.get("patience", 1.0)),
@@ -1902,17 +3784,25 @@ func _complete_checkout(bench_id: String, customer_id: String) -> void:
 	bench_completed[bench_id] = null
 	var quality_mod := repair_quality_modifier(bench_id)
 	var payout := float(job.quoted) if float(job.quoted) > 0.0 else float(job.price)
-	var material_cost := float(job.material_cost)
-	if material_cost <= 0.0:
-		material_cost = min(float(device.difficulty) * 5.0, payout * 0.5)
-	material_cost = min(material_cost, payout * 0.5)
-	var net_payout := payout - material_cost
+	var base_material_cost := float(job.material_cost)
+	if base_material_cost <= 0.0:
+		base_material_cost = min(float(device.difficulty) * 5.0, payout * 0.5)
+	base_material_cost = min(base_material_cost, payout * 0.5)
+	var material_cost := base_material_cost * parts_policy_cost_mult()
+	var net_payout := (payout - material_cost) * (1.0 + renovation_bonus("payout"))
 	var rep_reward := float(device.rep) * float(clamp_segment_stats(cust).rep_mult) * quality_rep_multiplier(quality_mod)
 	var xp_gain := int(round(float(device.xp) * (1.0 + _room_bonus("xp"))))
 	var cust_name := str(cust.name)
 	var cust_sat := float(cust.satisfaction)
-	_add_money_no_notify(net_payout)
+	# Besoins des zones : l'argent est inclus dans la recette, la réputation est ajoutée
+	# à part pour ne pas modifier le gain de base (qualité / segment / plafond).
+	var need_reward := staffing_need_rewards()
+	var need_money := float(need_reward.get("money", 0.0))
+	var need_rep := float(need_reward.get("rep", 0.0))
+	var total_payout := net_payout + need_money
+	_add_money_no_notify(total_payout)
 	_add_rep_no_notify(rep_reward)
+	_add_rep_no_notify(need_rep)
 	_add_xp_no_notify(xp_gain)
 	repairs_completed += 1
 	clients_served += 1
@@ -1920,7 +3810,10 @@ func _complete_checkout(bench_id: String, customer_id: String) -> void:
 	_report_contract_progress(str(device.category))
 	_report_express_progress()
 	_report_repair_operations(device, quality_mod, cust_sat, str(device.id))
-	repair_paid.emit(bench_id, net_payout, rep_reward, xp_gain, cust_name, str(device.name))
+	add_repair_pass_points(repair_pass_points_for_repair(clampf(cust_sat + parts_policy_satisfaction_delta(), 0.0, 1.0)))
+	repair_paid.emit(bench_id, total_payout, rep_reward, xp_gain, cust_name, str(device.name))
+	if need_money > 0.0 or need_rep > 0.0:
+		staffing_bonus_paid.emit(bench_id, need_money, need_rep)
 	_notify()
 
 func _remove_customer_internal(customer_id: String, reason: String) -> void:
@@ -1945,6 +3838,7 @@ func _lose_customer_at(index: int) -> void:
 	var cust: Dictionary = customers[index]
 	var cust_id := str(cust.id)
 	_remove_customer_internal(cust_id, "lost")
+	_report_quality_control_lost_customer()
 	_add_rep_no_notify(-20.0)
 	ops.satisfaction = clampf(float(ops.satisfaction) - 0.025, 0.0, 1.0)
 	_add_rep_no_notify(-1.5)
@@ -1958,10 +3852,14 @@ func _tick_customers(delta: float) -> void:
 			cust.arrival_timer = float(cust.arrival_timer) - delta
 			if float(cust.arrival_timer) <= 0.0:
 				cust.arrived = true
-		if is_customer_in_repair(cust.id) or bool(cust.is_in_intake) or bool(cust.checkout_pending) or _has_intake_for(cust.id) or _has_checkout_for(cust.id):
+		if _customer_in_service(cust):
 			continue
-		cust.patience = float(cust.patience) - delta
-		cust.satisfaction = clampf(float(cust.patience) / maxf(1.0, float(cust.max_patience)), 0.0, 1.0)
+		if bool(cust.arrived):
+			cust.patience = float(cust.patience) - delta * customer_need_patience_mult(cust)
+			cust.satisfaction = customer_waiting_satisfaction(cust)
+		else:
+			cust.patience = float(cust.patience) - delta
+			cust.satisfaction = clampf(float(cust.patience) / maxf(1.0, float(cust.max_patience)), 0.0, 1.0)
 		if float(cust.patience) <= 0.0:
 			_lose_customer_at(i)
 
@@ -2241,6 +4139,7 @@ func tick(delta: float) -> void:
 	_tick_operations(delta)
 	_tick_salaries(delta)
 	_tick_boost(delta)
+	_tick_repair_pass()
 
 
 # ───────────────────────────── Actions système ─────────────────────────────
@@ -2320,7 +4219,6 @@ func get_menu_rows(tab: String) -> Array:
 		"training": return _rows_training()
 		"tools": return _rows_tools()
 		"contracts": return _rows_contracts()
-		"placement": return _rows_placement()
 		"system": return _rows_system()
 	return []
 
@@ -2343,18 +4241,60 @@ func _rows_shop() -> Array:
 	var nxt := next_shop()
 	if nxt.is_empty():
 		rows.append(_locked_row("shop_max", "Niveau maximum atteint", "Votre atelier est au sommet de son développement.", "", "Niveau max"))
-		return rows
-	rows.append(_section("PROCHAIN LOCAL"))
-	var unlocked_room := get_room_unlocked_at_shop(shop_level_index + 1)
-	var nxt_seats := clampi(int(nxt.seats) + int(round(_room_bonus("seats"))), 1, MAX_SEATS)
-	var nxt_cashiers := mini(int(nxt.max_cashiers), int(cash_desk().max_cashiers))
-	var nxt_tech_cap := mini(int(nxt.max_techs), int(nxt.max_benches))
-	var subtitle := "%s · %s · %s · %s" % [_plur(int(nxt.max_benches), "établi"), _plur(nxt_tech_cap, "technicien"), _plur(nxt_cashiers, "caissier"), _plur(nxt_seats, "place")]
-	if not unlocked_room.is_empty():
-		subtitle = "Débloque la pièce « %s » · %s" % [unlocked_room.name, subtitle]
-	var can_act := money >= float(nxt.cost) and reputation >= float(nxt.rep)
-	var reason := _missing_reason(float(nxt.cost), float(nxt.rep))
-	rows.append(_action_row("shop_upgrade", "Passer à : %s" % nxt.name, subtitle, "Rép. %d · %s" % [int(nxt.rep), fmt_money(float(nxt.cost))], Callable(self, "upgrade_shop"), can_act, reason, {"button": "AMÉLIORER"}))
+	else:
+		rows.append(_section("PROCHAIN LOCAL"))
+		var unlocked_room := get_room_unlocked_at_shop(shop_level_index + 1)
+		var nxt_seats := clampi(int(nxt.seats) + int(round(_room_bonus("seats"))), 1, MAX_SEATS)
+		var nxt_cashiers := mini(int(nxt.max_cashiers), int(cash_desk().max_cashiers))
+		var nxt_tech_cap := mini(int(nxt.max_techs), int(nxt.max_benches))
+		var subtitle := "%s · %s · %s · %s" % [_plur(int(nxt.max_benches), "établi"), _plur(nxt_tech_cap, "technicien"), _plur(nxt_cashiers, "caissier"), _plur(nxt_seats, "place")]
+		if not unlocked_room.is_empty():
+			subtitle = "Débloque la pièce « %s » · %s" % [unlocked_room.name, subtitle]
+		var can_act := money >= float(nxt.cost) and reputation >= float(nxt.rep)
+		var reason := _missing_reason(float(nxt.cost), float(nxt.rep))
+		rows.append(_action_row("shop_upgrade", "Passer à : %s" % nxt.name, subtitle, "Rép. %d · %s" % [int(nxt.rep), fmt_money(float(nxt.cost))], Callable(self, "upgrade_shop"), can_act, reason, {"button": "AMÉLIORER"}))
+	rows.append_array(_rows_renovation())
+	rows.append_array(_rows_parts_policy())
+	return rows
+
+func _policy_signed(v: float, digits: int = 2) -> String:
+	var txt := fmt_num(absf(v), digits)
+	if v > 0.0001:
+		return "+" + txt
+	if v < -0.0001:
+		return "−" + txt
+	return txt
+
+func parts_policy_row_subtitle(summary: Dictionary) -> String:
+	var mult := float(summary.get("cost_mult", 1.0))
+	var cost_txt := "Pièces ×%s" % fmt_num(mult, 2)
+	var pct := int(round((mult - 1.0) * 100.0))
+	if pct > 0:
+		cost_txt += " (+%d %%)" % pct
+	elif pct < 0:
+		cost_txt += " (−%d %%)" % absi(pct)
+	return "%s · Qualité %s · Garantie < %s/5 · Satisfaction %s" % [cost_txt, _policy_signed(float(summary.get("quality_delta", 0.0))), fmt_num(float(summary.get("warranty_threshold", 3.4)), 2), _policy_signed(float(summary.get("satisfaction_delta", 0.0)))]
+
+func _rows_parts_policy() -> Array:
+	## Choix de la politique qualité des pièces (accès gratuit, sauvegardé immédiatement).
+	var rows: Array = []
+	var room_open := can_select_parts_policy()
+	var active_pid := parts_policy_active_id()
+	rows.append(_section("POLITIQUE QUALITÉ DES PIÈCES — RÉSERVE"))
+	for raw_profile in parts_policy_profiles():
+		if typeof(raw_profile) != TYPE_DICTIONARY:
+			continue
+		var pid := str((raw_profile as Dictionary).get("id", ""))
+		if pid == "":
+			continue
+		var summary := parts_policy_summary(pid)
+		var title := "Qualité pièces : %s" % str(summary.get("name", pid))
+		var sub := parts_policy_row_subtitle(summary)
+		if pid == active_pid:
+			rows.append(_locked_row("parts_policy_" + pid, title, sub, "", "Actif"))
+		else:
+			var reason := "" if room_open else "Ouvrez la Réserve pour changer la qualité des pièces."
+			rows.append(_action_row("parts_policy_" + pid, title, sub, "", Callable(self, "set_parts_policy").bind(pid), room_open, reason, {"button": "CHOISIR"}))
 	return rows
 
 func _rows_workbenches() -> Array:
@@ -2426,6 +4366,38 @@ func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int =
 
 func _rows_employees() -> Array:
 	var rows: Array = []
+	var overview := staffing_overview()
+	var rewards: Dictionary = overview.get("rewards", {})
+	rows.append(_section("BESOINS DES ZONES — COUVERTURE"))
+	for type_key in ["technician", "cashier"]:
+		var info: Dictionary = overview.get(type_key, {})
+		var req := int(info.get("required", 0))
+		var hired := int(info.get("hired", 0))
+		var title := ""
+		if req <= 0:
+			title = "%s : aucun besoin" % str(info.get("label", ""))
+		else:
+			title = "%s : %d / %d (%d %%) · %s" % [str(info.get("label", "")), hired, req, int(info.get("percent", 0)), str(info.get("state_label", ""))]
+		var subs: Array = []
+		if req > 0:
+			if int(info.get("missing", 0)) > 0:
+				subs.append("Manque %s" % staff_need_text(int(info.get("missing", 0)), str(type_key)))
+			else:
+				subs.append("Couverture complète")
+		if int(info.get("owner_included", 0)) > 0:
+			subs.append("gérant inclus (+1 technicien)")
+		var uncovered_names: Array = []
+		for entry in info.get("uncovered", []):
+			uncovered_names.append(str(entry.get("room_name", "")))
+		if not uncovered_names.is_empty():
+			subs.append("Zones à couvrir : %s" % ", ".join(uncovered_names))
+		if req > 0:
+			subs.append("Bonus par réparation : %s € · %s rép. (max %s € · %s rép.)" % [fmt_num(float(info.get("current_money", 0.0)), 2), fmt_num(float(info.get("current_rep", 0.0)), 2), fmt_num(float(info.get("full_money", 0.0)), 2), fmt_num(float(info.get("full_rep", 0.0)), 2)])
+		rows.append(_info_row(title, " · ".join(subs)))
+	if int(rewards.get("needs_total", 0)) > 0:
+		rows.append(_info_row("Total des besoins : %s € · %s rép. par réparation" % [fmt_num(float(rewards.get("money", 0.0)), 2), fmt_num(float(rewards.get("rep", 0.0)), 2)], "Zones couvertes : %d / %d · partielles : %d · critiques : %d" % [int(rewards.get("complete", 0)), int(rewards.get("needs_total", 0)), int(rewards.get("short", 0)), int(rewards.get("critical", 0))]))
+	else:
+		rows.append(_info_row("Total des besoins : aucun", "Débloquez des pièces pour activer des besoins de personnel."))
 	var tech_cap := mini(max_technicians(), c.bench_slots.size())
 	rows.append(_section("TECHNICIENS (%d / %d)" % [hired_tech_count(), tech_cap]))
 	var tech_ord := 0
@@ -2526,8 +4498,262 @@ func _rows_tools() -> Array:
 			rows.append(_action_row("research_" + str(d.id), d.name, sub, fmt_money(float(d.cost)), Callable(self, "purchase_research").bind(str(d.id)), money >= float(d.cost), "Fonds insuffisants.", {"button": "RECHERCHER"}))
 	return rows
 
+func _rows_repair_pass() -> Array:
+	## Lecture pure : l'expiration est normalisée par tick(), le chargement et les actions.
+	var def := repair_pass_def()
+	var tiers := repair_pass_tiers()
+	var info := repair_pass_info()
+	var pts := int(info.points)
+	var pass_header := _section("PASSE DE RÉPARATION — GRATUIT · %d JOURS" % int(def.get("duration_days", 7)))
+	pass_header["pet_pass_header"] = "%d PALIERS" % tiers.size()
+	var rows: Array = [pass_header]
+	var next_def: Dictionary = info.next_tier
+	var pts_txt := _group_number("%d" % pts)
+	var max_txt := _group_number("%d" % int(info.max_points))
+	var title := "Passe de réparation · %s / %s pts" % [pts_txt, max_txt]
+	if int(info.tier) > 0:
+		title = "Palier %d / %d · %s / %s pts" % [int(info.tier), int(info.tiers_total), pts_txt, max_txt]
+	var subtitle := ""
+	if next_def.is_empty():
+		subtitle = "Tous les paliers sont atteints · %d / %d récupérés · %s restants" % [int(info.claimed_count), int(info.tiers_total), str(info.time_text)]
+	else:
+		var next_pts := int(next_def.get("points", 0))
+		var need := maxi(0, next_pts - pts)
+		subtitle = "Prochain palier : %s pts (encore %s) · %d / %d récupérés · %s restants" % [_group_number("%d" % next_pts), _group_number("%d" % need), int(info.claimed_count), int(info.tiers_total), str(info.time_text)]
+	var rules := "+%d pts/réparation · +%d pts si client satisfait (≥ %d %%) · hors ligne : +%d pts/réparation (max %d par retour)" % [int(def.get("points_per_repair", 10)), int(def.get("satisfied_bonus", 5)), int(round(float(def.get("satisfied_threshold", 0.70)) * 100.0)), int(def.get("offline_points_per_repair", 5)), int(def.get("offline_points_cap", 300))]
+	var status_row := _locked_row("pass_status", title, subtitle, rules, "GRATUIT")
+	status_row["pass_progress"] = pts
+	status_row["pass_required"] = maxi(1, int(info.max_points))
+	status_row["pass_status"] = true
+	rows.append(status_row)
+	var claimable_count := 0
+	for tier_def in tiers:
+		var tier_number := int(tier_def.get("tier", 0))
+		var threshold := int(tier_def.get("points", 0))
+		var reward_text := repair_pass_reward_text(tier_def)
+		var tier_state := repair_pass_tier_state(tier_number)
+		if tier_state == "claimable":
+			claimable_count += 1
+			var claim_row := _action_row("pass_claim_%d" % tier_number, "Palier %d — %s" % [tier_number, reward_text], "Récompense atteinte · %s pts" % _group_number("%d" % threshold), "Gratuit", Callable(self, "claim_repair_pass_tier").bind(tier_number), true, "", {"button": "RÉCUPÉRER"})
+			claim_row["pass_claim"] = true
+			rows.append(claim_row)
+		elif tier_state == "claimed":
+			var claimed_row := _locked_row("pass_tier_%d" % tier_number, "Palier %d — %s" % [tier_number, reward_text], "%s pts · récupéré" % _group_number("%d" % threshold), "", "Récupéré")
+			claimed_row["pass_state"] = "claimed"
+			rows.append(claimed_row)
+		else:
+			var upcoming_row := _locked_row("pass_tier_%d" % tier_number, "Palier %d — %s" % [tier_number, reward_text], "%s pts · encore %s pts" % [_group_number("%d" % threshold), _group_number("%d" % maxi(0, threshold - pts))], "", "À venir")
+			upcoming_row["pass_state"] = "upcoming"
+			rows.append(upcoming_row)
+	if pts >= int(info.max_points) and claimable_count == 0:
+		rows.append(_info_row("Passe terminé — toutes les récompenses sont récupérées", "Prochain passe gratuit à l'expiration du délai."))
+	return rows
+
+func _quality_control_icon(def: Dictionary, index: int = 1) -> String:
+	## Icône portée par la définition de contenu, avec repli sur le rang du contrôle.
+	var icon := str(def.get("icon", ""))
+	if icon != "":
+		return icon
+	match index:
+		2:
+			return "star"
+		3:
+			return "level"
+	return "people"
+
+func _quality_control_index(defs: Array, control_id: String) -> int:
+	for i in defs.size():
+		if typeof(defs[i]) == TYPE_DICTIONARY and str((defs[i] as Dictionary).get("id", "")) == control_id:
+			return i + 1
+	return 0
+
+func _quality_preview_objectives(def: Dictionary) -> Array:
+	## Objectifs d'un contrôle non lancé, présentés en pastilles PET « exigence ».
+	var out: Array = []
+	if typeof(def.get("objectives", [])) != TYPE_ARRAY:
+		return out
+	for raw in def.get("objectives", []):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var obj: Dictionary = raw
+		out.append({
+			"label": str(obj.get("label", "")),
+			"metric": str(obj.get("metric", "")),
+			"text": quality_objective_requirement_text(obj),
+			"state": "pending",
+		})
+	return out
+
+func _quality_state_objectives(info: Dictionary) -> Array:
+	## Objectifs du contrôle actif, avec état validé / échoué / en attente.
+	var out: Array = []
+	if typeof(info.get("objectives", [])) != TYPE_ARRAY:
+		return out
+	for raw in info.get("objectives", []):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var obj: Dictionary = raw
+		var st := "pending"
+		if bool(obj.get("failed", false)):
+			st = "failed"
+		elif bool(obj.get("met", false)):
+			st = "met"
+		out.append({
+			"label": str(obj.get("label", "")),
+			"metric": str(obj.get("metric", "")),
+			"text": str(obj.get("text", "")),
+			"state": st,
+		})
+	return out
+
+func _rows_quality_controls() -> Array:
+	## Affichage compact dans l'onglet Contrats, sans nouveau widget permanent.
+	## Les lignes portent les données nécessaires aux cartes bleues PET du HUD.
+	var rows: Array = []
+	var defs := quality_control_defs()
+	var info := quality_control_state()
+	var active_id := str(info.get("id", ""))
+	var labeled_count := 0
+	for raw_labeled in defs:
+		if typeof(raw_labeled) == TYPE_DICTIONARY and quality_control_is_labeled(str((raw_labeled as Dictionary).get("id", ""))):
+			labeled_count += 1
+	var header := _section("CONTRÔLES QUALITÉ — 1 ACTIF MAXIMUM")
+	header["pet_quality_header"] = true
+	header["quality_header_badge"] = "%d / %d" % [labeled_count, defs.size()]
+	rows.append(header)
+	# Frise de parcours : 3 tuiles carrées façon PET (label acquis, actif, verrouillé).
+	var track_items: Array = []
+	for idx in defs.size():
+		if typeof(defs[idx]) != TYPE_DICTIONARY:
+			continue
+		var track_def: Dictionary = defs[idx]
+		var track_id := str(track_def.get("id", ""))
+		var track_state := "available"
+		if quality_control_is_labeled(track_id):
+			track_state = "labeled"
+		elif track_id == active_id:
+			track_state = "active"
+		elif not quality_control_prereq_met(track_def):
+			track_state = "locked"
+		elif active_id != "":
+			track_state = "waiting"
+		track_items.append({
+			"id": track_id, "name": str(track_def.get("name", "")),
+			"label_name": str(track_def.get("label_name", "")),
+			"icon": _quality_control_icon(track_def, idx + 1), "state": track_state, "step": idx + 1,
+		})
+	rows.append({"type": "quality_overview", "items": track_items, "total": defs.size(), "labeled": labeled_count})
+	if active_id != "":
+		var active_def: Dictionary = info.def
+		var active_index := _quality_control_index(defs, active_id)
+		var status_text := "En cours"
+		match str(info.get("status", "")):
+			"ready": status_text = "Prêt"
+			"failed": status_text = "Échoué"
+		var status_row := _locked_row(
+			"quality_active",
+			"Contrôle en cours — %s" % str(active_def.get("name", "")),
+			"Objectifs validés : %d/%d · %s" % [int(info.get("met_count", 0)), int(info.get("total", 0)), str(info.get("summary", ""))],
+			"Récompense : %s · %s" % [quality_control_reward_text(active_def), quality_control_label_text(active_def)],
+			status_text
+		)
+		status_row["quality_progress"] = int(info.get("met_count", 0))
+		status_row["quality_required"] = maxi(1, int(info.get("total", 1)))
+		status_row["pet_quality"] = "active"
+		status_row["quality_kind"] = "active"
+		status_row["quality_icon"] = _quality_control_icon(active_def, active_index)
+		status_row["quality_step"] = "CONTRÔLE %d / %d" % [maxi(1, active_index), defs.size()]
+		status_row["quality_objectives"] = _quality_state_objectives(info)
+		status_row["quality_description"] = "Objectifs validés : %d/%d" % [int(info.get("met_count", 0)), int(info.get("total", 0))]
+		rows.append(status_row)
+		if str(info.get("status", "")) == "ready":
+			var claim_row := _action_row("quality_claim", "Valider le contrôle — %s" % str(active_def.get("name", "")), "Tous les objectifs sont remplis. Le label permanent sera conservé dans la sauvegarde.", "Label : %s" % str(active_def.get("label_name", "")), Callable(self, "claim_quality_control"), true, "", {"button": "RÉCUPÉRER"})
+			claim_row["pet_quality"] = "action"
+			claim_row["quality_kind"] = "claim"
+			claim_row["quality_icon"] = _quality_control_icon(active_def, active_index)
+			claim_row["quality_step"] = "CONTRÔLE %d / %d" % [maxi(1, active_index), defs.size()]
+			claim_row["quality_objectives"] = _quality_state_objectives(info)
+			rows.append(claim_row)
+		elif str(info.get("status", "")) == "failed":
+			var fail_row := _info_row("Contrôle échoué — objectif dépassé", "Abandonnez ce contrôle pour recommencer, puis atteignez tous les objectifs.")
+			fail_row["pet_quality_info"] = "danger"
+			rows.append(fail_row)
+		var abandon_row := _action_row("quality_abandon", "Abandonner le contrôle en cours", "Libère l'emplacement actif sans récompense. Les labels déjà obtenus restent permanents.", "", Callable(self, "abandon_quality_control"), true, "", {"button": "ABANDONNER", "danger": true})
+		abandon_row["pet_quality"] = "danger"
+		abandon_row["quality_kind"] = "abandon"
+		abandon_row["quality_icon"] = "warning"
+		abandon_row["quality_step"] = "CONTRÔLE %d / %d" % [maxi(1, active_index), defs.size()]
+		rows.append(abandon_row)
+	for idx in defs.size():
+		var raw_start = defs[idx]
+		if typeof(raw_start) != TYPE_DICTIONARY:
+			continue
+		var start_def: Dictionary = raw_start
+		var cid := str(start_def.get("id", ""))
+		if cid == active_id or quality_control_is_labeled(cid):
+			continue
+		var reward_line := "Récompense : %s · %s" % [quality_control_reward_text(start_def), quality_control_label_text(start_def)]
+		var objectives_line := "Objectifs : %s" % quality_control_objectives_text(start_def)
+		var step_txt := "CONTRÔLE %d / %d" % [idx + 1, defs.size()]
+		if not quality_control_prereq_met(start_def):
+			var req_def := quality_control_def(str(start_def.get("requires", "")))
+			var locked_row := _locked_row("quality_locked_" + cid, "Contrôle qualité — %s" % str(start_def.get("name", "")), "%s · Requiert le label : %s" % [objectives_line, str(req_def.get("label_name", "contrôle précédent"))], reward_line, "Verrouillé")
+			locked_row["pet_quality"] = "locked"
+			locked_row["quality_kind"] = "locked"
+			locked_row["quality_icon"] = _quality_control_icon(start_def, idx + 1)
+			locked_row["quality_step"] = step_txt
+			locked_row["quality_description"] = "Verrouillé : requiert le label %s." % str(req_def.get("label_name", "contrôle précédent"))
+			locked_row["quality_requirement_summary"] = objectives_line
+			rows.append(locked_row)
+		elif active_id != "":
+			var wait_row := _locked_row("quality_wait_" + cid, "Contrôle qualité — %s" % str(start_def.get("name", "")), "%s · Un seul contrôle actif à la fois." % objectives_line, reward_line, "En attente")
+			wait_row["pet_quality"] = "waiting"
+			wait_row["quality_kind"] = "waiting"
+			wait_row["quality_icon"] = _quality_control_icon(start_def, idx + 1)
+			wait_row["quality_step"] = step_txt
+			wait_row["quality_description"] = "En attente : un seul contrôle actif à la fois."
+			wait_row["quality_requirement_summary"] = objectives_line
+			rows.append(wait_row)
+		else:
+			var start_row := _action_row("quality_start_" + cid, "Contrôle qualité — %s" % str(start_def.get("name", "")), "%s · %s" % [str(start_def.get("description", "")), objectives_line], reward_line, Callable(self, "start_quality_control").bind(cid), true, "", {"button": "DÉMARRER"})
+			start_row["pet_quality"] = "action"
+			start_row["quality_kind"] = "start"
+			start_row["quality_icon"] = _quality_control_icon(start_def, idx + 1)
+			start_row["quality_step"] = step_txt
+			start_row["quality_objectives"] = _quality_preview_objectives(start_def)
+			start_row["quality_description"] = str(start_def.get("description", ""))
+			rows.append(start_row)
+	var labels := quality_labels()
+	if not labels.is_empty():
+		rows.append(_section("LABELS QUALITÉ PERMANENTS — CONSERVÉS"))
+		for idx in defs.size():
+			var raw_label = defs[idx]
+			if typeof(raw_label) != TYPE_DICTIONARY:
+				continue
+			var label_def: Dictionary = raw_label
+			var lid := str(label_def.get("label_id", ""))
+			if not labels.has(lid):
+				continue
+			var label_row := _locked_row("quality_label_" + lid, "Label permanent — %s" % str(label_def.get("label_name", "")), "Obtenu par « %s » · conservé définitivement." % str(label_def.get("name", "")), "", "Permanent")
+			label_row["pet_quality"] = "label"
+			label_row["quality_kind"] = "label"
+			label_row["quality_icon"] = _quality_control_icon(label_def, idx + 1)
+			label_row["quality_step"] = "CONTRÔLE %d / %d" % [idx + 1, defs.size()]
+			rows.append(label_row)
+	var all_labeled := true
+	for raw_check in defs:
+		if typeof(raw_check) == TYPE_DICTIONARY and not quality_control_is_labeled(str((raw_check as Dictionary).get("id", ""))):
+			all_labeled = false
+	if all_labeled and not defs.is_empty():
+		var done_row := _info_row("Tous les contrôles qualité sont validés", "Tous les labels permanents sont acquis.")
+		done_row["pet_quality_info"] = "success"
+		rows.append(done_row)
+	return rows
+
 func _rows_contracts() -> Array:
 	var rows: Array = _rows_express()
+	rows.append_array(_rows_repair_pass())
+	rows.append_array(_rows_quality_controls())
 	rows.append(_section("CONTRATS"))
 	var active_rows: Array = []
 	var available: Array = []
@@ -2554,70 +4780,8 @@ func _rows_contracts() -> Array:
 		rows.append(_info_row("Tous les contrats sont terminés", "Votre atelier a honoré toutes ses commandes."))
 	return rows
 
-func _rows_placement() -> Array:
-	## Onglet PLACER : catalogue de BuildingData + gestion des objets placés + diagnostic.
-	var rows: Array = []
-	rows.append(_section("CONSTRUIRE SUR LA GRILLE"))
-	for raw_data in BuildingCatalog.all():
-		var data := raw_data as BuildingData
-		var rot_txt := "4 rotations" if data.allowed_rotations.size() >= 4 else ("rotations " + data.rotations_text())
-		var subtitle := "%s · %d×%d cases · %s · %s" % [data.description, data.width_cells, data.length_cells, data.allowed_zones_text(), rot_txt]
-		var rule_text := data.placement_rules_text()
-		if rule_text != "":
-			subtitle += " · " + rule_text
-		rows.append(_action_row(
-			"place_new_" + data.id, "Placer : %s" % data.display_name, subtitle,
-			fmt_money(data.cost), Callable(self, "request_placement").bind(data.id),
-			money >= data.cost, "Fonds insuffisants.", {"button": "PLACER", "no_autosave": true}
-		))
-	rows.append(_section("ÉLÉMENTS PLACÉS (%d)" % placed_objects.size()))
-	if placed_objects.is_empty():
-		rows.append(_info_row("Aucun élément placé", "Choisissez un bâtiment ci-dessus, puis cliquez sur la grille. R pivote, clic droit ou Échap annule."))
-	else:
-		for raw in placed_objects:
-			if typeof(raw) != TYPE_DICTIONARY:
-				continue
-			var rec: Dictionary = raw
-			var uid := str(rec.get("uid", ""))
-			if uid == "":
-				continue
-			var bd := BuildingCatalog.by_id(str(rec.get("building_id", "")))
-			var nm := bd.display_name if bd != null else "Type inconnu (%s)" % str(rec.get("building_id", "?"))
-			var info := "Case (%d, %d) · rotation %d°" % [int(rec.get("cell_x", 0)), int(rec.get("cell_z", 0)), int(rec.get("rotation", 0))]
-			rows.append(_action_row("place_move_" + uid, "Déplacer : %s" % nm, info, "", Callable(self, "request_move_placement").bind(uid), bd != null, "Type inconnu.", {"button": "DÉPLACER", "no_autosave": true}))
-			rows.append(_action_row("place_remove_" + uid, "Retirer : %s" % nm, info + " · remboursement 50 %", "", Callable(self, "request_remove_placement").bind(uid), true, "", {"button": "RETIRER", "danger": true, "no_autosave": true}))
-	rows.append(_section("DIAGNOSTIC"))
-	rows.append(_action_row("place_scan", "Vérifier la grille", "Scanne la scène et signale chevauchements, murs, hors-zone, accès bloqués, chemins coupés et désalignements", "", Callable(self, "request_grid_scan"), true, "", {"button": "SCANNER", "no_autosave": true}))
-	return rows
-
-func request_placement(building_id: String) -> bool:
-	var data := BuildingCatalog.by_id(building_id)
-	if data == null:
-		return false
-	if money < data.cost:
-		_toast("Fonds insuffisants.", "warning")
-		return false
-	placement_requested.emit(building_id)
-	return true
-
-func request_move_placement(uid: String) -> bool:
-	if BuildingCatalog.by_id(_placed_building_id(uid)) == null:
-		return false
-	placement_move_requested.emit(uid)
-	return true
-
-func request_remove_placement(uid: String) -> bool:
-	if _placed_record_index(uid) < 0:
-		return false
-	placement_remove_requested.emit(uid)
-	return true
-
-func request_grid_scan() -> bool:
-	placement_scan_requested.emit()
-	return true
-
 func set_grid_debug_visible(enabled: bool) -> void:
-	## Active ou masque l'overlay de debug de la grille logique (outil de session).
+	## Active ou masque l'overlay de debug interne de la grille logique (touche F9).
 	if grid_debug_visible == enabled:
 		return
 	grid_debug_visible = enabled
@@ -2627,19 +4791,6 @@ func set_grid_debug_visible(enabled: bool) -> void:
 func request_grid_debug_toggle() -> bool:
 	set_grid_debug_visible(not grid_debug_visible)
 	return grid_debug_visible
-
-func _placed_record_index(uid: String) -> int:
-	for i in placed_objects.size():
-		var raw = placed_objects[i]
-		if typeof(raw) == TYPE_DICTIONARY and str(raw.get("uid", "")) == uid:
-			return i
-	return -1
-
-func _placed_building_id(uid: String) -> String:
-	var idx := _placed_record_index(uid)
-	if idx < 0:
-		return ""
-	return str((placed_objects[idx] as Dictionary).get("building_id", ""))
 
 func _rows_system() -> Array:
 	var rows: Array = []
@@ -2660,7 +4811,6 @@ func _rows_system() -> Array:
 	rows.append(_section("OUTILS DE TEST"))
 	rows.append(_action_row("system_money", "Plein d'argent", "+1 000 000 €", "Test", Callable(self, "add_full_money"), true, "", {"button": "AJOUTER"}))
 	rows.append(_action_row("system_rep", "Pleine réputation", "+%d réputation (plafond)" % int(MAX_REPUTATION), "Test", Callable(self, "add_full_reputation"), true, "", {"button": "AJOUTER"}))
-	rows.append(_action_row("system_grid_debug", "Grille logique (debug)", "Affiche la grille de placement par-dessus la scène · touche F9", "Debug", Callable(self, "request_grid_debug_toggle"), true, "", {"button": "MASQUER" if grid_debug_visible else "AFFICHER", "active": grid_debug_visible, "no_autosave": true}))
 	return rows
 
 # ───────────────────────────── Sauvegarde / chargement ─────────────────────────────
@@ -2689,6 +4839,7 @@ func save_game() -> bool:
 		"completed_trainings": completed_trainings.keys(),
 		"unlocked_rooms": unlocked_rooms.keys(),
 		"room_items": _serialize_room_items(),
+		"room_item_levels": _serialize_room_item_levels(),
 		"placed_objects": placed_objects.duplicate(true),
 		"bench_levels": bench_levels.duplicate(true),
 		"bench_staff": bench_staff.duplicate(true),
@@ -2702,6 +4853,8 @@ func save_game() -> bool:
 		"express_auto": express_auto,
 		"daily_last_day": daily_last_day,
 		"daily_streak": daily_streak,
+		"parts_policy": parts_policy_active_id(),
+		"repair_pass": repair_pass.duplicate(true),
 		"weather_mask": weather_mask,
 		"time_of_day": time_of_day,
 		"ops": ops.duplicate(true),
@@ -2767,6 +4920,20 @@ func _serialize_room_items() -> Dictionary:
 		out[room_id] = room_items[room_id].keys()
 	return out
 
+func _serialize_room_item_levels() -> Dictionary:
+	## Niveaux > 1 uniquement : un module installé sans entrée est au niveau 1.
+	var out: Dictionary = {}
+	for room_id in room_item_levels.keys():
+		var by_room: Dictionary = room_item_levels[room_id]
+		var kept: Dictionary = {}
+		for item_id in by_room.keys():
+			var lvl := clampi(int(by_room[item_id]), 1, room_item_level_cap(str(room_id), str(item_id)))
+			if is_room_item_purchased(str(room_id), str(item_id)) and lvl > 1:
+				kept[str(item_id)] = lvl
+		if not kept.is_empty():
+			out[str(room_id)] = kept
+	return out
+
 func _read_save_file(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
@@ -2820,6 +4987,18 @@ func _read_save_file(path: String) -> Dictionary:
 		for k in jobs_check.keys():
 			if jobs_check[k] != null and typeof(jobs_check[k]) != TYPE_DICTIONARY:
 				return {}
+	# Champ additif v2 optionnel : niveaux de modules {room_id: {item_id: niveau}}.
+	if parsed.has("room_item_levels"):
+		if typeof(parsed.get("room_item_levels")) != TYPE_DICTIONARY:
+			return {}
+		var rl_check = parsed.get("room_item_levels", {})
+		for k in rl_check.keys():
+			if typeof(rl_check[k]) != TYPE_DICTIONARY:
+				return {}
+			for item_key in rl_check[k].keys():
+				var lvl_t: int = typeof(rl_check[k][item_key])
+				if lvl_t != TYPE_INT and lvl_t != TYPE_FLOAT:
+					return {}
 	if typeof(parsed.get("express_slots", [])) != TYPE_ARRAY:
 		return {}
 	# Champ additif v2 : absent d'une sauvegarde v1 (migration automatique vers liste vide).
@@ -2866,6 +5045,12 @@ func load_game() -> bool:
 	daily_streak = clampi(int(raw_daily_streak), 0, DAILY_REWARDS.size()) if (typeof(raw_daily_streak) == TYPE_INT or typeof(raw_daily_streak) == TYPE_FLOAT) else 0
 	if daily_streak <= 0:
 		daily_last_day = -1
+	var raw_parts_policy = data.get("parts_policy", "")
+	var saved_parts_policy := str(raw_parts_policy) if typeof(raw_parts_policy) == TYPE_STRING else ""
+	parts_policy = saved_parts_policy if not parts_policy_def_by_id(saved_parts_policy).is_empty() else parts_policy_default()
+	repair_pass = _sanitize_repair_pass(data.get("repair_pass"))
+	if refresh_repair_pass():
+		_loaded_with_changes = true
 	# Statistiques de base
 	money = maxf(0.0, float(data.get("money", 750.0)))
 	reputation = clampf(float(data.get("reputation", 10.0)), 0.0, MAX_REPUTATION)
@@ -2899,6 +5084,22 @@ func load_game() -> bool:
 	if not room_items.has("main_workshop"):
 		room_items["main_workshop"] = {}
 	room_items["main_workshop"]["workbench"] = true
+	room_item_levels = {}
+	var saved_levels = data.get("room_item_levels", {})
+	if typeof(saved_levels) == TYPE_DICTIONARY:
+		for room_id in saved_levels.keys():
+			var lrid := str(room_id)
+			if not room_items.has(lrid) or typeof(saved_levels[room_id]) != TYPE_DICTIONARY:
+				continue
+			var lvls: Dictionary = {}
+			for item_id in saved_levels[room_id].keys():
+				var lid := str(item_id)
+				if not (room_items[lrid] as Dictionary).has(lid):
+					continue
+				var raw_lvl = saved_levels[room_id][item_id]
+				lvls[lid] = clampi(int(raw_lvl), 1, room_item_level_cap(lrid, lid)) if (typeof(raw_lvl) == TYPE_INT or typeof(raw_lvl) == TYPE_FLOAT) else 1
+			if not lvls.is_empty():
+				room_item_levels[lrid] = lvls
 	# Établis
 	bench_levels = {}
 	var saved_benches = data.get("bench_levels", {})
@@ -2984,6 +5185,8 @@ func load_game() -> bool:
 		cust["arrival_timer"] = 1.0 if not bool(cust.arrived) else 0.0
 		cust["checkout_ready"] = false
 		cust["checkout_timer"] = 1.2 if bool(cust.checkout_pending) else 0.0
+		var saved_need := str(cust.get("need_id", ""))
+		cust["need_id"] = saved_need if not reception_need_def(saved_need).is_empty() else _default_reception_need_id(str(cust.id))
 		customers.append(cust)
 	customer_counter = max(int(data.get("customer_counter", 0)), customers.size())
 	for cust in customers:
@@ -3035,6 +5238,10 @@ func load_game() -> bool:
 			ops.offline = defaults.offline
 		if typeof(ops.review_history) != TYPE_ARRAY:
 			ops.review_history = []
+		if _sanitize_loaded_missions(saved_ops):
+			_loaded_with_changes = true
+		if _sanitize_loaded_quality_controls(saved_ops):
+			_loaded_with_changes = true
 	weather_mask = int(data.get("weather_mask", 0)) & 7
 	var tod := str(data.get("time_of_day", "day"))
 	time_of_day = tod if ["day", "dusk", "night"].has(tod) else "day"
@@ -3138,6 +5345,7 @@ func apply_offline_progress(saved_at: float) -> bool:
 	var repairs := int(minf(120.0, maxf(1.0, floorf(capped / 60.0 * staffed * 0.75))))
 	if repairs <= 0:
 		return false
+	refresh_repair_pass()
 	# Soldes avant la boucle : les récompenses de contrats et de commandes express
 	# livrées hors ligne sont incluses dans le résumé affiché au joueur.
 	var money_before := money
@@ -3157,12 +5365,21 @@ func apply_offline_progress(saved_at: float) -> bool:
 				_complete_contract(cid)
 				offline_contracts += 1
 		_report_express_progress(true)
-	var base_money := repairs * 35.0
+	# Passe de réparation : 5 pts par réparation hors ligne, plafonnés par retour.
+	var pass_def := repair_pass_def()
+	var offline_pass_potential := mini(repairs * int(pass_def.get("offline_points_per_repair", 5)), int(pass_def.get("offline_points_cap", 300)))
+	var offline_pass_points := add_repair_pass_points(offline_pass_potential, true)
+	var base_money := repairs * 35.0 * (1.0 + renovation_bonus("payout"))
 	var base_rep := repairs * 0.8
 	var base_xp := int(round(repairs * 4.0))
 	_add_money_no_notify(base_money)
 	_add_rep_no_notify(base_rep)
 	_add_xp_no_notify(base_xp, false)
+	# Besoins des zones : même couverture qu'en jeu, ajoutés APRÈS les montants de base
+	# (le résumé hors ligne les compte dans extra_money / extra_rep).
+	var need_rewards := staffing_need_rewards()
+	_add_money_no_notify(float(need_rewards.get("money", 0.0)) * float(repairs))
+	_add_rep_no_notify(float(need_rewards.get("rep", 0.0)) * float(repairs))
 	var offline_money := maxf(0.0, money - money_before)
 	var offline_rep := maxf(0.0, reputation - rep_before)
 	var offline_xp := maxi(0, xp - xp_before)
@@ -3172,7 +5389,7 @@ func apply_offline_progress(saved_at: float) -> bool:
 	ops.offline = {
 		"repairs": repairs, "clients": repairs, "money": offline_money, "reputation": offline_rep,
 		"contracts": offline_contracts, "xp": offline_xp, "elapsed": capped, "staffed_benches": staffed,
-		"extra_money": extra_money, "extra_rep": extra_rep, "extra_xp": extra_xp,
+		"extra_money": extra_money, "extra_rep": extra_rep, "extra_xp": extra_xp, "pass_points": offline_pass_points,
 	}
 	last_offline_summary = ops.offline.duplicate(true)
 	var duration := fmt_num(capped / 3600.0, 1) + " h" if capped >= 3600.0 else "%d min" % int(capped / 60.0)
@@ -3180,6 +5397,8 @@ func apply_offline_progress(saved_at: float) -> bool:
 	if level > level_before:
 		var offline_bonus_pct := int(round(player_level_speed_bonus() * 100.0))
 		level_suffix = " · Niveau %d%s (+%d %% vitesse)" % [level, " max" if player_level_is_maxed() else "", offline_bonus_pct]
+	if offline_pass_points > 0:
+		level_suffix += " · +%d pts de passe" % offline_pass_points
 	_pending_offline_text = "Hors ligne (%s) : %s · +%s · +%s rép. · +%d XP%s" % [duration, _plur(repairs, "réparation"), fmt_money(offline_money), fmt_num(offline_rep, 1), offline_xp, level_suffix]
 	offline_report.emit(_pending_offline_text)
 	return true

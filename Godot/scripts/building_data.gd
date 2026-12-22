@@ -224,7 +224,7 @@ func constraints_text() -> String:
 
 
 func placement_rules_text() -> String:
-	## Texte complet affiché dans le menu PLACER (accès + contraintes éventuelles).
+	## Texte complet utilisé par le diagnostic interne (accès + contraintes éventuelles).
 	var parts: Array[String] = []
 	if not access_cells.is_empty():
 		parts.append(access_text())

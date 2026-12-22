@@ -38,6 +38,9 @@ Sorties :
     ui/text/*.xml|json|txt  TextAssets (localisations, atlas de polices, configs)
     ui/hierarchy.json    arbre des Canvas / RectTransform (interfaces)
     models/*.glb         maillages 3D (glTF binaire, 1 primitive par materiau, texture du jeu)
+    audio/*.ogg|wav     AudioClips (FSB5 decode en WAV, converti en OGG Vorbis si ffmpeg est present)
+    fonts/*.ttf|otf      polices TrueType/OpenType incorporees (Font Unity et assets/fonts)
+    animations/*.bin     AnimationClips brutes (donnees Unity serialisees, non decodees en pistes)
     manifest.json        inventaire detaille + liste des assets ignores en echec
 
 Les modeles sont convertis depuis les Mesh Unity (UnityPy) en GLB : positions,
@@ -49,11 +52,13 @@ from __future__ import annotations
 
 import argparse
 import gc
+import hashlib
 import json
 import os
 import re
 import shutil
 import struct
+import subprocess
 import tempfile
 import time
 import zipfile
@@ -69,6 +74,7 @@ DEFAULT_POLICECHIEF_MATERIAL = "DefaultMaterial"
 DEFAULT_EMPIRE_TV_MATERIAL = "lightMaterial"
 DEFAULT_TV_EMPIRE_MATERIAL = "tv_resources_atlas_interior"
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+SFNT_MAGICS = (b"\x00\x01\x00\x00", b"OTTO", b"true")
 
 
 def log(*args):
@@ -363,6 +369,371 @@ def sprite_image_legacy(d):
     if x1 <= x0 or y1 <= y0:
         return img
     return img.crop((x0, y0, x1, y1))
+
+
+def _sfnt_size(data: bytes, start: int):
+    """Taille d'une police SFNT (TTF/OTF) lue dans son en-tete ; None si l'en-tete est invalide."""
+    if data[start:start + 4] not in SFNT_MAGICS or start + 12 > len(data):
+        return None
+    num = int.from_bytes(data[start + 4:start + 6], "big")
+    if not (2 <= num <= 64):
+        return None
+    end = 0
+    for i in range(num):
+        rec = start + 12 + 16 * i
+        if rec + 16 > len(data):
+            return None
+        tag = data[rec:rec + 4]
+        if not all(32 <= c < 127 for c in tag):
+            return None
+        off = int.from_bytes(data[rec + 8:rec + 12], "big")
+        ln = int.from_bytes(data[rec + 12:rec + 16], "big")
+        end = max(end, off + ln)
+    if end <= 0 or start + end > len(data):
+        return None
+    return end
+
+
+def _trim_font(data: bytes) -> bytes:
+    """Retire le remplissage apres les tables d'une police SFNT."""
+    size = _sfnt_size(data, 0)
+    return data[:size] if size else data
+
+
+def _find_font(raw: bytes) -> bytes:
+    """Cherche un TTF/OTF valide dans des donnees brutes (objet Font Unity 5.5 illisible)."""
+    for magic in SFNT_MAGICS:
+        start = 0
+        while True:
+            pos = raw.find(magic, start)
+            if pos < 0:
+                break
+            size = _sfnt_size(raw, pos)
+            if size:
+                return raw[pos:pos + size]
+            start = pos + 1
+    return b""
+
+
+def _audio_from_resource(d, resource_dir, cache):
+    """Lit les donnees d'un AudioClip dans le fichier .resource cite par m_Resource."""
+    r = getattr(d, "m_Resource", None)
+    if r is None or not getattr(r, "m_Source", ""):
+        return None
+    src = str(r.m_Source)
+    if not resource_dir:
+        return None
+    path = src if os.path.isabs(src) else os.path.join(resource_dir, src)
+    if not os.path.isfile(path):
+        return None
+    if path not in cache:
+        with open(path, "rb") as fh:
+            cache[path] = fh.read()
+    off = int(getattr(r, "m_Offset", 0) or 0)
+    size = int(getattr(r, "m_Size", 0) or 0)
+    return cache[path][off:off + size] or None
+
+
+def _decode_audio(raw: bytes, name: str, channels: int, frequency: int):
+    """Retourne (donnees, extension) : OGG/WAV/M4A d'origine, sinon FSB5 decode en WAV."""
+    if raw[:4] == b"OggS":
+        return raw, ".ogg"
+    if raw[:4] == b"RIFF":
+        return raw, ".wav"
+    if raw[4:8] == b"ftyp":
+        return raw, ".m4a"
+    import fmod_toolkit
+    out = fmod_toolkit.raw_to_wav(raw, name, channels or 2, frequency or 44100)
+    if isinstance(out, dict):
+        out = next(iter(out.values()))
+    return bytes(out), ".wav"
+
+
+def _encode_ogg(data: bytes):
+    """Convertit un WAV en OGG Vorbis avec ffmpeg ; None si ffmpeg est absent ou echoue."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return None
+    tmpdir = tempfile.mkdtemp(prefix="tycoon_ogg_")
+    try:
+        wav_path = os.path.join(tmpdir, "in.wav")
+        ogg_path = os.path.join(tmpdir, "out.ogg")
+        with open(wav_path, "wb") as fh:
+            fh.write(data)
+        res = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", wav_path,
+                              "-c:a", "libvorbis", "-q:a", "5", ogg_path], capture_output=True)
+        if res.returncode != 0 or not os.path.isfile(ogg_path):
+            return None
+        with open(ogg_path, "rb") as fh:
+            return fh.read()
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def _probe_audio(path: str):
+    """(canaux, frequence, duree) d'un fichier audio via ffprobe ; zeros si indisponible."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return 0, 0, 0.0
+    try:
+        res = subprocess.run(
+            [ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries",
+             "stream=channels,sample_rate:format=duration", "-of", "json", path],
+            capture_output=True, text=True)
+        if res.returncode != 0:
+            return 0, 0, 0.0
+        info = json.loads(res.stdout or "{}")
+        stream = (info.get("streams") or [{}])[0]
+        duration = float((info.get("format") or {}).get("duration") or 0.0)
+        return int(stream.get("channels") or 0), int(stream.get("sample_rate") or 0), round(duration, 3)
+    except Exception:
+        return 0, 0, 0.0
+
+
+def extract_media(env, out_dir, source, audio_all=None, fonts_all=None, anims_all=None, skipped=None,
+                  resource_dir=None, extra_audio_dirs=(), extra_font_dirs=()):
+    """Extrait AudioClips (audio/), polices TTF/OTF (fonts/) et AnimationClips brutes (animations/)."""
+    skipped = skipped if skipped is not None else []
+    audio_dir = os.path.join(out_dir, "audio")
+    fonts_dir = os.path.join(out_dir, "fonts")
+    anims_dir = os.path.join(out_dir, "animations")
+    audio_namer = Namer(audio_dir, "")
+    font_namer = Namer(fonts_dir, "")
+    anim_namer = Namer(anims_dir, ".bin")
+    res_cache = {}
+
+    # --- AudioClips ---
+    audio_rows = []
+    wav_fallbacks = 0
+    for obj in env.objects:
+        if obj.type.name != "AudioClip":
+            continue
+        name = ""
+        try:
+            d = obj.read()
+            name = str(getattr(d, "m_Name", "") or "")
+            channels = int(getattr(d, "m_Channels", 0) or 0)
+            frequency = int(getattr(d, "m_Frequency", 0) or 0)
+            raw = bytes(getattr(d, "m_AudioData", b"") or b"")
+            if not raw:
+                raw = _audio_from_resource(d, resource_dir, res_cache)
+            if not raw:
+                # Dernier recours : decodage interne d'UnityPy (FSB5 des bundles).
+                try:
+                    samples = d.samples
+                    if samples:
+                        raw = next(iter(samples.values()))
+                except Exception:
+                    raw = None
+            if not raw:
+                skipped.append({"kind": "audio", "source": source, "name": name, "path_id": obj.path_id,
+                                "reason": "donnees audio introuvables (fichier .resource absent)"})
+                continue
+            data, ext = _decode_audio(raw, name, channels, frequency)
+            if ext == ".wav":
+                ogg = _encode_ogg(data)
+                if ogg is not None:
+                    data, ext = ogg, ".ogg"
+                else:
+                    wav_fallbacks += 1
+            fname = audio_namer.make(name, hint=f"a{obj.path_id}") + ext
+            with open(os.path.join(audio_dir, fname), "wb") as fh:
+                fh.write(data)
+            row = {
+                "name": name, "file": f"audio/{fname}", "source": source,
+                "format": ext[1:], "bytes": len(data), "channels": channels,
+                "frequency": frequency, "bits": int(getattr(d, "m_BitsPerSample", 0) or 0),
+                "duration": round(float(getattr(d, "m_Length", 0.0) or 0.0), 3),
+            }
+            audio_rows.append(row)
+            if audio_all is not None:
+                audio_all.append(row)
+        except Exception as exc:
+            skipped.append({"kind": "audio", "source": source, "name": name, "path_id": obj.path_id,
+                            "reason": f"{type(exc).__name__}: {exc}"})
+    log(f"  [{source}] audio : {len(audio_rows)}")
+    if wav_fallbacks:
+        log(f"  [{source}] {wav_fallbacks} clips laisses en WAV (ffmpeg absent ou en echec)")
+
+    # Fichiers audio bruts des ressources Android (res/raw : sons de notification, etc.).
+    raw_audio_rows = 0
+    for adir in extra_audio_dirs:
+        if not os.path.isdir(adir):
+            continue
+        for src_name in sorted(os.listdir(adir)):
+            ext = os.path.splitext(src_name)[1].lower()
+            if ext not in (".mp3", ".ogg", ".wav", ".m4a", ".flac"):
+                continue
+            src_path = os.path.join(adir, src_name)
+            if not os.path.isfile(src_path):
+                continue
+            with open(src_path, "rb") as fh:
+                data = fh.read()
+            name = os.path.splitext(src_name)[0]
+            fname = audio_namer.make(name, hint="resraw") + ext
+            with open(os.path.join(audio_dir, fname), "wb") as fh:
+                fh.write(data)
+            channels, frequency, duration = _probe_audio(src_path)
+            row = {"name": name, "file": f"audio/{fname}", "source": "res/raw", "format": ext[1:],
+                   "bytes": len(data), "channels": channels, "frequency": frequency, "bits": 0,
+                   "duration": duration}
+            audio_rows.append(row)
+            if audio_all is not None:
+                audio_all.append(row)
+            raw_audio_rows += 1
+    if raw_audio_rows:
+        log(f"  [res/raw] audio : {raw_audio_rows}")
+
+    # --- Polices TTF/OTF ---
+    font_rows = []
+    font_seen = {}
+    if os.path.isdir(fonts_dir):
+        for existing in os.listdir(fonts_dir):
+            p = os.path.join(fonts_dir, existing)
+            if os.path.isfile(p) and os.path.splitext(existing)[1].lower() in (".ttf", ".otf"):
+                with open(p, "rb") as fh:
+                    font_seen[hashlib.md5(fh.read()).hexdigest()] = existing
+
+    def add_font(name, data, src):
+        blob = _trim_font(data or b"")
+        if not blob or blob[:4] not in SFNT_MAGICS:
+            return False
+        digest = hashlib.md5(blob).hexdigest()
+        if digest in font_seen:
+            return True
+        ext = ".otf" if blob[:4] == b"OTTO" else ".ttf"
+        fname = font_namer.make(name or "font", hint=digest[:8]) + ext
+        with open(os.path.join(fonts_dir, fname), "wb") as fh:
+            fh.write(blob)
+        font_seen[digest] = fname
+        row = {"name": name, "file": f"fonts/{fname}", "source": src, "format": ext[1:], "bytes": len(blob)}
+        font_rows.append(row)
+        if fonts_all is not None:
+            fonts_all.append(row)
+        return True
+
+    for obj in env.objects:
+        if obj.type.name != "Font":
+            continue
+        name = ""
+        blob = b""
+        reason = ""
+        try:
+            d = obj.read()
+            name = str(getattr(d, "m_Name", "") or "")
+            fd = bytes(getattr(d, "m_FontData", b"") or b"")
+            if fd:
+                blob = _trim_font(fd)
+            else:
+                reason = "police sans donnees TTF/OTF (police dynamique systeme)"
+        except Exception as exc:
+            reason = f"{type(exc).__name__}: {exc}"
+            try:
+                raw = obj.get_raw_data()
+            except Exception:
+                raw = b""
+            blob = _find_font(raw)
+            if not name and raw:
+                # Unity 5.5 : nom de la police = chaine prefixee par sa longueur en tete d'objet.
+                try:
+                    n = int.from_bytes(raw[:4], "little")
+                    if 0 < n <= 64:
+                        cand = raw[4:4 + n].decode("latin1")
+                        if cand.isprintable():
+                            name = cand
+                except Exception:
+                    pass
+        if blob and add_font(name, blob, source):
+            continue
+        if not reason:
+            reason = "donnees de police invalides"
+        skipped.append({"kind": "font", "source": source, "name": name, "path_id": obj.path_id, "reason": reason})
+
+    env_font_rows = len(font_rows)
+    raw_font_rows = 0
+    for fdir in extra_font_dirs:
+        if not os.path.isdir(fdir):
+            continue
+        for src_name in sorted(os.listdir(fdir)):
+            if os.path.splitext(src_name)[1].lower() not in (".ttf", ".otf"):
+                continue
+            src_path = os.path.join(fdir, src_name)
+            if not os.path.isfile(src_path):
+                continue
+            with open(src_path, "rb") as fh:
+                data = fh.read()
+            name = os.path.splitext(src_name)[0]
+            if add_font(name, data, "assets/fonts"):
+                raw_font_rows += 1
+            else:
+                skipped.append({"kind": "font", "source": "assets/fonts", "name": name, "path_id": 0,
+                                "reason": "police illisible"})
+    log(f"  [{source}] polices : {env_font_rows}" + (f" (+{raw_font_rows} assets/fonts)" if raw_font_rows else ""))
+
+    # --- AnimationClips (donnees brutes) ---
+    anim_rows = []
+    if anim_namer is not None:
+        for obj in env.objects:
+            if obj.type.name != "AnimationClip":
+                continue
+            name = ""
+            try:
+                raw = obj.get_raw_data()
+                if not raw:
+                    skipped.append({"kind": "animation", "source": source, "name": name, "path_id": obj.path_id,
+                                    "reason": "donnees vides"})
+                    continue
+                meta = {}
+                try:
+                    tree = obj.read_typetree()
+                    name = str(tree.get("m_Name", "") or "")
+                    muscle = tree.get("m_MuscleClip") or {}
+                    if isinstance(muscle, dict):
+                        try:
+                            duration = float(muscle.get("m_StopTime", 0.0)) - float(muscle.get("m_StartTime", 0.0))
+                        except Exception:
+                            duration = 0.0
+                        curves = 0
+                        for k in ("m_FloatCurves", "m_PositionCurves", "m_RotationCurves", "m_EulerCurves",
+                                  "m_ScaleCurves", "m_PPtrCurves", "m_CompressedRotationCurves", "m_EditorCurves"):
+                            curves += len(tree.get(k) or [])
+                        meta = {
+                            "sample_rate": round(float(tree.get("m_SampleRate", 0.0) or 0.0), 2),
+                            "duration": round(max(0.0, duration), 3),
+                            "loop": bool(muscle.get("m_LoopTime")),
+                            "curves": curves,
+                        }
+                except Exception:
+                    meta = {}
+                if not name:
+                    name = str(getattr(obj.read(), "m_Name", "") or "")
+                fname = anim_namer.make(name, hint=f"c{obj.path_id}")
+                with open(os.path.join(anims_dir, fname), "wb") as fh:
+                    fh.write(raw)
+                row = {"name": name, "file": f"animations/{fname}", "source": source, "bytes": len(raw)}
+                row.update(meta)
+                anim_rows.append(row)
+                if anims_all is not None:
+                    anims_all.append(row)
+            except Exception as exc:
+                skipped.append({"kind": "animation", "source": source, "name": name, "path_id": obj.path_id,
+                                "reason": f"{type(exc).__name__}: {exc}"})
+        log(f"  [{source}] animations (donnees brutes) : {len(anim_rows)}")
+
+
+def extract_media_note(manifest):
+    """Note de manifeste commune pour l'audio, les polices et les animations."""
+    return (f"Audio : {len(manifest.get('audio', []))} clips dans audio/ (FSB5 decode en WAV, converti en OGG Vorbis si ffmpeg est present) ; "
+            f"polices : {len(manifest.get('fonts', []))} TTF/OTF dans fonts/ ; "
+            f"animations : {len(manifest.get('animations', []))} AnimationClips en donnees brutes dans animations/ (format Unity compresse, non decode en pistes).")
+
+
+def _media_counts(manifest):
+    return {
+        "audio": len(manifest.get("audio", [])),
+        "fonts": len(manifest.get("fonts", [])),
+        "animations": len(manifest.get("animations", [])),
+    }
 
 
 def extract_env(env, out_dir, sprites_all=None, textures_all=None, texts_all=None, skipped=None,
@@ -724,7 +1095,8 @@ def extract_prison(apk_path: str, out_dir: str):
         "version": "4.6.1", "source_apk": os.path.basename(apk_path),
         "extracted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "ui": {"sprites": [], "textures": [], "texts": [], "hierarchy": {}},
-        "models": [], "materials": {}, "skipped": [], "notes": [],
+        "models": [], "materials": {}, "audio": [], "fonts": [], "animations": [],
+        "skipped": [], "notes": [],
     }
     try:
         log("Lecture de l'APK Prison Empire Tycoon...")
@@ -733,6 +1105,12 @@ def extract_prison(apk_path: str, out_dir: str):
                 target = os.path.join(tmp, os.path.basename(member))
                 with zf.open(member) as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst, length=1024 * 1024)
+            # Fichiers .resource : donnees audio des AudioClips (FSB5).
+            for info in zf.infolist():
+                if info.filename.startswith("assets/bin/Data/") and info.filename.endswith(".resource"):
+                    target = os.path.join(tmp, os.path.basename(info.filename))
+                    with zf.open(info) as src, open(target, "wb") as dst:
+                        shutil.copyfileobj(src, dst, length=1024 * 1024)
         data_path = os.path.join(tmp, "data.unity3d")
         pack_path = os.path.join(tmp, "datapack.unity3d")
 
@@ -741,6 +1119,8 @@ def extract_prison(apk_path: str, out_dir: str):
         manifest["ui"]["hierarchy"] = build_ui_hierarchy(env_data, out_dir)
         extract_env(env_data, out_dir, manifest["ui"]["sprites"], manifest["ui"]["textures"],
                     manifest["ui"]["texts"], skipped, tex_source="data")
+        extract_media(env_data, out_dir, "data", manifest["audio"], manifest["fonts"],
+                      manifest["animations"], skipped, resource_dir=tmp)
         del env_data
         gc.collect()
 
@@ -756,6 +1136,8 @@ def extract_prison(apk_path: str, out_dir: str):
         )
         manifest["models"] = res_pack["models"]
         manifest["materials"] = materials_meta
+        extract_media(env_pack, out_dir, "datapack", manifest["audio"], manifest["fonts"],
+                      manifest["animations"], skipped, resource_dir=tmp)
         sp_by = _sum_by_source(manifest["ui"]["sprites"], "source")
         tx_by = _sum_by_source(manifest["ui"]["textures"], "source")
         text_by = _sum_by_source(manifest["ui"]["texts"], "source")
@@ -765,7 +1147,8 @@ def extract_prison(apk_path: str, out_dir: str):
             f"datapack.unity3d : {sp_by.get('datapack', 0)} sprites UI, {tx_by.get('datapack', 0)} textures, {len(materials_meta)} materiaux, {len(manifest['models'])} modeles GLB.",
             "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + atlas relatifs ../textures/).",
             f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
-            "Non converti : prefabs UI, scripts IL2CPP, animations, squelettes, polices TTF, audio FMOD.",
+            extract_media_note(manifest),
+            "Non converti : prefabs UI, scripts IL2CPP, squelettes ; AnimationClips copiees en donnees brutes, non decodees en pistes.",
             f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
         ]
     finally:
@@ -779,6 +1162,7 @@ def extract_prison(apk_path: str, out_dir: str):
         "models": len(manifest["models"]),
         "materials": len(manifest.get("materials", {})),
         "canvases": len(manifest["ui"]["hierarchy"].get("canvases", [])),
+        **_media_counts(manifest),
         "skipped": len(skipped),
     }
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
@@ -799,7 +1183,8 @@ def extract_lumber(xapk_path: str, out_dir: str):
         "version": "1.13.4", "source_xapk": os.path.basename(xapk_path),
         "extracted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "ui": {"sprites": [], "textures": [], "texts": [], "hierarchy": {}},
-        "models": [], "materials": {}, "skipped": [], "notes": [],
+        "models": [], "materials": {}, "audio": [], "fonts": [], "animations": [],
+        "skipped": [], "notes": [],
     }
     try:
         log("Lecture du XAPK Idle Lumber Empire...")
@@ -819,11 +1204,13 @@ def extract_lumber(xapk_path: str, out_dir: str):
                           default_material="Default-Material")
         manifest["models"] = res["models"]
         manifest["materials"] = materials_meta
+        extract_media(env, out_dir, "apk", manifest["audio"], manifest["fonts"], manifest["animations"], skipped)
         h = manifest["ui"]["hierarchy"]
         manifest["notes"] = [
             f"APK de base (interface de demarrage) : {len(manifest['ui']['sprites'])} sprites UI, {len(manifest['ui']['textures'])} textures, {len(manifest['ui']['texts'])} TextAssets, {h.get('canvas_count', 0)} Canvas, {len(materials_meta)} materiaux, {len(manifest['models'])} maillages primitifs GLB.",
             "Le contenu de jeu Addressables (batiments, machines, ouvriers, decorations, UI de jeu) est telecharge a la demande : les 7720 URL du catalogue pointent vers $$url$$/assets/addressables et ces bundles ne sont pas dans le XAPK.",
-            f"Interfaces : ui/hierarchy.json ({h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/. Non converti : prefabs, scripts, animations, audio, polices TTF.",
+            extract_media_note(manifest),
+            f"Interfaces : ui/hierarchy.json ({h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/. Non converti : prefabs, scripts, squelettes.",
             f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
             "Les captures de reference existantes (lumber_inc/) restent les seules references visuelles du contenu Addressables.",
         ]
@@ -837,6 +1224,7 @@ def extract_lumber(xapk_path: str, out_dir: str):
         "models": len(manifest["models"]),
         "materials": len(manifest.get("materials", {})),
         "canvases": len(manifest["ui"]["hierarchy"].get("canvases", [])),
+        **_media_counts(manifest),
         "skipped": len(skipped),
     }
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
@@ -850,7 +1238,8 @@ def _new_manifest(game, package, version, source_key, source_name):
         "game": game, "package": package, "version": version, source_key: source_name,
         "extracted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "ui": {"sprites": [], "textures": [], "texts": [], "hierarchy": {}},
-        "models": [], "materials": {}, "skipped": [], "notes": [],
+        "models": [], "materials": {}, "audio": [], "fonts": [], "animations": [],
+        "skipped": [], "notes": [],
     }
 
 
@@ -863,6 +1252,7 @@ def _finalize_manifest(out_dir, manifest, skipped):
         "models": len(manifest["models"]),
         "materials": len(manifest.get("materials", {})),
         "canvases": len(manifest["ui"]["hierarchy"].get("canvases", [])),
+        **_media_counts(manifest),
         "skipped": len(skipped),
     }
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
@@ -896,6 +1286,8 @@ def extract_hotel(src_dir: str, out_dir: str):
     manifest["ui"]["hierarchy"] = build_ui_hierarchy(env_data, out_dir)
     extract_env(env_data, out_dir, manifest["ui"]["sprites"], manifest["ui"]["textures"],
                 manifest["ui"]["texts"], skipped, tex_source="data")
+    extract_media(env_data, out_dir, "data", manifest["audio"], manifest["fonts"], manifest["animations"],
+                  skipped, resource_dir=os.path.dirname(data_path))
     del env_data
     gc.collect()
     log("Extraction datapack.unity3d (textures + modeles 3D)...")
@@ -911,6 +1303,8 @@ def extract_hotel(src_dir: str, out_dir: str):
     )
     manifest["models"] = res_pack["models"]
     manifest["materials"] = materials_meta
+    extract_media(env_pack, out_dir, "datapack", manifest["audio"], manifest["fonts"], manifest["animations"],
+                  skipped, resource_dir=os.path.dirname(pack_path))
     anims = sum(1 for o in env_pack.objects if o.type.name == "AnimationClip")
     sp_by = _sum_by_source(manifest["ui"]["sprites"], "source")
     tx_by = _sum_by_source(manifest["ui"]["textures"], "source")
@@ -922,7 +1316,8 @@ def extract_hotel(src_dir: str, out_dir: str):
         f"datapack.unity3d (split UnityDataAssetPack) : {sp_by.get('datapack', 0)} sprites UI, {tx_by.get('datapack', 0)} textures, {text_by.get('datapack', 0)} TextAssets, {len(materials_meta)} materiaux, {len(manifest['models'])} modeles GLB ({mapped} rattaches a un renderer, {len(manifest['models']) - mapped} avec le materiau atlas par defaut {DEFAULT_HOTEL_MATERIAL}).",
         "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + atlas relatifs ../textures/).",
         f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
-        f"Non converti : prefabs UI, scripts IL2CPP, {anims} AnimationClips, squelettes, polices TTF, audio FMOD.",
+        extract_media_note(manifest),
+        f"Non converti : prefabs UI, scripts IL2CPP, squelettes ; {anims} AnimationClips copiees en donnees brutes, non decodees en pistes.",
         f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
     ]
     return _finalize_manifest(out_dir, manifest, skipped)
@@ -953,6 +1348,8 @@ def extract_idlepolice(src_dir: str, out_dir: str):
     )
     manifest["models"] = res["models"]
     manifest["materials"] = materials_meta
+    extract_media(env, out_dir, "data", manifest["audio"], manifest["fonts"], manifest["animations"],
+                  skipped, resource_dir=os.path.dirname(data_path))
     anims = sum(1 for o in env.objects if o.type.name == "AnimationClip")
     h = manifest["ui"]["hierarchy"]
     mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
@@ -960,7 +1357,8 @@ def extract_idlepolice(src_dir: str, out_dir: str):
         f"data.unity3d (seule source Unity du XAPK) : {len(manifest['ui']['sprites'])} sprites UI, {len(manifest['ui']['textures'])} textures, {len(manifest['ui']['texts'])} TextAssets, {len(materials_meta)} materiaux, {len(manifest['models'])} modeles GLB ({mapped} rattaches a un renderer, {len(manifest['models']) - mapped} avec le materiau atlas par defaut {DEFAULT_IDLEPOLICE_MATERIAL}).",
         "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + atlas relatifs ../textures/).",
         f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
-        f"Non converti : prefabs UI, scripts IL2CPP, {anims} AnimationClips, squelettes, polices TTF, audio FMOD.",
+        extract_media_note(manifest),
+        f"Non converti : prefabs UI, scripts IL2CPP, squelettes ; {anims} AnimationClips copiees en donnees brutes, non decodees en pistes.",
         f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
     ]
     return _finalize_manifest(out_dir, manifest, skipped)
@@ -992,6 +1390,12 @@ def extract_policechief(src_dir: str, out_dir: str):
     )
     manifest["models"] = res["models"]
     manifest["materials"] = materials_meta
+    extract_media(
+        env, out_dir, "bundles", manifest["audio"], manifest["fonts"], manifest["animations"], skipped,
+        resource_dir=bundles_dir,
+        extra_audio_dirs=[os.path.join(src_dir, "apktool", "res", "raw")],
+        extra_font_dirs=[os.path.join(src_dir, "apktool", "assets", "fonts")],
+    )
     anims = sum(1 for o in env.objects if o.type.name == "AnimationClip")
     h = manifest["ui"]["hierarchy"]
     mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
@@ -1000,7 +1404,8 @@ def extract_policechief(src_dir: str, out_dir: str):
         "Les bundles sont charges dans un meme environnement UnityPy : les references externes entre bundles (materiaux, textures, maillages) sont resolues par nom de CAB.",
         "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + textures relatifs ../textures/).",
         f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform, JSON compact) : Canvas des bundles loading/, scenes/ et ui/ (prefabs d'ecrans) ; ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
-        f"Non converti : prefabs, scripts IL2CPP, {anims} AnimationClips, squelettes Spine, polices TTF, audio (FSB), videos ; assets/bin/Data du XAPK = fichiers de demarrage eclates, sans contenu de jeu exploitable.",
+        extract_media_note(manifest),
+        f"Non converti : prefabs, scripts IL2CPP, squelettes Spine, videos ; {anims} AnimationClips copiees en donnees brutes, non decodees en pistes ; assets/bin/Data du XAPK = fichiers de demarrage eclates, sans contenu de jeu exploitable.",
         f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
     ]
     return _finalize_manifest(out_dir, manifest, skipped)
@@ -1028,6 +1433,7 @@ def extract_empiretv(apk_path: str, out_dir: str):
     )
     manifest["models"] = res["models"]
     manifest["materials"] = materials_meta
+    extract_media(env, out_dir, "apk", manifest["audio"], manifest["fonts"], manifest["animations"], skipped)
     anims = sum(1 for o in env.objects if o.type.name == "AnimationClip")
     h = manifest["ui"]["hierarchy"]
     mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
@@ -1036,7 +1442,8 @@ def extract_empiretv(apk_path: str, out_dir: str):
         "Aucun Canvas ni RectTransform dans l'APK : ui/hierarchy.json est vide (pas d'arborescence d'interface).",
         "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + textures relatifs ../textures/).",
         f"Interfaces : ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
-        f"Non converti : prefabs UI, scripts Mono (decompiles dans _decompilation/empire-tv-tycoon_1.3_APTOIDE.apk/mono/sources/), {anims} AnimationClips, squelettes, polices TTF, audio.",
+        extract_media_note(manifest),
+        f"Non converti : prefabs UI, scripts Mono (decompiles dans _decompilation/empire-tv-tycoon_1.3_APTOIDE.apk/mono/sources/), {anims} AnimationClips, squelettes.",
         f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
     ]
     return _finalize_manifest(out_dir, manifest, skipped)
@@ -1067,6 +1474,8 @@ def extract_tvempire(src_dir: str, out_dir: str):
     )
     manifest["models"] = res["models"]
     manifest["materials"] = materials_meta
+    extract_media(env, out_dir, "data", manifest["audio"], manifest["fonts"], manifest["animations"],
+                  skipped, resource_dir=os.path.dirname(data_path))
     anims = sum(1 for o in env.objects if o.type.name == "AnimationClip")
     h = manifest["ui"]["hierarchy"]
     mapped = sum(1 for m in manifest["models"] if m.get("renderer_mapped"))
@@ -1074,14 +1483,15 @@ def extract_tvempire(src_dir: str, out_dir: str):
         f"data.unity3d (seule source Unity du XAPK) : {len(manifest['ui']['sprites'])} sprites UI, {len(manifest['ui']['textures'])} textures, {len(manifest['ui']['texts'])} TextAssets, {len(materials_meta)} materiaux, {len(manifest['models'])} modeles GLB ({mapped} rattaches a un renderer, {len(manifest['models']) - mapped} avec le materiau atlas par defaut {DEFAULT_TV_EMPIRE_MATERIAL}).",
         "Modeles : glTF 2.0 binaire (positions, normales, UV, couleurs de sommets, une primitive par materiau, materiaux + atlas relatifs ../textures/).",
         f"Interfaces : ui/hierarchy.json ({h.get('canvas_count', 0)} Canvas, {h.get('nodes', 0)} noeuds, {h.get('rect_transforms', 0)} RectTransform) et ui/text/ ({len(manifest['ui']['texts'])} TextAssets).",
-        f"Non converti : prefabs UI, scripts IL2CPP, {anims} AnimationClips, squelettes, polices TTF, audio.",
+        extract_media_note(manifest),
+        f"Non converti : prefabs UI, scripts IL2CPP, squelettes ; {anims} AnimationClips copiees en donnees brutes, non decodees en pistes.",
         f"Assets non exportes : {len(skipped)} (textures 0x0 sans pixels ou erreurs ; voir skipped).",
     ]
     return _finalize_manifest(out_dir, manifest, skipped)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Extrait les assets APK/XAPK (ou leur decompilation) en PNG + GLB pour Godot.")
+    parser = argparse.ArgumentParser(description="Extrait les assets APK/XAPK (ou leur decompilation) en PNG, GLB, audio, polices et animations pour Godot.")
     parser.add_argument("game", choices=["prison", "lumber", "hotel", "idlepolice", "policechief", "empiretv", "tvempire"])
     parser.add_argument("--apk", help="APK/XAPK source (jeux prison, lumber, empiretv)")
     parser.add_argument("--src", help="Dossier decompile de base referentielle/_decompilation/ (jeux hotel, idlepolice, policechief, tvempire)")

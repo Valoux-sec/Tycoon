@@ -2,8 +2,8 @@ extends Control
 ## Galerie des assets extraits des APK (Prison Empire Tycoon, Idle Lumber Empire,
 ## Hotel Empire Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon, TV Empire Tycoon).
 ## Scène autonome : res://scenes/ApkGallery.tscn. Elle lit directement les PNG, GLB,
-## TextAssets et ui/hierarchy.json de res://assets/apk/ (sans dépendre de l'import
-## Godot), avec pagination et recherche.
+## TextAssets, fichiers audio (OGG/MP3), polices (TTF/OTF) et ui/hierarchy.json de
+## res://assets/apk/ (sans dépendre de l'import Godot), avec pagination et recherche.
 
 const APK_ROOT := "res://assets/apk"
 const PAGE_UI := 30
@@ -11,6 +11,9 @@ const PAGE_MODELS := 24
 const PAGE_TEXTS := 24
 const TEXT_PREVIEW_MAX_CHARS := 200000
 const TEXT_PREVIEW_MAX_LINE := 2000
+const PAGE_AUDIO := 20
+const FONT_PREVIEW_SIZE := 22
+const FONT_PREVIEW_TEXT := "ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n0123456789 € $ ! ? & @ # % ( ) [ ] { }\nÉconomie : 1 234 € — Hôtel, police, prison, télévision.\nThe quick brown fox jumps over the lazy dog."
 const COLORS := {
 	"bg": Color("0b1428"),
 	"panel": Color("101d38"),
@@ -35,6 +38,7 @@ const KINDS := [
 	{"id": "models", "label": "Modèles 3D"},
 	{"id": "texts", "label": "Textes"},
 	{"id": "hierarchy", "label": "Interface"},
+	{"id": "audio", "label": "Audio & polices"},
 ]
 
 var _manifests: Dictionary = {}
@@ -86,6 +90,26 @@ var _hierarchy_rect: Label
 var _hierarchy_json: TextEdit
 var _mono_font: Font
 
+var _font_items: Array = []
+var _selected_font_file := ""
+var _font_buttons: Dictionary = {}
+var _fonts: Dictionary = {}
+var _font_font: Font
+var _font_title: Label
+var _font_info: Label
+var _font_preview: Label
+
+var _audio_player: AudioStreamPlayer
+var _audio_stream: AudioStream
+var _audio_buttons: Dictionary = {}
+var _selected_audio_file := ""
+var _audio_title: Label
+var _audio_info: Label
+var _audio_play_button: Button
+var _audio_stop_button: Button
+var _audio_progress: ProgressBar
+var _audio_time_label: Label
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -99,6 +123,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _holder and is_instance_valid(_holder) and _holder.visible:
 		_holder.rotate_y(delta * 0.6)
+	if _audio_player and is_instance_valid(_audio_player) and _audio_stream != null and (_audio_player.playing or _audio_player.stream_paused):
+		_update_audio_progress()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -275,7 +301,7 @@ func _build_base() -> void:
 	title.add_theme_color_override("font_color", COLORS.accent)
 	header.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = "7 jeux décompilés — images, textes, interfaces et modèles 3D"
+	subtitle.text = "7 jeux décompilés — images, textes, interfaces, modèles 3D, audio et polices"
 	subtitle.add_theme_font_size_override("font_size", 12)
 	subtitle.add_theme_color_override("font_color", COLORS.muted)
 	header.add_child(subtitle)
@@ -358,6 +384,10 @@ func _build_base() -> void:
 	_search_timer.timeout.connect(_apply_search)
 	add_child(_search_timer)
 
+	_audio_player = AudioStreamPlayer.new()
+	_audio_player.finished.connect(_on_audio_finished)
+	add_child(_audio_player)
+
 
 func _build_overlay() -> void:
 	_overlay = Control.new()
@@ -420,6 +450,7 @@ func _on_tab_selected(tab_id: String) -> void:
 	_selected_model_file = ""
 	_selected_text_file = ""
 	_selected_hierarchy_path = ""
+	_reset_audio_state()
 	_search = ""
 	_search_edit.text = ""
 	_search_timer.stop()
@@ -428,6 +459,8 @@ func _on_tab_selected(tab_id: String) -> void:
 			_search_edit.placeholder_text = "Rechercher un texte (ex. FR_, UI, Atlas)…"
 		"hierarchy":
 			_search_edit.placeholder_text = "Rechercher un nœud (ex. Button, Popup, Panel)…"
+		"audio":
+			_search_edit.placeholder_text = "Rechercher un clip ou une police…"
 		_:
 			_search_edit.placeholder_text = "Rechercher un nom (ex. button, ch_, tx_)…"
 	_refresh_tab_buttons()
@@ -484,6 +517,8 @@ func _page_size() -> int:
 			return PAGE_MODELS
 		"texts":
 			return PAGE_TEXTS
+		"audio":
+			return PAGE_AUDIO
 	return 1
 
 
@@ -503,6 +538,7 @@ func _as_dict(value) -> Dictionary:
 
 func _rebuild_items() -> void:
 	_items = []
+	_font_items = []
 	_hierarchy_view = []
 	_hierarchy_matches = 0
 	_hierarchy_lines = 0
@@ -536,6 +572,17 @@ func _rebuild_items() -> void:
 					continue
 				if needle.is_empty() or str(t.get("name", "")).to_lower().contains(needle) or str(t.get("file", "")).to_lower().contains(needle):
 					_items.append(t)
+		"audio":
+			for a in manifest.get("audio", []):
+				if not (a is Dictionary):
+					continue
+				if needle.is_empty() or str(a.get("name", "")).to_lower().contains(needle) or str(a.get("file", "")).to_lower().contains(needle):
+					_items.append(a)
+			for f in manifest.get("fonts", []):
+				if not (f is Dictionary):
+					continue
+				if needle.is_empty() or str(f.get("name", "")).to_lower().contains(needle) or str(f.get("file", "")).to_lower().contains(needle):
+					_font_items.append(f)
 		"hierarchy":
 			var hier: Dictionary = _ensure_hierarchy(str(info.game))
 			for c in hier.get("canvases", []):
@@ -582,11 +629,14 @@ func _update_page() -> void:
 		_page_label.text = "Page %d / %d" % [_page + 1, pages]
 		_prev_button.disabled = _page <= 0
 		_next_button.disabled = _page >= pages - 1
-		_count_label.text = "%d élément(s)%s" % [_items.size(), filter_suffix]
+		if kind == "audio":
+			_count_label.text = "%d clip(s) audio · %d police(s)%s" % [_items.size(), _font_items.size(), filter_suffix]
+		else:
+			_count_label.text = "%d élément(s)%s" % [_items.size(), filter_suffix]
 	if _content_child:
 		_content_child.queue_free()
 		_content_child = null
-	var empty_result := _hierarchy_view.is_empty() if kind == "hierarchy" else _items.is_empty()
+	var empty_result := _items.is_empty() and _font_items.is_empty() if kind == "audio" else (_hierarchy_view.is_empty() if kind == "hierarchy" else _items.is_empty())
 	if empty_result:
 		var empty := Label.new()
 		if not filter_txt.is_empty():
@@ -595,6 +645,8 @@ func _update_page() -> void:
 			empty.text = "Aucune arborescence d'interface. Vérifiez ui/hierarchy.json dans Godot/assets/apk/."
 		elif kind == "texts":
 			empty.text = "Aucun texte. Vérifiez ui/text/ dans Godot/assets/apk/."
+		elif kind == "audio":
+			empty.text = "Aucun clip audio ni police pour ce jeu. Vérifiez audio/ et fonts/ dans Godot/assets/apk/."
 		else:
 			empty.text = "Aucun élément. Vérifiez que les fichiers sont bien extraits dans Godot/assets/apk/."
 		empty.add_theme_font_size_override("font_size", 17)
@@ -613,6 +665,8 @@ func _update_page() -> void:
 			_build_texts_page()
 		"hierarchy":
 			_build_hierarchy_page()
+		"audio":
+			_build_audio_page()
 
 
 # ---------------------------------------------------------------------------
@@ -1220,6 +1274,400 @@ func _show_hierarchy_detail(item: TreeItem, remember: bool = true) -> void:
 	detail["children"] = kids
 	_hierarchy_json.text = JSON.stringify(detail, "  ")
 	_hierarchy_json.scroll_vertical = 0
+
+
+# ---------------------------------------------------------------------------
+# Page Audio & polices (audio/ et fonts/)
+# ---------------------------------------------------------------------------
+
+func _fmt_time(seconds: float) -> String:
+	var total := int(round(maxf(seconds, 0.0)))
+	return "%d:%02d" % [int(total / 60.0), total % 60]
+
+
+func _reset_audio_state() -> void:
+	_selected_audio_file = ""
+	_selected_font_file = ""
+	_font_font = null
+	_stop_audio()
+	_audio_stream = null
+	if _audio_player != null and is_instance_valid(_audio_player):
+		_audio_player.stream_paused = false
+		_audio_player.stream = null
+
+
+func _build_audio_page() -> void:
+	_audio_buttons.clear()
+	_font_buttons.clear()
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 10)
+	_content_host.add_child(hbox)
+	_content_child = hbox
+
+	# Colonne de gauche : clips paginés puis polices du jeu, dans une seule liste défilante
+	var left_scroll := ScrollContainer.new()
+	left_scroll.custom_minimum_size.x = 410
+	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hbox.add_child(left_scroll)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 6)
+	left_scroll.add_child(left)
+	var clips_head := Label.new()
+	clips_head.text = "CLIPS AUDIO — %d" % _items.size()
+	clips_head.add_theme_font_size_override("font_size", 12)
+	clips_head.add_theme_color_override("font_color", COLORS.muted)
+	left.add_child(clips_head)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 5)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_child(grid)
+	var start := _page * PAGE_AUDIO
+	var end := mini(start + PAGE_AUDIO, _items.size())
+	for i in range(start, end):
+		var item: Dictionary = _items[i]
+		var channels := int(item.get("channels", 0))
+		var tip := "%s\n%s — %s — %s · %d Hz · %d bits — %.1f Ko — source : %s" % [
+			str(item.get("name", "sans nom")), str(item.get("format", "?")).to_upper(),
+			_fmt_time(float(item.get("duration", 0.0))), "stéréo" if channels == 2 else ("mono" if channels == 1 else "%d canaux" % channels),
+			int(item.get("frequency", 0)), int(item.get("bits", 0)), float(item.get("bytes", 0)) / 1024.0,
+			str(item.get("source", "?"))
+		]
+		_add_asset_button(grid, _audio_buttons, item, tip, _on_audio_button)
+	var fonts_head := Label.new()
+	fonts_head.text = "POLICES — %d (aperçu ci-contre)" % _font_items.size()
+	fonts_head.add_theme_font_size_override("font_size", 12)
+	fonts_head.add_theme_color_override("font_color", COLORS.muted)
+	left.add_child(fonts_head)
+	var font_grid := GridContainer.new()
+	font_grid.columns = 2
+	font_grid.add_theme_constant_override("h_separation", 6)
+	font_grid.add_theme_constant_override("v_separation", 5)
+	left.add_child(font_grid)
+	for f in _font_items:
+		font_grid.add_child(_make_font_button(f))
+
+	# Colonne de droite : lecteur audio puis aperçu de la police
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 10)
+	hbox.add_child(right)
+	_build_audio_player_panel(right)
+	_build_font_preview_panel(right)
+
+	if not _items.is_empty():
+		var chosen: Dictionary = _items[start]
+		if not _selected_audio_file.is_empty():
+			for i in range(start, end):
+				if str(_items[i].get("file", "")) == _selected_audio_file:
+					chosen = _items[i]
+					break
+		_select_audio_item(chosen, false)
+	else:
+		_clear_audio_selection("Aucun clip audio pour ce jeu : seules les polices sont listées.")
+
+	if not _font_items.is_empty():
+		var chosen_font: Dictionary = _font_items[0]
+		if not _selected_font_file.is_empty():
+			for f in _font_items:
+				if str(f.get("file", "")) == _selected_font_file:
+					chosen_font = f
+					break
+		_select_font_item(chosen_font)
+	else:
+		_clear_font_selection()
+
+
+func _build_audio_player_panel(parent: VBoxContainer) -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(Color("0c1830"), 8, 1))
+	parent.add_child(panel)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+	var head := Label.new()
+	head.text = "LECTURE AUDIO — cliquez un clip pour l'écouter"
+	head.add_theme_font_size_override("font_size", 11)
+	head.add_theme_color_override("font_color", COLORS.muted)
+	vbox.add_child(head)
+	_audio_title = Label.new()
+	_audio_title.text = "Aucun clip sélectionné"
+	_audio_title.add_theme_font_size_override("font_size", 18)
+	_audio_title.add_theme_color_override("font_color", COLORS.accent)
+	_audio_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_audio_title)
+	_audio_info = Label.new()
+	_audio_info.add_theme_font_size_override("font_size", 12)
+	_audio_info.add_theme_color_override("font_color", COLORS.muted)
+	_audio_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_audio_info.custom_minimum_size.y = 40
+	vbox.add_child(_audio_info)
+	var controls := HBoxContainer.new()
+	controls.add_theme_constant_override("separation", 8)
+	vbox.add_child(controls)
+	_audio_play_button = _make_button("▶ Écouter", 130)
+	_audio_play_button.pressed.connect(_on_audio_play_pressed)
+	controls.add_child(_audio_play_button)
+	_audio_stop_button = _make_button("■ Arrêter", 110)
+	_audio_stop_button.pressed.connect(_on_audio_stop_pressed)
+	controls.add_child(_audio_stop_button)
+	_audio_progress = ProgressBar.new()
+	_audio_progress.show_percentage = false
+	_audio_progress.custom_minimum_size = Vector2(160, 18)
+	_audio_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_audio_progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color("172b50")
+	bar_bg.set_corner_radius_all(6)
+	_audio_progress.add_theme_stylebox_override("background", bar_bg)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = COLORS.accent
+	bar_fill.set_corner_radius_all(6)
+	_audio_progress.add_theme_stylebox_override("fill", bar_fill)
+	controls.add_child(_audio_progress)
+	_audio_time_label = Label.new()
+	_audio_time_label.text = "0:00 / 0:00"
+	_audio_time_label.custom_minimum_size.x = 92
+	_audio_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_audio_time_label.add_theme_font_size_override("font_size", 12)
+	_audio_time_label.add_theme_color_override("font_color", COLORS.text)
+	controls.add_child(_audio_time_label)
+
+
+func _build_font_preview_panel(parent: VBoxContainer) -> void:
+	var panel := PanelContainer.new()
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", _style(Color("0c1830"), 8, 1))
+	parent.add_child(panel)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+	var head := Label.new()
+	head.text = "APERÇU DE LA POLICE"
+	head.add_theme_font_size_override("font_size", 11)
+	head.add_theme_color_override("font_color", COLORS.muted)
+	vbox.add_child(head)
+	_font_title = Label.new()
+	_font_title.text = "Aucune police sélectionnée"
+	_font_title.add_theme_font_size_override("font_size", 18)
+	_font_title.add_theme_color_override("font_color", COLORS.accent)
+	_font_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_font_title)
+	_font_info = Label.new()
+	_font_info.add_theme_font_size_override("font_size", 12)
+	_font_info.add_theme_color_override("font_color", COLORS.muted)
+	_font_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_font_info.custom_minimum_size.y = 18
+	vbox.add_child(_font_info)
+	_font_preview = Label.new()
+	_font_preview.text = ""
+	_font_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_font_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_font_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_font_preview.custom_minimum_size = Vector2(520, 190)
+	_font_preview.add_theme_font_size_override("font_size", FONT_PREVIEW_SIZE)
+	_font_preview.add_theme_color_override("font_color", COLORS.text)
+	vbox.add_child(_font_preview)
+
+
+func _make_font_button(item: Dictionary) -> Button:
+	var full_name := str(item.get("name", "sans nom"))
+	var b := _make_button(full_name if full_name.length() <= 24 else full_name.substr(0, 23) + "…", 195)
+	b.custom_minimum_size.y = 34
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.tooltip_text = "%s\n%s — %.1f Ko — source : %s" % [
+		full_name, str(item.get("format", "ttf")).to_upper(),
+		float(item.get("bytes", 0)) / 1024.0, str(item.get("source", "?"))
+	]
+	var font := _load_font(item)
+	if font != null:
+		b.add_theme_font_override("font", font)
+		b.add_theme_font_size_override("font_size", 16)
+	b.pressed.connect(_on_font_button.bind(item))
+	_font_buttons[str(item.get("file", ""))] = b
+	return b
+
+
+func _load_font(item: Dictionary) -> Font:
+	var rel := str(item.get("file", ""))
+	if rel.is_empty():
+		return null
+	if _fonts.has(rel):
+		return _fonts[rel]
+	var abs_path := _asset_abs_path(rel)
+	var font: Font = null
+	if FileAccess.file_exists(abs_path):
+		var ff := FontFile.new()
+		if ff.load_dynamic_font(abs_path) == OK:
+			font = ff
+	if font == null:
+		var res_path := "%s/%s/%s" % [APK_ROOT, _game_dir(), rel]
+		if ResourceLoader.exists(res_path):
+			font = load(res_path) as Font
+	if font == null:
+		push_error("Police introuvable ou illisible : " + abs_path)
+	_fonts[rel] = font
+	return font
+
+
+func _select_font_item(item: Dictionary) -> void:
+	_selected_font_file = str(item.get("file", ""))
+	_highlight_asset_buttons(_font_buttons, _selected_font_file)
+	_apply_font_preview(item)
+
+
+func _on_font_button(item: Dictionary) -> void:
+	_select_font_item(item)
+
+
+func _apply_font_preview(item: Dictionary) -> void:
+	var rel := str(item.get("file", ""))
+	_font_font = _load_font(item)
+	if _font_title == null or not is_instance_valid(_font_title):
+		return
+	_font_title.text = str(item.get("name", "sans nom"))
+	if _font_font == null:
+		_font_info.text = "Police illisible : %s" % rel
+		_font_preview.text = ""
+		_font_preview.remove_theme_font_override("font")
+		return
+	_font_info.text = "%s — %.1f Ko — source : %s — %s" % [
+		str(item.get("format", "ttf")).to_upper(), float(item.get("bytes", 0)) / 1024.0,
+		str(item.get("source", "?")), rel
+	]
+	_font_preview.add_theme_font_override("font", _font_font)
+	_font_preview.text = FONT_PREVIEW_TEXT
+
+
+func _clear_font_selection() -> void:
+	_font_font = null
+	if _font_title == null or not is_instance_valid(_font_title):
+		return
+	_font_title.text = "Aucune police"
+	_font_info.text = "Aucune police pour ce jeu."
+	_font_preview.text = ""
+	_font_preview.remove_theme_font_override("font")
+
+
+func _load_audio_stream(item: Dictionary) -> AudioStream:
+	var rel := str(item.get("file", ""))
+	if rel.is_empty():
+		return null
+	var abs_path := _asset_abs_path(rel)
+	if not FileAccess.file_exists(abs_path):
+		push_error("Audio introuvable : " + abs_path)
+		return null
+	var fmt := str(item.get("format", "")).to_lower()
+	if fmt.is_empty():
+		fmt = rel.get_extension().to_lower()
+	if fmt == "mp3":
+		return AudioStreamMP3.load_from_file(abs_path)
+	return AudioStreamOggVorbis.load_from_file(abs_path)
+
+
+func _select_audio_item(item: Dictionary, play: bool) -> void:
+	_selected_audio_file = str(item.get("file", ""))
+	_highlight_asset_buttons(_audio_buttons, _selected_audio_file)
+	_load_audio_item(item, play)
+
+
+func _on_audio_button(item: Dictionary) -> void:
+	_select_audio_item(item, true)
+
+
+func _load_audio_item(item: Dictionary, play: bool) -> void:
+	_stop_audio()
+	_audio_stream = _load_audio_stream(item)
+	if _audio_player != null and is_instance_valid(_audio_player):
+		_audio_player.stream = _audio_stream
+	if _audio_title != null and is_instance_valid(_audio_title):
+		_audio_title.text = str(item.get("name", "sans nom"))
+	if _audio_info != null and is_instance_valid(_audio_info):
+		if _audio_stream == null:
+			_audio_info.text = "Lecture impossible : %s" % str(item.get("file", ""))
+		else:
+			var channels := int(item.get("channels", 0))
+			var channel_label := "stéréo" if channels == 2 else ("mono" if channels == 1 else "%d canaux" % channels)
+			_audio_info.text = "%s — %s — %s — %d Hz · %d bits — %.1f Ko — source : %s\n%s" % [
+				str(item.get("format", "?")).to_upper(), _fmt_time(float(item.get("duration", 0.0))), channel_label,
+				int(item.get("frequency", 0)), int(item.get("bits", 0)), float(item.get("bytes", 0)) / 1024.0,
+				str(item.get("source", "?")), str(item.get("file", ""))
+			]
+	if play and _audio_stream != null and _audio_player != null and is_instance_valid(_audio_player):
+		_audio_player.play()
+	_update_audio_controls()
+
+
+func _clear_audio_selection(message: String) -> void:
+	_selected_audio_file = ""
+	_stop_audio()
+	_audio_stream = null
+	if _audio_player != null and is_instance_valid(_audio_player):
+		_audio_player.stream = null
+	if _audio_title != null and is_instance_valid(_audio_title):
+		_audio_title.text = "Aucun clip audio"
+	if _audio_info != null and is_instance_valid(_audio_info):
+		_audio_info.text = message
+	_update_audio_controls()
+
+
+func _stop_audio() -> void:
+	if _audio_player != null and is_instance_valid(_audio_player):
+		_audio_player.stop()
+		_audio_player.stream_paused = false
+
+
+func _on_audio_play_pressed() -> void:
+	if _audio_stream == null or _audio_player == null or not is_instance_valid(_audio_player):
+		return
+	if _audio_player.playing:
+		_audio_player.stream_paused = true
+	elif _audio_player.stream_paused:
+		_audio_player.stream_paused = false
+	else:
+		_audio_player.play()
+	_update_audio_controls()
+
+
+func _on_audio_stop_pressed() -> void:
+	_stop_audio()
+	_update_audio_controls()
+
+
+func _on_audio_finished() -> void:
+	_update_audio_controls()
+
+
+func _update_audio_controls() -> void:
+	if _audio_play_button == null or not is_instance_valid(_audio_play_button):
+		return
+	var has_stream := _audio_stream != null and _audio_player != null
+	_audio_play_button.disabled = not has_stream
+	_audio_stop_button.disabled = not has_stream
+	if has_stream and _audio_player.playing:
+		_audio_play_button.text = "Pause"
+	elif has_stream and _audio_player.stream_paused:
+		_audio_play_button.text = "▶ Reprendre"
+	else:
+		_audio_play_button.text = "▶ Écouter"
+	_update_audio_progress()
+
+
+func _update_audio_progress() -> void:
+	if _audio_progress == null or not is_instance_valid(_audio_progress):
+		return
+	var length := _audio_stream.get_length() if _audio_stream != null else 0.0
+	var pos := 0.0
+	if _audio_stream != null and _audio_player != null and (_audio_player.playing or _audio_player.stream_paused):
+		pos = clampf(_audio_player.get_playback_position(), 0.0, length)
+	_audio_progress.max_value = maxf(length, 0.001)
+	_audio_progress.value = pos
+	_audio_time_label.text = "%s / %s" % [_fmt_time(pos), _fmt_time(length)]
 
 
 func _combined_aabb(node: Node) -> AABB:

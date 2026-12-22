@@ -26,6 +26,12 @@ func _walk_to(world: ShopWorld, walker: CharacterVisual, target: Vector3, delta:
 			return walker.global_position.distance_to(target) < 0.08
 	return false
 
+func _find_menu_row(rows: Array, key: String) -> Dictionary:
+	for raw in rows:
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("key", "")) == key:
+			return raw
+	return {}
+
 func _find_first_button(node: Node) -> Button:
 	if node == null:
 		return null
@@ -61,9 +67,16 @@ func _run() -> void:
 	_test_player_level_bonus()
 	_test_save_load()
 	_test_progression_and_actions()
+	_test_zone_staffing()
+	_test_renovation_plan()
+	_test_reception_needs()
 	_test_express_orders()
 	_test_audit_regressions()
 	_test_tycoon_meta()
+	_test_repair_pass()
+	_test_parts_policy()
+	_test_local_missions()
+	_test_quality_controls()
 	await _test_world_and_hud()
 	await _test_sculpta_fallback()
 	_clean_saves()
@@ -284,7 +297,6 @@ func _test_reputation_quality_segments() -> void:
 	var g := TycoonGame.new()
 	g.setup(505)
 	g.start_fresh(false)
-	g.ops.objective_target = 999
 	var dev: Dictionary = g.c.devices[0]
 	g._report_repair_operations(dev, 2.0, 0.0, str(dev.id))
 	var rating_q2 := float(g.ops.review_history[0].rating)
@@ -303,7 +315,6 @@ func _test_reputation_quality_segments() -> void:
 	var p := TycoonGame.new()
 	p.setup(506)
 	p.start_fresh(false)
-	p.ops.objective_target = 999
 	var dev_p: Dictionary = p.c.devices[0]
 	p._report_repair_operations(dev_p, 2.0, 0.0, str(dev_p.id))
 	var rating_sat0 := float(p.ops.review_history[0].rating)
@@ -902,6 +913,14 @@ func _test_save_load() -> void:
 	g8.setup(10)
 	check(g8.load_game() and absf(g8.money - 4321.5) < 0.01, "sauvegarde imbriquée mal typée : repli sur .bak")
 	g8.free()
+	# Niveaux de modules mal typés (room_item_levels non dictionnaire par pièce) : repli sur .bak.
+	var f_lvls := FileAccess.open(save_path, FileAccess.WRITE)
+	f_lvls.store_string("{\"godot_port\": true, \"save_version\": 1, \"money\": 10, \"reputation\": 10, \"shop_level_index\": 0, \"cash_desk_level\": 0, \"purchased_ids\": [], \"completed_trainings\": [], \"unlocked_rooms\": [], \"employees\": [], \"customers\": [], \"contracts_completed\": [], \"room_items\": {}, \"room_item_levels\": {\"main_workshop\": \"oups\"}, \"bench_levels\": {}, \"bench_staff\": {}, \"bench_jobs\": {}, \"bench_completed\": {}, \"contracts_active\": {}, \"ops\": {}}")
+	f_lvls.close()
+	var g9 := TycoonGame.new()
+	g9.setup(11)
+	check(g9._read_save_file(save_path).is_empty() and g9.load_game() and absf(g9.money - 4321.5) < 0.01, "sauvegarde : room_item_levels mal typé rejeté, repli sur .bak")
+	g9.free()
 	# Repli sur .tmp quand le principal et le .bak manquent, et ménage des fichiers temporaires.
 	var g6 := TycoonGame.new()
 	g6.setup(8)
@@ -978,12 +997,10 @@ func _test_progression_and_actions() -> void:
 	g.reputation = 100.0
 	var before_obj_money := g.money
 	var before_obj_rep := g.reputation
-	g.ops.objective_target = 5
-	g.ops.objective_progress = 5
 	g._complete_objective()
-	check(absf(g.money - before_obj_money - 150.0) < 0.01, "objectif : +150 €")
-	check(absf(g.reputation - before_obj_rep - 20.0) < 0.01, "objectif : +20 réputation")
-	check(int(g.ops.objective_target) == 5 and int(g.ops.objective_progress) == 0, "objectif : cible 5 conservée et progression remise à zéro")
+	check(absf(g.money - before_obj_money - 150.0) < 0.01, "missions : carte de départ → +150 €")
+	check(absf(g.reputation - before_obj_rep - 20.0) < 0.01, "missions : carte de départ → +20 réputation")
+	check(int(g.ops.mission_total) == 1 and int(g.local_mission_current().get("progress", -1)) == 0 and int(g.ops.objective_progress) == 0 and int(g.ops.objective_target) == int(g.local_mission_current().get("target", 0)) and not str(g.local_mission_current().get("id", "")).is_empty(), "missions : réussite de la carte de départ → carte suivante piochée, progression remise à zéro et miroir objectif aligné")
 	# Nettoyage d'un checkout orphelin (appareil inconnu)
 	var orphan := {"id": "cust_orphan", "name": "Test", "arrived": true, "checkout_pending": true, "checkout_ready": true, "checkout_timer": 0.0, "intake_complete": true, "device_ids": [], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0}
 	g.customers.append(orphan)
@@ -1017,14 +1034,12 @@ func _test_progression_and_actions() -> void:
 	var w := TycoonGame.new()
 	w.setup(404)
 	w.start_fresh(false)
-	w.ops.objective_target = 999
 	var dev0: Dictionary = w.c.devices[0]
 	w._report_repair_operations(dev0, 0.80, 0.0, str(dev0.id))
 	check(int(w.ops.pending_warranty) == 1, "avis très bas : retour sous garantie déclenché")
 	var w2 := TycoonGame.new()
 	w2.setup(405)
 	w2.start_fresh(false)
-	w2.ops.objective_target = 999
 	w2._report_repair_operations(dev0, 1.15, 1.0, str(dev0.id))
 	check(int(w2.ops.pending_warranty) == 0, "bonne réparation : aucun retour sous garantie")
 	w.free()
@@ -1048,6 +1063,387 @@ func _test_progression_and_actions() -> void:
 			cash_id = str(emp.id)
 			break
 	check(g.promote_cashier("cashier_regular", cash_id) and g.phone_bonus() >= 0.1, "bonus téléphone du rôle caissier appliqué")
+	g.delete_save_files()
+	g.free()
+
+func _test_zone_staffing() -> void:
+	print("[7b] Staffing par zone (mode Refondation)")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(606)
+	g.start_fresh(false)
+	var def_workshop := g.room_staff_def("main_workshop")
+	check(not def_workshop.is_empty() and int(def_workshop.get("workers_required", 0)) == 1 and str(def_workshop.get("workers_type_required", "")) == "technician" and str(def_workshop.get("need_name", "")) == "Réparation", "staffing : l'Atelier principal demande 1 technicien (besoin Réparation)")
+	var total_tech := 0
+	var total_cash := 0
+	for room in g.c.rooms:
+		var def := g.room_staff_def(str(room.id))
+		if def.is_empty():
+			continue
+		if str(def.get("workers_type_required", "")) == "technician":
+			total_tech += int(def.get("workers_required", 0))
+		else:
+			total_cash += int(def.get("workers_required", 0))
+	check(total_tech == 7 and total_cash == 3, "staffing : demande totale du jeu = 7 techniciens et 3 caissiers (%d / %d)" % [total_tech, total_cash])
+	check(g.room_staff_def("break_room").is_empty() and g.room_staff_def("parking_part_1").is_empty() and g.room_staff_def("parking_part_2").is_empty(), "staffing : pause et parkings sans demande d'employés")
+	check(g.staff_supplied("technician") == 1 and g.staff_required("technician") == 1 and is_equal_approx(g.staff_coverage_factor("technician"), 1.0) and str(g.staffing_room_entry("main_workshop").get("state", "")) == "complete", "staffing : au départ, le gérant couvre 1/1 technicien (Atelier principal complet)")
+	var start_need := g.staffing_need_rewards()
+	check(is_equal_approx(float(start_need.money), 2.0) and is_equal_approx(float(start_need.rep), 0.10) and int(start_need.needs_total) == 1 and int(start_need.complete) == 1, "staffing : récompense initiale du besoin = +2,00 € et +0,10 rép. par réparation")
+	check(g.staffing_state(0, 1) == "critical" and g.staffing_state(1, 2) == "short" and g.staffing_state(0, 2) == "critical" and g.staffing_state(2, 2) == "complete" and g.staffing_state(0, 0) == "none", "staffing : seuils Complet / Partiel (≥ 50 %) / Critique (< 50 %) / Aucun besoin")
+	# Accueil : besoin caissier non couvert au déblocage.
+	g.unlocked_rooms["reception"] = true
+	var acc := g.staffing_room_entry("reception")
+	check(g.staff_required("cashier") == 1 and g.staff_supplied("cashier") == 0 and is_equal_approx(float(acc.get("factor", -1.0)), 0.0) and str(acc.get("state", "")) == "critical", "staffing : Accueil débloqué sans caissier → couverture 0/1, Critique")
+	g.money = 5000.0
+	check(g.hire_cashier("cashier_starter"), "staffing : caissier embauché")
+	check(g.staff_supplied("cashier") == 1 and is_equal_approx(g.staff_coverage_factor("cashier"), 1.0) and str(g.staffing_room_entry("reception").get("state", "")) == "complete", "staffing : 1 caissier couvre l'Accueil (1/1, Complet)")
+	var acc_need := g.staffing_need_rewards()
+	check(is_equal_approx(float(acc_need.money), 3.5) and is_equal_approx(float(acc_need.rep), 0.20) and int(acc_need.needs_total) == 2, "staffing : besoins Atelier + Accueil = +3,50 € et +0,20 rép.")
+	# Réserve : 2e technicien demandé → couverture mutualisée 1/2 = 50 % (Partiel).
+	g.unlocked_rooms["storage"] = true
+	var sig_short := g.staffing_room_signature("storage")
+	var stor := g.staffing_room_entry("storage")
+	check(g.staff_required("technician") == 2 and g.staff_supplied("technician") == 1 and is_equal_approx(float(stor.get("factor", -1.0)), 0.5) and int(stor.get("percent", 0)) == 50 and str(stor.get("state", "")) == "short", "staffing : Réserve débloquée → techniciens 1/2 (50 %), Partiel")
+	check(is_equal_approx(float(stor.get("current_money", 0.0)), 1.25) and is_equal_approx(float(stor.get("reward_money", 0.0)), 2.5), "staffing : besoin Pièces détachées réduit de 2,50 € à 1,25 € à 50 %")
+	check(g.hire_technician("tech_intern"), "staffing : technicien embauché")
+	var stor_done := g.staffing_room_entry("storage")
+	var sig_done := g.staffing_room_signature("storage")
+	check(g.staff_supplied("technician") == 2 and g.staff_required("technician") == 2 and str(stor_done.get("state", "")) == "complete" and int(stor_done.get("percent", 0)) == 100 and sig_done != sig_short, "staffing : 1 technicien embauché → 2/2 techniciens (100 %), Complet, signature du panneau modifiée")
+	var done_need := g.staffing_need_rewards()
+	check(is_equal_approx(float(done_need.money), 6.0) and is_equal_approx(float(done_need.rep), 0.20) and int(done_need.complete) == 3, "staffing : besoins couverts = +6,00 € et +0,20 rép. (Atelier 2 + Accueil 1,5 + Réserve 2,5)")
+	var tech_sum := g.staff_type_summary("technician")
+	check(int(tech_sum.hired) == 2 and int(tech_sum.required) == 2 and int(tech_sum.owner_included) == 1 and int(tech_sum.needs_covered) == 2 and int(tech_sum.needs_total) == 2, "staffing : résumé techniciens 2/2 (gérant inclus), 2 zones sur 2 couvertes")
+	# Effet sur la recette d'une réparation : l'argent du besoin s'ajoute au paiement, la réputation à part.
+	var dev: Dictionary = g.c.devices[0]
+	var paid := [0.0, 0.0]
+	g.repair_paid.connect(func(_b, p, r, _x, _cn, _dn):
+		paid[0] = p
+		paid[1] = r)
+	var cust := _make_test_customer("cust_staff_test", str(dev.id))
+	cust.intake_complete = true
+	g.customers.append(cust)
+	var money_before := g.money
+	var rep_before := g.reputation
+	var need_before := g.staffing_need_rewards()
+	g.bench_completed["bench_1"] = {"job_id": "job_staff_test", "customer_id": "cust_staff_test", "device_id": str(dev.id), "base_time": 1.0, "remaining": 0.0, "price": 100.0, "quoted": 100.0, "material_cost": 0.01, "state": "in_progress"}
+	g._complete_checkout("bench_1", "cust_staff_test")
+	var expected_payout := 99.99 + float(need_before.money)
+	check(absf((g.money - money_before) - expected_payout) < 0.01 and absf(paid[0] - expected_payout) < 0.01, "staffing : checkout → recette %.2f € + %.2f € de besoins = %.2f €" % [99.99, float(need_before.money), expected_payout])
+	check(float(paid[1]) > 0.0 and absf((g.reputation - rep_before) - (paid[1] + float(need_before.rep))) < 0.001 and not is_equal_approx(float(paid[1]), (g.reputation - rep_before)), "staffing : checkout → réputation de base inchangée dans repair_paid, bonus de besoin (+%.2f) ajouté à part" % float(need_before.rep))
+	# Aller-retour sauvegarde : la couverture est recalculée depuis les pièces et les employés.
+	check(g.save_game(), "staffing : sauvegarde écrite")
+	var g_sl := TycoonGame.new()
+	g_sl.setup(607)
+	check(g_sl.load_game(), "staffing : sauvegarde relue")
+	check(g_sl.staff_supplied("technician") == 2 and g_sl.staff_required("technician") == 2 and g_sl.staff_required("cashier") == 1 and is_equal_approx(float(g_sl.staffing_need_rewards().money), float(done_need.money)), "staffing : couverture recalculée après chargement (aucun champ de sauvegarde supplémentaire)")
+	g_sl.free()
+	# Pièce sans besoin puis licenciement : la couverture et les récompenses redescendent.
+	g.unlocked_rooms["break_room"] = true
+	check(g.staffing_room_entry("break_room").is_empty() and int(g.staffing_need_rewards().needs_total) == 3, "staffing : pièce sans besoin (Salle de pause) → aucune demande ni récompense")
+	g.unlocked_rooms.erase("break_room")
+	check(g.fire_employee(str(g.cashier_employees()[0].id)), "staffing : caissier licencié")
+	var after_fire := g.staffing_need_rewards()
+	check(g.staff_supplied("cashier") == 0 and str(g.staffing_room_entry("reception").get("state", "")) == "critical" and is_equal_approx(float(after_fire.money), 4.5) and is_equal_approx(float(after_fire.rep), 0.10), "staffing : licenciement → Accueil Critique (0/1), besoins réduits à 4,50 € et 0,10 rép.")
+	g.delete_save_files()
+	g.free()
+	# Hors ligne : le bonus des besoins suit la même couverture.
+	var go := TycoonGame.new()
+	go.setup(608)
+	go.start_fresh(false)
+	go.contracts_active.clear()
+	for i in go.express_slots.size():
+		go.express_slots[i] = {"active": false, "cooldown": 9999.0}
+	var go_money := go.money
+	var go_rep := go.reputation
+	var go_need := go.staffing_need_rewards()
+	var off_ok := go.apply_offline_progress(Time.get_unix_time_from_system() - 3600.0)
+	var off_repairs := int(go.last_offline_summary.get("repairs", 0))
+	var off_expected_money := float(off_repairs) * (35.0 + float(go_need.money))
+	var off_expected_rep := float(off_repairs) * (0.8 + float(go_need.rep))
+	check(off_ok and off_repairs > 0 and absf((go.money - go_money) - off_expected_money) < 0.01 and absf((go.reputation - go_rep) - off_expected_rep) < 0.001, "staffing : hors ligne → %d réparations, bonus de besoin +%.2f €/rép. inclus (argent +%.2f € / attendu %.2f €, rép. +%.2f / attendu %.2f, besoin %.3f)" % [off_repairs, float(go_need.money), go.money - go_money, off_expected_money, go.reputation - go_rep, off_expected_rep, float(go_need.rep)])
+	go.free()
+
+func _test_renovation_plan() -> void:
+	print("[7c] Plan de rénovation (données, complétion, bonus)")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(707)
+	g.start_fresh(false)
+	var plan := g.renovation_plan()
+	var milestones: Array = plan.get("milestones", [])
+	var phases: Array = plan.get("shop_tasks", [])
+	check(milestones.size() == 4 and int(milestones[0].percent) == 25 and int(milestones[1].percent) == 50 and int(milestones[2].percent) == 75 and int(milestones[3].percent) == 100, "rénovation : 4 paliers globaux (25 / 50 / 75 / 100 %)")
+	check(str(milestones[0].bonus_text).contains("vitesse") and str(milestones[1].bonus_text).contains("satisfaction") and str(milestones[2].bonus_text).contains("patience") and str(milestones[3].bonus_text).contains("recette nette"), "rénovation : bonus des paliers = vitesse, satisfaction, patience, recette nette des réparations")
+	check(phases.size() == 7 and phases[0].tasks.size() == 3 and str(phases[0].title).contains("Garage") and str(phases[6].title).contains("Siège Social"), "rénovation : 7 niveaux de boutique avec 3 objectifs chacun")
+	var main_room := g.renovation_room_summary("main_workshop")
+	check(int(main_room.total) == 9 and int(main_room.done) == 3 and int(main_room.percent) == 33, "rénovation : Atelier principal = 9 tâches (ouvrir, 7 équipements, personnel), 3 faites (33 %) au départ")
+	var delivery_tasks := g.renovation_room_tasks("delivery_zone")
+	var parking_tasks := g.renovation_room_tasks("parking_part_1")
+	check(delivery_tasks.size() == 2 and str(delivery_tasks[1].id) == "staff" and str(delivery_tasks[1].get("hint", "")) == "Ouvrir la pièce d'abord" and parking_tasks.size() == 1, "rénovation : Zone de livraison = ouvrir + logistique (indice pièce à ouvrir) ; parking = ouvrir seulement")
+	var progress := g.renovation_progress()
+	var summary := g.renovation_plan_summary()
+	check(int(progress.done) == 4 and int(progress.total) == 71 and int(progress.percent) == 5, "rénovation : complétion initiale 4 / 71 tâches (5 %)")
+	check(int(summary.rooms_total) == 50 and int(summary.shop_total) == 21 and int(summary.unlocked_milestones) == 0 and int(summary.next_milestone.percent) == 25, "rénovation : 50 tâches de pièces + 21 objectifs de niveau ; premier palier à 25 %")
+	check(is_equal_approx(g.renovation_bonus("speed"), 0.0) and is_equal_approx(g.renovation_bonus("payout"), 0.0) and is_equal_approx(g.total_satisfaction_bonus(), g._room_bonus("satisfaction")) and is_equal_approx(g.total_patience_bonus(), g._room_bonus("patience")), "rénovation : aucun bonus actif au départ")
+	var phase0 := g.renovation_phase_summary(0)
+	var phase1 := g.renovation_phase_summary(1)
+	check(int(phase0.total) == 12 and phase0.rooms.size() == 1 and str(phase0.rooms[0].room_id) == "main_workshop" and str(phase1.rooms[0].room_id) == "reception" and phase1.rooms.size() == 2, "rénovation : niveau 1 = Atelier principal (12 tâches) ; niveau 2 = Accueil + Parking 1")
+	var level_total := 0
+	for i in g.c.shop_levels.size():
+		level_total += int(g.renovation_phase_summary(i).get("total", 0))
+	check(level_total == 71, "rénovation : somme des niveaux = 71 tâches, sans doublon (%d)" % level_total)
+	# Dépassement du palier 25 % : équiper l'Atelier, ouvrir et équiper l'Accueil, passer au Petit Atelier, embaucher un caissier.
+	for item in g.room_build_items("main_workshop"):
+		g.room_items["main_workshop"][str(item.id)] = true
+	g.unlocked_rooms["reception"] = true
+	if not g.room_items.has("reception"):
+		g.room_items["reception"] = {}
+	for item in g.room_build_items("reception"):
+		g.room_items["reception"][str(item.id)] = true
+	g.money = 100000.0
+	g.reputation = 10.0
+	check(g.upgrade_shop(), "rénovation : passage au Petit Atelier pour le test du palier 25 %")
+	var before_cross := g.renovation_progress()
+	var speed_before_cross := g.total_speed_bonus()
+	var mult_before_cross := g.repair_speed_multiplier("bench_1")
+	check(g.hire_cashier("cashier_starter"), "rénovation : caissier embauché pour couvrir l'Accueil")
+	var after_cross := g.renovation_progress()
+	var mult_after_cross := g.repair_speed_multiplier("bench_1")
+	check(int(before_cross.done) == 16 and int(before_cross.percent) == 22 and int(after_cross.done) == 18 and int(after_cross.percent) == 25, "rénovation : 16/71 (22 %) avant le caissier, 18/71 (25 %) après")
+	check(is_equal_approx(g.renovation_bonus("speed"), 0.05) and is_equal_approx(g.total_speed_bonus() - speed_before_cross, 0.05), "rénovation : palier 25 % débloque +5 % de vitesse de réparation")
+	var ratio_expected := (1.0 + speed_before_cross + 0.05) / (1.0 + speed_before_cross)
+	check(absf(mult_after_cross - mult_before_cross * ratio_expected) < 0.001, "rénovation : vitesse réelle de l'établi 1 ×%.3f après le palier 25 %% (avant ×%.3f)" % [mult_after_cross, mult_before_cross])
+	var next_m := g.renovation_next_milestone()
+	check(not next_m.is_empty() and int(next_m.percent) == 50 and str(next_m.name) == "Accueil soigné", "rénovation : après 25 %, prochain palier = 50 % (Accueil soigné)")
+	# État complet : toutes les pièces, équipements, personnel et objectifs de niveau.
+	g.unlocked_rooms.clear()
+	g.room_items.clear()
+	for room in g.c.rooms:
+		var rid := str(room.id)
+		g.unlocked_rooms[rid] = true
+		g.room_items[rid] = {}
+		for item in g.room_build_items(rid):
+			g.room_items[rid][str(item.id)] = true
+	g.employees.clear()
+	for i in 6:
+		g.employees.append(g._create_employee(g.c.tech_roles[0], "technician"))
+	for i in 3:
+		g.employees.append(g._create_employee(g.c.cashier_roles[0], "cashier"))
+	g.shop_level_index = 6
+	g.repairs_completed = 15
+	g.reputation = 2000.0
+	g.completed_trainings["training_diagnostic"] = true
+	g.contracts_completed = {"contract_start": true, "contract_tablets": true, "contract_gamers": true, "contract_business_pcs": true}
+	g.cash_desk_level = 1
+	g.bench_levels.clear()
+	for slot in g.c.bench_slots:
+		g.bench_levels[str(slot.id)] = 0
+	g.ensure_all_techs_assigned()
+	var full_summary := g.renovation_plan_summary()
+	check(int(full_summary.done) == 71 and int(full_summary.total) == 71 and int(full_summary.percent) == 100 and int(full_summary.unlocked_milestones) == 4, "rénovation : état complet = 71/71 tâches (100 %), 4 paliers débloqués")
+	check(is_equal_approx(g.renovation_bonus("speed"), 0.05) and is_equal_approx(g.renovation_bonus("satisfaction"), 0.05) and is_equal_approx(g.renovation_bonus("patience"), 5.0) and is_equal_approx(g.renovation_bonus("payout"), 0.10), "rénovation : bonus cumulés à 100 % = vitesse +5 %, satisfaction +5 %, patience +5 s, revenus +10 %")
+	check(is_equal_approx(g.total_satisfaction_bonus(), g._room_bonus("satisfaction") + 0.05) and is_equal_approx(g.total_patience_bonus(), g._room_bonus("patience") + 5.0), "rénovation : bonus satisfaction et patience ajoutés aux bonus d'équipement")
+	var dev: Dictionary = g.c.devices[0]
+	# Effet réel du palier 50 % : la satisfaction +5 % entre dans la note de l'avis.
+	g._report_repair_operations(dev, 1.0, 0.5, str(dev.id))
+	var qf_test := g.quality_factor(1.0)
+	var expected_rating := clampf(TycoonGame.RATING_BASE + TycoonGame.RATING_QUALITY_WEIGHT * qf_test + TycoonGame.RATING_PATIENCE_WEIGHT * clampf(0.5 + g.total_satisfaction_bonus(), 0.0, 1.0), 1.0, 5.0)
+	var rating_without := clampf(TycoonGame.RATING_BASE + TycoonGame.RATING_QUALITY_WEIGHT * qf_test + TycoonGame.RATING_PATIENCE_WEIGHT * clampf(0.5 + g._room_bonus("satisfaction"), 0.0, 1.0), 1.0, 5.0)
+	var got_rating := float(g.ops.review_history[0].get("rating", 0.0))
+	check(absf(got_rating - expected_rating) < 0.001 and expected_rating > rating_without + 0.01, "rénovation : avis client à 100 %% → note %.2f (satisfaction +5 %% appliquée, %.2f sans bonus)" % [got_rating, rating_without])
+	# Effet réel du palier 75 % : la patience +5 s entre dans la patience du client créé.
+	g.rng.seed = 707
+	var spawn_ok := g.try_spawn_customer(true, true)
+	var spawn_cust: Dictionary = g.customers[g.customers.size() - 1] if spawn_ok else {}
+	var seg_pat := maxf(0.5, float(spawn_cust.get("patience_mult", 1.0)))
+	var patience_base := float(spawn_cust.get("max_patience", 0.0)) / seg_pat
+	check(spawn_ok and patience_base >= 45.0 + g.total_patience_bonus() - 0.001 and patience_base <= 90.0 + g.total_patience_bonus() + 0.001, "rénovation : patience du client créé dans [%.1f ; %.1f] s (bonus total +%.1f s dont rénovation +%.1f s)" % [45.0 + g.total_patience_bonus(), 90.0 + g.total_patience_bonus(), g.total_patience_bonus(), g.renovation_bonus("patience")])
+	if spawn_ok:
+		g._remove_customer_internal(str(spawn_cust.id), "served")
+	# Paiement d'une réparation à 100 % : revenus +10 % puis besoins des zones.
+	var paid := [0.0, 0.0]
+	g.repair_paid.connect(func(_b, p, r, _x, _cn, _dn):
+		paid[0] = p
+		paid[1] = r)
+	var cust := _make_test_customer("cust_reno_full", str(dev.id))
+	cust.intake_complete = true
+	g.customers.append(cust)
+	var money_before := g.money
+	var need_before := g.staffing_need_rewards()
+	g.bench_completed["bench_1"] = {"job_id": "job_reno_full", "customer_id": "cust_reno_full", "device_id": str(dev.id), "base_time": 1.0, "remaining": 0.0, "price": 100.0, "quoted": 100.0, "material_cost": 0.01, "state": "in_progress"}
+	g._complete_checkout("bench_1", "cust_reno_full")
+	var expected_payout := 99.99 * 1.10 + float(need_before.money)
+	check(absf((g.money - money_before) - expected_payout) < 0.01 and absf(paid[0] - expected_payout) < 0.01, "rénovation : checkout à 100 %% → 99,99 € ×1,10 + besoins (%.2f €) = %.2f €" % [float(need_before.money), expected_payout])
+	# Rapport hors ligne à 100 % : base ×1,10, besoins des zones comptés en extra_money.
+	g.contracts_active.clear()
+	for i in g.express_slots.size():
+		g.express_slots[i] = {"active": false, "cooldown": 9999.0}
+	var off_ok := g.apply_offline_progress(Time.get_unix_time_from_system() - 35.0)
+	var off_repairs := int(g.last_offline_summary.get("repairs", 0))
+	var need_off := g.staffing_need_rewards()
+	var expected_base_off := float(off_repairs) * 35.0 * 1.10
+	var expected_extra_off := float(need_off.money) * float(off_repairs)
+	check(off_ok and off_repairs > 0 and absf(float(g.last_offline_summary.money) - (expected_base_off + expected_extra_off)) < 0.01 and absf(float(g.last_offline_summary.extra_money) - expected_extra_off) < 0.01, "rénovation : hors ligne à 100 %% → base ×1,10 (%.2f €) + besoins (%.2f €) = %.2f €" % [expected_base_off, expected_extra_off, expected_base_off + expected_extra_off])
+	# Sauvegarde : aucun champ rénovation écrit, complétion et bonus recalculés au chargement.
+	check(g.save_game(), "rénovation : sauvegarde écrite")
+	var raw_save := FileAccess.get_file_as_string(TycoonGame.save_path)
+	check(not raw_save.contains("\"renovation\""), "rénovation : aucun champ de sauvegarde supplémentaire")
+	var g_sl := TycoonGame.new()
+	g_sl.setup(708)
+	check(g_sl.load_game(), "rénovation : sauvegarde relue")
+	check(int(g_sl.renovation_progress().percent) == 100 and is_equal_approx(g_sl.renovation_bonus("payout"), 0.10), "rénovation : complétion 100 % et bonus recalculés après chargement")
+	var has_reno_section := false
+	var has_reno_phase := false
+	for row in g_sl.get_menu_rows("shop"):
+		if str(row.get("type", "")) == "section" and str(row.get("title", "")) == "PLAN DE RÉNOVATION":
+			has_reno_section = true
+		if str(row.get("title", "")).contains("Siège Social") and str(row.get("subtitle", "")).contains("terminé"):
+			has_reno_phase = true
+	check(has_reno_section and has_reno_phase, "rénovation : l'onglet BOUTIQUE expose le plan global, les paliers, les niveaux et les pièces")
+	g_sl.free()
+	g.delete_save_files()
+	g.free()
+
+func _test_reception_needs() -> void:
+	print("[7d] Besoins des clients en attente (Accueil, patience, satisfaction)")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(709)
+	g.start_fresh(false)
+	var needs: Array = g.reception_needs()
+	var expected_map := {"welcome": "reception_counter", "seat": "reception_seats", "fast": "reception_register", "ambiance": "reception_decor"}
+	var map_ok := needs.size() == 4
+	for n in needs:
+		if str(expected_map.get(str(n.get("id", "")), "")) != str(n.get("equipment", "")) or str(n.get("equipment_name", "")) == "" or str(n.get("desc", "")) == "":
+			map_ok = false
+	check(map_ok, "besoins d'accueil : 4 besoins (Accueil, Confort, Rapidité, Ambiance) reliés aux 4 équipements de l'Accueil")
+	var rules := g.reception_need_rules()
+	check(is_equal_approx(float(rules.patience_mult_satisfied), 0.75) and is_equal_approx(float(rules.patience_mult_unmet), 1.15) and is_equal_approx(float(rules.satisfaction_bonus), 0.08) and is_equal_approx(float(rules.satisfaction_penalty), 0.05), "besoins d'accueil : règles = patience ×0,75 et satisfaction +8 % si satisfait, ×1,15 et −5 % sinon")
+	var dev: Dictionary = g.c.devices[0]
+	# Sans Accueil ouvert : formules existantes inchangées.
+	var base_cust := _make_test_customer("cust_need_base", str(dev.id))
+	base_cust.need_id = "seat"
+	base_cust.patience = 30.0
+	base_cust.max_patience = 60.0
+	g.customers.append(base_cust)
+	check(not bool(g.reception_need_summary().active) and is_equal_approx(g.customer_need_patience_mult(base_cust), 1.0), "besoins d'accueil : inactifs tant que l'Accueil n'est pas ouvert")
+	g._tick_customers(1.0)
+	check(is_equal_approx(float(base_cust.patience), 29.0) and is_equal_approx(float(base_cust.satisfaction), 29.0 / 60.0), "besoins d'accueil : sans Accueil, patience −1 s/s et satisfaction = patience / patience max")
+	g.customers.clear()
+	# Accueil ouvert, aucun équipement : besoin non satisfait.
+	g.unlocked_rooms["reception"] = true
+	g.room_items["reception"] = {}
+	var unmet := _make_test_customer("cust_need_seat", str(dev.id))
+	unmet.need_id = "seat"
+	unmet.patience = 30.0
+	unmet.max_patience = 60.0
+	g.customers.append(unmet)
+	var sum_unmet := g.reception_need_summary()
+	check(bool(sum_unmet.active) and int(sum_unmet.waiting) == 1 and int(sum_unmet.satisfied) == 0 and int(sum_unmet.owned_count) == 0, "besoins d'accueil : Accueil ouvert sans équipement → 0 / 1 besoin satisfait")
+	check(not g.customer_need_satisfied(unmet) and is_equal_approx(g.customer_need_patience_mult(unmet), 1.15), "besoins d'accueil : besoin Confort non satisfait → patience ×1,15")
+	g._tick_customers(1.0)
+	var expected_unmet_patience := 30.0 - 1.15
+	var expected_unmet_sat := expected_unmet_patience / 60.0 - 0.05
+	check(is_equal_approx(float(unmet.patience), expected_unmet_patience) and is_equal_approx(float(unmet.satisfaction), expected_unmet_sat), "besoins d'accueil : client non satisfait → patience %.2f s, satisfaction %.3f" % [float(unmet.patience), float(unmet.satisfaction)])
+	# Achat réel de la Zone d'attente via l'API, puis tick réel : besoin Confort satisfait.
+	g.room_items["reception"] = {"reception_counter": true}
+	g.money = 10000.0
+	var money_before_seats := g.money
+	check(g.purchase_room_item("reception") and g.room_items["reception"].has("reception_seats") and absf((money_before_seats - g.money) - 650.0) < 0.01, "besoins d'accueil : achat réel de la Zone d'attente via purchase_room_item (650 €)")
+	var sum_ok := g.reception_need_summary()
+	check(bool(sum_ok.active) and int(sum_ok.satisfied) == 1 and int(sum_ok.waiting) == 1 and int(sum_ok.owned_count) == 2 and g.customer_need_satisfied(unmet), "besoins d'accueil : Zone d'attente installée → besoin Confort satisfait, 1 / 1 client satisfait")
+	g.spawn_timer = 1000000000.0
+	g.phone_timer = 1000000000.0
+	g.arrival_cooldown = 0.0
+	g.tick(1.0)
+	var expected_ok_patience := expected_unmet_patience - 0.75
+	var expected_ok_sat := expected_ok_patience / 60.0 + 0.08
+	check(is_equal_approx(float(unmet.patience), expected_ok_patience) and is_equal_approx(float(unmet.satisfaction), expected_ok_sat), "besoins d'accueil : tick réel après achat → patience %.2f s, satisfaction %.3f" % [float(unmet.patience), float(unmet.satisfaction)])
+	# La satisfaction d'attente entre dans l'avis existant au checkout.
+	var waiting_sat := float(unmet.satisfaction)
+	unmet.intake_complete = true
+	var expected_review_rating := clampf(TycoonGame.RATING_BASE + TycoonGame.RATING_QUALITY_WEIGHT * g.quality_factor(g.repair_quality_modifier("bench_1")) + TycoonGame.RATING_PATIENCE_WEIGHT * clampf(waiting_sat + g.total_satisfaction_bonus(), 0.0, 1.0), 1.0, 5.0)
+	g.bench_completed["bench_1"] = {"job_id": "job_need_review", "customer_id": "cust_need_seat", "device_id": str(dev.id), "base_time": 1.0, "remaining": 0.0, "price": 100.0, "quoted": 100.0, "material_cost": 0.0, "state": "in_progress"}
+	g._complete_checkout("bench_1", "cust_need_seat")
+	var got_review_rating := float(g.ops.review_history[0].get("rating", 0.0))
+	check(absf(got_review_rating - expected_review_rating) < 0.001, "besoins d'accueil : la satisfaction d'attente entre dans la note de l'avis (%.2f / attendu %.2f)" % [got_review_rating, expected_review_rating])
+	# Chaque équipement ne satisfait que son besoin.
+	var all_ok := true
+	for n in needs:
+		var nid := str(n.id)
+		g.room_items["reception"] = {}
+		var probe := _make_test_customer("cust_need_probe_" + nid, str(dev.id))
+		probe.need_id = nid
+		for other in needs:
+			var equipped := str(other.equipment)
+			g.room_items["reception"][equipped] = true
+			var should := str(other.id) == nid
+			if g.customer_need_satisfied(probe) != should:
+				all_ok = false
+			g.room_items["reception"].erase(equipped)
+	check(all_ok, "besoins d'accueil : chaque équipement ne satisfait que le besoin correspondant")
+	# Spawn : un besoin valide par client, affecté en boucle ; sauvegarde et ancienne sauvegarde.
+	g.customers.clear()
+	g.room_items["reception"] = {"reception_seats": true}
+	var spawn_ok := true
+	var seen_needs: Dictionary = {}
+	for i in 4:
+		var before_n := g.customers.size()
+		if not g.try_spawn_customer(true, true) or g.customers.size() != before_n + 1:
+			spawn_ok = false
+			continue
+		var cnew: Dictionary = g.customers[g.customers.size() - 1]
+		cnew["arrived"] = true
+		cnew["arrival_timer"] = 0.0
+		var nid := str(cnew.get("need_id", ""))
+		if g.reception_need_def(nid).is_empty():
+			spawn_ok = false
+		seen_needs[nid] = true
+	check(spawn_ok and seen_needs.size() == needs.size(), "besoins d'accueil : chaque client créé reçoit un besoin valide, les 4 besoins tournent (%d)" % seen_needs.size())
+	var sum_spawn := g.reception_need_summary()
+	check(int(sum_spawn.waiting) == 4 and int(sum_spawn.satisfied) == 1 and int(sum_spawn.unmet) == 3 and int(sum_spawn.waiting_by_need.get("seat", 0)) == 1, "besoins d'accueil : 4 clients en attente, 1 satisfait avec la seule Zone d'attente")
+	var saved_need := str(g.customers[0].get("need_id", ""))
+	check(g.save_game(), "besoins d'accueil : sauvegarde écrite")
+	var raw_save := FileAccess.get_file_as_string(TycoonGame.save_path)
+	var parsed_save = JSON.parse_string(raw_save)
+	check(parsed_save is Dictionary and int((parsed_save as Dictionary).get("save_version", 0)) == TycoonGame.SAVE_VERSION and raw_save.contains("\"need_id\""), "besoins d'accueil : besoin enregistré par client, version de sauvegarde inchangée (%d)" % TycoonGame.SAVE_VERSION)
+	var data_old: Dictionary = g._read_save_file(TycoonGame.save_path)
+	var old_customers: Array = data_old.get("customers", [])
+	for idx in old_customers.size():
+		var item: Dictionary = old_customers[idx]
+		if idx % 2 == 0:
+			item.erase("need_id")
+		else:
+			item["need_id"] = 42
+	var old_fw := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	old_fw.store_string(JSON.stringify(data_old))
+	old_fw.close()
+	var g_old := TycoonGame.new()
+	g_old.setup(710)
+	var old_ok := g_old.load_game()
+	var old_needs_ok := old_ok and g_old.customers.size() == 4
+	if old_needs_ok:
+		for cust_old in g_old.customers:
+			if typeof(cust_old.get("need_id")) != TYPE_STRING or g_old.reception_need_def(str(cust_old.get("need_id", ""))).is_empty():
+				old_needs_ok = false
+	if old_needs_ok:
+		var legacy_cust: Dictionary = g_old.customers[0]
+		var legacy_patience := float(legacy_cust.patience)
+		g_old._tick_customers(1.0)
+		var legacy_waiting := g_old.customer_is_waiting(legacy_cust) and float(legacy_cust.patience) < legacy_patience
+		var legacy_reviews := int(g_old.ops.get("reviews_received", 0))
+		g_old.bench_completed["bench_1"] = {"job_id": "job_legacy_need", "customer_id": str(legacy_cust.id), "device_id": str(dev.id), "base_time": 1.0, "remaining": 0.0, "price": 100.0, "quoted": 100.0, "material_cost": 0.0, "state": "in_progress"}
+		g_old._complete_checkout("bench_1", str(legacy_cust.id))
+		old_needs_ok = legacy_waiting and g_old.customers.size() == 3 and int(g_old.ops.get("reviews_received", 0)) == legacy_reviews + 1
+	check(old_needs_ok, "besoins d'accueil : ancienne sauvegarde sans/mal typée need_id → repli valide, attente et checkout fonctionnels")
+	g_old.free()
+	check(g.save_game(), "besoins d'accueil : sauvegarde avec besoin")
+	var g_sl := TycoonGame.new()
+	g_sl.setup(711)
+	var sl_ok := g_sl.load_game()
+	var sl_sum := g_sl.reception_need_summary() if sl_ok else {}
+	check(sl_ok and g_sl.customers.size() == 4 and str(g_sl.customers[0].get("need_id", "")) == saved_need and int(sl_sum.get("waiting", 0)) == 4 and int(sl_sum.get("satisfied", 0)) == 1, "besoins d'accueil : besoins et satisfaction 1 / 4 restaurés après chargement")
+	g_sl.free()
 	g.delete_save_files()
 	g.free()
 
@@ -1236,6 +1632,792 @@ func _test_tycoon_meta() -> void:
 	check(go.claim_offline_bonus() and go.boost_active() and go.last_offline_summary.is_empty() and not go.claim_offline_bonus(), "bonus de retour : récupéré une fois et boost ×2 offert")
 	go.free()
 
+func _test_repair_pass() -> void:
+	print("[3e] Passe de réparation gratuite (7 jours, 15 paliers, points, récompenses, hors ligne)")
+	TycoonGame.save_path = "user://savegame_test.json"
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(310)
+	g.start_fresh(false)
+	var def: Dictionary = g.repair_pass_def()
+	var tiers: Array = g.repair_pass_tiers()
+	var thresholds_ok := tiers.size() == 15
+	var rewards_ok := true
+	var total_money := 0.0
+	var total_rep := 0.0
+	var total_xp := 0
+	for i in tiers.size():
+		var td: Dictionary = tiers[i]
+		if int(td.get("tier", 0)) != i + 1 or int(td.get("points", 0)) != (i + 1) * 100:
+			thresholds_ok = false
+		var money_v := float(td.get("money", 0.0))
+		var rep_v := float(td.get("rep", 0.0))
+		var xp_v := int(td.get("xp", 0))
+		if money_v <= 0.0 or rep_v <= 0.0 or xp_v <= 0 or td.has("cost") or td.has("price"):
+			rewards_ok = false
+		total_money += money_v
+		total_rep += rep_v
+		total_xp += xp_v
+	check(thresholds_ok and int(def.get("duration_days", 0)) == 7 and int(def.get("points_per_repair", 0)) == 10 and int(def.get("satisfied_bonus", 0)) == 5, "passe : 15 paliers de 100 pts (100 → 1500), durée 7 jours, +10 pts/réparation et +5 si client satisfait")
+	check(rewards_ok and is_equal_approx(total_money, 2640.0) and is_equal_approx(total_rep, 93.0) and total_xp == 320, "passe : 15 récompenses gratuites (total %s, %d rép., %d XP)" % [g.fmt_money(total_money), int(round(total_rep)), total_xp])
+	var initial_claimed: Array = g.repair_pass.get("claimed", [])
+	check(int(g.repair_pass.get("season", 0)) == 1 and int(g.repair_pass.get("points", -1)) == 0 and initial_claimed.is_empty() and g.repair_pass_remaining() > 6.9 * TycoonGame.DAY_SECONDS and g.repair_pass_remaining() <= 7.0 * TycoonGame.DAY_SECONDS, "passe : état initial (saison 1, 0 pt, 7 jours restants)")
+	check(g.add_repair_pass_points(95) == 95 and int(g.repair_pass.points) == 95 and int(g.repair_pass_info().tier) == 0 and not g.claim_repair_pass_tier(1), "passe : 95 pts → palier 1 pas encore atteint et non récupérable")
+	check(g.add_repair_pass_points(5) == 5 and int(g.repair_pass.points) == 100 and int(g.repair_pass_info().tier) == 1, "passe : 100 pts → palier 1 atteint")
+	var m1 := g.money
+	var r1 := g.reputation
+	var xp1 := g.xp
+	check(g.claim_repair_pass_tier(1) and is_equal_approx(g.money, m1 + 40.0) and is_equal_approx(g.reputation, r1 + 2.0) and g.xp == xp1 + 10, "passe : palier 1 récupéré → +40 €, +2 rép., +10 XP")
+	check(not g.claim_repair_pass_tier(1) and not g.claim_repair_pass_tier(2) and g.repair_pass_tier_claimed(1), "passe : récompense unique, palier 2 verrouillé à 100 pts")
+	var dev: Dictionary = g.c.devices[0]
+	var cust_ok := _make_test_customer("cust_pass_ok", str(dev.id))
+	cust_ok.satisfaction = 0.80
+	g.customers.append(cust_ok)
+	g.bench_completed["bench_1"] = {"job_id": "job_pass_ok", "customer_id": "cust_pass_ok", "device_id": str(dev.id), "base_time": 1.0, "remaining": 0.0, "price": 100.0, "quoted": 100.0, "material_cost": 0.0, "state": "in_progress"}
+	g._complete_checkout("bench_1", "cust_pass_ok")
+	check(int(g.repair_pass.points) == 115, "passe : checkout client satisfait (80 %) → +15 pts")
+	var cust_low := _make_test_customer("cust_pass_low", str(dev.id))
+	cust_low.satisfaction = 0.50
+	g.customers.append(cust_low)
+	g.bench_completed["bench_1"] = {"job_id": "job_pass_low", "customer_id": "cust_pass_low", "device_id": str(dev.id), "base_time": 1.0, "remaining": 0.0, "price": 100.0, "quoted": 100.0, "material_cost": 0.0, "state": "in_progress"}
+	g._complete_checkout("bench_1", "cust_pass_low")
+	check(int(g.repair_pass.points) == 125, "passe : checkout client non satisfait → +10 pts")
+	check(g.add_repair_pass_points(99999) == 1375 and int(g.repair_pass.points) == 1500, "passe : points plafonnés à 1500")
+	var all_claimed := true
+	for n in range(2, 16):
+		if not g.claim_repair_pass_tier(n):
+			all_claimed = false
+	var claimed_all: Array = g.repair_pass.get("claimed", [])
+	check(all_claimed and claimed_all.size() == 15 and g.add_repair_pass_points(10) == 0, "passe : 15 paliers récupérables une seule fois et points bloqués au plafond")
+	g.repair_pass["ends_at"] = Time.get_unix_time_from_system() + 3.0 * TycoonGame.DAY_SECONDS
+	g.save_game()
+	var g_load := TycoonGame.new()
+	g_load.setup(1)
+	var loaded_ok := g_load.load_game()
+	var loaded_claimed: Array = g_load.repair_pass.get("claimed", [])
+	check(loaded_ok and int(g_load.repair_pass.points) == 1500 and loaded_claimed.size() == 15 and int(g_load.repair_pass.season) == int(g.repair_pass.season) and is_equal_approx(float(g_load.repair_pass.ends_at), float(g.repair_pass.ends_at)), "passe : points, 15 paliers récupérés, saison et échéance sauvegardés/chargés")
+	g_load.free()
+	# Ancienne sauvegarde sans repair_pass : passe neuf valide.
+	var saved_data: Dictionary = g._read_save_file(TycoonGame.save_path)
+	saved_data.erase("repair_pass")
+	var fw := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(saved_data))
+	fw.close()
+	var g_old := TycoonGame.new()
+	g_old.setup(2)
+	var old_ok := g_old.load_game()
+	var old_claimed: Array = g_old.repair_pass.get("claimed", [])
+	check(old_ok and g_old.repair_pass_tiers().size() == 15 and int(g_old.repair_pass.get("points", -1)) == 0 and old_claimed.is_empty() and g_old.repair_pass_remaining() > 6.9 * TycoonGame.DAY_SECONDS, "passe : ancienne sauvegarde sans repair_pass → passe neuf valide (7 jours, 0 pt)")
+	g_old.free()
+	# Champs mal typés : nettoyés sans erreur, paliers incohérents retirés.
+	saved_data["repair_pass"] = {"season": -3, "points": 250, "claimed": [1, "x", 2, 2, 99, -1], "ends_at": 0}
+	fw = FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(saved_data))
+	fw.close()
+	var g_bad := TycoonGame.new()
+	g_bad.setup(3)
+	var bad_ok := g_bad.load_game()
+	var bad_claimed: Array = g_bad.repair_pass.get("claimed", [])
+	check(bad_ok and int(g_bad.repair_pass.get("season", 0)) == 1 and int(g_bad.repair_pass.get("points", -1)) == 250 and bad_claimed == [1, 2] and g_bad.repair_pass_remaining() > 6.9 * TycoonGame.DAY_SECONDS, "passe : champs mal typés nettoyés (saison 1, 250 pts, paliers 1–2 valides, échéance neuve)")
+	g_bad.free()
+	# Expiration en jeu : nouveau passe, points et récompenses remis à zéro.
+	var g_time := TycoonGame.new()
+	g_time.setup(314)
+	g_time.start_fresh(false)
+	g_time.repair_pass = {"season": 2, "points": 500, "claimed": [1, 2, 3, 4], "ends_at": 10000.0}
+	check(not g_time.refresh_repair_pass(9999.0) and int(g_time.repair_pass.points) == 500, "passe : actif avant l'échéance")
+	var dur := g_time.repair_pass_duration()
+	var exp_claimed: Array = []
+	var expired := g_time.refresh_repair_pass(10000.0)
+	if expired:
+		exp_claimed = g_time.repair_pass.get("claimed", [])
+	check(expired and int(g_time.repair_pass.season) == 3 and int(g_time.repair_pass.points) == 0 and exp_claimed.is_empty() and is_equal_approx(float(g_time.repair_pass.ends_at), 10000.0 + dur) and g_time.repair_pass_time_left_text(10000.0).begins_with("7 j"), "passe : expiration → saison suivante, points et récompenses remis à zéro, nouveau délai de 7 jours")
+	g_time.free()
+	# Expiration réelle via tick() et refus de réclamation de l'ancien passe.
+	var g_tick := TycoonGame.new()
+	g_tick.setup(315)
+	g_tick.start_fresh(false)
+	g_tick.repair_pass = {"season": 3, "points": 350, "claimed": [1, 2, 3], "ends_at": Time.get_unix_time_from_system() - 1.0}
+	g_tick.tick(0.1)
+	var tick_claimed: Array = g_tick.repair_pass.get("claimed", [])
+	check(int(g_tick.repair_pass.get("season", 0)) == 4 and int(g_tick.repair_pass.get("points", -1)) == 0 and tick_claimed.is_empty(), "passe : expiration décomptée par tick() → saison suivante, points et paliers remis à zéro")
+	check(not g_tick.claim_repair_pass_tier(1) and g_tick.repair_pass_info().claimable.is_empty(), "passe : réclamation de l'ancien passe refusée après expiration")
+	g_tick.free()
+	# Hors ligne : 5 pts par réparation, plafond 300 par retour (2 établis → 90 réparations, 450 pts bruts plafonnés).
+	var now := Time.get_unix_time_from_system()
+	var off := TycoonGame.new()
+	off.setup(311)
+	off.start_fresh(false)
+	off.bench_levels["bench_2"] = 0
+	off.bench_staff["bench_2"] = TycoonGame.FREE_AGENT
+	off.bench_jobs["bench_2"] = null
+	off.bench_completed["bench_2"] = null
+	var off_before := int(off.repair_pass.get("points", 0))
+	check(off.apply_offline_progress(now - 3600.0), "passe hors ligne : progression hors ligne appliquée (2 établis)")
+	var off_sum: Dictionary = off.last_offline_summary
+	var off_pts := int(off_sum.get("pass_points", 0))
+	var off_repairs := int(off_sum.get("repairs", 0))
+	check(off_repairs >= 60 and off_pts == 300 and int(off.repair_pass.points) == off_before + off_pts, "passe hors ligne : %d réparations → +%d pts (5 pts/réparation, plafond 300 atteint)" % [off_repairs, off_pts])
+	var off_claimable: Array = off.repair_pass_info().claimable
+	check(off_claimable.size() == 3 and int(off.repair_pass_info().tier) == 3, "passe hors ligne : 300 pts crédités et 3 paliers atteints sans réclamation automatique")
+	off.free()
+	# Échéance dépassée pendant l'absence : nouveau passe puis points hors ligne sur ce nouveau passe.
+	var now2 := Time.get_unix_time_from_system()
+	var g_exp := TycoonGame.new()
+	g_exp.setup(312)
+	g_exp.start_fresh(false)
+	g_exp.repair_pass = {"season": 4, "points": 900, "claimed": [1, 2, 3], "ends_at": now2 - 10.0}
+	g_exp.save_game()
+	g_exp.free()
+	var exp_data: Dictionary = g._read_save_file(TycoonGame.save_path)
+	exp_data["saved_at"] = now2 - 3600.0
+	fw = FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(exp_data))
+	fw.close()
+	var g_new := TycoonGame.new()
+	g_new.setup(313)
+	var new_ok := g_new.load_game()
+	var new_claimed: Array = g_new.repair_pass.get("claimed", [])
+	var exp_pts := int(g_new.last_offline_summary.get("pass_points", 0))
+	check(new_ok and int(g_new.repair_pass.get("season", 0)) == 5 and new_claimed.is_empty() and exp_pts > 0 and int(g_new.repair_pass.points) == exp_pts and g_new.repair_pass_remaining() > 6.9 * TycoonGame.DAY_SECONDS, "passe hors ligne : échéance dépassée → nouveau passe (saison 5, anciens points effacés) et points hors ligne crédités")
+	g_new.free()
+	g.free()
+	_clean_saves()
+
+func _checkout_parts_probe(g: TycoonGame, cust_id: String, satisfaction: float, quoted: float = 100.0) -> float:
+	var cust := _make_test_customer(cust_id, "PhoneScreen")
+	cust.intake_complete = true
+	cust.satisfaction = satisfaction
+	g.customers.append(cust)
+	g.bench_completed["bench_1"] = {"job_id": "job_" + cust_id, "customer_id": cust_id, "device_id": "PhoneScreen", "base_time": 1.0, "remaining": 0.0, "price": quoted, "quoted": quoted, "material_cost": 0.0, "state": "completed"}
+	g._complete_checkout("bench_1", cust_id)
+	return float(g.ops.review_history[0].get("rating", 0.0))
+
+func _test_parts_policy() -> void:
+	print("[3f] Politique qualité des pièces (3 profils, impacts chiffrés, Réserve, sauvegarde)")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(320)
+	g.start_fresh(false)
+	var def := g.parts_policy_def()
+	var ids: Array = []
+	for profile in g.parts_policy_profiles():
+		ids.append(str(profile.get("id", "")))
+	check(ids == ["economy", "standard", "premium"] and str(def.get("default", "")) == "standard" and g.parts_policy_room_id() == "storage" and is_equal_approx(float(def.get("base_warranty_threshold", 0.0)), 3.4), "pièces : 3 profils (Économique, Standard, Premium), Standard par défaut, sélecteur dans la Réserve, seuil de base 3,4")
+	var econ := g.parts_policy_def_by_id("economy")
+	var std := g.parts_policy_def_by_id("standard")
+	var prem := g.parts_policy_def_by_id("premium")
+	check(is_equal_approx(float(econ.get("cost_mult", 0.0)), 0.70) and is_equal_approx(float(econ.get("quality_delta", 0.0)), -0.08) and is_equal_approx(float(econ.get("warranty_threshold_delta", 0.0)), 0.30) and is_equal_approx(float(econ.get("satisfaction_delta", 0.0)), -0.06), "pièces : Économique = coût ×0,70, qualité −0,08, garantie +0,30 (seuil 3,70), satisfaction −0,06")
+	check(is_equal_approx(float(std.get("cost_mult", 0.0)), 1.0) and is_equal_approx(float(std.get("quality_delta", 0.0)), 0.0) and is_equal_approx(float(std.get("warranty_threshold_delta", 0.0)), 0.0) and is_equal_approx(float(std.get("satisfaction_delta", 0.0)), 0.0), "pièces : Standard = référence neutre (coût ×1,00, qualité 0, garantie 3,40, satisfaction 0)")
+	check(is_equal_approx(float(prem.get("cost_mult", 0.0)), 1.40) and is_equal_approx(float(prem.get("quality_delta", 0.0)), 0.12) and is_equal_approx(float(prem.get("warranty_threshold_delta", 0.0)), -0.30) and is_equal_approx(float(prem.get("satisfaction_delta", 0.0)), 0.08), "pièces : Premium = coût ×1,40, qualité +0,12, garantie −0,30 (seuil 3,10), satisfaction +0,08")
+	check(g.parts_policy_active_id() == "standard" and is_equal_approx(g.parts_policy_warranty_threshold(), 3.4), "pièces : nouvelle partie → Standard actif et seuil de garantie 3,40")
+	check(not g.set_parts_policy("premium") and g.parts_policy_active_id() == "standard", "pièces : changement refusé tant que la Réserve est verrouillée")
+	g.add_full_money()
+	g.add_full_reputation()
+	g.upgrade_shop()
+	g.upgrade_shop()
+	check(g.unlock_room("storage"), "pièces : Réserve débloquée (Atelier Moderne)")
+	check(not g.set_parts_policy("inconnu") and g.parts_policy_active_id() == "standard", "pièces : profil inconnu refusé")
+	check(g.set_parts_policy("economy") and g.parts_policy_active_id() == "economy" and is_equal_approx(g.parts_policy_cost_mult(), 0.70) and is_equal_approx(g.parts_policy_warranty_threshold(), 3.7) and is_equal_approx(g.repair_quality_modifier("bench_1"), 0.92), "pièces : Économique actif → coût ×0,70, qualité ×0,92, seuil garantie 3,70")
+	check(g.set_parts_policy("standard") and is_equal_approx(g.parts_policy_cost_mult(), 1.0) and is_equal_approx(g.parts_policy_warranty_threshold(), 3.4) and is_equal_approx(g.repair_quality_modifier("bench_1"), 1.0), "pièces : Standard actif → coût ×1,00, qualité ×1,00, seuil garantie 3,40")
+	check(g.set_parts_policy("premium") and is_equal_approx(g.parts_policy_cost_mult(), 1.40) and is_equal_approx(g.parts_policy_warranty_threshold(), 3.1) and is_equal_approx(g.repair_quality_modifier("bench_1"), 1.12), "pièces : Premium actif → coût ×1,40, qualité ×1,12, seuil garantie 3,10")
+	# Checkout : coût des pièces (base 15 € pour PhoneScreen à 100 €), avis et satisfaction.
+	var gc := TycoonGame.new()
+	gc.setup(321)
+	gc.start_fresh(false)
+	gc.unlocked_rooms["storage"] = true
+	var expected_nets := {"economy": 89.5, "standard": 85.0, "premium": 79.0}
+	var net_ok := true
+	var ratings: Dictionary = {}
+	var rating_ok := true
+	var sat_ok := true
+	var sat_values: Dictionary = {}
+	for pid in ["economy", "standard", "premium"]:
+		gc.set_parts_policy(pid)
+		var need_money := float(gc.staffing_need_rewards().get("money", 0.0))
+		var money_before := gc.money
+		gc.ops.satisfaction = 0.72
+		var sat_before := float(gc.ops.satisfaction)
+		var got_rating := _checkout_parts_probe(gc, "cust_parts_" + pid, 0.65)
+		if absf((gc.money - money_before) - (float(expected_nets[pid]) + need_money)) > 0.01:
+			net_ok = false
+		var exp_quality := {"economy": 0.92, "standard": 1.0, "premium": 1.12}
+		var exp_sat := {"economy": 0.65 - 0.06, "standard": 0.65, "premium": 0.65 + 0.08}
+		var exp_rating := TycoonGame.RATING_BASE + TycoonGame.RATING_QUALITY_WEIGHT * gc.quality_factor(float(exp_quality[pid])) + TycoonGame.RATING_PATIENCE_WEIGHT * float(exp_sat[pid])
+		if absf(got_rating - exp_rating) > 0.001:
+			rating_ok = false
+		if absf(float(gc.ops.satisfaction) - lerpf(sat_before, got_rating / 5.0, 0.12)) > 0.0001:
+			sat_ok = false
+		ratings[pid] = got_rating
+		sat_values[pid] = float(gc.ops.satisfaction)
+	check(net_ok, "pièces : checkout 100 € (pièce difficulté 3, coût de base 15 €) → net 89,50 € Économique / 85,00 € Standard / 79,00 € Premium")
+	check(rating_ok and float(ratings.economy) < float(ratings.standard) and float(ratings.standard) < float(ratings.premium), "pièces : satisfaction et qualité modifient l'avis → note %.2f Économique < %.2f Standard < %.2f Premium" % [float(ratings.economy), float(ratings.standard), float(ratings.premium)])
+	check(sat_ok and float(sat_values.economy) < float(sat_values.standard) and float(sat_values.standard) < float(sat_values.premium), "pièces : satisfaction de l'atelier mise à jour par l'avis (%.3f < %.3f < %.3f)" % [float(sat_values.economy), float(sat_values.standard), float(sat_values.premium)])
+	gc.free()
+	# Garantie : le seuil dépend du profil (3,70 Économique / 3,40 Standard / 3,10 Premium).
+	var gw := TycoonGame.new()
+	gw.setup(325)
+	gw.start_fresh(false)
+	gw.unlocked_rooms["storage"] = true
+	gw.set_parts_policy("premium")
+	gw.ops.pending_warranty = 0
+	_checkout_parts_probe(gw, "cust_war_prem", 0.55)
+	var prem_pending := int(gw.ops.pending_warranty)
+	gw.set_parts_policy("standard")
+	gw.ops.pending_warranty = 0
+	_checkout_parts_probe(gw, "cust_war_std", 0.55)
+	var std_pending := int(gw.ops.pending_warranty)
+	gw.set_parts_policy("economy")
+	gw.ops.pending_warranty = 0
+	_checkout_parts_probe(gw, "cust_war_eco", 0.70)
+	var eco_pending := int(gw.ops.pending_warranty)
+	gw.set_parts_policy("standard")
+	gw.ops.pending_warranty = 0
+	_checkout_parts_probe(gw, "cust_war_std70", 0.70)
+	var std70_pending := int(gw.ops.pending_warranty)
+	check(prem_pending == 0 and std_pending == 1 and eco_pending == 1 and std70_pending == 0, "pièces : garantie → 55 % déclenche en Standard mais pas en Premium ; 70 % déclenche en Économique mais pas en Standard")
+	gw.free()
+	# Passe de réparation : le bonus « client satisfait » utilise la satisfaction ajustée par la politique.
+	var gp := TycoonGame.new()
+	gp.setup(327)
+	gp.start_fresh(false)
+	gp.unlocked_rooms["storage"] = true
+	gp.set_parts_policy("premium")
+	var pass_p0 := int(gp.repair_pass.points)
+	_checkout_parts_probe(gp, "cust_pass_prem", 0.66)
+	var pass_prem := int(gp.repair_pass.points) - pass_p0
+	gp.set_parts_policy("standard")
+	pass_p0 = int(gp.repair_pass.points)
+	_checkout_parts_probe(gp, "cust_pass_std", 0.66)
+	var pass_std := int(gp.repair_pass.points) - pass_p0
+	gp.set_parts_policy("economy")
+	pass_p0 = int(gp.repair_pass.points)
+	_checkout_parts_probe(gp, "cust_pass_eco", 0.72)
+	var pass_eco := int(gp.repair_pass.points) - pass_p0
+	check(pass_prem == 15 and pass_std == 10 and pass_eco == 10, "pièces : satisfaction ajustée pour le passe (66 % → +15 Premium, 66 % → +10 Standard, 72 % → +10 Économique)")
+	gp.free()
+	# Sauvegarde, ancienne sauvegarde, valeurs mal typées et nouvelle partie.
+	g.set_parts_policy("premium")
+	check(g.save_game(), "pièces : sauvegarde écrite")
+	var parsed_save = JSON.parse_string(FileAccess.get_file_as_string(TycoonGame.save_path))
+	check(parsed_save is Dictionary and str((parsed_save as Dictionary).get("parts_policy", "")) == "premium" and int((parsed_save as Dictionary).get("save_version", 0)) == TycoonGame.SAVE_VERSION and TycoonGame.SAVE_VERSION == 2, "pièces : champ parts_policy sauvegardé (premium), version de sauvegarde 2 inchangée")
+	var g_load := TycoonGame.new()
+	g_load.setup(322)
+	check(g_load.load_game() and g_load.parts_policy_active_id() == "premium" and is_equal_approx(g_load.parts_policy_cost_mult(), 1.40) and is_equal_approx(g_load.parts_policy_warranty_threshold(), 3.1), "pièces : profil Premium et effets restaurés après chargement")
+	g_load.free()
+	var saved_data: Dictionary = g._read_save_file(TycoonGame.save_path)
+	saved_data.erase("parts_policy")
+	var fw := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(saved_data))
+	fw.close()
+	var g_old := TycoonGame.new()
+	g_old.setup(323)
+	check(g_old.load_game() and g_old.parts_policy_active_id() == "standard" and is_equal_approx(g_old.parts_policy_warranty_threshold(), 3.4), "pièces : ancienne sauvegarde sans champ → repli Standard neutre")
+	g_old.free()
+	var bad_values: Array = [42, "inconnu", ["economy"], {"id": "premium"}]
+	var bad_ok := true
+	for bad_value in bad_values:
+		saved_data["parts_policy"] = bad_value
+		fw = FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+		fw.store_string(JSON.stringify(saved_data))
+		fw.close()
+		var g_bad := TycoonGame.new()
+		g_bad.setup(324)
+		var bad_loaded := g_bad.load_game()
+		if not (bad_loaded and g_bad.parts_policy_active_id() == "standard"):
+			bad_ok = false
+		g_bad.free()
+	check(bad_ok, "pièces : valeurs mal typées ou inconnues → repli Standard")
+	g.start_fresh(false)
+	check(g.parts_policy_active_id() == "standard" and not g.unlocked_rooms.has("storage"), "pièces : nouvelle partie → Standard et sélecteur de nouveau lié à la Réserve")
+	g.free()
+	_clean_saves()
+
+func _test_local_missions() -> void:
+	print("[3g] Missions locales variées (pioche, 5 types, bonus 3 réussites, sauvegarde)")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(330)
+	g.start_fresh(false)
+	var def: Dictionary = g.local_missions_def()
+	var types: Dictionary = {}
+	var ids: Array = []
+	var starter_id := str(def.get("starter_id", ""))
+	for raw in g.local_mission_templates():
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		types[str(raw.get("type", ""))] = true
+		ids.append(str(raw.get("id", "")))
+	var all_types := true
+	for t in ["repairs", "category", "min_rating", "no_warranty_streak", "equipment"]:
+		if not types.has(t):
+			all_types = false
+	check(all_types and g.local_mission_types() == ["repairs", "category", "min_rating", "no_warranty_streak", "equipment"] and g.local_missions_bonus_step() == 3 and is_equal_approx(g.local_missions_bonus_money(), 300.0) and is_equal_approx(g.local_missions_bonus_rep(), 40.0) and g.local_missions_bonus_xp() == 50, "missions : 5 types (réparations, catégorie, note minimale, série sans garantie, équipement), bonus tous les 3 succès (+300 €, +40 rép., +50 XP)")
+	check(ids.size() == 11 and ids.count(starter_id) == 1 and is_equal_approx(float(g.local_mission_template("mission_rating_4").get("min_rating", 0.0)), 4.0) and is_equal_approx(float(g.local_mission_template("mission_rating_42_1").get("min_rating", 0.0)), 4.2) and int(g.local_mission_template("mission_rating_42_1").get("target", 0)) == 1 and int(g.local_mission_template("mission_streak_4").get("target", 0)) == 4 and str(g.local_mission_template("mission_category_tablette").get("category", "")) == "Tablette" and int(g.local_mission_template("mission_equipment_1").get("target", 0)) == 1 and int(g.local_mission_template("mission_equipment_2").get("target", 0)) == 2 and g.local_mission_type_label("no_warranty_streak") == "SÉRIE SANS GARANTIE", "missions : pioche de 11 cartes paramétrées (réparations 5/6, 3 catégories, notes 4,0 et 4,2, séries 3/4, équipements 1/2) et libellés de type")
+	var cur: Dictionary = g.local_mission_current()
+	check(str(cur.get("id", "")) == starter_id and str(cur.get("type", "")) == "repairs" and int(cur.get("target", 0)) == 5 and int(cur.get("progress", -1)) == 0 and int(g.ops.objective_target) == 5 and int(g.ops.objective_progress) == 0 and is_equal_approx(float(cur.get("money", 0.0)), 150.0) and is_equal_approx(float(cur.get("rep", 0.0)), 20.0), "missions : nouvelle partie → première carte « Réparer 5 appareils » (0/5, +150 €, +20 rép.)")
+	var deck_ids: Array = g.ops.get("mission_deck", [])
+	var deck_unique: Dictionary = {}
+	var deck_ok := deck_ids.size() == 10 and not deck_ids.has(starter_id)
+	for did in deck_ids:
+		if not ids.has(did):
+			deck_ok = false
+		deck_unique[did] = true
+	check(deck_ok and deck_unique.size() == deck_ids.size(), "missions : pioche initiale de 10 cartes uniques sans la carte de départ")
+	# Type 1 : réparations (carte de départ, 5 appareils).
+	g.ops["mission_deck"] = ["mission_equipment_1"]
+	var dev_s: Dictionary = g.device_by_id("PhoneScreen")
+	var money0 := g.money
+	var rep0 := g.reputation
+	for i in 4:
+		g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	check(int(g.local_mission_current().get("progress", -1)) == 4 and int(g.ops.objective_progress) == 4 and g.local_mission_total_completed() == 0 and is_equal_approx(g.money, money0) and is_equal_approx(g.reputation, rep0), "missions : réparations → +1 par réparation (4/5, sans récompense avant la cible)")
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	var next_m: Dictionary = g.local_mission_current()
+	check(is_equal_approx(g.money - money0, 150.0) and is_equal_approx(g.reputation - rep0, 20.0) and g.local_mission_total_completed() == 1 and g.local_mission_successes() == 1 and g.local_mission_bonus_count() == 0 and int(g.ops.objective_cycle) == 1 and int(g.ops.objective_progress) == 0, "missions : 5e réparation → réussite, +150 € et +20 rép., compteur de bonus 1/3")
+	check(str(next_m.get("id", "")) == "mission_equipment_1" and int(next_m.get("progress", -1)) == 0 and g.local_mission_deck_size() == 0 and int(next_m.get("target", 0)) == 1, "missions : réussite → carte suivante piochée dans la pioche (équipement) et pioche vidée")
+	# Type 2 : catégorie (Smartphone uniquement).
+	g._set_current_local_mission(g._mission_from_template("mission_category_smartphone"))
+	g.ops["mission_deck"] = ["mission_repairs_6"]
+	var dev_c: Dictionary = g.device_by_id("ConsoleDisk")
+	var m_cat0 := g.money
+	var r_cat0 := g.reputation
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	g._report_repair_operations(dev_c, 1.0, 1.0, "ConsoleDisk")
+	var cat_mid_ok := int(g.local_mission_current().get("progress", -1)) == 2 and is_equal_approx(g.money, m_cat0) and is_equal_approx(g.reputation, r_cat0)
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	check(cat_mid_ok and is_equal_approx(g.money - m_cat0, 170.0) and is_equal_approx(g.reputation - r_cat0, 22.0) and str(g.local_mission_current().get("id", "")) == "mission_repairs_6" and g.local_mission_total_completed() == 2 and g.local_mission_successes() == 2, "missions : catégorie → seules les réparations Smartphone comptent (Console ignorée, 3/3 → +170 €, +22 rép., bonus 2/3)")
+	# Type 3 : note minimale (2 avis ≥ 4,0/5) et 3e réussite → bonus.
+	g._set_current_local_mission(g._mission_from_template("mission_rating_4"))
+	g.ops["mission_deck"] = ["mission_equipment_1"]
+	var m_rating0 := g.money
+	var r_rating0 := g.reputation
+	var xp_rating0 := g.xp
+	g._report_repair_operations(dev_s, 1.0, 0.7, "PhoneScreen")
+	var rating_low_mid := int(g.local_mission_current().get("progress", -1)) == 0 and is_equal_approx(g.reputation, r_rating0) and is_equal_approx(g.money, m_rating0)
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	var rating_low_ok := rating_low_mid and int(g.local_mission_current().get("progress", -1)) == 1
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	var last_bonus: Dictionary = g.local_mission_last()
+	check(rating_low_ok and is_equal_approx(g.money - m_rating0, 480.0) and is_equal_approx(g.reputation - r_rating0, 65.0) and g.xp - xp_rating0 == 50 and g.local_mission_total_completed() == 3 and g.local_mission_successes() == 0 and g.local_mission_bonus_count() == 1 and bool(last_bonus.get("bonus", false)) and is_equal_approx(float(last_bonus.get("bonus_money", 0.0)), 300.0) and is_equal_approx(float(last_bonus.get("bonus_rep", 0.0)), 40.0) and int(last_bonus.get("bonus_xp", 0)) == 50, "missions : note minimale → seuls les avis ≥ 4,0/5 comptent (2/2) ; 3e réussite → +180 € / +25 rép. + bonus +300 € / +40 rép. / +50 XP et compteur remis à 0")
+	# Type 4 : série sans garantie (une garantie remet la série à zéro).
+	g._set_current_local_mission(g._mission_from_template("mission_streak_3"))
+	g.ops["mission_deck"] = ["mission_rating_4"]
+	var m_streak0 := g.money
+	var r_streak0 := g.reputation
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	var streak_two := int(g.local_mission_current().get("progress", -1)) == 2
+	g._report_repair_operations(dev_s, 1.0, 0.0, "PhoneScreen")
+	var streak_reset := int(g.local_mission_current().get("progress", -1)) == 0 and int(g.ops.pending_warranty) >= 1 and is_equal_approx(g.reputation, r_streak0 - 2.5)
+	var r_after_break := g.reputation
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	var streak_mid := int(g.local_mission_current().get("progress", -1)) == 2
+	g._report_repair_operations(dev_s, 1.0, 1.0, "PhoneScreen")
+	check(streak_two and streak_reset and streak_mid and is_equal_approx(g.money - m_streak0, 180.0) and is_equal_approx(g.reputation - r_after_break, 25.0) and g.local_mission_total_completed() == 4 and g.local_mission_successes() == 1, "missions : série sans garantie → 2/3, une garantie remet la série à 0 ; 3 réparations propres → +180 €, +25 rép., bonus 1/3")
+	# Catégorie Console : les trois catégories de base sont jouables.
+	g._set_current_local_mission(g._mission_from_template("mission_category_console"))
+	g.ops["mission_deck"] = ["mission_rating_42_1"]
+	var m_cons0 := g.money
+	var r_cons0 := g.reputation
+	for i in 3:
+		g._report_repair_operations(dev_c, 1.0, 1.0, "ConsoleDisk")
+	check(is_equal_approx(g.money - m_cons0, 170.0) and is_equal_approx(g.reputation - r_cons0, 22.0) and str(g.local_mission_current().get("id", "")) == "mission_rating_42_1" and g.local_mission_successes() == 2, "missions : catégorie Console → 3 réparations Console comptent (3/3 → +170 €, +22 rép., bonus 2/3) et piochent la carte note 4,2/5")
+	# Type 5 : équipement (un achat d'équipement réussit la carte ; une réparation non).
+	var ge := TycoonGame.new()
+	ge.setup(331)
+	ge.start_fresh(false)
+	ge.money = 1000.0
+	ge._set_current_local_mission(ge._mission_from_template("mission_equipment_1"))
+	ge.ops["mission_deck"] = ["mission_category_console"]
+	var dev_e: Dictionary = ge.device_by_id("PhoneScreen")
+	ge._report_repair_operations(dev_e, 1.0, 1.0, "PhoneScreen")
+	var equip_no_repair := int(ge.local_mission_current().get("progress", -1)) == 0
+	var m_eq0 := ge.money
+	var r_eq0 := ge.reputation
+	var item_eq: Dictionary = ge.next_room_item("main_workshop")
+	var cost_eq := float(item_eq.get("cost", 0.0))
+	var bought := ge.purchase_room_item("main_workshop")
+	check(equip_no_repair and bought and str(item_eq.get("id", "")) == "chair" and is_equal_approx(ge.money - m_eq0, 160.0 - cost_eq) and is_equal_approx(ge.reputation - r_eq0, 22.0) and ge.local_mission_total_completed() == 1 and ge.local_mission_successes() == 1 and str(ge.local_mission_current().get("id", "")) == "mission_category_console", "missions : équipement → une réparation ne compte pas ; l'achat de la Chaise technicien (250 €) réussit la carte (+160 €, +22 rép.) et pioche la suivante")
+	# Équipement 2/2 : progression 1/2 puis réussite au 2e achat.
+	ge._set_current_local_mission(ge._mission_from_template("mission_equipment_2"))
+	ge.ops["mission_deck"] = ["mission_rating_42_1"]
+	ge.money = 5000.0
+	var buy_eq1 := ge.purchase_room_item("main_workshop")
+	var eq2_mid := buy_eq1 and int(ge.local_mission_current().get("progress", -1)) == 1 and ge.local_mission_total_completed() == 1 and ge.local_mission_deck_size() == 1
+	var item_eq2: Dictionary = ge.next_room_item("main_workshop")
+	var cost_eq2 := float(item_eq2.get("cost", 0.0))
+	var m_eq2 := ge.money
+	var r_eq2 := ge.reputation
+	var buy_eq2 := ge.purchase_room_item("main_workshop")
+	check(eq2_mid and buy_eq2 and str(item_eq2.get("id", "")) == "computer" and is_equal_approx(ge.money - m_eq2, 200.0 - cost_eq2) and is_equal_approx(ge.reputation - r_eq2, 26.0) and ge.local_mission_total_completed() == 2 and str(ge.local_mission_current().get("id", "")) == "mission_rating_42_1", "missions : équipement 2 → 1er achat 1/2 sans réussite, 2e achat (Ordinateur de diagnostic) réussit la carte (+200 €, +26 rép.) et pioche la suivante")
+	# Pioche vide : recharge mélangée sans répéter la carte en cours.
+	ge._set_current_local_mission(ge._mission_from_template("mission_rating_4"))
+	ge.ops["mission_deck"] = []
+	var drawn := ge._draw_local_mission()
+	var drawn_id := str(drawn.get("id", ""))
+	var refill_deck: Array = ge.ops.get("mission_deck", [])
+	var refill_unique: Dictionary = {}
+	for rid in refill_deck:
+		refill_unique[rid] = true
+	check(drawn_id != "" and drawn_id != "mission_rating_4" and refill_deck.size() == 9 and refill_unique.size() == 9 and not refill_deck.has(drawn_id) and not refill_deck.has("mission_rating_4"), "missions : pioche vide → recharge de 10 cartes (9 restantes après pioche), sans répéter la carte en cours")
+	ge.free()
+	# Bonus isolé sur la 3e réussite.
+	var gb := TycoonGame.new()
+	gb.setup(332)
+	gb.start_fresh(false)
+	gb.ops["mission_successes"] = 2
+	gb.ops["mission_deck"] = ["mission_repairs_6"]
+	var bm0 := gb.money
+	var br0 := gb.reputation
+	var bx0 := gb.xp
+	gb._complete_objective()
+	check(is_equal_approx(gb.money - bm0, 450.0) and is_equal_approx(gb.reputation - br0, 60.0) and gb.xp - bx0 == 50 and gb.local_mission_successes() == 0 and gb.local_mission_bonus_count() == 1 and str(gb.local_mission_current().get("id", "")) == "mission_repairs_6", "missions : 3e réussite → récompense de la carte (+150 €, +20 rép.) puis bonus (+300 €, +40 rép., +50 XP), compteur remis à 0")
+	var bonus_before_cycle := gb.local_mission_bonus_count()
+	gb._complete_objective()
+	var bonus_after_one := gb.local_mission_bonus_count()
+	gb._complete_objective()
+	var bonus_after_two := gb.local_mission_bonus_count()
+	gb._complete_objective()
+	check(bonus_after_one == bonus_before_cycle and bonus_after_two == bonus_before_cycle and gb.local_mission_bonus_count() == 2 and gb.local_mission_successes() == 0 and gb.local_mission_total_completed() == 4, "missions : cycle suivant → aucun bonus avant la 3e réussite suivante, puis 2e bonus à la 6e réussite et compteur remis à 0")
+	gb.free()
+	# Parcours réel de bout en bout : 5 checkouts encaissés font réussir la carte de départ.
+	var gco := TycoonGame.new()
+	gco.setup(339)
+	gco.start_fresh(false)
+	gco.ops["mission_deck"] = ["mission_rating_4"]
+	var co_progress_ok := true
+	for i in 5:
+		_checkout_parts_probe(gco, "cust_mission_co_%d" % i, 1.0)
+		if i < 4 and int(gco.local_mission_current().get("progress", -1)) != i + 1:
+			co_progress_ok = false
+	check(co_progress_ok and gco.local_mission_total_completed() == 1 and gco.local_mission_successes() == 1 and str(gco.local_mission_current().get("id", "")) == "mission_rating_4", "missions : 5 checkouts réels encaissés → progression 1/5 à 4/5, réussite au 5e et pioche de la carte suivante")
+	gco.free()
+	# Minuterie expirée : carte suivante sans récompense, compteur conservé.
+	var gt := TycoonGame.new()
+	gt.setup(333)
+	gt.start_fresh(false)
+	gt.ops["mission_deck"] = ["mission_category_tablette"]
+	gt.ops["mission_successes"] = 1
+	var tm0 := gt.money
+	var tr0 := gt.reputation
+	var tcyc := int(gt.ops.objective_cycle)
+	var gt_cur: Dictionary = gt.local_mission_current()
+	gt_cur["remaining"] = 0.5
+	gt._set_current_local_mission(gt_cur)
+	gt._tick_operations(1.0)
+	check(str(gt.local_mission_current().get("id", "")) == "mission_category_tablette" and int(gt.local_mission_current().get("progress", -1)) == 0 and is_equal_approx(gt.local_mission_remaining(), 300.0) and int(gt.ops.objective_progress) == 0 and is_equal_approx(gt.money, tm0) and is_equal_approx(gt.reputation, tr0) and gt.local_mission_successes() == 1 and int(gt.ops.objective_cycle) == tcyc and gt.local_mission_total_completed() == 0, "missions : minuterie expirée → carte suivante piochée sans récompense, compteur de bonus et cycle conservés")
+	gt.free()
+	# Sauvegarde / chargement de la pioche.
+	var gsv := TycoonGame.new()
+	gsv.setup(334)
+	gsv.start_fresh(false)
+	gsv._set_current_local_mission(gsv._mission_from_template("mission_category_smartphone"))
+	var msv := gsv.local_mission_current()
+	msv["progress"] = 2
+	msv["remaining"] = 123.5
+	gsv._set_current_local_mission(msv)
+	gsv.ops["mission_deck"] = ["mission_rating_4", "mission_equipment_1"]
+	gsv.ops["mission_successes"] = 2
+	gsv.ops["mission_total"] = 5
+	gsv.ops["mission_bonus_count"] = 1
+	gsv.ops["mission_last"] = {"title": "Réparer 3 smartphones", "description": "Terminez 3 réparations de catégorie Smartphone.", "type": "category", "target": 3, "money": 170.0, "rep": 22.0, "xp": 0, "bonus": true, "bonus_money": 300.0, "bonus_rep": 40.0, "bonus_xp": 50}
+	check(gsv.save_game(), "missions : sauvegarde écrite")
+	var saved_sv: Dictionary = gsv._read_save_file(TycoonGame.save_path)
+	var saved_ops_sv: Dictionary = saved_sv.get("ops", {})
+	check(int(saved_sv.get("save_version", 0)) == TycoonGame.SAVE_VERSION and TycoonGame.SAVE_VERSION == 2 and saved_ops_sv.has("mission_current") and saved_ops_sv.has("mission_deck") and saved_ops_sv.has("mission_successes") and not saved_sv.has("mission_current"), "missions : état rangé dans ops, version de sauvegarde 2 inchangée et aucun champ racine ajouté")
+	var gload := TycoonGame.new()
+	gload.setup(335)
+	var load_sv_ok := gload.load_game()
+	var lm := gload.local_mission_current()
+	check(load_sv_ok and str(lm.get("id", "")) == "mission_category_smartphone" and str(lm.get("category", "")) == "Smartphone" and int(lm.get("progress", -1)) == 2 and absf(float(lm.get("remaining", 0.0)) - 123.5) < 0.01 and gload.ops.get("mission_deck", []) == ["mission_rating_4", "mission_equipment_1"] and int(gload.ops.get("mission_successes", -1)) == 2 and int(gload.ops.get("mission_total", -1)) == 5 and int(gload.ops.get("mission_bonus_count", -1)) == 1 and int(gload.ops.get("objective_target", 0)) == 3 and int(gload.ops.get("objective_progress", -1)) == 2 and bool(gload.local_mission_last().get("bonus", false)), "missions : sauvegarde/chargement → carte, progression, minuterie, pioche, compteurs et dernier bonus restaurés")
+	gload.free()
+	# Rétrocompatibilité : ancienne sauvegarde à objectif unique sans champ mission.
+	var old_data: Dictionary = gsv._read_save_file(TycoonGame.save_path)
+	var old_ops: Dictionary = old_data.get("ops", {})
+	for key in ["mission_current", "mission_deck", "mission_successes", "mission_total", "mission_bonus_count", "mission_last"]:
+		old_ops.erase(key)
+	old_ops["objective_target"] = 7
+	old_ops["objective_progress"] = 3
+	old_ops["objective_cycle"] = 2
+	old_ops["objective_remaining"] = 77.0
+	old_data["ops"] = old_ops
+	var sold := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	sold.store_string(JSON.stringify(old_data))
+	sold.close()
+	var gold := TycoonGame.new()
+	gold.setup(336)
+	var gold_ok := gold.load_game()
+	var old_cur := gold.local_mission_current()
+	var old_deck: Array = gold.ops.get("mission_deck", [])
+	check(gold_ok and str(old_cur.get("type", "")) == "repairs" and str(old_cur.get("id", "")) == str(gold.local_mission_starter().get("id", "")) and int(old_cur.get("target", 0)) == 7 and int(old_cur.get("progress", -1)) == 3 and int(gold.ops.get("objective_progress", -1)) == 3 and int(gold.ops.get("objective_target", 0)) == 7 and absf(gold.local_mission_remaining() - 77.0) < 0.01 and gold.local_mission_successes() == 0 and gold.local_mission_bonus_count() == 0 and old_deck.size() == 10 and int(gold.ops.get("objective_cycle", 0)) == 2 and gold._loaded_with_changes, "missions : ancienne sauvegarde sans pioche → migration vers la carte de réparations (cible 7, progression 3, 77 s), pioche neuve de 10 cartes et réécriture marquée")
+	# La migration doit survivre à un nouvel enregistrement puis rechargement.
+	check(gold.save_game(), "missions : sauvegarde après migration")
+	var gold_re := TycoonGame.new()
+	gold_re.setup(338)
+	var gold_re_ok := gold_re.load_game()
+	var gold_re_cur := gold_re.local_mission_current()
+	check(gold_re_ok and int(gold_re_cur.get("target", 0)) == 7 and int(gold_re_cur.get("progress", -1)) == 3 and absf(gold_re.local_mission_remaining() - 77.0) < 0.01 and gold_re.ops.get("mission_deck", []) == old_deck, "missions : migration persistante → cible 7, progression 3, minuterie 77 s et pioche conservées après sauvegarde/chargement")
+	gold_re.free()
+	gold.free()
+	# Champs de mission mal typés ou inconnus : repli propre et pioche filtrée.
+	check(gsv.save_game(), "missions : sauvegarde saine pour le test de champs invalides")
+	var bad_data: Dictionary = gsv._read_save_file(TycoonGame.save_path)
+	var bad_ops: Dictionary = bad_data.get("ops", {})
+	bad_ops["mission_current"] = {"id": "inconnu", "type": "category", "progress": "oups"}
+	bad_ops["mission_deck"] = ["inconnue", 42, "mission_rating_4", "mission_rating_4"]
+	bad_ops["mission_successes"] = 99
+	bad_ops["mission_total"] = "oops"
+	bad_ops["mission_bonus_count"] = -5
+	bad_ops["mission_last"] = "oops"
+	bad_ops["objective_target"] = 4
+	bad_ops["objective_progress"] = 2
+	bad_ops["objective_remaining"] = 55.0
+	bad_data["ops"] = bad_ops
+	var sbad := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	sbad.store_string(JSON.stringify(bad_data))
+	sbad.close()
+	var gbad := TycoonGame.new()
+	gbad.setup(337)
+	var bad_ok := gbad.load_game()
+	var bad_cur := gbad.local_mission_current()
+	check(bad_ok and str(bad_cur.get("id", "")) == str(gbad.local_mission_starter().get("id", "")) and int(bad_cur.get("target", 0)) == 4 and int(bad_cur.get("progress", -1)) == 2 and absf(gbad.local_mission_remaining() - 55.0) < 0.01 and gbad.ops.get("mission_deck", []) == ["mission_rating_4"] and gbad.local_mission_successes() == 0 and gbad.local_mission_total_completed() == 0 and gbad.local_mission_bonus_count() == 0 and gbad.local_mission_last().is_empty(), "missions : champs mal typés ou inconnus → repli sur la carte de réparations (migration), pioche filtrée et compteurs nettoyés")
+	gbad.free()
+	# Nettoyage persistant : pioche manquante et compteur négatif arment la réécriture.
+	check(gsv.save_game(), "missions : sauvegarde saine pour le test de nettoyage")
+	var clean_data: Dictionary = gsv._read_save_file(TycoonGame.save_path)
+	var clean_ops: Dictionary = clean_data.get("ops", {})
+	clean_ops.erase("mission_deck")
+	clean_ops["mission_bonus_count"] = -5
+	clean_data["ops"] = clean_ops
+	var sclean := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	sclean.store_string(JSON.stringify(clean_data))
+	sclean.close()
+	var gclean := TycoonGame.new()
+	gclean.setup(340)
+	var clean_ok := gclean.load_game()
+	var clean_deck: Array = gclean.ops.get("mission_deck", [])
+	var clean_deck_unique: Dictionary = {}
+	for cid in clean_deck:
+		clean_deck_unique[cid] = true
+	check(clean_ok and str(gclean.local_mission_current().get("id", "")) == "mission_category_smartphone" and int(gclean.local_mission_current().get("progress", -1)) == 2 and gclean.local_mission_successes() == 2 and gclean.local_mission_total_completed() == 5 and gclean.local_mission_bonus_count() == 0 and clean_deck.size() == 10 and clean_deck_unique.size() == 10 and not clean_deck.has("mission_category_smartphone") and gclean._loaded_with_changes, "missions : pioche manquante et bonus négatif → pioche de 10 cartes reconstruite, compteur remis à 0 et réécriture marquée")
+	check(gclean.save_game(), "missions : sauvegarde après nettoyage")
+	var gclean2 := TycoonGame.new()
+	gclean2.setup(341)
+	var clean2_ok := gclean2.load_game()
+	check(clean2_ok and gclean2.ops.get("mission_deck", []) == clean_deck and gclean2.local_mission_bonus_count() == 0 and gclean2.local_mission_total_completed() == 5 and str(gclean2.local_mission_current().get("id", "")) == "mission_category_smartphone" and not gclean2._loaded_with_changes, "missions : nettoyage persistant → pioche reconstruite et compteurs conservés au rechargement suivant sans nouvelle réécriture")
+	gclean2.free()
+	gclean.free()
+	gsv.free()
+	_clean_saves()
+	g.free()
+
+func _test_quality_controls() -> void:
+	print("[3h] Contrôles qualité (1 actif, avis/garanties/clients perdus, labels permanents, sauvegarde)")
+	TycoonGame.save_path = "user://savegame_test.json"
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.setup(350)
+	g.start_fresh(false)
+	var defs: Array = g.quality_control_defs()
+	var defs_ok := defs.size() == 3
+	var metrics_ok := true
+	var labels_unique: Dictionary = {}
+	var rewards_ok := true
+	for raw in defs:
+		if typeof(raw) != TYPE_DICTIONARY:
+			defs_ok = false
+			continue
+		var d: Dictionary = raw
+		var metrics: Dictionary = {}
+		for obj_raw in d.get("objectives", []):
+			if typeof(obj_raw) == TYPE_DICTIONARY:
+				metrics[str((obj_raw as Dictionary).get("metric", ""))] = true
+		if not (metrics.has("reviews") and metrics.has("warranties") and metrics.has("lost_customers")):
+			metrics_ok = false
+		var lid := str(d.get("label_id", ""))
+		if lid == "" or labels_unique.has(lid) or str(d.get("label_name", "")) == "":
+			defs_ok = false
+		labels_unique[lid] = true
+		if float(d.get("money", 0.0)) <= 0.0 or float(d.get("rep", 0.0)) <= 0.0 or int(d.get("xp", 0)) <= 0:
+			rewards_ok = false
+	check(defs_ok and metrics_ok and rewards_ok and TycoonGame.SAVE_VERSION == 2, "contrôles qualité : 3 contrôles progressifs, chacun avec objectifs avis + garanties + clients perdus, récompenses positives et label unique, SAVE_VERSION 2")
+	check(g.quality_active_id() == "" and g.quality_labels().is_empty() and g.quality_control_state().status == "none", "contrôles qualité : nouvelle partie → aucun contrôle actif, aucun label")
+	var rows: Array = g.get_menu_rows("contracts")
+	var section_ok := false
+	for raw in rows:
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("title", "")) == "CONTRÔLES QUALITÉ — 1 ACTIF MAXIMUM":
+			section_ok = true
+	var start_row := _find_menu_row(rows, "quality_start_quality_welcome")
+	var locked_2 := _find_menu_row(rows, "quality_locked_quality_reliability")
+	var locked_3 := _find_menu_row(rows, "quality_locked_quality_excellence")
+	check(section_ok and typeof(start_row.get("action")) == TYPE_CALLABLE and str(locked_2.get("status", "")) == "Verrouillé" and str(locked_3.get("status", "")) == "Verrouillé" and str(start_row.get("subtitle", "")).contains("Avis clients : 3 requis") and str(start_row.get("subtitle", "")).contains("Garanties : max 0") and str(start_row.get("subtitle", "")).contains("Clients perdus : max 0") and not str(start_row.get("subtitle", "")).contains("3/3") and str(locked_2.get("subtitle", "")).contains("Avis ≥ 4,2/5 : 2 requis"), "contrôles qualité : onglet CONTRATS = section dédiée, exigences affichées avant démarrage (3 requis / max 0), premier contrôle démarrable, suivants verrouillés par label")
+	var started := typeof(start_row.get("action")) == TYPE_CALLABLE and bool((start_row.action as Callable).call())
+	check(started and g.quality_active_id() == "quality_welcome" and g.quality_control_state().status == "in_progress", "contrôles qualité : démarrage depuis la ligne de l'onglet CONTRATS → contrôle Accueil en cours")
+	check(not g.start_quality_control("quality_reliability") and g.quality_active_id() == "quality_welcome" and g.quality_active_control().reviews == 0, "contrôles qualité : un seul contrôle actif à la fois, second démarrage refusé")
+	rows = g.get_menu_rows("contracts")
+	var active_row := _find_menu_row(rows, "quality_active")
+	var abandon_row := _find_menu_row(rows, "quality_abandon")
+	var wait_row := _find_menu_row(rows, "quality_locked_quality_reliability")
+	var start_gone := _find_menu_row(rows, "quality_start_quality_welcome").is_empty()
+	check(int(active_row.get("quality_progress", -1)) == 2 and int(active_row.get("quality_required", 0)) == 3 and str(active_row.get("status", "")) == "En cours" and str(active_row.get("subtitle", "")).contains("Avis clients : 0/3") and str(active_row.get("subtitle", "")).contains("Garanties : 0 (max 0)") and str(active_row.get("subtitle", "")).contains("Clients perdus : 0 (max 0)") and str(active_row.get("price", "")).contains("Label Accueil Soigné") and typeof(abandon_row.get("action")) == TYPE_CALLABLE and str(wait_row.get("status", "")) == "Verrouillé" and start_gone, "contrôles qualité : ligne active = 3 objectifs (avis 0/3, garanties et clients perdus max 0), barre 2/3 objectifs validés, récompense + label permanent, abandon et contrôle suivant verrouillé")
+	var dev: Dictionary = g.device_by_id("PhoneScreen")
+	g._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	g._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	check(g.quality_control_state().status == "in_progress" and int(g.quality_active_control().reviews) == 2 and int(g.quality_active_control().good_reviews) == 2 and not g.claim_quality_control(), "contrôles qualité : avis comptés pendant le contrôle (2/3), récompense non réclamable avant la cible")
+	g._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	var ready_state := g.quality_control_state()
+	rows = g.get_menu_rows("contracts")
+	var claim_row := _find_menu_row(rows, "quality_claim")
+	var ready_row := _find_menu_row(rows, "quality_active")
+	check(ready_state.status == "ready" and int(ready_state.met_count) == 3 and int(ready_row.get("quality_progress", -1)) == 3 and str(ready_row.get("status", "")) == "Prêt" and typeof(claim_row.get("action")) == TYPE_CALLABLE, "contrôles qualité : 3 avis + 0 garantie + 0 client perdu → contrôle prêt et ligne de récupération affichée")
+	var money_before := g.money
+	var rep_before := g.reputation
+	var xp_before := g.xp
+	var claimed := bool((claim_row.action as Callable).call())
+	check(claimed and absf(g.money - money_before - 200.0) < 0.01 and absf(g.reputation - minf(TycoonGame.MAX_REPUTATION, rep_before + 25.0)) < 0.01 and g.xp == mini(TycoonGame.XP_FOR_MAX_LEVEL, xp_before + 20), "contrôles qualité : réclamation → +200 €, +25 rép., +20 XP")
+	check(g.quality_active_id() == "" and g.quality_labels() == ["label_welcome"] and not g.claim_quality_control(), "contrôles qualité : récompense unique, label Accueil Soigné enregistré et contrôle retiré de l'actif")
+	rows = g.get_menu_rows("contracts")
+	var label_row := _find_menu_row(rows, "quality_label_label_welcome")
+	var next_start := _find_menu_row(rows, "quality_start_quality_reliability")
+	check(not label_row.is_empty() and str(label_row.get("status", "")) == "Permanent" and typeof(next_start.get("action")) == TYPE_CALLABLE, "contrôles qualité : label permanent affiché dans CONTRATS et contrôle Fiabilité débloqué")
+	# Une garantie déclenchée avant le contrôle puis résolue pendant ne compte pas.
+	g.ops.pending_warranty = 1
+	g.ops.warranty_timer = 45.0
+	check(g.start_quality_control("quality_reliability"), "contrôles qualité : démarrage du contrôle Fiabilité après le label précédent")
+	g._resolve_warranty()
+	check(int(g.quality_active_control().warranties) == 0 and int(g.quality_active_control().reviews) == 0 and g.quality_control_state().status == "in_progress", "contrôles qualité : garantie déclenchée avant le démarrage puis résolue pendant → ignorée par le contrôle actif")
+	g._report_repair_operations(dev, 0.80, 0.68, "PhoneScreen")
+	check(int(g.quality_active_control().reviews) == 1 and int(g.quality_active_control().good_reviews) == 0 and int(g.quality_active_control().warranties) == 0 and is_equal_approx(float(g.quality_good_review_threshold()), 4.2), "contrôles qualité : avis sous 4,2/5 compté dans les avis mais pas dans les avis exigeants, sans garantie au-dessus du seuil (seuil dérivé du contenu)")
+	g._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	check(int(g.quality_active_control().good_reviews) == 1 and g.quality_control_state().status == "in_progress", "contrôles qualité : avis ≥ 4,2/5 compté dans l'objectif exigeant (1/2)")
+	# Une garantie déclenchée pendant le contrôle fait échouer l'objectif.
+	g._report_repair_operations(dev, 0.80, 0.30, "PhoneScreen")
+	var failed_state := g.quality_control_state()
+	rows = g.get_menu_rows("contracts")
+	var warranty_count := int(g.quality_active_control().warranties)
+	check(warranty_count == 1 and failed_state.status == "failed" and int(failed_state.met_count) < int(failed_state.total) and not g.claim_quality_control() and _find_menu_row(rows, "quality_claim").is_empty() and typeof(_find_menu_row(rows, "quality_abandon").get("action")) == TYPE_CALLABLE, "contrôles qualité : garantie déclenchée pendant le contrôle → objectif dépassé, contrôle échoué non réclamable immédiatement")
+	g._resolve_warranty()
+	check(int(g.quality_active_control().warranties) == warranty_count, "contrôles qualité : résolution différée de la garantie → pas de double comptage")
+	var ab_row := _find_menu_row(rows, "quality_abandon")
+	var abandoned := typeof(ab_row.get("action")) == TYPE_CALLABLE and bool((ab_row.action as Callable).call())
+	rows = g.get_menu_rows("contracts")
+	check(abandoned and g.quality_active_id() == "" and g.quality_active_control().reviews == 0 and g.quality_active_control().warranties == 0 and g.quality_labels() == ["label_welcome"] and typeof(_find_menu_row(rows, "quality_start_quality_reliability").get("action")) == TYPE_CALLABLE, "contrôles qualité : abandon → compteurs remis à zéro, label précédent conservé et contrôle relançable")
+	g.start_quality_control("quality_reliability")
+	g._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	g._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	var rel_money := g.money
+	var rel_rep := g.reputation
+	var rel_xp := g.xp
+	var rel_claimed := g.claim_quality_control()
+	check(rel_claimed and g.quality_control_state().status == "none" and absf(g.money - rel_money - 320.0) < 0.01 and absf(g.reputation - minf(TycoonGame.MAX_REPUTATION, rel_rep + 35.0)) < 0.01 and g.xp == mini(TycoonGame.XP_FOR_MAX_LEVEL, rel_xp + 30) and g.quality_labels() == ["label_welcome", "label_reliability"], "contrôles qualité : 2e contrôle validé → +320 €, +35 rép., +30 XP et label Fiabilité Certifiée ajouté")
+	check(g.start_quality_control("quality_excellence"), "contrôles qualité : contrôle Excellence débloqué après deux labels")
+	for i in 4:
+		g._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	var exc_ready_row := _find_menu_row(g.get_menu_rows("contracts"), "quality_claim")
+	var lost_cust := _make_test_customer("cust_lost_qc", "PhoneScreen")
+	lost_cust["place"] = {"kind": "queue", "index": 0}
+	g.customers.append(lost_cust)
+	g._lose_customer_at(g.customers.size() - 1)
+	check(g.quality_control_state().status == "failed" and not exc_ready_row.is_empty() and int(g.quality_active_control().lost_customers) == 1 and not g.claim_quality_control() and _find_menu_row(g.get_menu_rows("contracts"), "quality_claim").is_empty(), "contrôles qualité : contrôle prêt puis client perdu → passage à échoué, réclamation bloquée")
+	g.abandon_quality_control()
+	g.start_quality_control("quality_excellence")
+	for i in 4:
+		g._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	var exc_money := g.money
+	var exc_rep := g.reputation
+	var exc_xp := g.xp
+	var exc_claimed := g.claim_quality_control()
+	rows = g.get_menu_rows("contracts")
+	var permanent_count := 0
+	for raw in rows:
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("key", "")).begins_with("quality_label_") and str((raw as Dictionary).get("status", "")) == "Permanent":
+			permanent_count += 1
+	var all_done_ok := false
+	for raw in rows:
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("title", "")) == "Tous les contrôles qualité sont validés":
+			all_done_ok = true
+	var no_start_left := true
+	for raw in rows:
+		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("key", "")).begins_with("quality_start_"):
+			no_start_left = false
+	check(exc_claimed and absf(g.money - exc_money - 500.0) < 0.01 and absf(g.reputation - minf(TycoonGame.MAX_REPUTATION, exc_rep + 55.0)) < 0.01 and g.xp == mini(TycoonGame.XP_FOR_MAX_LEVEL, exc_xp + 45) and g.quality_labels().size() == 3 and permanent_count == 3 and all_done_ok and no_start_left, "contrôles qualité : 3e contrôle validé → +500 €, +55 rép., +45 XP, 3 labels permanents affichés et aucun contrôle à démarrer")
+	# Sauvegarde d'un contrôle actif avec progression et label permanent.
+	_clean_saves()
+	var gs := TycoonGame.new()
+	gs.setup(351)
+	gs.start_fresh(false)
+	gs.start_quality_control("quality_welcome")
+	for i in 3:
+		gs._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	gs.claim_quality_control()
+	gs.start_quality_control("quality_reliability")
+	gs._report_repair_operations(dev, 1.15, 1.0, "PhoneScreen")
+	check(gs.save_game(), "contrôles qualité : sauvegarde avec contrôle actif et label permanent")
+	var saved_qc: Dictionary = gs._read_save_file(TycoonGame.save_path)
+	check(int(saved_qc.get("save_version", 0)) == 2 and typeof(saved_qc.get("ops", {}).get("quality_control")) == TYPE_DICTIONARY, "contrôles qualité : état dans ops et SAVE_VERSION 2")
+	var gs2 := TycoonGame.new()
+	gs2.setup(352)
+	var gs2_ok := gs2.load_game()
+	check(gs2_ok and gs2.quality_active_id() == "quality_reliability" and int(gs2.quality_active_control().reviews) == 1 and int(gs2.quality_active_control().good_reviews) == 1 and gs2.quality_labels() == ["label_welcome"] and not gs2._loaded_with_changes, "contrôles qualité : chargement → contrôle actif (1 avis exigeant), label permanent restaurés sans réécriture")
+	# Sauvegarde rétrocompatible : ancienne sauvegarde sans les clés de contrôles qualité.
+	var old_data: Dictionary = gs._read_save_file(TycoonGame.save_path)
+	var old_ops: Dictionary = old_data.get("ops", {})
+	old_ops.erase("quality_control")
+	old_ops.erase("quality_labels")
+	old_data["ops"] = old_ops
+	old_data["saved_at"] = Time.get_unix_time_from_system()
+	var f_old := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	f_old.store_string(JSON.stringify(old_data))
+	f_old.close()
+	var gold := TycoonGame.new()
+	gold.setup(353)
+	var gold_ok := gold.load_game()
+	check(gold_ok and gold.quality_active_id() == "" and gold.quality_labels().is_empty() and gold.quality_control_state().status == "none" and not gold._loaded_with_changes, "contrôles qualité : ancienne sauvegarde sans champs → aucun contrôle actif ni label, chargement propre rétrocompatible")
+	# Champs mal typés / inconnus : nettoyage, filtrage et réécriture marquée.
+	var bad_data: Dictionary = gs._read_save_file(TycoonGame.save_path)
+	var bad_ops: Dictionary = bad_data.get("ops", {})
+	bad_ops["quality_control"] = {"id": "quality_reliability", "reviews": -4, "good_reviews": "oups", "warranties": 1, "lost_customers": -2}
+	bad_ops["quality_labels"] = ["label_welcome", "label_excellence", "label_inconnu", 7, "label_welcome"]
+	bad_data["ops"] = bad_ops
+	bad_data["saved_at"] = Time.get_unix_time_from_system()
+	var f_bad := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	f_bad.store_string(JSON.stringify(bad_data))
+	f_bad.close()
+	var gbad := TycoonGame.new()
+	gbad.setup(354)
+	var bad_ok := gbad.load_game()
+	check(bad_ok and gbad.quality_active_id() == "quality_reliability" and int(gbad.quality_active_control().reviews) == 0 and int(gbad.quality_active_control().good_reviews) == 0 and int(gbad.quality_active_control().warranties) == 1 and int(gbad.quality_active_control().lost_customers) == 0 and gbad.quality_labels() == ["label_welcome"] and gbad._loaded_with_changes, "contrôles qualité : compteurs négatifs ou mal typés nettoyés, labels inconnus/doublons ou hors enchaînement filtrés et réécriture marquée")
+	check(gbad.save_game(), "contrôles qualité : sauvegarde après nettoyage")
+	var gbad2 := TycoonGame.new()
+	gbad2.setup(355)
+	var bad2_ok := gbad2.load_game()
+	check(bad2_ok and gbad2.quality_active_id() == "quality_reliability" and int(gbad2.quality_active_control().warranties) == 1 and gbad2.quality_labels() == ["label_welcome"] and not gbad2._loaded_with_changes, "contrôles qualité : état nettoyé conservé au rechargement suivant sans nouvelle réécriture")
+	# Types invalides à la racine ops : repli propre.
+	var wrong_data: Dictionary = gs._read_save_file(TycoonGame.save_path)
+	var wrong_ops: Dictionary = wrong_data.get("ops", {})
+	wrong_ops["quality_control"] = "oups"
+	wrong_ops["quality_labels"] = "oups"
+	wrong_data["ops"] = wrong_ops
+	wrong_data["saved_at"] = Time.get_unix_time_from_system()
+	var f_wrong := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	f_wrong.store_string(JSON.stringify(wrong_data))
+	f_wrong.close()
+	var gwrong := TycoonGame.new()
+	gwrong.setup(356)
+	var wrong_ok := gwrong.load_game()
+	check(wrong_ok and gwrong.quality_active_id() == "" and gwrong.quality_labels().is_empty() and gwrong._loaded_with_changes, "contrôles qualité : champs ops mal typés → état vide par défaut et réécriture marquée")
+	gwrong.free()
+	gbad2.free()
+	gbad.free()
+	gold.free()
+	gs2.free()
+	gs.free()
+	g.free()
+	_clean_saves()
+
 func _test_world_and_hud() -> void:
 	print("[4] Monde 3D + HUD (headless)")
 	var g := TycoonGame.new()
@@ -1317,8 +2499,15 @@ func _test_world_and_hud() -> void:
 	hud._unhandled_input(hud_help_esc)
 	check(hud_help_open and hud_help_hidden_by_menu, "HUD : panneau d'aide repliable ouvert par AIDE ? et masqué à l'ouverture du menu")
 	check(not hud.help_popup.visible and not hud.room_panel.visible, "HUD : Échap ferme le panneau d'aide")
-	# Dock d'action mobile : 4 grandes tuiles, visible au repos, masqué par les panneaux.
-	check(hud.bottom_dock != null and hud.bottom_dock.visible and hud.dock_buttons.size() == 4 and hud.dock_buttons.has("shop") and hud.dock_buttons.has("place") and hud.dock_buttons.has("grid") and hud.dock_buttons.has("help"), "HUD : dock d'action à 4 tuiles visible au repos")
+	# Dock d'action mobile : 2 grandes tuiles (BOUTIQUE, AIDE), sans grille joueur.
+	check(hud.bottom_dock != null and hud.bottom_dock.visible and hud.dock_buttons.size() == 2 and hud.dock_buttons.has("shop") and hud.dock_buttons.has("help") and not hud.dock_buttons.has("place") and not hud.dock_buttons.has("grid"), "HUD : dock d'action à 2 tuiles visible au repos, sans PLACER ni GRILLE")
+	check(hud.find_child("PlacementBar", true, false) == null, "HUD : aucune barre de placement joueur")
+	check(GameHUD.TABS.size() == 7 and not hud.tab_buttons.has("placement") and hud.tab_buttons.has("shop") and hud.tab_buttons.has("system"), "HUD : menu à 7 onglets sans PLACER")
+	var system_has_grid_row := false
+	for sys_row in g.get_menu_rows("system"):
+		if typeof(sys_row) == TYPE_DICTIONARY and str((sys_row as Dictionary).get("key", "")) == "system_grid_debug":
+			system_has_grid_row = true
+	check(not system_has_grid_row, "HUD : aucune option Grille logique dans le menu SYSTÈME (debug F9 uniquement)")
 	hud._set_menu_open(true)
 	var dock_hidden_menu: bool = not hud.bottom_dock.visible
 	hud._set_menu_open(false)
@@ -1334,30 +2523,13 @@ func _test_world_and_hud() -> void:
 	var dock_shop_ok: bool = hud.menu_open and hud.active_tab == "shop" and not hud.bottom_dock.visible
 	hud._set_menu_open(false)
 	check(dock_shop_ok, "HUD : tuile BOUTIQUE ouvre l'onglet boutique")
-	hud._on_dock_place_pressed()
-	await process_frame
-	var dock_place_ok: bool = hud.menu_open and hud.active_tab == "placement"
-	hud._set_menu_open(false)
-	check(dock_place_ok, "HUD : tuile PLACER ouvre l'onglet placement")
-	var grid_before: bool = g.grid_debug_visible
-	hud._on_dock_grid_pressed()
-	await process_frame
-	var grid_toggled: bool = g.grid_debug_visible != grid_before
-	hud._on_dock_grid_pressed()
-	await process_frame
-	check(grid_toggled and g.grid_debug_visible == grid_before and hud._dock_grid_active == g.grid_debug_visible, "HUD : tuile GRILLE bascule la grille logique (F9)")
+	hud._switch_tab("placement")
+	check(hud.active_tab == "shop" and g.get_menu_rows("placement").is_empty(), "HUD : onglet et catalogue de placement grille inaccessibles au joueur")
 	var help_before: bool = hud.help_popup != null and hud.help_popup.visible
 	hud._on_dock_help_pressed()
 	var help_opened: bool = hud.help_popup != null and hud.help_popup.visible != help_before
 	hud._on_dock_help_pressed()
 	check(help_opened and hud.help_popup.visible == help_before, "HUD : tuile AIDE ouvre et referme le panneau d'aide")
-	var world_place_was: bool = world.begin_placement("cash_register")
-	await process_frame
-	var dock_hidden_place: bool = not hud.bottom_dock.visible and hud.placement_bar.visible
-	if world.placement_manager != null and world.placement_manager.is_active():
-		world.placement_manager.cancel_active()
-	await process_frame
-	check(world_place_was and dock_hidden_place and hud.bottom_dock.visible, "HUD : dock masqué pendant le placement puis réaffiché")
 	hud._open_daily_popup()
 	await process_frame
 	var dock_hidden_daily: bool = hud.daily_popup != null and hud.daily_popup.visible and not hud.bottom_dock.visible
@@ -1645,6 +2817,26 @@ func _test_world_and_hud() -> void:
 			apk_trees += 1
 	check(clean_exterior and world.exterior_root.get_node_or_null("MapBoard") != null and world.exterior_root.get_node_or_null("MapLawn") != null and apk_trees >= 6, "carte épurée : socle unique, pelouse et %d arbres APK, sans rue, trafic, piéton ni skyline" % apk_trees)
 	check(world.room_nodes.has("storage") and world.room_nodes.has("parking_part_1"), "pièces construites (%d)" % world.room_nodes.size())
+	var locked_root := world.room_nodes.get("storage") as Node3D
+	var locked_mark := locked_root.find_child("LockedFloorMarking", true, false) as Node3D if locked_root != null else null
+	var locked_mat := locked_mark.find_child("LockedFloorMat", true, false) as MeshInstance3D if locked_mark != null else null
+	var locked_mat_ov := locked_mat.material_override as StandardMaterial3D if locked_mat != null else null
+	var locked_panel := locked_mark.find_child("LockedFloorPanel", true, false) as MeshInstance3D if locked_mark != null else null
+	var locked_panel_ov := locked_panel.material_override as StandardMaterial3D if locked_panel != null else null
+	var locked_picto := locked_mark.find_child("LockedFloorPicto", true, false) if locked_mark != null else null
+	var locked_plate := locked_mark.find_child("LockedFloorPictoPlate", true, false) if locked_mark != null else null
+	var locked_lbl := locked_mark.find_child("LockedFloorNameLabel", true, false) as Label3D if locked_mark != null else null
+	var locked_corners := locked_mark.find_child("LockedCornerFrame", true, false) as Node3D if locked_mark != null else null
+	check(locked_root != null and locked_root.find_child("LockIcon", true, false) == null and not world.floor_markings.has("storage") and locked_mark != null and locked_mat != null and locked_mat_ov != null and locked_mat_ov.albedo_color.a < 0.9 and locked_mat.position.y > 0.1 and locked_panel != null and locked_panel_ov != null and locked_panel_ov.albedo_color.a < 0.9 and locked_picto is MeshInstance3D and locked_plate is MeshInstance3D and locked_lbl != null and locked_lbl.text == "RÉSERVE" and locked_corners != null and locked_corners.get_child_count() == 8, "pièce non débloquée PET : coque claire sans cadenas flottant, sol bleu nuit translucide, panneau turquoise à coins blancs, pictogramme sur plaque et nom RÉSERVE peints au sol")
+	var lot_root := world.room_nodes.get("parking_part_1") as Node3D
+	var lot_mark := lot_root.find_child("LockedFloorMarking", true, false) as Node3D if lot_root != null else null
+	var lot_lbl := lot_mark.find_child("LockedFloorNameLabel", true, false) as Label3D if lot_mark != null else null
+	var lot_picto := lot_mark.find_child("LockedFloorPicto", true, false) if lot_mark != null else null
+	check(lot_root != null and lot_mark != null and not world.floor_markings.has("parking_part_1") and lot_picto is MeshInstance3D and lot_lbl != null and lot_lbl.text == "PARKING — PARTIE 1", "parcelle extérieure non débloquée PET : marquage bleu nuit hors floor_markings, pictogramme P et nom PARKING — PARTIE 1 peints au sol")
+	var glyph_holder := Node3D.new()
+	var glyph_fallback := world._make_floor_picto(glyph_holder, null, Vector3.ZERO, 1.62, Vector3(-90, 180, 0), 5, "TestPicto", "TestPictoFallback", 160, 0.010, 4)
+	check(glyph_fallback is Label3D and glyph_fallback.name == "TestPictoFallback" and glyph_fallback.text == "★", "repli du pictogramme au sol : étoile Label3D quand la texture APK manque")
+	glyph_holder.free()
 	check(world.seat_nodes.size() == 12, "12 chaises construites")
 	var visible_seats := 0
 	for n in world.seat_nodes:
@@ -1653,6 +2845,7 @@ func _test_world_and_hud() -> void:
 	check(visible_seats == 3, "3 chaises visibles au départ")
 	check(world.env.sky != null and world.sun != null, "ciel et soleil prêts")
 	check(hud.money_label.text == "750 €", "HUD argent initial : %s" % hud.money_label.text)
+	check(hud.obj_renovation != null and hud.obj_renovation.text == "5 %", "rénovation HUD : complétion globale 5 % affichée dans STATS DE L'ATELIER")
 	check(hud.rows_box != null and not hud.menu_open, "tiroir d'améliorations fermé au départ")
 	var paid := [0]
 	g.repair_paid.connect(func(_b, _p, _r, _x, _cn, _dn): paid[0] += 1)
@@ -1666,6 +2859,15 @@ func _test_world_and_hud() -> void:
 	await process_frame
 	hud.open_room("main_workshop")
 	check(hud.room_panel.visible and hud.current_room_id == "main_workshop", "panneau pièce ouvert sur l'atelier principal")
+	var pet_grid := hud.room_body.find_child("RoomTabsGrid", true, false) as GridContainer
+	var pet_tiles := 0
+	if pet_grid != null:
+		for ch in pet_grid.get_children():
+			if str(ch.name).begins_with("RoomTab_"):
+				pet_tiles += 1
+	var pet_only: bool = hud.room_body.get_child_count() == 2 and hud.room_body.find_child("RoomDetailCard", true, false) != null and hud.room_body.find_child("RoomTabsGrid", true, false) != null and hud.room_body.find_child("RoomRenovationCard", true, false) == null and hud.room_body.find_child("RoomPartsPolicyCard", true, false) == null and hud.room_body.find_child("RoomStaffingCard", true, false) == null and hud.room_body.find_child("RoomReceptionNeedsCard", true, false) == null
+	var pet_bar := hud.room_panel.find_child("RoomProgressBar", true, false) as ProgressBar
+	check(pet_only and pet_grid != null and pet_grid.columns == 5 and pet_tiles == g.room_build_items("main_workshop").size() and pet_bar != null and pet_bar.visible and is_equal_approx(pet_bar.max_value, 19.0) and is_equal_approx(pet_bar.value, 1.0), "panneau pièce PET : seule interface de modules (carte + grille 5 colonnes de %d tuiles, 2 rangées), barre orange 1 / 19 (poste de base niveau 1, 6 modules améliorables ×3)" % g.room_build_items("main_workshop").size())
 	check(hud.left_col != null and not hud.left_col.visible, "cartes d'info masquées pendant l'inspection d'une pièce")
 	check(world._focus_room_id == "main_workshop" and world._panel_inset > 0.0, "caméra cadrée sur l'atelier principal (décalée pour le panneau)")
 	check(absf(world.cam_focus_target.z - 0.15) > 0.5, "cadrage décalé hors du panneau latéral")
@@ -1678,9 +2880,27 @@ func _test_world_and_hud() -> void:
 	check(not hud.room_panel.visible and hud.left_col.visible and world._focus_room_id == "", "Échap ferme le panneau de pièce et rétablit la vue d'ensemble")
 	hud.open_room("storage")
 	await process_frame
-	check(hud.room_title.text == "Réserve", "panneau pièce : titre Réserve (%s)" % hud.room_title.text)
-	check(hud.room_icon != null and hud.room_icon.kind == "room_storage" and ApkAssetLibrary.icon_texture(hud.room_icon.kind) != null, "panneau pièce : pictogramme de la Réserve issu de TV Empire")
-	check(hud.room_body.get_child_count() >= 3, "panneau pièce verrouillée : contenu affiché")
+	check(hud.room_title.text == "CONSTRUIRE" and hud.room_icon != null and hud.room_icon.kind == "tab_tools" and ApkAssetLibrary.icon_texture(hud.room_icon.kind) != null, "panneau CONSTRUIRE : titre CONSTRUIRE et icône outils dans l'en-tête bleu")
+	check(hud.room_count_chip != null and hud.room_count_chip.visible and hud.room_count_label.text == "0 / 1" and hud.room_title.text == "CONSTRUIRE", "panneau CONSTRUIRE : pastille 0 / 1 à la place du compteur de modules")
+	var locked_name := hud.room_body.find_child("RoomLockedName", true, false) as Label
+	var locked_preview := hud.room_body.find_child("RoomLockedPreview", true, false) as Control
+	var locked_tex: Texture2D = locked_preview.get("texture") as Texture2D if locked_preview != null else null
+	check(locked_name != null and locked_name.text == "RÉSERVE" and hud.room_body.find_child("RoomLockedBanner", true, false) != null and hud.room_body.find_child("RoomLockedDesc", true, false) != null, "panneau CONSTRUIRE : bandeau RÉSERVE et description")
+	check(locked_preview != null and locked_tex != null and str(locked_tex.resource_path).ends_with("room_previews/storage.png"), "panneau CONSTRUIRE : aperçu 3D réel de la Réserve sur fond quadrillé")
+	check(hud.room_body.get_child_count() >= 6, "panneau pièce verrouillée : contenu CONSTRUIRE affiché (bandeau, description, aperçu, 2 bandes, bouton)")
+	check(hud.room_body.find_child("RoomDetailCard", true, false) == null and hud.room_body.find_child("RoomTabsGrid", true, false) == null and not hud.room_progress_bar.visible and hud.room_body.find_child("RoomUnlockButton", true, false) != null, "panneau pièce verrouillée : pas d'interface de modules, bouton CONSTRUIRE présent")
+	var locked_benefits: Array = []
+	var benefits_strip := hud.room_body.find_child("RoomLockedBenefits", true, false)
+	if benefits_strip != null:
+		for lbl in benefits_strip.find_children("*", "Label", true, false):
+			locked_benefits.append((lbl as Label).text)
+	check(locked_benefits.has("AMÉLIORER :") and locked_benefits.has("VITESSE") and locked_benefits.has("PATIENCE") and locked_benefits.has("ÉTABLIS"), "panneau CONSTRUIRE : bande AMÉLIORER avec les avantages de la Réserve (VITESSE, PATIENCE, ÉTABLIS)")
+	var locked_reqs: Array = []
+	var reqs_strip := hud.room_body.find_child("RoomLockedRequirements", true, false)
+	if reqs_strip != null:
+		for lbl in reqs_strip.find_children("*", "Label", true, false):
+			locked_reqs.append((lbl as Label).text)
+	check(locked_reqs.has("REQUIERT :") and locked_reqs.has("80") and locked_reqs.has("NIV. 3") and not locked_reqs.has("1 technicien"), "panneau CONSTRUIRE : bande REQUIERT avec les seuls prérequis bloquants (réputation, niveau de boutique), sans le personnel")
 	g.add_full_money()
 	g.add_full_reputation()
 	g.upgrade_shop()
@@ -1688,13 +2908,32 @@ func _test_world_and_hud() -> void:
 	await process_frame
 	hud.open_room("storage")
 	await process_frame
-	hud._on_unlock_pressed("storage")
+	var locked_unlock_btn := hud.room_body.find_child("RoomUnlockButton", true, false) as Button
+	if locked_unlock_btn != null:
+		locked_unlock_btn.pressed.emit()
 	await process_frame
-	check(not g.unlocked_rooms.has("storage") and hud._room_armed == "unlock:storage", "déblocage de pièce : premier clic = armement, aucun débit")
-	hud._on_unlock_pressed("storage")
+	check(not g.unlocked_rooms.has("storage") and hud._room_armed == "unlock:storage", "déblocage de pièce : premier clic sur le bouton CONSTRUIRE = armement, aucun débit")
+	var locked_unlock_btn_confirm := hud.room_body.find_child("RoomUnlockButton", true, false) as Button
+	if locked_unlock_btn_confirm != null:
+		locked_unlock_btn_confirm.pressed.emit()
 	await process_frame
-	check(g.unlocked_rooms.has("storage"), "Réserve débloquée via le panneau")
+	check(g.unlocked_rooms.has("storage"), "Réserve débloquée via le bouton CONSTRUIRE puis CONFIRMER")
 	check(world.room_nodes.has("storage") and is_instance_valid(world.room_nodes["storage"]), "pièce Réserve reconstruite dans le monde")
+	var storage_mark := world.floor_markings.get("storage") as Node3D
+	var storage_floor_lbl := storage_mark.find_child("FloorNameLabel", true, false) as Label3D if storage_mark != null else null
+	var storage_frame := storage_mark.find_child("FocusFrame", true, false) as Node3D if storage_mark != null else null
+	var storage_picto := storage_mark.find_child("FloorPicto", true, false) if storage_mark != null else null
+	var storage_mat := storage_mark.find_child("FloorMat", true, false) as MeshInstance3D if storage_mark != null else null
+	check(world.floor_markings.has("storage") and not world.floor_markings.has("reception") and storage_mark != null and storage_floor_lbl != null and storage_floor_lbl.text == "RÉSERVE" and storage_mat != null and absf(storage_mat.position.y - 0.135) < 0.06 and storage_mark.find_child("FloorMatBorderH", true, false) != null and storage_picto is MeshInstance3D and storage_frame != null and storage_frame.visible, "marquage au sol PET : tapis teinté au ras du sol, bordure blanche, pictogramme et nom RÉSERVE, coins blancs visibles seulement en inspection")
+	var storage_row := hud.room_body.find_child("RoomTabsGrid", true, false) as GridContainer
+	var shelves_tab := hud.room_tabs.get("storage_shelves") as Button
+	var shelves_badge := shelves_tab.find_child("BadgeLabel", true, false) as Label if shelves_tab != null else null
+	var boxes_tab := hud.room_tabs.get("storage_boxes") as Button
+	var boxes_badge := boxes_tab.find_child("BadgeLabel", true, false) as Label if boxes_tab != null else null
+	var storage_buy_action := hud.room_buy_button.find_child("ActionLabel", true, false) as Label if hud.room_buy_button != null else null
+	check(storage_row != null and storage_row.columns == 5 and hud.room_tabs.size() == g.room_build_items("storage").size() and hud.room_body.find_child("RoomStaffingCard", true, false) == null and hud._room_selected_item == "storage_shelves" and shelves_badge != null and shelves_badge.text == "+" and boxes_badge != null and boxes_badge.text == "+" and storage_buy_action != null and storage_buy_action.text == "CONSTRUIRE", "panneau pièce PET : Réserve ouverte → grille 5 colonnes de %d tuiles, fiche CONSTRUIRE sur le premier objet" % g.room_build_items("storage").size())
+	var staff_entry := g.staffing_room_entry("storage")
+	check(str(staff_entry.get("worker_type", "")) == "technician" and int(staff_entry.get("workers_required", 0)) == 1 and int(staff_entry.get("hired", 0)) == 1 and int(staff_entry.get("total_required", 0)) == 2 and str(staff_entry.get("state", "")) == "short", "staffing : données de la Réserve = 1 technicien demandé, couverture 1/2 (50 %), Partiel (affiché dans EMPLOYÉS)")
 	hud._on_buy_item_pressed("storage")
 	await process_frame
 	check(not g.room_items.get("storage", {}).has("storage_shelves") and hud._room_armed == "buy:storage", "achat d'équipement : premier clic = armement, aucun débit")
@@ -1712,6 +2951,35 @@ func _test_world_and_hud() -> void:
 	check(b2 != null and absf(b2.position.x - (main_pos.x + 5.5)) < 0.05 and absf(b2.position.z - (main_pos.y + 0.8)) < 0.05, "établi 2 placé dans l'Atelier principal (local 5.5, 0.8)")
 	check(b2 != null and absf(b2.position.y - 0.0) < 0.01, "établi 2 posé sur le sol de l'Atelier principal (y = 0)")
 	check(world.workers.size() == 3, "3 personnages employés dans le monde (2 techniciens + 1 caissier)")
+	var staff_entry_done := g.staffing_room_entry("storage")
+	check(int(staff_entry_done.get("hired", 0)) == 3 and int(staff_entry_done.get("total_required", 0)) == 2 and str(staff_entry_done.get("state", "")) == "complete", "staffing : après embauche, la demande de la Réserve est couverte 3/2 techniciens (100 %) et Complet")
+	# Accueil : interface modules PET uniquement ; les besoins restent dans les données et l'infobulle CLIENTS.
+	g.unlocked_rooms["reception"] = true
+	hud.open_room("reception")
+	await process_frame
+	var rec_row := hud.room_body.find_child("RoomTabsGrid", true, false) as GridContainer
+	check(rec_row != null and rec_row.columns == 5 and hud.room_tabs.size() == g.room_build_items("reception").size() and hud.room_body.find_child("RoomReceptionNeedsCard", true, false) == null and hud.room_tabs.has("reception_counter") and hud._room_selected_item == "reception_counter", "besoins HUD : panneau Accueil = modules PET (%d tuiles), plus de carte besoins dans la pièce" % g.room_build_items("reception").size())
+	hud._refresh_top_bar()
+	check(hud.clients_label.tooltip_text.contains("Besoins d'accueil") or hud.clients_label.tooltip_text.contains("Accueil : aucun client"), "besoins HUD : info besoins ajoutée à l'infobulle CLIENTS, sans nouveau widget")
+	hud._on_buy_item_pressed("reception")
+	check(hud._room_armed == "buy:reception", "besoins HUD : premier clic arme l'achat d'un module d'Accueil")
+	var wait_probe := {"id": "cust_need_hud", "name": "Sonde", "arrived": true, "is_in_intake": false, "intake_complete": false, "checkout_pending": false, "checkout_ready": false, "checkout_timer": 0.0, "arrival_timer": 0.0, "device_ids": [], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0, "need_id": "seat", "place": {"kind": "queue", "index": 5}}
+	g.customers.append(wait_probe)
+	var live_sum := g.reception_need_summary()
+	var expected_seat_wait := int(live_sum.waiting_by_need.get("seat", 0))
+	hud._refresh_all()
+	await process_frame
+	var rec_tiles_after := hud.room_body.find_child("RoomTabsGrid", true, false) as GridContainer
+	check(hud._room_armed == "buy:reception" and rec_tiles_after != null and int(live_sum.waiting) >= 1 and expected_seat_wait >= 1, "besoins HUD : arrivée d'un client → besoin Confort en attente (%d) et achat armé conservé" % expected_seat_wait)
+	g.customers.erase(wait_probe)
+	hud._refresh_all()
+	await process_frame
+	hud._close_room_panel()
+	await process_frame
+	var storage_mark_after := world.floor_markings.get("storage") as Node3D
+	var storage_frame_after := storage_mark_after.find_child("FocusFrame", true, false) as Node3D if storage_mark_after != null else null
+	check(storage_frame_after != null and not storage_frame_after.visible, "marquage au sol PET : coins blancs masqués quand la pièce n'est plus inspectée")
+	g.unlocked_rooms.erase("reception")
 	hud._set_menu_open(false)
 	var baseline_repairs := g.repairs_completed
 	g.time_multiplier = 4.0
@@ -1735,6 +3003,266 @@ func _test_world_and_hud() -> void:
 		await process_frame
 		var expected: int = g.get_menu_rows(tab).size()
 		check(expected > 0 and hud.rows_box.get_child_count() == expected, "onglet %s : %d lignes affichées" % [tab, hud.rows_box.get_child_count()])
+		if tab == "employees":
+			var staff_section_ok := false
+			for lbl in hud.rows_box.find_children("*", "Label", true, false):
+				if (lbl as Label).text == "BESOINS DES ZONES — COUVERTURE":
+					staff_section_ok = true
+			check(staff_section_ok, "staffing HUD : l'onglet EMPLOYÉS affiche la section BESOINS DES ZONES (couverture et bonus)")
+		if tab == "shop":
+			var reno_rows := {"plan": false, "paliers": false, "niveaux": false, "pieces": false, "palier_25": false}
+			for lbl in hud.rows_box.find_children("*", "Label", true, false):
+				var txt := (lbl as Label).text
+				if txt == "PLAN DE RÉNOVATION":
+					reno_rows["plan"] = true
+				elif txt == "PALIERS — BONUS":
+					reno_rows["paliers"] = true
+				elif txt == "PAR NIVEAU DE BOUTIQUE":
+					reno_rows["niveaux"] = true
+				elif txt == "PAR PIÈCE":
+					reno_rows["pieces"] = true
+				elif txt.begins_with("25 % — Coup de neuf"):
+					reno_rows["palier_25"] = true
+			check(bool(reno_rows["plan"]) and bool(reno_rows["paliers"]) and bool(reno_rows["niveaux"]) and bool(reno_rows["pieces"]) and bool(reno_rows["palier_25"]), "rénovation HUD : onglet BOUTIQUE = plan global, paliers, niveaux de boutique et pièces")
+			# Allègement : le détail par niveau et par pièce est replié derrière un bouton Détail.
+			var shop_toggle := hud.rows_box.find_child("RenovDetailToggle", true, false) as Button
+			var levels_hidden_ok := false
+			var rooms_hidden_ok := false
+			for lbl in hud.rows_box.find_children("*", "Label", true, false):
+				var ltxt := (lbl as Label).text
+				if ltxt == "PAR NIVEAU DE BOUTIQUE" and not (lbl as Label).is_visible_in_tree():
+					levels_hidden_ok = true
+				elif ltxt == "PAR PIÈCE" and not (lbl as Label).is_visible_in_tree():
+					rooms_hidden_ok = true
+			check(shop_toggle != null and shop_toggle.text == "Détail" and levels_hidden_ok and rooms_hidden_ok, "rénovation HUD : détail par niveau et par pièce replié par défaut (bouton Détail)")
+			if shop_toggle != null:
+				shop_toggle.pressed.emit()
+				await process_frame
+			var shop_toggle_back := hud.rows_box.find_child("RenovDetailToggle", true, false) as Button
+			var levels_shown_ok := false
+			for lbl in hud.rows_box.find_children("*", "Label", true, false):
+				if (lbl as Label).text == "PAR NIVEAU DE BOUTIQUE" and (lbl as Label).is_visible_in_tree():
+					levels_shown_ok = true
+			check(shop_toggle_back != null and shop_toggle_back.text == "Réduire" and levels_shown_ok, "rénovation HUD : bouton Détail → sections par niveau et par pièce dépliées")
+			if shop_toggle_back != null:
+				shop_toggle_back.pressed.emit()
+				await process_frame
+			# Politique qualité déplacée dans BOUTIQUE (le panneau de pièce ne montre que les modules).
+			var std_row_card := hud.rows_box.find_child("Row_parts_policy_standard", true, false)
+			var econ_row_card := hud.rows_box.find_child("Row_parts_policy_economy", true, false)
+			var prem_row_card := hud.rows_box.find_child("Row_parts_policy_premium", true, false)
+			var std_active_ok := false
+			if std_row_card != null:
+				for lbl in std_row_card.find_children("*", "Label", true, false):
+					if (lbl as Label).text == "Actif":
+						std_active_ok = true
+			check(std_row_card != null and econ_row_card != null and prem_row_card != null and std_active_ok and g.parts_policy_active_id() == "standard", "pièces HUD : politique qualité dans BOUTIQUE → 3 profils, Standard actif")
+			hud._on_row_pressed("parts_policy_economy", Callable(g, "set_parts_policy").bind("economy"), false, false, "Qualité pièces : Économique", "", "CHOISIR")
+			await process_frame
+			check(hud.confirm_key == "parts_policy_economy" and g.parts_policy_active_id() == "standard", "pièces HUD : clic Économique → action armée, aucun changement avant confirmation")
+			hud.confirm_ok.pressed.emit()
+			await process_frame
+			await process_frame
+			var saved_policy_data: Dictionary = g._read_save_file(TycoonGame.save_path)
+			var econ_note := ""
+			var econ_card := hud.rows_box.find_child("Row_parts_policy_economy", true, false)
+			if econ_card != null:
+				for lbl in econ_card.find_children("*", "Label", true, false):
+					var et := (lbl as Label).text
+					if et.contains("×0,70"):
+						econ_note = et
+						break
+			check(g.parts_policy_active_id() == "economy" and str(saved_policy_data.get("parts_policy", "")) == "economy" and econ_note.contains("×0,70") and econ_note.contains("−0,08") and econ_note.contains("3,70") and econ_note.contains("−0,06"), "pièces HUD : Économique confirmé → actif, impacts ×0,70 / −0,08 / 3,70 / −0,06 et sauvegarde immédiate")
+			hud._on_row_pressed("parts_policy_premium", Callable(g, "set_parts_policy").bind("premium"), false, false, "Qualité pièces : Premium", "", "CHOISIR")
+			await process_frame
+			hud.confirm_ok.pressed.emit()
+			await process_frame
+			await process_frame
+			var saved_prem_data: Dictionary = g._read_save_file(TycoonGame.save_path)
+			var prem_note := ""
+			var prem_card := hud.rows_box.find_child("Row_parts_policy_premium", true, false)
+			if prem_card != null:
+				for lbl in prem_card.find_children("*", "Label", true, false):
+					var pt := (lbl as Label).text
+					if pt.contains("×1,40"):
+						prem_note = pt
+						break
+			var g_hud_load := TycoonGame.new()
+			g_hud_load.setup(778)
+			var hud_load_ok := g_hud_load.load_game()
+			var hud_load_policy := g_hud_load.parts_policy_active_id()
+			g_hud_load.free()
+			check(g.parts_policy_active_id() == "premium" and str(saved_prem_data.get("parts_policy", "")) == "premium" and prem_note.contains("×1,40") and prem_note.contains("+0,12") and prem_note.contains("3,10") and prem_note.contains("+0,08") and hud_load_ok and hud_load_policy == "premium", "pièces HUD : Premium confirmé → actif, impacts ×1,40 / +0,12 / 3,10 / +0,08, sauvegarde et rechargement")
+			check(hud.rows_box.find_child("Row_parts_policy_economy", true, false) != null and hud.rows_box.find_child("Row_parts_policy_standard", true, false) != null, "pièces HUD : Premium actif → Économique et Standard redeviennent sélectionnables")
+			hud._on_row_pressed("parts_policy_standard", Callable(g, "set_parts_policy").bind("standard"), false, false, "Qualité pièces : Standard", "", "CHOISIR")
+			await process_frame
+			hud.confirm_ok.pressed.emit()
+			await process_frame
+			await process_frame
+			check(g.parts_policy_active_id() == "standard" and str(g._read_save_file(TycoonGame.save_path).get("parts_policy", "")) == "standard", "pièces HUD : retour au profil Standard depuis BOUTIQUE et sauvegardé")
+	# Passe de réparation : section dans l'onglet CONTRATS (statut, barre, 15 paliers, réclamation).
+	g.repair_pass = {"season": 1, "points": 100, "claimed": [], "ends_at": Time.get_unix_time_from_system() + TycoonGame.DAY_SECONDS}
+	hud._switch_tab("contracts")
+	await process_frame
+	var pass_section_ok := false
+	for lbl in hud.rows_box.find_children("*", "Label", true, false):
+		if (lbl as Label).text.begins_with("PASSE DE RÉPARATION — GRATUIT"):
+			pass_section_ok = true
+	var pass_status := hud.rows_box.find_child("Row_pass_status", true, false)
+	var pass_bar := hud.rows_box.find_child("PassProgressBar", true, false)
+	var pass_claim := hud.rows_box.find_child("Row_pass_claim_1", true, false)
+	var pass_next := hud.rows_box.find_child("Row_pass_tier_2", true, false)
+	var pass_last := hud.rows_box.find_child("Row_pass_tier_15", true, false)
+	var pass_tier_rows := 0
+	for tn in range(1, 16):
+		if hud.rows_box.find_child("Row_pass_claim_%d" % tn, true, false) != null or hud.rows_box.find_child("Row_pass_tier_%d" % tn, true, false) != null:
+			pass_tier_rows += 1
+	var pass_bar_ok := pass_bar is ProgressBar and is_equal_approx((pass_bar as ProgressBar).value, 100.0) and is_equal_approx((pass_bar as ProgressBar).max_value, 1500.0)
+	check(pass_section_ok and pass_status != null and pass_bar_ok and pass_claim != null and pass_next != null and pass_last != null and pass_tier_rows == 15, "passe HUD : onglet CONTRATS = section gratuite, statut, barre 100/1500 et les 15 paliers affichés (1 à récupérer, 2 à 15 à venir)")
+	var pass_row_found := false
+	for crow in g.get_menu_rows("contracts"):
+		if typeof(crow) == TYPE_DICTIONARY and str((crow as Dictionary).get("key", "")) == "pass_claim_1":
+			pass_row_found = typeof((crow as Dictionary).get("action")) == TYPE_CALLABLE
+	check(pass_row_found, "passe HUD : la ligne de réclamation porte l'action de récupération")
+	# Réclamation réelle depuis le HUD : armer, confirmer, créditer, sauvegarder, mettre à jour la ligne.
+	var claim_btn := _find_first_button(pass_claim)
+	var claim_btn_ok := claim_btn != null and not claim_btn.disabled
+	var claim_money_before := g.money
+	var claim_rep_before := g.reputation
+	var claim_xp_before := g.xp
+	if claim_btn_ok:
+		claim_btn.pressed.emit()
+	await process_frame
+	check(claim_btn_ok and hud.confirm_key == "pass_claim_1" and is_equal_approx(g.money, claim_money_before), "passe HUD : premier clic sur RÉCUPÉRER arme l'action sans créditer")
+	if hud.confirm_key == "pass_claim_1":
+		hud.confirm_ok.pressed.emit()
+		await process_frame
+	var saved_pass_data: Dictionary = g._read_save_file(TycoonGame.save_path)
+	var saved_pass: Dictionary = saved_pass_data.get("repair_pass", {})
+	var saved_pass_claimed: Array = saved_pass.get("claimed", [])
+	var saved_pass_has_1 := not saved_pass_claimed.is_empty() and int(saved_pass_claimed[0]) == 1
+	var claim_row_gone := hud.rows_box.find_child("Row_pass_claim_1", true, false) == null
+	var claimed_row := hud.rows_box.find_child("Row_pass_tier_1", true, false)
+	check(is_equal_approx(g.money, claim_money_before + 40.0) and is_equal_approx(g.reputation, minf(TycoonGame.MAX_REPUTATION, claim_rep_before + 2.0)) and g.xp == mini(TycoonGame.XP_FOR_MAX_LEVEL, claim_xp_before + 10) and saved_pass_has_1 and claim_row_gone and claimed_row != null, "passe HUD : confirmation → +40 €, +2 rép., +10 XP, sauvegarde immédiate et ligne passée à Récupéré")
+	# Allègement : les paliers à venir sont repliés par défaut derrière la frise des 15 paliers.
+	var pass_future_visible := 0
+	for tn in range(2, 16):
+		var tier_node := hud.rows_box.find_child("Row_pass_tier_%d" % tn, true, false) as Control
+		if tier_node != null and tier_node.visible:
+			pass_future_visible += 1
+	var pass_toggle := hud.rows_box.find_child("PassToggleBtn", true, false) as Button
+	var claimed_node := claimed_row as Control
+	check(claimed_node != null and claimed_node.visible and pass_future_visible == 0 and pass_toggle != null and pass_toggle.text == "Voir les 14 paliers suivants", "passe HUD : paliers à venir repliés par défaut (récupéré visible, frise des 15 + bouton Voir les 14 paliers suivants)")
+	if pass_toggle != null:
+		pass_toggle.pressed.emit()
+		await process_frame
+	var pass_expanded_visible := 0
+	for tn in range(2, 16):
+		var tier_node := hud.rows_box.find_child("Row_pass_tier_%d" % tn, true, false) as Control
+		if tier_node != null and tier_node.visible:
+			pass_expanded_visible += 1
+	var pass_toggle_back := hud.rows_box.find_child("PassToggleBtn", true, false) as Button
+	check(pass_expanded_visible == 14 and pass_toggle_back != null and pass_toggle_back.text == "Masquer les paliers suivants", "passe HUD : bouton Voir → les 14 paliers à venir s'affichent")
+	if pass_toggle_back != null:
+		pass_toggle_back.pressed.emit()
+		await process_frame
+	var pass_tier_2_node := hud.rows_box.find_child("Row_pass_tier_2", true, false) as Control
+	var pass_tier_15_node := hud.rows_box.find_child("Row_pass_tier_15", true, false) as Control
+	check(pass_tier_2_node != null and not pass_tier_2_node.visible and pass_tier_15_node != null and not pass_tier_15_node.visible, "passe HUD : bouton Masquer → paliers à venir repliés de nouveau, lignes conservées")
+	# Contrôles qualité : démarrage, réclamation et abandon par clics HUD armés/confirmés dans CONTRATS.
+	hud._switch_tab("contracts")
+	await process_frame
+	var qc_start_btn := _find_first_button(hud.rows_box.find_child("Row_quality_start_quality_welcome", true, false))
+	var qc_start_click_ok := qc_start_btn != null and not qc_start_btn.disabled
+	check(qc_start_click_ok and _pet_button_ok(qc_start_btn, "button_green.png", GameHUD.C_PET_GREEN) and hud.rows_box.find_child("QualitySectionBand", true, false) != null and hud.rows_box.find_child("QualityHeaderBadge", true, false) != null and hud.rows_box.find_child("QualityTrack", true, false) != null and hud.rows_box.find_child("QualityTile_quality_welcome", true, false) != null and hud.rows_box.find_child("QualityTile_quality_reliability", true, false) != null and hud.rows_box.find_child("QualityTile_quality_excellence", true, false) != null and hud.rows_box.find_child("QualityTrackCaption", true, false) != null, "contrôles qualité HUD : bandeau bleu PET à pastille, frise de 3 tuiles carrées et bouton vert DÉMARRER (texture décompilée)")
+	# Allègement : les fiches verrouillées sont repliées par défaut, la frise de 3 tuiles reste visible.
+	var qc_fold_toggle := hud.rows_box.find_child("QualityLockedToggle", true, false) as Button
+	var qc_folded_rel := hud.rows_box.find_child("Row_quality_locked_quality_reliability", true, false) as Control
+	var qc_folded_exc := hud.rows_box.find_child("Row_quality_locked_quality_excellence", true, false) as Control
+	check(qc_fold_toggle != null and qc_fold_toggle.text == "Voir les 2 contrôles verrouillés" and qc_folded_rel != null and not qc_folded_rel.visible and qc_folded_exc != null and not qc_folded_exc.visible, "contrôles qualité HUD : fiches verrouillées repliées par défaut (frise 3 tuiles + bouton Voir les 2 contrôles verrouillés)")
+	if qc_fold_toggle != null:
+		qc_fold_toggle.pressed.emit()
+		await process_frame
+	var qc_shown_rel := hud.rows_box.find_child("Row_quality_locked_quality_reliability", true, false) as Control
+	var qc_shown_exc := hud.rows_box.find_child("Row_quality_locked_quality_excellence", true, false) as Control
+	var qc_fold_toggle_back := hud.rows_box.find_child("QualityLockedToggle", true, false) as Button
+	check(qc_shown_rel != null and qc_shown_rel.visible and qc_shown_exc != null and qc_shown_exc.visible and qc_fold_toggle_back != null and qc_fold_toggle_back.text == "Masquer les contrôles verrouillés", "contrôles qualité HUD : bouton Voir → les 2 fiches verrouillées s'affichent")
+	if qc_fold_toggle_back != null:
+		qc_fold_toggle_back.pressed.emit()
+		await process_frame
+	# Relit le bouton DÉMARRER après reconstruction des lignes.
+	qc_start_btn = _find_first_button(hud.rows_box.find_child("Row_quality_start_quality_welcome", true, false))
+	qc_start_click_ok = qc_start_btn != null and not qc_start_btn.disabled
+	if qc_start_click_ok:
+		qc_start_btn.pressed.emit()
+		await process_frame
+	check(qc_start_click_ok and hud.confirm_key == "quality_start_quality_welcome" and g.quality_active_id() == "", "contrôles qualité HUD : premier clic sur DÉMARRER arme le contrôle sans le lancer")
+	if hud.confirm_key == "quality_start_quality_welcome":
+		hud.confirm_ok.pressed.emit()
+		await process_frame
+	var qc_saved_start: Dictionary = g._read_save_file(TycoonGame.save_path)
+	var qc_saved_start_ops: Dictionary = qc_saved_start.get("ops", {})
+	check(g.quality_active_id() == "quality_welcome" and str(qc_saved_start_ops.get("quality_control", {}).get("id", "")) == "quality_welcome", "contrôles qualité HUD : confirmation → contrôle Accueil actif et sauvegardé")
+	var qc_section_ok := false
+	for lbl in hud.rows_box.find_children("*", "Label", true, false):
+		if (lbl as Label).text == "CONTRÔLES QUALITÉ — 1 ACTIF MAXIMUM":
+			qc_section_ok = true
+	var qc_active_row := hud.rows_box.find_child("Row_quality_active", true, false)
+	var qc_bar := hud.rows_box.find_child("QualityProgressBar", true, false)
+	var qc_abandon_row := hud.rows_box.find_child("Row_quality_abandon", true, false)
+	var qc_locked_next := hud.rows_box.find_child("Row_quality_locked_quality_reliability", true, false)
+	check(qc_section_ok and qc_active_row != null and qc_bar is ProgressBar and is_equal_approx((qc_bar as ProgressBar).value, 2.0) and is_equal_approx((qc_bar as ProgressBar).max_value, 3.0) and qc_abandon_row != null and qc_locked_next != null, "contrôles qualité HUD : onglet CONTRATS = section dédiée, contrôle actif avec barre 2/3 objectifs validés, abandon et contrôle suivant verrouillé")
+	var qc_active_header := qc_active_row.find_child("QualityCardHeader", true, false) if qc_active_row != null else null
+	var qc_active_objectives := qc_active_row.find_child("QualityObjectives", true, false) if qc_active_row != null else null
+	var qc_locked_header := qc_locked_next.find_child("QualityCardHeader", true, false) if qc_locked_next != null else null
+	var qc_locked_objectives := qc_locked_next.find_child("QualityObjectives", true, false) if qc_locked_next != null else null
+	var qc_abandon_header := qc_abandon_row.find_child("QualityCardHeader", true, false) if qc_abandon_row != null else null
+	var qc_abandon_pet_btn := _find_first_button(qc_abandon_row)
+	check(qc_active_header != null and qc_active_objectives != null and qc_active_objectives.get_child_count() == 3 and qc_locked_header != null and qc_locked_objectives != null and qc_locked_objectives.get_child_count() == 1 and qc_abandon_header != null and qc_abandon_pet_btn != null and _pet_button_ok(qc_abandon_pet_btn, "button_red.png", GameHUD.C_PET_RED), "contrôles qualité HUD : cartes bleues PET à bandeau et 3 bandes d'objectifs, carte verrouillée sombre et bouton rouge ABANDONNER")
+	hud._switch_tab("shop")
+	await process_frame
+	var qc_absent_outside := true
+	for lbl in hud.rows_box.find_children("*", "Label", true, false):
+		if (lbl as Label).text.begins_with("CONTRÔLES QUALITÉ"):
+			qc_absent_outside = false
+	check(qc_absent_outside, "contrôles qualité HUD : aucun widget permanent, la section n'apparaît que dans l'onglet CONTRATS")
+	for i in 3:
+		g._report_repair_operations(g.device_by_id("PhoneScreen"), 1.15, 1.0, "PhoneScreen")
+	hud._switch_tab("contracts")
+	await process_frame
+	var qc_claim_btn := _find_first_button(hud.rows_box.find_child("Row_quality_claim", true, false))
+	var qc_claim_click_ok := qc_claim_btn != null and not qc_claim_btn.disabled
+	var qc_claim_money := g.money
+	if qc_claim_click_ok:
+		qc_claim_btn.pressed.emit()
+		await process_frame
+	check(qc_claim_click_ok and hud.confirm_key == "quality_claim" and g.quality_labels().is_empty() and is_equal_approx(g.money, qc_claim_money), "contrôles qualité HUD : premier clic sur RÉCUPÉRER arme la réclamation sans créditer")
+	if hud.confirm_key == "quality_claim":
+		hud.confirm_ok.pressed.emit()
+		await process_frame
+	var qc_saved_claim: Dictionary = g._read_save_file(TycoonGame.save_path)
+	var qc_saved_claim_ops: Dictionary = qc_saved_claim.get("ops", {})
+	var qc_saved_labels: Array = qc_saved_claim_ops.get("quality_labels", [])
+	var qc_label_row := hud.rows_box.find_child("Row_quality_label_label_welcome", true, false)
+	check(qc_claim_click_ok and is_equal_approx(g.money, qc_claim_money + 200.0) and g.quality_labels() == ["label_welcome"] and qc_saved_labels.has("label_welcome") and hud.rows_box.find_child("Row_quality_claim", true, false) == null and qc_label_row != null and qc_label_row.find_child("QualityCardHeader", true, false) != null and qc_label_row.find_child("QualityStatusPill", true, false) != null, "contrôles qualité HUD : confirmation → +200 €, label permanent affiché sur carte dorée PET et sauvegardé")
+	var qc_rel_btn := _find_first_button(hud.rows_box.find_child("Row_quality_start_quality_reliability", true, false))
+	var qc_rel_click_ok := qc_rel_btn != null and not qc_rel_btn.disabled
+	if qc_rel_click_ok:
+		qc_rel_btn.pressed.emit()
+		await process_frame
+		if hud.confirm_key == "quality_start_quality_reliability":
+			hud.confirm_ok.pressed.emit()
+			await process_frame
+	var qc_rel_started := g.quality_active_id() == "quality_reliability"
+	var qc_abandon_btn := _find_first_button(hud.rows_box.find_child("Row_quality_abandon", true, false))
+	var qc_abandon_click_ok := qc_abandon_btn != null and not qc_abandon_btn.disabled
+	if qc_abandon_click_ok:
+		qc_abandon_btn.pressed.emit()
+		await process_frame
+		if hud.confirm_key == "quality_abandon":
+			hud.confirm_ok.pressed.emit()
+			await process_frame
+	check(qc_rel_click_ok and qc_rel_started and qc_abandon_click_ok and g.quality_active_id() == "" and g.quality_labels() == ["label_welcome"], "contrôles qualité HUD : démarrage puis abandon armés/confirmés → contrôle actif libéré, label permanent conservé")
 	# Clic sur le corps d'une ligne (hors bouton) : arme puis confirme l'action, comme le bouton.
 	hud._switch_tab("tools")
 	await process_frame
@@ -1864,11 +3392,20 @@ func _test_world_and_hud() -> void:
 	g.boost_remaining = 0.0
 	g.boost_cooldown = 0.0
 	hud._refresh_top_bar()
-	g.last_offline_summary = {"repairs": 12, "clients": 12, "money": 515.0, "reputation": 1.16, "contracts": 1, "xp": 67, "elapsed": 1800.0, "staffed_benches": 1, "extra_money": 95.0, "extra_rep": 0.2, "extra_xp": 19}
+	g.last_offline_summary = {"repairs": 12, "clients": 12, "money": 515.0, "reputation": 1.16, "contracts": 1, "xp": 67, "elapsed": 1800.0, "staffed_benches": 1, "extra_money": 95.0, "extra_rep": 0.2, "extra_xp": 19, "pass_points": 225}
 	hud._on_offline_report("test")
 	await process_frame
 	await process_frame
 	check(hud.offline_popup.visible and hud.offline_body.get_child_count() >= 3 and hud.blocks_world_input() and hud.boost_button.focus_mode == Control.FOCUS_NONE, "HUD : popup bonus de retour affiché avec détails et décor non focusable")
+	var offline_pass_title := false
+	var offline_pass_pts := false
+	for lbl in hud.offline_body.find_children("*", "Label", true, false):
+		var otxt := (lbl as Label).text
+		if otxt == "Passe de réparation":
+			offline_pass_title = true
+		elif otxt == "+225 pts":
+			offline_pass_pts = true
+	check(offline_pass_title and offline_pass_pts, "passe HUD : popup Bon retour = ligne Passe de réparation et +225 pts")
 	check(hud.offline_claim_button.text == "RÉCUPÉRER" and not g.last_offline_summary.is_empty(), "HUD : bonus de retour prêt à récupérer")
 	hud.offline_claim_button.pressed.emit()
 	await process_frame
@@ -1938,15 +3475,42 @@ func _test_world_and_hud() -> void:
 	var obj_sb := hud.objective_card.get_theme_stylebox("panel") as StyleBoxFlat
 	check(obj_sb != null and obj_sb.bg_color.is_equal_approx(GameHUD.C_PET_NAVY) and obj_sb.border_color.is_equal_approx(GameHUD.C_PET_BLUE), "HUD PET : carte mission bleu nuit à bordure bleu clair")
 	check(hud.stats_card != null and hud.stats_card.visible and hud.obj_sat != null and hud.help_btn != null and hud.home_btn != null, "HUD PET : statistiques et boutons d'aide conservés")
-	g.ops.objective_progress = 5
+	# Missions locales : la carte OBJECTIF existante change de contenu, aucune carte ajoutée.
+	var mission_panels := 0
+	for child in hud.left_col.get_children():
+		if child is PanelContainer and (str(child.name) == "ObjectiveCard" or str(child.name).ends_with("MissionCard")):
+			mission_panels += 1
+	check(mission_panels == 3 and hud.left_col.get_child_count() == 6 and hud.objective_card.name == "ObjectiveCard" and hud.objective_card.visible and hud.express_card != null and hud.workshop_card != null, "HUD missions : aucune carte ajoutée (6 enfants dans la colonne, 3 cartes missions), la carte OBJECTIF existante porte la pioche")
+	g._set_current_local_mission(g._mission_from_template("mission_category_smartphone"))
+	g.ops["mission_deck"] = ["mission_rating_4", "mission_equipment_1"]
+	g.ops["mission_successes"] = 2
+	hud._objective_done_timer = 0.0
+	hud._refresh_objective()
+	check(hud.obj_title_value.text == "Réparer 3 smartphones" and hud.obj_kicker.text == "CATÉGORIE · BONUS 2/3" and hud.obj_count.text == "0 / 3" and hud.obj_timer.text == "05:00" and hud.obj_reward.text == "Récompense : +170 € · +22 rép." and hud.objective_card.tooltip_text.contains("Bonus après 3 réussites (2/3)") and hud.objective_card.tooltip_text.contains("Missions réussies :") and not hud.obj_ready_badge.visible, "HUD missions : la carte OBJECTIF affiche la carte piochée (catégorie, 0/3, 05:00, +170 € / +22 rép.), le bonus 2/3 et le total dans l'infobulle")
 	g._complete_objective()
 	hud._refresh_objective()
 	var green_sb := hud.objective_card.get_theme_stylebox("panel") as StyleBoxFlat
 	check(green_sb != null and green_sb.bg_color.is_equal_approx(GameHUD.C_PET_GREEN) and hud.obj_ready_badge.visible and hud.obj_title_value.text == "Objectif atteint !", "HUD PET : objectif atteint → carte mission verte et badge RÉCUPÉRÉ")
+	check(hud.obj_kicker.text == "MISSION ACCOMPLIE · BONUS" and hud.obj_reward.text == "Crédité : +170 € · +22 rép. + bonus" and hud.obj_count.text == "3 / 3" and hud.objective_card.tooltip_text.contains("Bonus crédité : +300 € · +40 rép. · +50 XP") and hud.objective_card.tooltip_text.contains("Réparer 3 smartphones"), "HUD missions : 3e réussite → carte verte « MISSION ACCOMPLIE · BONUS », cible 3/3 de la mission terminée, récompense compacte et détail du bonus en infobulle")
 	hud._objective_done_timer = 0.0
 	hud._refresh_objective()
 	var back_sb := hud.objective_card.get_theme_stylebox("panel") as StyleBoxFlat
 	check(back_sb != null and back_sb.bg_color.is_equal_approx(GameHUD.C_PET_NAVY) and not hud.obj_ready_badge.visible, "HUD PET : retour à la carte bleu nuit après la récompense")
+	check(hud.obj_title_value.text == "Installer 1 équipement" and hud.obj_kicker.text == "ÉQUIPEMENT · BONUS 0/3" and hud.obj_count.text == "0 / 1" and hud.obj_timer.text == "10:00" and hud.obj_reward.text == "Récompense : +160 € · +22 rép.", "HUD missions : après la récompense, la carte OBJECTIF affiche la mission suivante piochée (équipement, 0/1, 10:00) et le bonus 0/3")
+	# Minuterie : rouge sous 30 s, puis expiration → carte suivante sans animation de réussite.
+	var timed_mission: Dictionary = g.local_mission_current()
+	timed_mission["remaining"] = 12.0
+	g._set_current_local_mission(timed_mission)
+	hud._refresh_objective()
+	var timer_red := hud.obj_timer.text == "00:12" and hud.obj_timer.get_theme_color("font_color").is_equal_approx(GameHUD.C_PET_RED_VIF)
+	var expire_mission: Dictionary = g.local_mission_current()
+	expire_mission["remaining"] = 0.5
+	g._set_current_local_mission(expire_mission)
+	g.ops["mission_deck"] = ["mission_rating_4"]
+	g._tick_operations(1.0)
+	hud._refresh_objective()
+	var expire_sb := hud.objective_card.get_theme_stylebox("panel") as StyleBoxFlat
+	check(timer_red and hud.obj_title_value.text == "Obtenir 2 avis ≥ 4,0/5" and hud.obj_kicker.text == "NOTE MINIMALE · BONUS 0/3" and hud.obj_count.text == "0 / 2" and hud.obj_timer.text == "06:00" and not hud.obj_ready_badge.visible and expire_sb != null and expire_sb.bg_color.is_equal_approx(GameHUD.C_PET_NAVY), "HUD missions : minuterie rouge sous 30 s, expiration → carte suivante piochée (note minimale, 0/2, 06:00) sans carte verte ni récompense")
 	g.express_slots[0] = g._express_waiting_slot(25.0)
 	hud._refresh_objective()
 	var wait_sb := hud.express_card.get_theme_stylebox("panel") as StyleBoxFlat
@@ -1979,18 +3543,28 @@ func _test_world_and_hud() -> void:
 	var chair_tab := hud.room_tabs.get("chair") as Button
 	var wb_badge := workbench_tab.find_child("BadgeLabel", true, false) as Label if workbench_tab != null else null
 	var ch_badge := chair_tab.find_child("BadgeLabel", true, false) as Label if chair_tab != null else null
-	check(wb_badge != null and wb_badge.text == "x1" and ch_badge != null and ch_badge.text == "+", "panneau PET : badges x1 vert (installé) et + orange (à installer)")
+	check(wb_badge != null and wb_badge.text == "✓" and ch_badge != null and ch_badge.text == "+", "panneau PET : badges ✓ vert (installé) et + orange (à installer)")
 	var buy_btn := hud.room_buy_button
 	var buy_action := buy_btn.find_child("ActionLabel", true, false) as Label if buy_btn != null else null
 	var buy_price := buy_btn.find_child("PriceLabel", true, false) as Label if buy_btn != null else null
-	check(buy_btn != null and not buy_btn.disabled and buy_action != null and buy_action.text == "INSTALLER" and buy_price != null and buy_price.text == "250 €" and _pet_button_ok(buy_btn, "button_green.png", GameHUD.C_PET_GREEN), "panneau PET : fiche avec gros bouton vert chiffré INSTALLER 250 € (texture décompilée)")
+	check(buy_btn != null and not buy_btn.disabled and buy_action != null and buy_action.text == "CONSTRUIRE" and buy_price != null and buy_price.text == "250 €" and _pet_button_ok(buy_btn, "button_green.png", GameHUD.C_PET_GREEN), "panneau PET : fiche avec gros bouton vert chiffré CONSTRUIRE 250 € (texture décompilée)")
 	var plant_tab := hud.room_tabs.get("plant") as Button
 	var had_plant_tab := plant_tab != null
 	if had_plant_tab:
 		plant_tab.pressed.emit()
 	await process_frame
 	var locked_action := hud.room_buy_button.find_child("ActionLabel", true, false) as Label if hud.room_buy_button != null else null
-	check(had_plant_tab and hud.room_buy_button != null and hud.room_buy_button.disabled and locked_action != null and locked_action.text == "VERROUILLÉ" and hud._room_selected_item == "plant", "panneau PET : clic sur un onglet non débloqué → fiche affichée avec bouton verrouillé")
+	var locked_price := hud.room_buy_button.find_child("PriceLabel", true, false) as Label if hud.room_buy_button != null else null
+	check(had_plant_tab and hud.room_buy_button != null and not hud.room_buy_button.disabled and locked_action != null and locked_action.text == "CONSTRUIRE" and locked_price != null and locked_price.text == "300 €" and hud._room_selected_item == "plant", "panneau PET : clic sur un objet verrouillé → fiche CONSTRUIRE chiffrée active, sans ordre imposé")
+	var money_before_plant := g.money
+	hud.room_buy_button.pressed.emit()
+	await process_frame
+	var plant_arm_action := hud.room_buy_button.find_child("ActionLabel", true, false) as Label if hud.room_buy_button != null else null
+	check(hud._room_armed == "buy:main_workshop" and not g.room_items.get("main_workshop", {}).has("plant") and is_equal_approx(g.money, money_before_plant) and plant_arm_action != null and plant_arm_action.text == "CONFIRMER" and _pet_button_ok(hud.room_buy_button, "button_gold.png", GameHUD.C_PET_ORANGE), "panneau PET : bouton de la fiche d'un objet verrouillé → premier clic = CONFIRMER or, aucun débit")
+	hud.room_buy_button.pressed.emit()
+	await process_frame
+	await process_frame
+	check(g.room_items.get("main_workshop", {}).has("plant") and not g.room_items.get("main_workshop", {}).has("chair") and g.room_items["main_workshop"].size() == 2 and hud._room_armed == "" and hud._room_selected_item == "chair" and is_equal_approx(g.money, money_before_plant - 300.0) and hud.room_count_label.text == "2 / 7", "panneau PET : second clic sur CONFIRMER → la plante hors ordre est achetée seule (300 €), fiche, tuile et compteur 2 / 7 mis à jour")
 	var chair_tab_again := hud.room_tabs.get("chair") as Button
 	if chair_tab_again != null:
 		chair_tab_again.pressed.emit()
@@ -2002,16 +3576,138 @@ func _test_world_and_hud() -> void:
 	hud._on_buy_item_pressed("main_workshop")
 	await process_frame
 	check(g.room_items.get("main_workshop", {}).has("chair") and hud._room_armed == "" and hud._room_selected_item == str(g.next_room_item("main_workshop").get("id", "")), "panneau PET : achat confirmé, fiche sur l'équipement suivant")
+	var room_bar_after := hud.room_panel.find_child("RoomProgressBar", true, false) as ProgressBar
+	check(room_bar_after != null and is_equal_approx(room_bar_after.max_value, 19.0) and is_equal_approx(room_bar_after.value, 3.0) and hud.room_count_label.text == "3 / 7", "panneau pièce PET : après installation, barre orange 3 / 19 (avancement complet) et compteur à 3 / 7 modules")
+	# Module installé améliorable : bouton vert AMÉLIORER, bande d'effets Niv 1 → Niv 2, deux confirmations.
+	var chair_tab_up := hud.room_tabs.get("chair") as Button
+	var chair_badge_up := chair_tab_up.find_child("BadgeLabel", true, false) as Label if chair_tab_up != null else null
+	check(chair_badge_up != null and chair_badge_up.text == "+1", "panneau pièce PET : module installé améliorable → badge vert +1")
+	if chair_tab_up != null:
+		chair_tab_up.pressed.emit()
+		await process_frame
+	var up_btn := hud.room_buy_button
+	var up_action := up_btn.find_child("ActionLabel", true, false) as Label if up_btn != null else null
+	var up_price := up_btn.find_child("PriceLabel", true, false) as Label if up_btn != null else null
+	var up_effect := hud.room_detail_card.find_child("RoomModuleEffect", true, false) as Label if hud.room_detail_card != null else null
+	var up_next := hud.room_detail_card.find_child("RoomModuleNext", true, false) as Label if hud.room_detail_card != null else null
+	check(up_btn != null and not up_btn.disabled and up_action != null and up_action.text == "AMÉLIORER" and up_price != null and up_price.text == "150 €" and _pet_button_ok(up_btn, "button_green.png", GameHUD.C_PET_GREEN) and up_effect != null and up_effect.text == "+2 %" and up_next != null and up_next.text == "+3 %" and up_effect.tooltip_text.contains("2 % vitesse de réparation") and up_effect.tooltip_text.contains("3 % vitesse de réparation"), "panneau pièce PET : module installé → bouton vert AMÉLIORER 150 € et bande d'effets à icônes (+2 % → +3 % vitesse, infobulle complète)")
+	var money_before_up := g.money
+	var speed_total_lv1 := g.total_speed_bonus()
+	up_btn.pressed.emit()
+	await process_frame
+	var arm_up_action := hud.room_buy_button.find_child("ActionLabel", true, false) as Label if hud.room_buy_button != null else null
+	check(hud._room_armed == "upgrade:main_workshop:chair" and g.room_item_level("main_workshop", "chair") == 1 and is_equal_approx(g.money, money_before_up) and arm_up_action != null and arm_up_action.text == "CONFIRMER" and _pet_button_ok(hud.room_buy_button, "button_gold.png", GameHUD.C_PET_ORANGE), "panneau pièce PET : amélioration → premier clic = bouton or CONFIRMER, aucun débit")
+	hud._on_upgrade_item_pressed("main_workshop", "chair")
+	await process_frame
+	await process_frame
+	var up2_btn := hud.room_buy_button
+	var up2_price := up2_btn.find_child("PriceLabel", true, false) as Label if up2_btn != null else null
+	check(g.room_item_level("main_workshop", "chair") == 2 and is_equal_approx(g.money, money_before_up - 150.0) and up2_price != null and up2_price.text == "300 €" and absf((g.total_speed_bonus() - speed_total_lv1) - 0.01) < 0.001, "panneau pièce PET : amélioration confirmée → niveau 2, 150 € débités, prochaine amélioration 300 € et vitesse réelle +3 %")
+	up2_btn.pressed.emit()
+	await process_frame
+	var up3_btn := hud.room_buy_button
+	up3_btn.pressed.emit()
+	await process_frame
+	await process_frame
+	var max_action := hud.room_buy_button.find_child("ActionLabel", true, false) as Label if hud.room_buy_button != null else null
+	var chair_tab_max := hud.room_tabs.get("chair") as Button
+	var max_badge := chair_tab_max.find_child("BadgeLabel", true, false) as Label if chair_tab_max != null else null
+	var chair_mult_ok := absf(g.room_item_bonus_multiplier(g.room_item_level("main_workshop", "chair")) - 2.0) < 0.01
+	var chair_speed_ok := absf((g.total_speed_bonus() - speed_total_lv1) - 0.02) < 0.001
+	var room_bar_lv3 := hud.room_panel.find_child("RoomProgressBar", true, false) as ProgressBar
+	check(g.room_item_level("main_workshop", "chair") == 3 and hud.room_buy_button != null and hud.room_buy_button.disabled and max_action != null and max_action.text == "NIVEAU MAX" and max_badge != null and max_badge.text == "MAX" and chair_mult_ok and chair_speed_ok and room_bar_lv3 != null and is_equal_approx(room_bar_lv3.max_value, 19.0) and is_equal_approx(room_bar_lv3.value, 5.0), "panneau pièce PET : niveau 3 max → bouton NIVEAU MAX désactivé, badge MAX, bonus ×2, vitesse réelle +4 % et barre orange 5 / 19")
+	# Barre orange pleine : tous les modules de l'Atelier niveau 3 → pièce pleinement améliorée.
+	var prev_ws_items: Dictionary = g.room_items["main_workshop"].duplicate()
+	var prev_ws_levels: Dictionary = g.room_item_levels.get("main_workshop", {}).duplicate()
+	var full_ws_owned: Dictionary = {}
+	var full_ws_lv3: Dictionary = {}
+	for raw_item in room_defs:
+		var full_id := str((raw_item as Dictionary).get("id", ""))
+		full_ws_owned[full_id] = true
+		full_ws_lv3[full_id] = 3
+	g.room_items["main_workshop"] = full_ws_owned
+	g.room_item_levels["main_workshop"] = full_ws_lv3
+	hud._refresh_room_panel()
+	await process_frame
+	var full_hud_bar := hud.room_panel.find_child("RoomProgressBar", true, false) as ProgressBar
+	var full_hud_ok := full_hud_bar != null and is_equal_approx(full_hud_bar.max_value, 19.0) and is_equal_approx(full_hud_bar.value, full_hud_bar.max_value) and full_hud_bar.tooltip_text == "Pièce pleinement améliorée" and g.is_room_fully_upgraded("main_workshop") and g.room_item_level("main_workshop", "workbench") == 1
+	g.room_items["main_workshop"] = prev_ws_items
+	g.room_item_levels["main_workshop"] = prev_ws_levels
+	hud._refresh_room_panel()
+	await process_frame
+	check(full_hud_ok, "panneau pièce PET : barre orange pleine 19 / 19 quand la pièce est pleinement améliorée (infobulle dédiée, poste de base niveau 1)")
+	g.save_game()
+	var saved_up_data: Dictionary = g._read_save_file(TycoonGame.save_path)
+	var saved_lvls = saved_up_data.get("room_item_levels", {})
+	var saved_chair_lvl := int(saved_lvls.get("main_workshop", {}).get("chair", 0)) if typeof(saved_lvls) == TYPE_DICTIONARY and typeof(saved_lvls.get("main_workshop", {})) == TYPE_DICTIONARY else 0
+	var g_lvl_load := TycoonGame.new()
+	g_lvl_load.setup(779)
+	var lvl_load_ok := g_lvl_load.load_game()
+	var lvl_loaded := g_lvl_load.room_item_level("main_workshop", "chair")
+	g_lvl_load.free()
+	check(saved_chair_lvl == 3 and lvl_load_ok and lvl_loaded == 3, "panneau pièce PET : niveau 3 du module sauvegardé et rechargé")
+	var g_rep := TycoonGame.new()
+	g_rep.setup(781)
+	g_rep.money = 1000.0
+	g_rep.reputation = 10.0
+	g_rep.unlocked_rooms["main_workshop"] = true
+	g_rep.room_items["main_workshop"] = {"plant": true}
+	var rep_l1_text := g_rep.room_item_effect_text("main_workshop", "plant", 1)
+	var rep_up_ok := g_rep.upgrade_room_item("main_workshop", "plant")
+	var rep_l2_text := g_rep.room_item_effect_text("main_workshop", "plant", 2)
+	check(rep_up_ok and g_rep.room_item_level("main_workshop", "plant") == 2 and absf(g_rep.reputation - 15.0) < 0.001 and absf(g_rep.money - 820.0) < 0.01 and rep_l1_text == "+10 réputation" and rep_l2_text == "+15 réputation", "panneau pièce PET : amélioration d'un module à réputation → +5 rép. réelle (10 → 15), 180 € débités, bande d'effets cohérente")
+	g_rep.free()
+	var g_any := TycoonGame.new()
+	g_any.setup(783)
+	g_any.money = 5000.0
+	g_any.unlocked_rooms["main_workshop"] = true
+	var any_ok := g_any.purchase_room_item("main_workshop", "plant")
+	check(any_ok and g_any.is_room_item_purchased("main_workshop", "plant") and not g_any.is_room_item_purchased("main_workshop", "chair") and not g_any.can_purchase_room_item("main_workshop", "plant"), "panneau PET : achat direct d'un objet verrouillé hors ordre (tuile sélectionnée), sans imposer les précédents")
+	g_any.free()
+	var g_full := TycoonGame.new()
+	g_full.setup(782)
+	g_full.unlocked_rooms["main_workshop"] = true
+	var full_ids: Array = []
+	var full_lv2: Dictionary = {}
+	var full_owned: Dictionary = {}
+	for raw_item in g_full.room_build_items("main_workshop"):
+		var fid := str((raw_item as Dictionary).get("id", ""))
+		full_ids.append(fid)
+		full_owned[fid] = true
+		full_lv2[fid] = 2
+	g_full.room_items["main_workshop"] = full_owned
+	g_full.room_item_levels["main_workshop"] = full_lv2.duplicate()
+	var full_max := g_full.get_room_upgrade_max_progress("main_workshop")
+	var almost_ok := full_max == 19 and g_full.get_room_upgrade_progress("main_workshop") == 13 and not g_full.is_room_fully_upgraded("main_workshop")
+	var bench_capped_ok := g_full.room_item_level("main_workshop", "workbench") == 1 and is_zero_approx(g_full.room_item_upgrade_cost("main_workshop", "workbench"))
+	var full_lv3: Dictionary = {}
+	for fid in full_ids:
+		full_lv3[fid] = 3
+	g_full.room_item_levels["main_workshop"] = full_lv3
+	check(almost_ok and bench_capped_ok and g_full.get_room_upgrade_progress("main_workshop") == 19 and g_full.get_room_upgrade_max_progress("main_workshop") == 19 and g_full.is_room_fully_upgraded("main_workshop"), "panneau pièce PET : barre orange pleine à 19 / 19 (tous modules niveau 3, poste de base plafonné niveau 1) = pièce pleinement améliorée, jamais pleine avant")
+	g_full.free()
+	var chair_def := {}
+	for room_item in room_defs:
+		if typeof(room_item) == TYPE_DICTIONARY and str((room_item as Dictionary).get("id", "")) == "chair":
+			chair_def = room_item
+	var chair_local: Vector2 = chair_def.get("local", Vector2.ZERO)
+	var chair_at_slot := false
+	if world.main_props_root != null:
+		for prop in world.main_props_root.get_children():
+			if prop is Node3D and (prop as Node3D).position.distance_to(Vector3(chair_local.x, 0.02, chair_local.y)) < 0.05:
+				chair_at_slot = true
+				break
+	check(chair_at_slot and g.placed_objects.is_empty(), "panneau PET : équipement installé à son emplacement prédéfini (%.2f, %.2f), sans objet de grille" % [chair_local.x, chair_local.y])
 	hud._close_room_panel()
 	await process_frame
-	# Panneau verrouillé : bouton DÉBLOQUER chiffré, puis vert quand les conditions sont remplies.
+	# Panneau verrouillé « CONSTRUIRE » : bouton vert chiffré, puis actif quand les conditions sont remplies.
 	hud.open_room("storage")
 	await process_frame
 	await process_frame
 	var unlock_btn := hud.room_body.find_child("RoomUnlockButton", true, false) as Button
 	var unlock_action := unlock_btn.find_child("ActionLabel", true, false) as Label if unlock_btn != null else null
 	var unlock_price := unlock_btn.find_child("PriceLabel", true, false) as Label if unlock_btn != null else null
-	check(unlock_btn != null and unlock_btn.disabled and unlock_action != null and unlock_action.text == "DÉBLOQUER" and unlock_price != null and unlock_price.text.contains("1 200"), "panneau PET : pièce verrouillée → bouton DÉBLOQUER chiffré (désactivé sans conditions)")
+	check(unlock_btn != null and unlock_btn.disabled and unlock_action != null and unlock_action.text == "CONSTRUIRE" and unlock_price != null and unlock_price.text.contains("1 200") and unlock_btn.size_flags_horizontal == Control.SIZE_SHRINK_CENTER, "panneau CONSTRUIRE : pièce verrouillée → gros bouton centré CONSTRUIRE chiffré (désactivé sans conditions)")
 	g.reputation = 500.0
 	g.money = 10000.0
 	g.upgrade_shop()
@@ -2020,7 +3716,7 @@ func _test_world_and_hud() -> void:
 	await process_frame
 	await process_frame
 	var ready_btn := hud.room_body.find_child("RoomUnlockButton", true, false) as Button
-	check(ready_btn != null and not ready_btn.disabled and _pet_button_ok(ready_btn, "button_green.png", GameHUD.C_PET_GREEN), "panneau PET : conditions remplies → bouton vert chiffré DÉBLOQUER actif (texture décompilée)")
+	check(ready_btn != null and not ready_btn.disabled and _pet_button_ok(ready_btn, "button_green.png", GameHUD.C_PET_GREEN), "panneau CONSTRUIRE : conditions remplies → bouton vert chiffré CONSTRUIRE actif (texture décompilée)")
 	hud._close_room_panel()
 	await process_frame
 	# Cartes employés à alerte rouge.
@@ -2074,8 +3770,6 @@ func _room_mesh_aabb(room_root: Node3D) -> AABB:
 	var has := false
 	var stack: Array = []
 	for ch in room_root.get_children():
-		if str(ch.name) == "LockIcon":
-			continue
 		stack.append(ch)
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()

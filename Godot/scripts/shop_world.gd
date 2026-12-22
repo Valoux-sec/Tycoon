@@ -130,6 +130,7 @@ var _fog_target: float = 0.0
 
 # Contenus dynamiques
 var room_nodes: Dictionary = {}
+var floor_markings: Dictionary = {}
 var main_props_root: Node3D
 var seat_nodes: Array = []
 var bench_visuals: Dictionary = {}
@@ -182,14 +183,11 @@ func setup(p_game: TycoonGame) -> void:
 	_apply_time_of_day(game.time_of_day, true)
 	_apply_weather(game.weather_mask, true)
 	_init_grid_placement()
-	game.placement_requested.connect(_on_placement_requested)
-	game.placement_move_requested.connect(_on_placement_move_requested)
-	game.placement_remove_requested.connect(_on_placement_remove_requested)
-	game.placement_scan_requested.connect(_on_placement_scan_requested)
 	game.grid_debug_toggled.connect(_on_grid_debug_toggled)
 	game.customer_added.connect(_on_customer_added)
 	game.customer_removed.connect(_on_customer_removed)
 	game.repair_paid.connect(_on_repair_paid)
+	game.staffing_bonus_paid.connect(_on_staffing_bonus_paid)
 	game.room_updated.connect(_on_room_updated)
 	game.bench_added.connect(_on_bench_added)
 	game.bench_updated.connect(_on_bench_updated)
@@ -293,6 +291,7 @@ func _update_camera() -> void:
 
 func reset_camera() -> void:
 	_focus_room_id = ""
+	_set_floor_focus("")
 	_panel_inset = 0.0
 	cam_focus_target = CAM_HOME_TARGET
 	cam_zoom_target = 1.0
@@ -300,6 +299,7 @@ func reset_camera() -> void:
 func focus_camera_on(point: Vector3, zoom_level: float = 1.0) -> void:
 	## Centre la caméra isométrique sur un point avec un zoom donné (captures, gros plans).
 	_focus_room_id = ""
+	_set_floor_focus("")
 	_panel_inset = 0.0
 	cam_focus_target = _clamp_cam_xz(point).clamp(CAM_BOUNDS_MIN, CAM_BOUNDS_MAX)
 	cam_zoom_target = clampf(zoom_level, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
@@ -331,6 +331,7 @@ func focus_room(room_id: String) -> void:
 	cam_focus_target = _clamp_cam_xz(base + screen_right * shift)
 	cam_focus_target.y = CAM_PAN_Y
 	cam_zoom_target = zoom_t
+	_set_floor_focus(room_id)
 
 # ───────────────────────────── Boutique (coque principale) ─────────────────────────────
 
@@ -1801,6 +1802,7 @@ func _build_pedestrians() -> void:
 
 func _sync_rooms(force: bool = false) -> void:
 	if force:
+		floor_markings.clear()
 		for id in room_nodes.keys():
 			if is_instance_valid(room_nodes[id]):
 				room_nodes[id].queue_free()
@@ -1814,14 +1816,13 @@ func _sync_rooms(force: bool = false) -> void:
 		rooms_root.add_child(node)
 		room_nodes[room.id] = node
 
-func _build_locked_room_shell(root: Node3D, accent: Color) -> float:
-	## Repli procédural de room_locked.sculta : coque de chantier ouverte dans l'emprise
-	## stricte 14 × 8 (plinthe, dalle brute, joints en croix, murs bas, bandeau d'accent).
-	## Renvoie la hauteur totale mesurée par aabb (plinthe -0,10 incluse : 1,739 m), comme
-	## SC.aabb_size(room_locked) dans le chemin Sculta (cadenas et libellé à la même hauteur).
-	var wall_dark := Color(0.16, 0.18, 0.22)
-	var base_col := Color(0.36, 0.39, 0.44)
-	var wall_col := Color(0.42, 0.45, 0.50)
+func _build_locked_room_shell(root: Node3D, accent: Color) -> void:
+	## Repli procédural de coque de pièce verrouillée vide dans l'emprise stricte 14 × 8
+	## (plinthe, dalle, murs clairs, bandeau d'accent) : le marquage au sol verrouillé
+	## couvre ensuite toute la dalle (dessus de dalle à 0,103 m).
+	var wall_dark := Color(0.30, 0.32, 0.34)
+	var base_col := Color(0.60, 0.62, 0.62)
+	var wall_col := Color(0.84, 0.82, 0.76)
 	PropFactory.box(root, Vector3(13.9, 0.10, 7.9), Vector3(0, -0.05, 0), wall_dark)
 	PropFactory.box(root, Vector3(13.9, 0.103, 7.9), Vector3(0, 0.0515, 0), base_col)
 	PropFactory.box(root, Vector3(0.06, 0.004, 7.46), Vector3(0, 0.105, 0), wall_dark)
@@ -1835,30 +1836,10 @@ func _build_locked_room_shell(root: Node3D, accent: Color) -> float:
 	PropFactory.box(root, Vector3(14.0, 0.24, 0.20), Vector3(0, 0.223, -3.90), wall_col)
 	for sx in [-6.88, 6.88]:
 		PropFactory.box(root, Vector3(0.24, 0.10, 7.60), Vector3(sx, 0.873, 0), accent)
-	return 1.739
 
-func _tint_apk_materials(model: Node3D, tint: Color) -> void:
-	## Multiplie la couleur des matériaux d'un modèle APK (copies uniques, sans toucher au cache).
-	for node in model.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		for si in mi.mesh.get_surface_count():
-			var base := mi.get_active_material(si)
-			if base is StandardMaterial3D:
-				var mat := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
-				mat.albedo_color = Color(mat.albedo_color.r * tint.r, mat.albedo_color.g * tint.g, mat.albedo_color.b * tint.b, mat.albedo_color.a)
-				mat.emission_energy_multiplier *= clampf(tint.get_luminance() * 1.3, 0.0, 1.0)
-				mi.set_surface_override_material(si, mat)
-			else:
-				var flat := StandardMaterial3D.new()
-				flat.albedo_color = Color(0.10, 0.13, 0.19) * tint.get_luminance()
-				flat.roughness = 0.85
-				mi.set_surface_override_material(si, flat)
-
-func _add_apk_room_shell(root: Node3D, room_id: String, dimmed: bool, accent: Color = Color(0.30, 0.36, 0.50)) -> bool:
-	## Coque de salle TV Empire ajustée à l'emprise 14 × 8 m. En mode verrouillé, la coque
-	## reste visible en aperçu bleuté teinté de l'accent de la pièce.
+func _add_apk_room_shell(root: Node3D, room_id: String) -> bool:
+	## Coque de salle TV Empire ajustée à l'emprise 14 × 8 m (murs clairs, sol et accents
+	## d'origine). Verrouillée, la pièce garde cette coque vide et reçoit le marquage au sol.
 	var model_key: String = str(APK_ROOM_SHELLS.get(room_id, ""))
 	if model_key == "":
 		return false
@@ -1866,8 +1847,6 @@ func _add_apk_room_shell(root: Node3D, room_id: String, dimmed: bool, accent: Co
 	if shell == null:
 		return false
 	shell.name = "ApkRoomShell"
-	if dimmed:
-		_tint_apk_materials(shell, Color(0.30, 0.36, 0.50).lerp(accent.lightened(0.20), 0.42))
 	root.add_child(shell)
 	return true
 
@@ -1879,42 +1858,23 @@ func _build_room_node(room: Dictionary) -> Node3D:
 	var accent: Color = room.accent
 	var exterior: bool = bool(room.exterior)
 	if not unlocked:
-		var room_top := 0.0
+		# Pièce non débloquée façon PET : coque vide normale + marquage au sol bleu
+		# translucide à panneau turquoise, pictogramme et nom peint (aucun cadenas flottant).
 		var room_id := str(room.id)
 		if exterior:
-			room_top = _build_lot_slab(root, room_id, accent, false)
-		elif _add_apk_room_shell(root, room_id, true, accent):
-			room_top = 2.0
+			_build_lot_slab(root, room_id, accent, false)
+			_build_locked_floor_marking(root, room, 0.148, true)
+		elif _add_apk_room_shell(root, room_id):
+			_build_locked_floor_marking(root, room, 0.145, false)
 		else:
 			var sc_locked: Node3D = SC.raw("room_locked")
 			if sc_locked != null:
 				root.add_child(sc_locked)
 				SC.apply_palette(sc_locked, {"accent": {"color": accent, "roughness": 0.5}})
-				room_top = SC.aabb_size(sc_locked).y
+				_build_locked_floor_marking(root, room, 0.145, false)
 			else:
-				room_top = _build_locked_room_shell(root, accent)
-		# Cadenas doré et libellé compact sur deux lignes (moins de texte flottant).
-		var tall := room_top >= 1.9
-		var lock := Node3D.new()
-		lock.name = "LockIcon"
-		lock.position = Vector3(0, room_top + (1.02 if tall else 0.68), 0)
-		lock.rotation_degrees.y = 145.0
-		root.add_child(lock)
-		var lock_mat := PropFactory.mat(Color(0.98, 0.72, 0.24), 0.18, 0.45, 0.2)
-		var keyhole_mat := PropFactory.mat(Color(0.24, 0.17, 0.08))
-		for part in [
-			[Vector3(0.66, 0.48, 0.20), Vector3.ZERO, lock_mat],
-			[Vector3(0.15, 0.26, 0.20), Vector3(-0.18, 0.35, 0), lock_mat],
-			[Vector3(0.15, 0.26, 0.20), Vector3(0.18, 0.35, 0), lock_mat],
-			[Vector3(0.51, 0.15, 0.20), Vector3(0, 0.48, 0), lock_mat],
-			[Vector3(0.11, 0.16, 0.22), Vector3(0, 0.02, 0), keyhole_mat],
-		]:
-			var lock_part := PropFactory.box(lock, part[0], part[1], Color.WHITE, Vector3.ZERO, part[2])
-			# Le cadenas flotte au-dessus du sol : ne pas projeter d'ombre isolée dessous.
-			lock_part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var hint := game.fmt_money(float(room.cost)) if float(room.cost) > 0.0 else "Accès libre"
-		var lbl := PropFactory.label(root, "%s\n%s" % [str(room.name).to_upper(), hint], Vector3(0, room_top + (0.34 if tall else 0.02), 0), Color(1.0, 0.93, 0.78), 0.0052, 48, true, false)
-		lbl.outline_size = 12
+				_build_locked_room_shell(root, accent)
+				_build_locked_floor_marking(root, room, 0.108, false)
 		return root
 	# Pièce débloquée
 	if exterior:
@@ -1923,7 +1883,7 @@ func _build_room_node(room: Dictionary) -> Node3D:
 	# Coque de pièce TV Empire (APK), repli Sculta puis procédural.
 	var floor_col: Color = room.floor
 	var wall_col := Color(0.34, 0.40, 0.47).lerp(floor_col.lightened(0.2), 0.20)
-	var apk_shell := _add_apk_room_shell(root, str(room.id), false)
+	var apk_shell := _add_apk_room_shell(root, str(room.id))
 	var shell: Node3D = null if apk_shell else SC.raw("room_shell")
 	if apk_shell:
 		pass
@@ -1997,7 +1957,295 @@ func _build_room_node(room: Dictionary) -> Node3D:
 		var prop := _create_room_item_prop(item)
 		prop.position = Vector3(item.local.x, 0.12, item.local.y)
 		root.add_child(prop)
+	if not exterior:
+		# La boutique principale (coque shop) garde ses propres tapis et son enseigne ;
+		# le marquage au sol ne s'applique qu'aux pièces annexes débloquées.
+		_build_room_floor_marking(root, room, accent, 0.145 if apk_shell else 0.135)
 	return root
+
+func _floor_gfx_material(color: Color) -> StandardMaterial3D:
+	## Matériau non éclairé pour marquages au sol (tapis translucide, texte, pictogramme).
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_receive_shadows = true
+	# Les décors translucides n'écrivent pas dans le tampon de profondeur :
+	# le nom et le pictogramme au sol restent lisibles au-dessus du tapis.
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	return m
+
+func _make_floor_plane(parent: Node3D, size: Vector2, pos: Vector3, color: Color, node_name: String = "", shared_mat: StandardMaterial3D = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	if node_name != "":
+		mi.name = node_name
+	var pm := PlaneMesh.new()
+	pm.size = size
+	mi.mesh = pm
+	mi.material_override = shared_mat if shared_mat != null else _floor_gfx_material(color)
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+func _make_floor_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, shared_mat: StandardMaterial3D = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = shared_mat if shared_mat != null else _floor_gfx_material(color)
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+func _make_floor_rounded_rect(parent: Node3D, width: float, depth: float, radius: float, pos: Vector3, color: Color, node_name: String, priority: int = 0) -> MeshInstance3D:
+	## Quad arrondi plat posé au sol (éventail triangulaire), matériau non éclairé translucide.
+	var hw := width * 0.5
+	var hd := depth * 0.5
+	var r := clampf(radius, 0.02, minf(hw, hd))
+	var corners := [[Vector2(1, 1), 0.0], [Vector2(-1, 1), PI * 0.5], [Vector2(-1, -1), PI], [Vector2(1, -1), PI * 1.5]]
+	var perim: Array[Vector2] = []
+	for raw_corner in corners:
+		var corner: Array = raw_corner
+		var cs: Vector2 = corner[0]
+		var start: float = corner[1]
+		var cc := Vector2(cs.x * (hw - r), cs.y * (hd - r))
+		for i in 6:
+			var ang := start + (PI * 0.5) * float(i) / 5.0
+			perim.append(cc + Vector2(cos(ang), sin(ang)) * r)
+	var verts := PackedVector3Array()
+	verts.append(Vector3.ZERO)
+	for p in perim:
+		verts.append(Vector3(p.x, 0.0, p.y))
+	var count := perim.size()
+	var indices := PackedInt32Array()
+	for i in count:
+		indices.append(0)
+		indices.append(1 + i)
+		indices.append(1 + (i + 1) % count)
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	var mat := _floor_gfx_material(color)
+	mat.render_priority = priority
+	mi.material_override = mat
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+func _make_floor_picto(parent: Node3D, tex: Texture2D, pos: Vector3, size: float, rot: Vector3, priority: int, node_name: String, fallback_name: String, glyph_font_size: int, glyph_pixel_size: float, glyph_outline: int) -> Node3D:
+	## Pictogramme de pièce posé au sol : texture d'icône APK en quad, ou étoile Label3D en repli.
+	if tex != null:
+		var icon := MeshInstance3D.new()
+		icon.name = node_name
+		var qm := QuadMesh.new()
+		qm.size = Vector2(size, size)
+		icon.mesh = qm
+		var im := _floor_gfx_material(Color(0.98, 1.0, 1.0, 0.97))
+		im.albedo_texture = tex
+		im.render_priority = priority
+		icon.material_override = im
+		icon.position = pos
+		icon.rotation_degrees = rot
+		icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(icon)
+		return icon
+	var glyph_lbl := Label3D.new()
+	glyph_lbl.name = fallback_name
+	glyph_lbl.text = "★"
+	glyph_lbl.font_size = glyph_font_size
+	glyph_lbl.pixel_size = glyph_pixel_size
+	glyph_lbl.modulate = Color(0.98, 1.0, 1.0, 0.97)
+	glyph_lbl.outline_size = glyph_outline
+	glyph_lbl.outline_modulate = Color(0.03, 0.10, 0.14, 0.55)
+	glyph_lbl.shaded = false
+	glyph_lbl.double_sided = true
+	glyph_lbl.no_depth_test = false
+	glyph_lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	glyph_lbl.position = pos
+	glyph_lbl.rotation_degrees = rot
+	glyph_lbl.render_priority = priority
+	parent.add_child(glyph_lbl)
+	return glyph_lbl
+
+func _build_locked_floor_marking(root: Node3D, room: Dictionary, floor_y: float, is_lot: bool) -> void:
+	## Pièce non débloquée façon PET : sol teinté bleu nuit translucide, panneau central
+	## turquoise à coins blancs, pictogramme blanc de la pièce et nom peint au sol.
+	## Aucun cadenas ni prix flottant ; le marquage reste sous le nom LockedFloorMarking
+	## (hors `floor_markings`, réservé aux pièces débloquées et à leurs coins d'inspection).
+	var rid := str(room.get("id", ""))
+	if rid == "":
+		return
+	var marking := Node3D.new()
+	marking.name = "LockedFloorMarking"
+	root.add_child(marking)
+	var y := floor_y
+	var half_w := 6.42 if is_lot else 6.55
+	var half_d := 3.42 if is_lot else 3.55
+	var mat := _make_floor_plane(marking, Vector2(half_w * 2.0, half_d * 2.0), Vector3(0, y, 0), Color(0.075, 0.20, 0.43, 0.78), "LockedFloorMat")
+	var mat_override := mat.material_override as StandardMaterial3D
+	if mat_override != null:
+		mat_override.render_priority = 1
+	var cz := 0.15
+	_make_floor_rounded_rect(marking, 6.55, 4.70, 0.95, Vector3(0, y + 0.006, cz), Color(0.22, 0.74, 0.66, 0.18), "LockedFloorHalo", 2)
+	_make_floor_rounded_rect(marking, 5.90, 4.15, 0.62, Vector3(0, y + 0.012, cz), Color(0.17, 0.57, 0.54, 0.66), "LockedFloorPanel", 3)
+	# Petits pixels blancs et turquoise éparpillés autour du panneau, comme sur la référence PET.
+	var pixel_mat := _floor_gfx_material(Color(0.94, 1.0, 1.0, 0.86))
+	pixel_mat.render_priority = 4
+	var pixels := [[-4.05, 0.55, 0.30], [3.95, -0.85, 0.24], [-2.35, 2.55, 0.22], [2.55, 2.35, 0.26], [1.45, -2.55, 0.20], [-1.75, -2.30, 0.24]]
+	for raw_px in pixels:
+		var px: Array = raw_px
+		_make_floor_plane(marking, Vector2(float(px[2]), float(px[2])), Vector3(float(px[0]), y + 0.016, float(px[1])), Color.WHITE, "LockedFloorPixel", pixel_mat)
+	var green_mat := _floor_gfx_material(Color(0.32, 0.82, 0.62, 0.55))
+	green_mat.render_priority = 4
+	for gx in [-3.15, 3.05]:
+		_make_floor_plane(marking, Vector2(0.52, 0.48), Vector3(float(gx), y + 0.015, cz + 1.95), Color.WHITE, "LockedFloorPatch", green_mat)
+	# Coins blancs autour du panneau central.
+	var frame := Node3D.new()
+	frame.name = "LockedCornerFrame"
+	marking.add_child(frame)
+	var corner_col := Color(0.97, 1.0, 1.0, 0.94)
+	var corner_mat := _floor_gfx_material(corner_col)
+	corner_mat.render_priority = 4
+	var hx := 3.02
+	var hz := 2.14
+	var arm := 0.70
+	var thick := 0.11
+	var fy := y + 0.020
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var px := float(sx) * hx
+			var pz := cz + float(sz) * hz
+			_make_floor_box(frame, Vector3(arm, 0.02, thick), Vector3(px - float(sx) * (arm * 0.5 - thick * 0.5), fy, pz), corner_col, corner_mat)
+			_make_floor_box(frame, Vector3(thick, 0.02, arm), Vector3(px, fy, pz - float(sz) * (arm * 0.5 - thick * 0.5)), corner_col, corner_mat)
+	# Pictogramme blanc de la pièce, grand, sur une petite plaque arrondie plus claire au centre du panneau.
+	var icon_tex: Texture2D = APK.icon_texture(APK.room_icon_key(rid))
+	var icon_pos := Vector3(0, y + 0.024, cz + 0.52)
+	_make_floor_rounded_rect(marking, 2.02, 2.02, 0.42, Vector3(0, y + 0.018, cz + 0.52), Color(0.42, 0.86, 0.82, 0.55), "LockedFloorPictoPlate", 4)
+	_make_floor_picto(marking, icon_tex, icon_pos, 1.62, Vector3(-90, 180, 0), 5, "LockedFloorPicto", "LockedFloorPictoFallback", 160, 0.010, 4)
+	# Nom de la pièce peint au sol, sous le pictogramme, en blanc.
+	var room_name := str(room.get("name", "")).to_upper()
+	if room_name != "":
+		var lbl := Label3D.new()
+		lbl.name = "LockedFloorNameLabel"
+		lbl.text = room_name
+		lbl.font_size = 64
+		lbl.pixel_size = clampf(4.2 / maxf(1.0, float(room_name.length()) * 0.62 * 64.0), 0.007, 0.011)
+		lbl.modulate = Color(0.98, 1.0, 1.0, 0.98)
+		lbl.outline_size = 10
+		lbl.outline_modulate = Color(0.03, 0.14, 0.20, 0.86)
+		lbl.shaded = false
+		lbl.double_sided = true
+		lbl.no_depth_test = true
+		lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.position = Vector3(0, y + 0.028, cz - 1.02)
+		lbl.rotation_degrees = Vector3(-90, 180, 0)
+		lbl.render_priority = 6
+		marking.add_child(lbl)
+
+func _build_room_floor_marking(root: Node3D, room: Dictionary, accent: Color, floor_y: float = 0.135) -> void:
+	## Marquage au sol façon Prison Empire Tycoon : tapis translucide teinté, bordure blanche,
+	## grand nom peint au sol et pictogramme de la pièce. Les coins blancs s'allument quand
+	## la pièce est inspectée (panneau ouvert), comme le repère « BUANDERIE » de référence.
+	var rid := str(room.get("id", ""))
+	if rid == "":
+		return
+	var marking := Node3D.new()
+	marking.name = "FloorMarking"
+	root.add_child(marking)
+	var y := floor_y
+	var mat_z := -0.20
+	var tint := accent.darkened(0.38).lerp(Color(0.06, 0.17, 0.22), 0.35)
+	var mat_w := 9.44
+	var mat_h := 4.76
+	_make_floor_plane(marking, Vector2(mat_w, mat_h), Vector3(0, y, mat_z), Color(tint.r, tint.g, tint.b, 0.70), "FloorMat")
+	# Bordure blanche en 4 bandes (pas de film blanc superposé au tapis), matériau partagé.
+	var border_col := Color(0.96, 0.99, 1.0, 0.95)
+	var border_mat := _floor_gfx_material(border_col)
+	border_mat.render_priority = 1
+	var bw := 0.16
+	for sz in [-1.0, 1.0]:
+		_make_floor_plane(marking, Vector2(mat_w + bw * 2.0, bw), Vector3(0, y + 0.004, mat_z + sz * (mat_h * 0.5 + bw * 0.5)), border_col, "FloorMatBorderH", border_mat)
+	for sx in [-1.0, 1.0]:
+		_make_floor_plane(marking, Vector2(bw, mat_h), Vector3(sx * (mat_w * 0.5 + bw * 0.5), y + 0.004, mat_z), border_col, "FloorMatBorderV", border_mat)
+	# Position du nom et du pictogramme sur la zone de sol dégagée de la pièce :
+	# l'accueil a son tapis de décor côté gauche, les autres pièces côté avant.
+	var label_local := Vector2(0.6, 0.4)
+	var picto_local := Vector2(0.6, 1.45)
+	if rid == "reception":
+		label_local = Vector2(-2.2, 0.0)
+		picto_local = Vector2(-3.3, 0.9)
+	var room_name := str(room.get("name", "")).to_upper()
+	if room_name != "":
+		var lbl := Label3D.new()
+		lbl.name = "FloorNameLabel"
+		lbl.text = room_name
+		lbl.font_size = 64
+		lbl.pixel_size = clampf(6.8 / maxf(1.0, float(room_name.length()) * 0.62 * 64.0), 0.006, 0.0085)
+		lbl.modulate = Color(0.98, 1.0, 1.0, 0.98)
+		lbl.outline_size = 6
+		lbl.outline_modulate = Color(0.03, 0.10, 0.14, 0.78)
+		lbl.shaded = false
+		lbl.double_sided = true
+		# Nom peint toujours lisible, comme le repère « BUANDERIE » de référence,
+		# même si un tapis ou un meuble de la pièce passe devant.
+		lbl.no_depth_test = true
+		lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.position = Vector3(label_local.x, y + 0.02, label_local.y)
+		lbl.rotation_degrees = Vector3(-90, 90, 0)
+		# Priorité haute : le nom passe au-dessus du tapis translucide (sinon teinté par lui).
+		lbl.render_priority = 3
+		marking.add_child(lbl)
+	var icon_tex: Texture2D = APK.icon_texture(APK.room_icon_key(rid))
+	var picto_pos := Vector3(picto_local.x, y + 0.015, picto_local.y)
+	_make_floor_picto(marking, icon_tex, picto_pos, 0.85, Vector3(-90, 90, 0), 2, "FloorPicto", "FloorPictoFallback", 96, 0.012, 5)
+	var frame := Node3D.new()
+	frame.name = "FocusFrame"
+	frame.visible = _focus_room_id == rid
+	marking.add_child(frame)
+	var cx := picto_local.x
+	var cz := picto_local.y
+	var half := 0.62
+	var arm := 0.38
+	var thick := 0.07
+	var col := Color(0.97, 1.0, 1.0, 0.92)
+	var frame_mat := _floor_gfx_material(col)
+	frame_mat.render_priority = 2
+	var by := y + 0.022
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var px: float = cx + sx * half
+			var pz: float = cz + sz * half
+			_make_floor_box(frame, Vector3(arm, 0.02, thick), Vector3(px - sx * (arm * 0.5 - thick * 0.5), by, pz), col, frame_mat)
+			_make_floor_box(frame, Vector3(thick, 0.02, arm), Vector3(px, by, pz - sz * (arm * 0.5 - thick * 0.5)), col, frame_mat)
+	floor_markings[rid] = marking
+
+func _set_floor_focus(focused_id: String) -> void:
+	## Affiche les coins blancs du marquage au sol de la pièce inspectée uniquement.
+	for rid in floor_markings.keys():
+		var marking = floor_markings[rid]
+		if marking == null or not is_instance_valid(marking):
+			continue
+		var frame := (marking as Node).get_node_or_null("FocusFrame") as Node3D
+		if frame != null:
+			frame.visible = str(rid) == focused_id
 
 func _make_lot_sign(root: Node3D, pos: Vector3, text: String, color: Color) -> void:
 	var sign_root := Node3D.new()
@@ -2034,7 +2282,7 @@ func _make_lot_planter(root: Node3D, pos: Vector3, accent: Color) -> void:
 
 func _build_lot_slab(root: Node3D, room_id: String, accent: Color, unlocked: bool) -> float:
 	## Parcelles extérieures épurées : dalle de parking ou de livraison, sans véhicule.
-	## Renvoie la hauteur au-dessus de laquelle placer cadenas et libellé.
+	## Renvoie la hauteur de référence de la parcelle (1,92 m).
 	var is_parking := room_id.begins_with("parking")
 	var base_col := Color(0.24, 0.27, 0.32) if is_parking else Color(0.36, 0.39, 0.43)
 	PropFactory.box(root, Vector3(13.9, 0.14, 7.9), Vector3(0, 0.035, 0), accent.darkened(0.38 if unlocked else 0.48))
@@ -2729,6 +2977,7 @@ func _on_room_updated(room_id: String) -> void:
 	if room_id == "main_workshop":
 		_refresh_main_props()
 	else:
+		floor_markings.erase(room_id)
 		if room_nodes.has(room_id) and is_instance_valid(room_nodes[room_id]):
 			rooms_root.remove_child(room_nodes[room_id])
 			room_nodes[room_id].queue_free()
@@ -2766,6 +3015,15 @@ func _on_repair_paid(bench_id: String, payout: float, rep: float, _xp: int, _cus
 	var pos := Vector3(slot.pos.x, 2.92, slot.pos.y - 0.2)
 	spawn_floating_text("+%d €" % int(round(payout)), pos, COL_GOLD, 0.0085)
 	spawn_floating_text("+%s rép." % game.fmt_num(rep, 1), pos + Vector3(0, 0.42, 0), COL_MINT, 0.0068)
+
+func _on_staffing_bonus_paid(bench_id: String, _money: float, rep: float) -> void:
+	if rep <= 0.001:
+		return
+	var slot := game.slot_def(bench_id)
+	if slot.is_empty():
+		return
+	var pos := Vector3(slot.pos.x, 2.92, slot.pos.y - 0.2)
+	spawn_floating_text("+%s rép. (besoins)" % game.fmt_num(rep, 2), pos + Vector3(0, 0.70, 0), COL_MINT, 0.0060)
 
 func _on_level_up(new_level: int) -> void:
 	spawn_floating_text("NIVEAU %d !" % new_level, Vector3(0.0, 3.3, -2.4), COL_CYAN, 0.008)
@@ -3130,7 +3388,7 @@ func set_grid_debug_visible(enabled: bool) -> void:
 	grid_debug_overlay.set_shown(enabled)
 
 func toggle_grid_debug() -> bool:
-	## Bascule l'overlay de la grille logique (touche F9 ou option du menu SYSTÈME).
+	## Bascule l'overlay de debug interne de la grille logique (touche F9).
 	if game != null:
 		return game.request_grid_debug_toggle()
 	set_grid_debug_visible(not (grid_debug_overlay != null and grid_debug_overlay.visible))
@@ -3138,8 +3396,6 @@ func toggle_grid_debug() -> bool:
 
 func _on_grid_debug_toggled(enabled: bool) -> void:
 	set_grid_debug_visible(enabled)
-	if game != null:
-		game._toast("Grille logique affichée (F9 pour masquer)." if enabled else "Grille logique masquée.", "info")
 
 func _build_grid_obstacle_proxies() -> void:
 	## Volumes de collision (couche 8, sans interaction) lus automatiquement par GridManager :
@@ -3346,30 +3602,6 @@ func scan_grid() -> Dictionary:
 	last_scan_report = placement_manager.scan_scene()
 	print(placement_manager.format_scan_report(last_scan_report))
 	return last_scan_report
-
-func _on_placement_requested(building_id: String) -> void:
-	if placement_manager != null:
-		placement_manager.begin_place(building_id)
-
-func _on_placement_move_requested(uid: String) -> void:
-	if placement_manager == null:
-		return
-	if not placement_manager.begin_move(uid):
-		if game != null:
-			game._toast("Élément non restauré : utilisez Retirer pour supprimer son enregistrement.", "warning")
-
-func _on_placement_remove_requested(uid: String) -> void:
-	if placement_manager != null:
-		placement_manager.remove_object(uid, PlacementManager.REFUND_RATIO)
-
-func _on_placement_scan_requested() -> void:
-	var report := scan_grid()
-	if game == null:
-		return
-	if bool(report.get("ok", false)):
-		game._toast("Grille vérifiée : 0 erreur sur %d objet(s) placé(s)." % int(report.get("checked_objects", 0)), "success")
-	else:
-		game._toast("Grille : %d erreur(s) détectée(s). Détails dans la console." % int(report.get("error_count", 0)), "warning")
 
 func _pointer_to_ground(screen_pos: Vector2):
 	## Intersection du rayon caméra avec le sol de la pièce sous le pointeur.

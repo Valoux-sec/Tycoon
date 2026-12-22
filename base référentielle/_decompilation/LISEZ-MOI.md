@@ -15,8 +15,9 @@ Tous les fichiers APK et XAPK de `base référentielle/` sont décompilés ici :
   `assets/bin/Data/Managed/` en C# dans `mono/sources/` (`mono/Managed/` garde les
   DLL brutes).
 
-Les assets Unity (sprites PNG, textures, textes, modèles GLB) restent convertis dans
-`Godot/assets/apk/` (voir `_extraits/LISEZ-MOI.md` et `Godot/assets/apk/README.md`).
+Les assets Unity (sprites PNG, textures, textes, modèles GLB, audio OGG/WAV, polices
+TTF/OTF, animations brutes) restent convertis dans `Godot/assets/apk/` (voir
+`_extraits/LISEZ-MOI.md` et `Godot/assets/apk/README.md`).
 
 ## Fichiers traités
 
@@ -27,10 +28,10 @@ Les assets Unity (sprites PNG, textures, textes, modèles GLB) restent convertis
 | `hotel-empire-tycoon_4.4.0_APKPure.xapk` | Hotel Empire Tycoon 4.4.0 (`com.codigames.hotel.empire.tycoon.idle.game`, Codigames), Unity IL2CPP, métadonnées v31 | `hotel-empire-tycoon_4.4.0_APKPure.xapk/` : `_apks/`, `apktool/`, `apktool_UnityDataAssetPack/`, `apktool_config_arm64_v8a/`, `jadx/`, `il2cpp/` | 77 754 fichiers, 1,30 Go |
 | `idle-police-tycoon_1.3_APKPure.xapk` | Idle Police Tycoon 1.3 (`com.codigames.idle.police.department.tycoon.cop`, Codigames), Unity IL2CPP, métadonnées v31 | `idle-police-tycoon_1.3_APKPure.xapk/` : `_apks/`, `apktool/`, `apktool_config_arm64_v8a/`, `jadx/`, `il2cpp/` | 82 296 fichiers, 1,19 Go |
 | `police-chief_0.1.259_APKPure.xapk` | Police Chief 0.1.259 (`com.slg.policewar`, VoyagerOne IE), Unity IL2CPP, métadonnées v31 | `police-chief_0.1.259_APKPure.xapk/` : `_apks/`, `apktool/`, `apktool_config_arm64_v8a/`, `jadx/`, `il2cpp/` | 32 430 fichiers, 0,95 Go |
-| `empire-tv-tycoon_1.3_APTOIDE.apk` | Empire TV Tycoon 1.3 (`com.kalypsomedia.empiretv`, Vivid Games / Kalypso Media), Unity Mono 5.5.0f3 | `empire-tv-tycoon_1.3_APTOIDE.apk/` : `apktool/`, `jadx/`, `mono/` | 1 119 fichiers, 0,22 Go |
+| `empire-tv-tycoon_1.3_APTOIDE.apk` | Empire TV Tycoon 1.3 (`com.kalypsomedia.empiretv`, Vivid Games / Kalypso Media), Unity Mono 5.5.0f3 | dossier `empire-tv-tycoon_1.3_APTOIDE.apk/` (`apktool/`, `jadx/`, `mono/`) **absent de `_decompilation/` au 2026-12-22** ; l'APK reste dans `base référentielle/` et ses assets extraits dans `Godot/assets/apk/empire_tv_tycoon/` | — (1 119 fichiers, 0,22 Go à l'origine) |
 | `tv-empire-tycoon_1.29_APKPure.xapk` | TV Empire Tycoon 1.29 (`com.codigames.idle.tv.empire.tycoon`, Codigames), Unity IL2CPP, métadonnées v31 | `tv-empire-tycoon_1.29_APKPure.xapk/` : `_apks/`, `apktool/`, `apktool_config_arm64_v8a/`, `jadx/`, `il2cpp/` | 86 253 fichiers, 1,22 Go |
-| `_faux_aptoide/` (3 faux APK identiques, voir plus bas) | Aptoide Games 1.23.4 (`com.aptoide.android.aptoidegames`), application Java/Kotlin (pas Unity) | `faux-aptoide-games_1.23.4/` : `apktool/`, `jadx/` | 60 348 fichiers, 0,43 Go |
-| **Total** | | | **583 038 fichiers, 8,90 Go** |
+| `_faux_aptoide/` (3 faux APK identiques, voir plus bas) | Aptoide Games 1.23.4 (`com.aptoide.android.aptoidegames`), application Java/Kotlin (pas Unity) | dossier `faux-aptoide-games_1.23.4/` (`apktool/`, `jadx/`) **absent de `_decompilation/` au 2026-12-22** ; les 3 APK restent dans `base référentielle/_faux_aptoide/` | — (60 348 fichiers, 0,43 Go à l'origine) |
+| **Total présent dans `_decompilation/`** | | 6 dossiers de jeux | **521 571 fichiers, 8,24 Go** |
 
 ## Les vrais jeux téléchargés depuis APKPure (2026-12-20 et 2026-12-21)
 
@@ -39,7 +40,7 @@ Les trois fichiers `hotel-empire-tycoon.apk`, `idle-police-tycoon.apk` et
 Aptoide Games 1.23.4 (SHA-256
 `657522176b1c481645efea69d9d8c0ae1d13512cb392d3f0246447003d8cf0ec`), pas des jeux.
 Ils ont été déplacés dans `base référentielle/_faux_aptoide/` avec une note
-(`LISEZ-MOI.txt`) ; leur décompilation est `faux-aptoide-games_1.23.4/`.
+(`LISEZ-MOI.txt`) ; leur décompilation était `faux-aptoide-games_1.23.4/` (dossier absent de `_decompilation/` au 2026-12-22).
 
 Les quatre vrais jeux ont été téléchargés depuis APKPure, au format XAPK (APK de
 base + splits), avec `https://d.apkpure.com/b/XAPK/<package>?version=latest` : les
@@ -168,7 +169,11 @@ l'API Aptoide ne le renvoie pas dans le dépôt `catappult`. La recherche Aptoid
   (75,4 Mo), `stringliteral.json` (2,07 Mo), `DummyDll/` (93 fichiers, dont
   `Assembly-CSharp`, `BehaviorDesigner.Runtime`, `DOTween`, `Coffee.UIParticle`).
 
-### Empire TV Tycoon 1.3 (`empire-tv-tycoon_1.3_APTOIDE.apk/`)
+### Empire TV Tycoon 1.3 (`empire-tv-tycoon_1.3_APTOIDE.apk/`) — dossier absent de `_decompilation/` au 2026-12-22
+
+> Le dossier n'est plus présent dans `_decompilation/` ; le détail ci-dessous est conservé
+> pour mémoire. L'APK `base référentielle/empire-tv-tycoon_1.3_APTOIDE.apk` et les assets
+> extraits dans `Godot/assets/apk/empire_tv_tycoon/` restent disponibles.
 
 - `apktool/` : `AndroidManifest.xml`, `res/` (11 fichiers), 54 fichiers `.smali`
   (1 dex, `classes.dex` de 62 564 octets), `assets/` (401 fichiers : les données
@@ -207,7 +212,10 @@ l'API Aptoide ne le renvoie pas dans le dépôt `catappult`. La recherche Aptoid
 - Moteur : Unity IL2CPP, métadonnées v31 ; activité de lancement
   `com.google.firebase.MessagingUnityPlayerActivity`.
 
-### Aptoide Games 1.23.4, anciens faux APK (`faux-aptoide-games_1.23.4/`)
+### Aptoide Games 1.23.4, anciens faux APK (`faux-aptoide-games_1.23.4/`) — dossier absent de `_decompilation/` au 2026-12-22
+
+> Le dossier n'est plus présent dans `_decompilation/` ; les trois APK identiques restent
+> dans `base référentielle/_faux_aptoide/`. Le détail ci-dessous est conservé pour mémoire.
 
 - Décompilation des trois fichiers identiques déplacés dans
   `base référentielle/_faux_aptoide/` (`hotel-empire-tycoon.apk`,

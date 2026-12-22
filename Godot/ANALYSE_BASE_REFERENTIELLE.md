@@ -250,13 +250,20 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
      Tycoon : 0 Canvas, JSON vide) et `ui/text/` (4 121 TextAssets : localisations XML,
      configs JSON, données Spine) ; 25 textures 0×0, 12 sprites transparents, 1 sprite
      illisible et 5 textures illisibles listés dans `skipped`.
-   - Import Godot validé : 36 715 `.import`, 0 erreur, cache `.godot/imported` ~794 Mo (74 036 fichiers) ignoré.
+   - Audio, polices et animations : 772 clips audio (766 OGG Vorbis + 6 MP3, 70,1 Mo),
+     20 polices TTF/OTF (4,9 Mo) et 2 538 `AnimationClip` brutes (142,1 Mo : 909 Prison,
+     252 Hotel, 127 Idle Police, 847 Police Chief, 403 TV Empire).
+   - Import Godot validé : 37 507 `.import` (dont 772 audio et 20 polices), 0 erreur,
+     cache `.godot/imported` ~981 Mo (75 652 fichiers) ignoré.
    - Galerie autonome : `Godot/scenes/ApkGallery.tscn` + `scripts/apk_gallery.gd`
-     (7 jeux × 4 types : sélecteur de jeu + 2D/UI, modèles 3D, textes et interface ;
-     recherche, pagination, aperçu 2D agrandi, aperçu 3D réel des GLB, aperçu des
-     TextAssets en lecture seule, arborescence des interfaces chargée à la demande avec
-     détail RectTransform et JSON ; test headless `tests/apk_gallery_test.gd`,
-     77 vérifications, dont l'aperçu GLB et l'aperçu de sprite de TV Empire).
+     (7 jeux × 5 types : sélecteur de jeu + 2D/UI, modèles 3D, textes, interface et
+     audio & polices ; recherche, pagination, aperçu 2D agrandi, aperçu 3D réel des GLB,
+     aperçu des TextAssets en lecture seule, arborescence des interfaces chargée à la
+     demande avec détail RectTransform et JSON, lecteur audio OGG/MP3 avec pause /
+     reprise / arrêt et barre de progression, aperçu des polices TTF/OTF rendu par
+     `FontFile.load_dynamic_font` ; test headless `tests/apk_gallery_test.gd`,
+     114 vérifications, dont l'aperçu GLB et l'aperçu de sprite de TV Empire et
+     l'onglet Audio & polices : 772 clips décodés et lus, 20 polices chargées).
    - Intégration dans le jeu principal `Main.tscn` (`scripts/apk_asset_library.gd`) :
      personnages GLB de Prison Empire Tycoon par rôle (gérant, techniciens H/F, caissiers
      H/F, clients, piétons ; rig chibi conservé pour le test de fumée, maillages
@@ -610,8 +617,9 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   Kenney puis procédural si un fichier manque). Le reste du monde et le texte du HUD
   demeurent procéduraux ; seul Idle Lumber Empire n'est pas utilisé dans le jeu
   principal (tout reste consultable dans la galerie `ApkGallery.tscn`). Le contenu Addressables de Lumber Inc est distant ; prefabs UI,
-  animations, squelettes Spine, vidéos, scripts, polices TTF et audio ne sont pas
-  convertis ; 25 textures 0×0, 12 sprites transparents, 1 sprite illisible et 5 textures
+  squelettes Spine, vidéos, scripts et pistes d'animation ne sont pas convertis (les
+  `AnimationClip` sont copiées en données brutes, l'audio en OGG Vorbis/WAV et les
+  polices en TTF/OTF) ; 25 textures 0×0, 12 sprites transparents, 1 sprite illisible et 5 textures
   illisibles sont listés dans `skipped`. Les GLB n'ont pas de
   squelette : `ApkAssetLibrary.arm_weighted_mesh` repère les pièces de chaque bras
   (maillages séparés d'un seul côté dans la zone des bras, 29 modèles) et inscrit leur

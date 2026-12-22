@@ -27,6 +27,13 @@ static func build_content() -> Dictionary:
 		"rooms": _rooms(),
 		"room_items": _room_items(),
 		"room_bonuses": _room_bonuses(),
+		"room_staffing": _room_staffing(),
+		"renovation": _renovation_plan(),
+		"reception_needs": _reception_needs(),
+		"parts_policy": _parts_policy(),
+		"local_missions": _local_missions(),
+		"quality_controls": _quality_controls(),
+		"repair_pass": _repair_pass(),
 		"bench_tiers": _bench_tiers(),
 		"bench_slots": _bench_slots(),
 		"new_bench_cost": 800.0,
@@ -239,7 +246,7 @@ static func _room_items() -> Dictionary:
 			_room_item("computer", "Ordinateur de diagnostic", "Aide à identifier les pannes plus rapidement.", 900.0, "+5 % vitesse de réparation", "monitor", 2.45, 2.45, Vector3(1, 1, 1), Color(0.12, 0.50, 0.82)),
 			_room_item("machine", "Machine de diagnostic", "Un équipement avancé pour les réparations complexes.", 2500.0, "+15 % vitesse de réparation", "machine", 3.75, 2.45, Vector3(1, 1, 1), Color(0.18, 0.58, 0.82)),
 			_room_item("shelf", "Étagère", "Stocke les composants du quotidien.", 450.0, "+2 % qualité, +3 s patience", "shelf", 0.85, 2.45, Vector3(1, 1, 1), Color(0.72, 0.48, 0.22)),
-			_room_item("plant", "Décoration végétale", "Un atelier plus agréable pour tous.", 300.0, "+1 réputation", "plant", -6.15, 3.35, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
+			_room_item("plant", "Décoration végétale", "Un atelier plus agréable pour tous.", 300.0, "+10 réputation", "plant", -6.15, 3.35, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"storage": [
 			# Équipements regroupés dans la moitié ouest de la Réserve (positions locales
@@ -250,10 +257,10 @@ static func _room_items() -> Dictionary:
 			_room_item("storage_inventory", "Armoire d'inventaire", "Centralise le suivi des composants.", 1600.0, "+3 % vitesse de réparation", "cabinet", -4.6, 0.5, Vector3(1, 1, 1), Color(0.25, 0.35, 0.45)),
 		],
 		"reception": [
-			_room_item("reception_counter", "Comptoir d'accueil", "Le point central de la prise en charge client.", 1000.0, "+1 place d'attente", "counter", 0.0, 1.5, Vector3(1.4, 1, 1), Color(0.18, 0.42, 0.58)),
-			_room_item("reception_seats", "Zone d'attente", "Des sièges confortables pour les clients.", 650.0, "+2 places d'attente", "chair", -2.2, -1.6, Vector3(1, 1, 1), Color(0.30, 0.35, 0.42)),
-			_room_item("reception_register", "Caisse", "Accélère la gestion des paiements.", 1200.0, "+10 % vitesse de réception", "monitor", 2.2, 1.1, Vector3(1, 1, 1), Color(0.15, 0.70, 0.65)),
-			_room_item("reception_decor", "Décoration d'accueil", "Une ambiance plus chaleureuse pour les clients.", 500.0, "+2 réputation, +2 % satisfaction", "plant", 5.0, -2.4, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
+			_room_item("reception_counter", "Comptoir d'accueil", "Le point central de la prise en charge client.", 1000.0, "+1 place d'attente, satisfait « Accueil »", "counter", 0.0, 1.5, Vector3(1.4, 1, 1), Color(0.18, 0.42, 0.58)),
+			_room_item("reception_seats", "Zone d'attente", "Des sièges confortables pour les clients.", 650.0, "+2 places d'attente, satisfait « Confort »", "chair", -2.2, -1.6, Vector3(1, 1, 1), Color(0.30, 0.35, 0.42)),
+			_room_item("reception_register", "Caisse", "Accélère la gestion des paiements.", 1200.0, "+10 % vitesse de réception, satisfait « Rapidité »", "monitor", 2.2, 1.1, Vector3(1, 1, 1), Color(0.15, 0.70, 0.65)),
+			_room_item("reception_decor", "Décoration d'accueil", "Une ambiance plus chaleureuse pour les clients.", 500.0, "+20 réputation, +2 % satisfaction, satisfait « Ambiance »", "plant", 5.0, -2.4, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"laboratory": [
 			_room_item("lab_diagnostic", "Poste de diagnostic", "Analyse les appareils complexes.", 2200.0, "+15 % qualité de réparation", "machine", -4.8, 2.2, Vector3(1.2, 1.2, 1.2), Color(0.18, 0.58, 0.82)),
@@ -263,27 +270,436 @@ static func _room_items() -> Dictionary:
 		"office": [
 			_room_item("office_desk", "Bureau administratif", "Un espace dédié à la gestion du magasin.", 1200.0, "+5 % revenus des contrats", "table", 0.0, 0.0, Vector3(1.2, 1.2, 1.2), Color(0.50, 0.30, 0.18)),
 			_room_item("office_computer", "Ordinateur de gestion", "Centralise les rapports et les objectifs.", 1800.0, "+5 % XP", "monitor", 0.0, 1.0, Vector3(1, 1, 1), Color(0.15, 0.55, 0.82)),
-			_room_item("office_decor", "Décoration administrative", "Donne du prestige au bureau.", 800.0, "+3 réputation", "plant", 4.4, 2.1, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
+			_room_item("office_decor", "Décoration administrative", "Donne du prestige au bureau.", 800.0, "+30 réputation", "plant", 4.4, 2.1, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"premium_lab": [
 			_room_item("premium_bench", "Établi premium", "Une station haut de gamme pour les appareils délicats.", 5000.0, "+20 % qualité de réparation", "bench", -1.0, -0.6, Vector3(1, 1, 1), Color(0.72, 0.42, 0.85)),
 			_room_item("premium_microscope", "Microscope professionnel", "Travaille sur les composants les plus fins.", 4200.0, "+15 % qualité, +5 % vitesse", "monitor", -3.2, 0.6, Vector3(1, 1, 1), Color(0.72, 0.52, 0.95)),
-			_room_item("premium_decor", "Finition premium", "Une présentation à la hauteur des clients exigeants.", 2500.0, "+5 réputation", "plant", -4.6, -1.5, Vector3(1, 1, 1), Color(0.70, 0.32, 0.85)),
+			_room_item("premium_decor", "Finition premium", "Une présentation à la hauteur des clients exigeants.", 2500.0, "+50 réputation", "plant", -4.6, -1.5, Vector3(1, 1, 1), Color(0.70, 0.32, 0.85)),
 		],
 		"break_room": [
 			_room_item("break_sofa", "Canapé de repos", "Un canapé pour que les techniciens se détendent.", 900.0, "+5 % satisfaction, +5 s patience", "table", -2.6, 1.2, Vector3(1.8, 0.6, 1.0), Color(0.50, 0.32, 0.20)),
 			_room_item("break_table", "Table de pause", "Un coin repas pour les pauses.", 600.0, "+5 % satisfaction", "table", 2.1, 1.2, Vector3(1.2, 1, 1.2), Color(0.45, 0.38, 0.28)),
 			_room_item("break_coffee", "Machine à café", "Un bon café remonte le moral des équipes.", 800.0, "+5 % vitesse de réparation, +10 s patience", "cabinet", 0.0, -1.7, Vector3(1, 1, 1), Color(0.35, 0.24, 0.18)),
-			_room_item("break_plant", "Plante détente", "Un peu de verdure pour décompresser.", 400.0, "+3 réputation", "plant", 4.8, -1.5, Vector3(1, 1, 1), Color(0.25, 0.65, 0.35)),
+			_room_item("break_plant", "Plante détente", "Un peu de verdure pour décompresser.", 400.0, "+30 réputation", "plant", 4.8, -1.5, Vector3(1, 1, 1), Color(0.25, 0.65, 0.35)),
 		],
 		"showroom": [
-			_room_item("showcase_pedestal", "Présentoir principal", "Expose les meilleures réparations du magasin.", 3000.0, "+5 réputation", "table", 0.0, 0.0, Vector3(1.3, 1.3, 1.3), Color(0.75, 0.55, 0.18)),
+			_room_item("showcase_pedestal", "Présentoir principal", "Expose les meilleures réparations du magasin.", 3000.0, "+50 réputation", "table", 0.0, 0.0, Vector3(1.3, 1.3, 1.3), Color(0.75, 0.55, 0.18)),
 			_room_item("showcase_lighting", "Éclairage d'exposition", "Met en valeur les appareils réparés.", 2200.0, "+5 % satisfaction", "light", 0.0, 2.0, Vector3(1, 1, 1), Color(1.0, 0.78, 0.35)),
-			_room_item("showcase_plants", "Décoration prestige", "Une finition élégante pour la vitrine.", 1800.0, "+8 réputation", "plant", 4.6, -1.6, Vector3(1, 1, 1), Color(0.25, 0.70, 0.38)),
+			_room_item("showcase_plants", "Décoration prestige", "Une finition élégante pour la vitrine.", 1800.0, "+80 réputation", "plant", 4.6, -1.6, Vector3(1, 1, 1), Color(0.25, 0.70, 0.38)),
 		],
 		"parking_part_1": [],
 		"parking_part_2": [],
 		"delivery_zone": [],
+	}
+
+static func _staff_need(worker_type: String, workers_required: int, need_id: String, need_name: String, need_desc: String, reward_money: float, reward_rep: float) -> Dictionary:
+	return {
+		"workers_type_required": worker_type,
+		"workers_required": workers_required,
+		"need_id": need_id,
+		"need_name": need_name,
+		"need_desc": need_desc,
+		"reward_money": reward_money,
+		"reward_rep": reward_rep,
+	}
+
+static func _room_staffing() -> Dictionary:
+	## Staffing par zone (mode Refondation) : chaque pièce débloquée déclare un besoin
+	## en employés d'un type (technicien ou caissier). La demande est mutualisée par type.
+	return {
+		"main_workshop": _staff_need("technician", 1, "repair", "Réparation", "Les techniciens réparent vite et bien les appareils de l'atelier.", 2.0, 0.10),
+		"reception": _staff_need("cashier", 1, "welcome", "Accueil", "Un caissier accueille les clients et encaisse sans attente.", 1.5, 0.10),
+		"storage": _staff_need("technician", 1, "parts", "Pièces détachées", "Le technicien de la réserve prépare les pièces et limite les ruptures.", 2.5, 0.0),
+		"laboratory": _staff_need("technician", 2, "diagnostic", "Diagnostic", "Deux techniciens au laboratoire accélèrent les diagnostics complexes.", 3.0, 0.15),
+		"office": _staff_need("cashier", 1, "management", "Gestion", "Un caissier au bureau suit les contrats et les commandes fournisseurs.", 2.0, 0.10),
+		"premium_lab": _staff_need("technician", 2, "premium", "Réparation premium", "Deux techniciens confirmés prennent soin des appareils haut de gamme.", 5.0, 0.20),
+		"showroom": _staff_need("cashier", 1, "prestige", "Prestige", "Un caissier en salle d'exposition conseille les clients exigeants.", 3.0, 0.25),
+		"delivery_zone": _staff_need("technician", 1, "logistics", "Logistique", "Un technicien à la livraison réceptionne et expédie plus vite.", 2.0, 0.05),
+	}
+
+static func _renovation_milestone(id: String, percent: int, name: String, desc: String, bonus: Dictionary, bonus_text: String) -> Dictionary:
+	return {"id": id, "percent": percent, "name": name, "desc": desc, "bonus": bonus, "bonus_text": bonus_text}
+
+static func _renovation_shop_task(id: String, type: String, value, label: String) -> Dictionary:
+	return {"id": id, "type": type, "value": value, "label": label}
+
+static func _renovation_plan() -> Dictionary:
+	## Plan de rénovation : paliers globaux de complétion et tâches par niveau de boutique.
+	## Les tâches par pièce sont dérivées de `rooms`, `room_items` et `room_staffing` :
+	## ouvrir la pièce, installer chaque équipement, couvrir le besoin de personnel.
+	return {
+		"milestones": [
+			_renovation_milestone("reno_25", 25, "Coup de neuf", "Le plan prend forme : l'atelier gagne en efficacité.", {"speed": 0.05}, "+5 % de vitesse de réparation"),
+			_renovation_milestone("reno_50", 50, "Accueil soigné", "Les clients se sentent mieux accueillis.", {"satisfaction": 0.05}, "+5 % de satisfaction clients"),
+			_renovation_milestone("reno_75", 75, "Clients fidèles", "L'atelier inspire confiance et les clients patientent plus longtemps.", {"patience": 5.0}, "+5 s de patience clients"),
+			_renovation_milestone("reno_100", 100, "Atelier de référence", "Tout le complexe est rénové : chaque réparation rapporte plus.", {"payout": 0.10}, "+10 % de recette nette des réparations"),
+		],
+		"shop_tasks": [
+			{
+				"level": 0, "shop_id": "shop_garage", "title": "Niveau 1 · Garage",
+				"desc": "Remettre le garage en état : premiers clients et premiers revenus.",
+				"tasks": [
+					_renovation_shop_task("shop_level_1", "shop_level", 0, "Atteindre le Garage"),
+					_renovation_shop_task("repairs_5", "repairs", 5, "Réparer 5 appareils"),
+					_renovation_shop_task("reputation_50", "reputation", 50.0, "Atteindre 50 de réputation"),
+				],
+			},
+			{
+				"level": 1, "shop_id": "shop_small_workshop", "title": "Niveau 2 · Petit Atelier",
+				"desc": "Agrandir l'équipe et ouvrir l'Accueil pour installer la première vitrine.",
+				"tasks": [
+					_renovation_shop_task("shop_level_2", "shop_level", 1, "Atteindre le Petit Atelier"),
+					_renovation_shop_task("hire_tech_1", "technicians", 1, "Embaucher 1 technicien"),
+					_renovation_shop_task("repairs_15", "repairs", 15, "Réparer 15 appareils"),
+				],
+			},
+			{
+				"level": 2, "shop_id": "shop_modern_workshop", "title": "Niveau 3 · Atelier Moderne",
+				"desc": "Structurer l'accueil, le stockage et le diagnostic.",
+				"tasks": [
+					_renovation_shop_task("shop_level_3", "shop_level", 2, "Atteindre l'Atelier Moderne"),
+					_renovation_shop_task("hire_cashier_1", "cashiers", 1, "Embaucher 1 caissier"),
+					_renovation_shop_task("training_diagnostic", "training", "training_diagnostic", "Valider la Formation Diagnostic"),
+				],
+			},
+			{
+				"level": 3, "shop_id": "shop_big_workshop", "title": "Niveau 4 · Grand Atelier",
+				"desc": "Professionnaliser la caisse et les contrats pour grandir.",
+				"tasks": [
+					_renovation_shop_task("shop_level_4", "shop_level", 3, "Atteindre le Grand Atelier"),
+					_renovation_shop_task("cash_desk_1", "cash_desk", 1, "Passer à la Caisse Moderne"),
+					_renovation_shop_task("contracts_1", "contracts", 1, "Terminer 1 contrat"),
+				],
+			},
+			{
+				"level": 4, "shop_id": "shop_repair_center", "title": "Niveau 5 · Centre de Réparation",
+				"desc": "Étendre le parc d'établis et le bureau pour changer d'envergure.",
+				"tasks": [
+					_renovation_shop_task("shop_level_5", "shop_level", 4, "Atteindre le Centre de Réparation"),
+					_renovation_shop_task("benches_4", "benches", 4, "Posséder 4 établis"),
+					_renovation_shop_task("reputation_500", "reputation", 500.0, "Atteindre 500 de réputation"),
+				],
+			},
+			{
+				"level": 5, "shop_id": "shop_national_center", "title": "Niveau 6 · Centre National",
+				"desc": "Ouvrir la Salle d'exposition et multiplier les contrats.",
+				"tasks": [
+					_renovation_shop_task("shop_level_6", "shop_level", 5, "Atteindre le Centre National"),
+					_renovation_shop_task("benches_8", "benches", 8, "Posséder 8 établis"),
+					_renovation_shop_task("contracts_4", "contracts", 4, "Terminer 4 contrats"),
+				],
+			},
+			{
+				"level": 6, "shop_id": "shop_headquarters", "title": "Niveau 7 · Siège Social",
+				"desc": "Finir le complexe avec la Salle de pause et les 12 établis.",
+				"tasks": [
+					_renovation_shop_task("shop_level_7", "shop_level", 6, "Atteindre le Siège Social"),
+					_renovation_shop_task("benches_12", "benches", 12, "Posséder 12 établis"),
+					_renovation_shop_task("reputation_1500", "reputation", 1500.0, "Atteindre 1 500 de réputation"),
+				],
+			},
+		],
+	}
+
+static func _reception_needs() -> Dictionary:
+	## Besoins exprimés par les clients en attente dès que l'Accueil est ouvert.
+	## Chaque besoin est satisfait par un équipement de l'Accueil installé.
+	return {
+		"rules": {
+			"patience_mult_satisfied": 0.75,
+			"patience_mult_unmet": 1.15,
+			"satisfaction_bonus": 0.08,
+			"satisfaction_penalty": 0.05,
+		},
+		"needs": [
+			{"id": "welcome", "name": "Accueil", "desc": "Un comptoir pour se présenter et être orienté.", "equipment": "reception_counter", "equipment_name": "Comptoir d'accueil"},
+			{"id": "seat", "name": "Confort", "desc": "Une place confortable pour attendre.", "equipment": "reception_seats", "equipment_name": "Zone d'attente"},
+			{"id": "fast", "name": "Rapidité", "desc": "Une caisse organisée pour une prise en charge rapide.", "equipment": "reception_register", "equipment_name": "Caisse"},
+			{"id": "ambiance", "name": "Ambiance", "desc": "Une décoration chaleureuse pour patienter sereinement.", "equipment": "reception_decor", "equipment_name": "Décoration d'accueil"},
+		],
+	}
+
+static func _parts_policy() -> Dictionary:
+	## Politique qualité des pièces (Réserve) : trois profils qui modifient le coût des
+	## pièces, la qualité de réparation, le seuil de garantie et la satisfaction client.
+	## Le profil Standard est neutre et sert de référence aux calculs existants.
+	return {
+		"default": "standard",
+		"room_id": "storage",
+		"base_warranty_threshold": 3.4,
+		"profiles": [
+			{
+				"id": "economy",
+				"name": "Économique",
+				"description": "Pièces compatibles à bas coût, moins durables.",
+				"cost_mult": 0.70,
+				"quality_delta": -0.08,
+				"warranty_threshold_delta": 0.30,
+				"satisfaction_delta": -0.06,
+			},
+			{
+				"id": "standard",
+				"name": "Standard",
+				"description": "Pièces d'origine équivalentes, équilibre coût et fiabilité.",
+				"cost_mult": 1.00,
+				"quality_delta": 0.0,
+				"warranty_threshold_delta": 0.0,
+				"satisfaction_delta": 0.0,
+			},
+			{
+				"id": "premium",
+				"name": "Premium",
+				"description": "Pièces constructeur haut de gamme, plus chères mais fiables.",
+				"cost_mult": 1.40,
+				"quality_delta": 0.12,
+				"warranty_threshold_delta": -0.30,
+				"satisfaction_delta": 0.08,
+			},
+		],
+	}
+
+static func _local_missions() -> Dictionary:
+	## Missions locales variées : une pioche de cartes remplace l'objectif unique.
+	## Cinq types : réparations, catégorie, note minimale, série sans garantie et
+	## équipement. Chaque mission réussie donne sa récompense ; toutes les 3
+	## réussites, un bonus global est crédité.
+	## Les montants et durées sont des données ; le moteur les lit ici.
+	return {
+		"starter_id": "mission_starter_repairs",
+		"successes_per_bonus": 3,
+		"bonus_money": 300.0,
+		"bonus_rep": 40.0,
+		"bonus_xp": 50,
+		"type_labels": {
+			"repairs": "RÉPARATIONS",
+			"category": "CATÉGORIE",
+			"min_rating": "NOTE MINIMALE",
+			"no_warranty_streak": "SÉRIE SANS GARANTIE",
+			"equipment": "ÉQUIPEMENT",
+		},
+		"templates": [
+			{
+				"id": "mission_starter_repairs",
+				"type": "repairs",
+				"title": "Réparer 5 appareils",
+				"description": "Terminez 5 réparations pour lancer l'activité.",
+				"target": 5,
+				"money": 150.0,
+				"rep": 20.0,
+				"xp": 0,
+				"duration": 300.0,
+			},
+			{
+				"id": "mission_repairs_6",
+				"type": "repairs",
+				"title": "Réparer 6 appareils",
+				"description": "Terminez 6 réparations, tous appareils confondus.",
+				"target": 6,
+				"money": 180.0,
+				"rep": 24.0,
+				"xp": 0,
+				"duration": 300.0,
+			},
+			{
+				"id": "mission_category_smartphone",
+				"type": "category",
+				"category": "Smartphone",
+				"title": "Réparer 3 smartphones",
+				"description": "Terminez 3 réparations de catégorie Smartphone.",
+				"target": 3,
+				"money": 170.0,
+				"rep": 22.0,
+				"xp": 0,
+				"duration": 300.0,
+			},
+			{
+				"id": "mission_category_tablette",
+				"type": "category",
+				"category": "Tablette",
+				"title": "Réparer 3 tablettes",
+				"description": "Terminez 3 réparations de catégorie Tablette.",
+				"target": 3,
+				"money": 170.0,
+				"rep": 22.0,
+				"xp": 0,
+				"duration": 300.0,
+			},
+			{
+				"id": "mission_category_console",
+				"type": "category",
+				"category": "Console",
+				"title": "Réparer 3 consoles",
+				"description": "Terminez 3 réparations de catégorie Console.",
+				"target": 3,
+				"money": 170.0,
+				"rep": 22.0,
+				"xp": 0,
+				"duration": 300.0,
+			},
+			{
+				"id": "mission_rating_4",
+				"type": "min_rating",
+				"min_rating": 4.0,
+				"title": "Obtenir 2 avis ≥ 4,0/5",
+				"description": "Obtenez 2 avis clients d'au moins 4,0/5.",
+				"target": 2,
+				"money": 180.0,
+				"rep": 25.0,
+				"xp": 0,
+				"duration": 360.0,
+			},
+			{
+				"id": "mission_rating_42_1",
+				"type": "min_rating",
+				"min_rating": 4.2,
+				"title": "Obtenir 1 avis ≥ 4,2/5",
+				"description": "Obtenez 1 avis client d'au moins 4,2/5.",
+				"target": 1,
+				"money": 160.0,
+				"rep": 20.0,
+				"xp": 0,
+				"duration": 300.0,
+			},
+			{
+				"id": "mission_streak_3",
+				"type": "no_warranty_streak",
+				"title": "3 réparations sans garantie",
+				"description": "Enchaînez 3 réparations sans déclencher de retour sous garantie.",
+				"target": 3,
+				"money": 180.0,
+				"rep": 25.0,
+				"xp": 0,
+				"duration": 360.0,
+			},
+			{
+				"id": "mission_streak_4",
+				"type": "no_warranty_streak",
+				"title": "4 réparations sans garantie",
+				"description": "Enchaînez 4 réparations sans déclencher de retour sous garantie.",
+				"target": 4,
+				"money": 200.0,
+				"rep": 28.0,
+				"xp": 0,
+				"duration": 420.0,
+			},
+			{
+				"id": "mission_equipment_1",
+				"type": "equipment",
+				"title": "Installer 1 équipement",
+				"description": "Installez 1 équipement dans une pièce débloquée.",
+				"target": 1,
+				"money": 160.0,
+				"rep": 22.0,
+				"xp": 0,
+				"duration": 600.0,
+			},
+			{
+				"id": "mission_equipment_2",
+				"type": "equipment",
+				"title": "Installer 2 équipements",
+				"description": "Installez 2 équipements dans vos pièces débloquées.",
+				"target": 2,
+				"money": 200.0,
+				"rep": 26.0,
+				"xp": 0,
+				"duration": 600.0,
+			},
+		],
+	}
+
+static func _quality_controls() -> Dictionary:
+	## Contrôles qualité inspirés des Ordres de Prison Empire Tycoon : un seul
+	## contrôle actif à la fois, objectifs sur les avis, les garanties et les
+	## clients perdus, récompense en argent/réputation/XP et label permanent.
+	## Les contrôles se débloquent dans l'ordre par leurs labels.
+	## Objectifs : mode « at_least » (compteur à atteindre) ou « at_most »
+	## (plafond à ne pas dépasser, un dépassement fait échouer le contrôle).
+	## Pour les avis, `min_rating` > 0 ne compte que les avis à partir de cette note.
+	return {
+		"controls": [
+			{
+				"id": "quality_welcome",
+				"name": "Contrôle Accueil",
+				"icon": "people",
+				"description": "Vérifiez la qualité de l'accueil : avis, garanties et clients perdus.",
+				"label_id": "label_welcome",
+				"label_name": "Label Accueil Soigné",
+				"requires": "",
+				"money": 200.0,
+				"rep": 25.0,
+				"xp": 20,
+				"objectives": [
+					{"metric": "reviews", "mode": "at_least", "target": 3, "min_rating": 0.0, "label": "Avis clients"},
+					{"metric": "warranties", "mode": "at_most", "target": 0, "label": "Garanties"},
+					{"metric": "lost_customers", "mode": "at_most", "target": 0, "label": "Clients perdus"},
+				],
+			},
+			{
+				"id": "quality_reliability",
+				"name": "Contrôle Fiabilité",
+				"icon": "star",
+				"description": "Confirmez la fiabilité de l'atelier : avis exigeants, zéro garantie et zéro client perdu.",
+				"label_id": "label_reliability",
+				"label_name": "Label Fiabilité Certifiée",
+				"requires": "quality_welcome",
+				"money": 320.0,
+				"rep": 35.0,
+				"xp": 30,
+				"objectives": [
+					{"metric": "reviews", "mode": "at_least", "target": 2, "min_rating": 4.2, "label": "Avis ≥ 4,2/5"},
+					{"metric": "warranties", "mode": "at_most", "target": 0, "label": "Garanties"},
+					{"metric": "lost_customers", "mode": "at_most", "target": 0, "label": "Clients perdus"},
+				],
+			},
+			{
+				"id": "quality_excellence",
+				"name": "Contrôle Excellence",
+				"icon": "level",
+				"description": "Exigez le meilleur de l'atelier : quatre avis exigeants, zéro garantie et zéro client perdu.",
+				"label_id": "label_excellence",
+				"label_name": "Label Excellence Atelier",
+				"requires": "quality_reliability",
+				"money": 500.0,
+				"rep": 55.0,
+				"xp": 45,
+				"objectives": [
+					{"metric": "reviews", "mode": "at_least", "target": 4, "min_rating": 4.2, "label": "Avis ≥ 4,2/5"},
+					{"metric": "warranties", "mode": "at_most", "target": 0, "label": "Garanties"},
+					{"metric": "lost_customers", "mode": "at_most", "target": 0, "label": "Clients perdus"},
+				],
+			},
+		],
+	}
+
+static func _repair_pass() -> Dictionary:
+	## Passe de réparation gratuite (inspirée du Pass de réforme de Prison Empire Tycoon) :
+	## 7 jours, 15 paliers de 100 points chacun, récompenses en argent, réputation et XP.
+	## Aucun étage payant, aucune gemme.
+	return {
+		"duration_days": 7,
+		"points_per_repair": 10,
+		"satisfied_bonus": 5,
+		"satisfied_threshold": 0.70,
+		"offline_points_per_repair": 5,
+		"offline_points_cap": 300,
+		"tiers": [
+			{"id": "pass_tier_1", "tier": 1, "points": 100, "money": 40.0, "rep": 2.0, "xp": 10},
+			{"id": "pass_tier_2", "tier": 2, "points": 200, "money": 50.0, "rep": 2.0, "xp": 10},
+			{"id": "pass_tier_3", "tier": 3, "points": 300, "money": 60.0, "rep": 3.0, "xp": 10},
+			{"id": "pass_tier_4", "tier": 4, "points": 400, "money": 70.0, "rep": 3.0, "xp": 15},
+			{"id": "pass_tier_5", "tier": 5, "points": 500, "money": 80.0, "rep": 4.0, "xp": 15},
+			{"id": "pass_tier_6", "tier": 6, "points": 600, "money": 100.0, "rep": 4.0, "xp": 15},
+			{"id": "pass_tier_7", "tier": 7, "points": 700, "money": 120.0, "rep": 5.0, "xp": 20},
+			{"id": "pass_tier_8", "tier": 8, "points": 800, "money": 140.0, "rep": 5.0, "xp": 20},
+			{"id": "pass_tier_9", "tier": 9, "points": 900, "money": 160.0, "rep": 6.0, "xp": 20},
+			{"id": "pass_tier_10", "tier": 10, "points": 1000, "money": 180.0, "rep": 6.0, "xp": 25},
+			{"id": "pass_tier_11", "tier": 11, "points": 1100, "money": 220.0, "rep": 8.0, "xp": 25},
+			{"id": "pass_tier_12", "tier": 12, "points": 1200, "money": 260.0, "rep": 8.0, "xp": 25},
+			{"id": "pass_tier_13", "tier": 13, "points": 1300, "money": 300.0, "rep": 10.0, "xp": 30},
+			{"id": "pass_tier_14", "tier": 14, "points": 1400, "money": 360.0, "rep": 12.0, "xp": 30},
+			{"id": "pass_tier_15", "tier": 15, "points": 1500, "money": 500.0, "rep": 15.0, "xp": 50},
+		],
 	}
 
 static func _room_bonuses() -> Dictionary:
