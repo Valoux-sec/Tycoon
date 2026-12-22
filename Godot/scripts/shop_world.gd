@@ -1933,6 +1933,8 @@ func _sync_rooms(force: bool = false) -> void:
 		floor_markings.clear()
 		for id in room_nodes.keys():
 			if is_instance_valid(room_nodes[id]):
+				# Retiré de l'arbre avant la libération différée : le nœud reconstruit garde son nom « Room_<id> ».
+				rooms_root.remove_child(room_nodes[id])
 				room_nodes[id].queue_free()
 		room_nodes.clear()
 	for room in game.c.rooms:
@@ -2665,12 +2667,15 @@ func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color
 
 func _create_shop_counter(sc: Vector3, color: Color, desk_level: int = 0) -> Node3D:
 	## Comptoir d'accueil sur mesure : caisson laqué à panneaux, plan bois, cloche et bandeau lumineux.
-	## La caisse améliorée (niveau 1 puis 2) ajoute un écran, un galon doré, une vitre et une arche lumineuse.
+	## La caisse améliorée ajoute un écran et une vitre à cadre doré (niveau 2), puis un second
+	## écran et une grande arche dorée (niveau 3) qui dépasse la cloison de la coque Accueil (1,67 m).
 	var root := Node3D.new()
 	root.name = "ShopCounter"
 	root.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
 	var w := 1.78 * clampf(sc.x, 1.0, 1.5)
 	var d := 0.62
+	root.set_meta("counter_w", w)
+	root.set_meta("counter_d", d)
 	PropFactory.box(root, Vector3(w + 0.10, 0.12, d), Vector3(0, 0.06, 0), COL_NAVY)
 	PropFactory.box(root, Vector3(w, 0.74, d - 0.10), Vector3(0, 0.49, 0), color)
 	for i in 4:
@@ -2685,22 +2690,35 @@ func _create_shop_counter(sc: Vector3, color: Color, desk_level: int = 0) -> Nod
 	PropFactory.sphere(root, 0.075, Vector3(-w * 0.28, 1.02, 0.04), COL_GOLD, Vector3(1.0, 0.85, 1.0), PropFactory.mat(COL_GOLD, 0.7))
 	PropFactory.box(root, Vector3(0.44, 0.015, 0.30), Vector3(w * 0.24, 0.947, 0.02), Color(0.86, 0.88, 0.92))
 	PropFactory.box(root, Vector3(0.26, 0.02, 0.035), Vector3(w * 0.24, 0.985, -0.10), COL_GOLD, Vector3(-18, 0, 0))
+	var gold_bright := PropFactory.mat(Color(0.92, 0.62, 0.16), 0.12, 0.36, 0.50)
+	var led_bright := PropFactory.mat(Color(0.30, 0.78, 0.96), 1.6)
 	if desk_level >= 1:
-		# Caisse Moderne : second écran de caisse, galon doré et liseré lumineux.
+		# Caisse Moderne : second écran de caisse, vitre de protection à cadre doré, galon et liseré.
 		_add_counter_screen(root, Vector3(w * 0.40, 0.94, 0.06), color)
 		PropFactory.box(root, Vector3(w + 0.15, 0.032, 0.032), Vector3(0, 0.952, -(d + 0.14) * 0.5 - 0.018), COL_GOLD, Vector3.ZERO, PropFactory.mat(COL_GOLD, 0.4, 0.3, 0.7), "UpgradeCounterTopTrim")
 		PropFactory.box(root, Vector3(w * 0.90, 0.022, 0.016), Vector3(0, 0.86, -(d + 0.14) * 0.5 - 0.035), color.lightened(0.45), Vector3.ZERO, PropFactory.mat(color.lightened(0.45), 1.8), "UpgradeCounterLed")
-	if desk_level >= 2:
-		# Caisse Haute Performance : écran côté gauche, vitre de protection et arche lumineuse.
-		_add_counter_screen(root, Vector3(-w * 0.40, 0.94, 0.06), color)
 		var glass := PropFactory.unique_mat(Color(0.74, 0.90, 1.0, 0.22), 0.0, 0.08)
 		PropFactory.box(root, Vector3(w * 0.52, 0.36, 0.025), Vector3(0, 1.14, -0.20), Color.WHITE, Vector3.ZERO, glass, "UpgradeCounterGlass")
 		for sx in [-1.0, 1.0]:
-			PropFactory.box(root, Vector3(0.045, 0.50, 0.045), Vector3(sx * w * 0.27, 1.19, -0.20), COL_GOLD, Vector3.ZERO, PropFactory.mat(COL_GOLD, 0.4, 0.3, 0.7))
-		PropFactory.box(root, Vector3(w * 0.56, 0.04, 0.05), Vector3(0, 1.45, -0.20), COL_GOLD, Vector3.ZERO, PropFactory.mat(COL_GOLD, 0.4, 0.3, 0.7))
-		PropFactory.box(root, Vector3(w * 0.50, 0.022, 0.03), Vector3(0, 1.415, -0.205), color.lightened(0.45), Vector3.ZERO, PropFactory.mat(color.lightened(0.45), 2.0))
+			PropFactory.box(root, Vector3(0.05, 0.50, 0.05), Vector3(float(sx) * w * 0.27, 1.19, -0.20), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterGlassPost")
+		PropFactory.box(root, Vector3(w * 0.56, 0.05, 0.06), Vector3(0, 1.45, -0.20), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterGlassBeam")
+		PropFactory.box(root, Vector3(w * 0.50, 0.025, 0.03), Vector3(0, 1.415, -0.205), color.lightened(0.45), Vector3.ZERO, led_bright, "UpgradeCounterGlassLed")
 		for sx in [-1.0, 1.0]:
-			PropFactory.sphere(root, 0.045, Vector3(sx * w * 0.27, 1.50, -0.20), COL_GOLD.lightened(0.15), Vector3.ONE, PropFactory.mat(COL_GOLD, 1.3))
+			PropFactory.sphere(root, 0.05, Vector3(float(sx) * w * 0.27, 1.50, -0.20), COL_GOLD.lightened(0.15), Vector3.ONE, PropFactory.mat(COL_GOLD, 1.3), "UpgradeCounterGlassFinial")
+	if desk_level >= 2:
+		# Caisse Haute Performance : deuxième écran et grande arche dorée « express ».
+		# L'arche monte à ~3,3 m (plus haut que la cloison de 1,67 m de la coque Accueil) pour rester
+		# lisible à la caméra par défaut.
+		_add_counter_screen(root, Vector3(-w * 0.40, 0.94, 0.06), color)
+		var arch_x := w * 0.5 + 0.11
+		for sx in [-1.0, 1.0]:
+			PropFactory.box(root, Vector3(0.13, 1.27, 0.13), Vector3(float(sx) * arch_x, 1.575, 0.0), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterArchPost")
+			PropFactory.box(root, Vector3(0.22, 0.09, 0.22), Vector3(float(sx) * arch_x, 0.985, 0.0), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterArchBase")
+			PropFactory.sphere(root, 0.085, Vector3(float(sx) * 1.24, 2.43, 0.0), Color(0.35, 0.80, 0.98), Vector3.ONE, PropFactory.mat(Color(0.35, 0.80, 0.98), 1.5), "UpgradeCounterArchLight")
+		PropFactory.box(root, Vector3(w + 0.48, 0.18, 0.18), Vector3(0, 2.30, 0.0), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterArchBeam")
+		PropFactory.box(root, Vector3(w + 0.10, 0.055, 0.045), Vector3(0, 2.20, -0.095), Color(0.25, 0.74, 0.94), Vector3.ZERO, led_bright, "UpgradeCounterArchLed")
+		PropFactory.box(root, Vector3(0.075, 0.24, 0.075), Vector3(0, 2.50, -0.03), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterArchStem")
+		_add_sign_star(root, 0.0, 2.78, -0.03, 0.20, PropFactory.mat(Color(0.92, 0.68, 0.24), 0.8, 0.36, 0.50))
 	return root
 
 func _add_counter_screen(root: Node3D, pos: Vector3, color: Color) -> void:
@@ -3062,6 +3080,10 @@ func _apply_item_upgrade_visual(root: Node3D, item: Dictionary, level: int) -> v
 	_add_item_upgrade_gear(root, id, type, level, bb, color, accent, glow)
 	# Badge de niveau flottant, lisible à l'écran au-dessus du module.
 	var badge_pos := Vector3(cx, top + 0.42, cz)
+	if type == "counter":
+		# Le comptoir d'Accueil est masqué par la cloison de la coque : le badge se pose devant
+		# l'enseigne (niveau 3) ou sur la traverse de l'arche de caisse, toujours visible.
+		badge_pos = Vector3(cx, 2.42, cz - 0.25) if level >= 3 else Vector3(cx, 1.90, cz - 0.10)
 	var badge_col := COL_GOLD.lightened(0.22) if level == 2 else Color(0.72, 0.96, 1.0)
 	var badge := PropFactory.label(root, "NIV. %d" % level, badge_pos, badge_col, 0.0044, 48, true, false, "UpgradeBadge")
 	badge.outline_size = 10
@@ -3224,16 +3246,45 @@ func _add_item_upgrade_gear(root: Node3D, id: String, type: String, level: int, 
 			PropFactory.box(root, Vector3(0.38, 0.04, 0.46), Vector3(right + 0.04, 0.58, cz - d * 0.10), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeCartTop")
 			PropFactory.box(root, Vector3(minf(w * 0.72, 0.92), 0.035, 0.045), Vector3(cx, top - 0.02, front + 0.04), accent, Vector3.ZERO, holo_mat, "UpgradeBenchLed")
 		"counter":
-			# Colonnes dorées aux angles et enseigne lumineuse au-dessus du comptoir.
+			# Comptoir d'accueil : la cloison de la coque APK (1,67 m) masque le bas du comptoir. Le
+			# socle doré est donc posé sur le plan de travail, avec quatre colonnes à orbes lumineux
+			# (plus hautes au niveau 3) et une grande enseigne « ACCUEIL » vitrée au-dessus du plan.
+			var counter_node := root.get_node_or_null("ShopCounter")
+			var cw: float = float(counter_node.get_meta("counter_w", 2.492)) if counter_node != null else 2.492
+			var cd: float = float(counter_node.get_meta("counter_d", 0.62)) if counter_node != null else 0.62
+			var half_w := (cw + 0.14) * 0.5
+			var half_d := (cd + 0.14) * 0.5
+			var deck_y := 0.94
+			var gold_bright := PropFactory.mat(Color(0.92, 0.62, 0.16), 0.12, 0.36, 0.50)
+			var rim_h := 0.12 if strong else 0.09
+			var rim_th := 0.14 if strong else 0.105
+			var rim_y := deck_y + rim_h * 0.5 - 0.02
+			# Socle : cadre doré en pourtour du plan de travail, liseré lumineux sur l'avant.
+			PropFactory.box(root, Vector3(cw + 0.24, rim_h, rim_th), Vector3(cx, rim_y, cz - half_d - 0.02), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterSocle")
+			PropFactory.box(root, Vector3(cw + 0.24, rim_h, rim_th), Vector3(cx, rim_y, cz + half_d + 0.02), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterSocle")
+			for sx in [-1.0, 1.0]:
+				PropFactory.box(root, Vector3(rim_th, rim_h, cd + 0.14 + 0.04 + rim_th), Vector3(cx + float(sx) * (half_w + 0.02), rim_y, cz), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterSocle")
+			PropFactory.box(root, Vector3(cw * 0.90, 0.035, 0.022), Vector3(cx, rim_y, cz - half_d - 0.02 - rim_th * 0.5 - 0.008), accent, Vector3.ZERO, holo_mat, "UpgradeCounterSocleLed")
+			# Colonnes dorées aux quatre coins du plan, à orbes lumineux.
+			var col_h := 0.74 if strong else 0.60
+			var col_w := 0.115 if strong else 0.10
 			for sx in [-1.0, 1.0]:
 				for sz in [-1.0, 1.0]:
-					var px: float = cx + float(sx) * w * 0.46
-					var pz: float = cz + float(sz) * d * 0.34
-					PropFactory.box(root, Vector3(0.07, 0.34, 0.07), Vector3(px, top + 0.15, pz), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeCounterPost")
-					PropFactory.sphere(root, 0.055, Vector3(px, top + 0.35, pz), accent, Vector3.ONE, PropFactory.mat(accent, glow + 0.5), "UpgradeCounterPostLight")
+					var px: float = cx + float(sx) * (half_w - 0.11)
+					var pz: float = cz + float(sz) * (half_d - 0.10)
+					PropFactory.box(root, Vector3(col_w, col_h, col_w), Vector3(px, deck_y + col_h * 0.5, pz), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterPost")
+					PropFactory.box(root, Vector3(col_w + 0.07, 0.05, col_w + 0.07), Vector3(px, deck_y + col_h + 0.02, pz), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterPostCap")
+					PropFactory.sphere(root, 0.085 if strong else 0.065, Vector3(px, deck_y + col_h + 0.10, pz), accent, Vector3.ONE, PropFactory.mat(Color(0.35, 0.82, 1.0), 1.2), "UpgradeCounterPostLight")
 			if strong:
-				PropFactory.box(root, Vector3(w * 0.44, 0.30, 0.04), Vector3(cx, top + 0.22, cz + 0.02), dark, Vector3.ZERO, null, "UpgradeCounterSignFrame")
-				PropFactory.box(root, Vector3(w * 0.38, 0.22, 0.014), Vector3(cx, top + 0.22, cz - 0.004), accent, Vector3.ZERO, holo_mat, "UpgradeCounterSign")
+				# Enseigne « ACCUEIL » lumineuse, cadre doré, sur deux montants au-dessus du plan.
+				var sign_y := 1.78
+				for sx in [-1.0, 1.0]:
+					PropFactory.box(root, Vector3(0.08, 0.70, 0.08), Vector3(cx + float(sx) * 0.66, deck_y + 0.35, cz + 0.20), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterSignPost")
+				PropFactory.box(root, Vector3(1.86, 0.52, 0.075), Vector3(cx, sign_y, cz + 0.20), COL_GOLD, Vector3.ZERO, gold_bright, "UpgradeCounterSignFrame")
+				PropFactory.box(root, Vector3(1.70, 0.38, 0.02), Vector3(cx, sign_y, cz + 0.155), accent, Vector3.ZERO, PropFactory.mat(Color(0.20, 0.66, 0.90), 0.6), "UpgradeCounterSign")
+				var sign_lbl := PropFactory.label(root, "ACCUEIL", Vector3(cx, sign_y, cz + 0.140), COL_NAVY, 0.0036, 52, false, false, "UpgradeCounterSignLabel")
+				sign_lbl.rotation_degrees.y = 180.0
+				sign_lbl.outline_size = 0
 		"light":
 			# Couronne d'éclairage : projecteurs supplémentaires et anneau doré sur le mât.
 			for i in (4 if strong else 2):

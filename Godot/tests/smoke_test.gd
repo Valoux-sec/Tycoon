@@ -43,6 +43,80 @@ func _find_first_button(node: Node) -> Button:
 			return found
 	return null
 
+func _child_count_at(parent: Node, pos: Vector3, mirror_xz: bool = false, tol: float = 0.02) -> int:
+	## Compte les nœuds 3D enfants placés à cette position (option : symétrie ±X et ±Z).
+	if parent == null:
+		return 0
+	var n := 0
+	for ch in parent.get_children():
+		if not (ch is Node3D):
+			continue
+		var p: Vector3 = (ch as Node3D).position
+		var dx := absf(absf(p.x) - absf(pos.x)) if mirror_xz else absf(p.x - pos.x)
+		var dz := absf(absf(p.z) - absf(pos.z)) if mirror_xz else absf(p.z - pos.z)
+		if dx <= tol and absf(p.y - pos.y) <= tol and dz <= tol:
+			n += 1
+	return n
+
+func _child_count_box_height(parent: Node, height: float, tol: float = 0.005) -> int:
+	## Compte les boîtes (BoxMesh) enfants dont la hauteur vaut height.
+	if parent == null:
+		return 0
+	var n := 0
+	for ch in parent.get_children():
+		if ch is MeshInstance3D and (ch as MeshInstance3D).mesh is BoxMesh:
+			if absf(((ch as MeshInstance3D).mesh as BoxMesh).size.y - height) <= tol:
+				n += 1
+	return n
+
+func _root_child_count(parent: Node, exact_name: String) -> int:
+	## Compte les enfants directs portant exactement ce nom (noms uniques attendus).
+	if parent == null:
+		return 0
+	var n := 0
+	for ch in parent.get_children():
+		if str(ch.name) == exact_name:
+			n += 1
+	return n
+
+func _sign_star_xs(ext: Node) -> Array:
+	## Abscisses distinctes des étoiles de l'enseigne (barres et cœurs à y = 0,86 ; Godot renomme les homonymes).
+	var xs: Array = []
+	if ext == null:
+		return xs
+	for ch in ext.get_children():
+		if not (ch is MeshInstance3D) or absf((ch as Node3D).position.y - 0.86) > 0.01:
+			continue
+		var sx := (ch as Node3D).position.x
+		var seen := false
+		for v in xs:
+			if absf(float(v) - sx) <= 0.02:
+				seen = true
+				break
+		if not seen:
+			xs.append(sx)
+	return xs
+
+func _sign_star_mesh_count(ext: Node) -> int:
+	## Maillages des étoiles de l'enseigne : 4 barres + 1 cœur par étoile, à y = 0,86.
+	if ext == null:
+		return 0
+	var n := 0
+	for ch in ext.get_children():
+		if ch is MeshInstance3D and absf((ch as Node3D).position.y - 0.86) <= 0.01:
+			n += 1
+	return n
+
+func _child_text_count(parent: Node, text: String) -> int:
+	## Compte les Label3D enfants portant exactement ce texte (détecte les doublons).
+	if parent == null:
+		return 0
+	var n := 0
+	for ch in parent.get_children():
+		if ch is Label3D and (ch as Label3D).text == text:
+			n += 1
+	return n
+
 func _pet_button_ok(btn: Button, texture_name: String, fallback_color: Color) -> bool:
 	## Bouton d'action PET : exige la texture 9-slice quand le sprite décompilé existe,
 	## sinon accepte le repli StyleBoxFlat de même couleur.
@@ -78,6 +152,7 @@ func _run() -> void:
 	_test_local_missions()
 	_test_quality_controls()
 	await _test_world_and_hud()
+	await _test_upgrade_visuals()
 	await _test_sculpta_fallback()
 	_clean_saves()
 	var real_save_after := FileAccess.get_file_as_string(real_save) if FileAccess.file_exists(real_save) else ""
@@ -3906,6 +3981,263 @@ func _room_mesh_aabb(room_root: Node3D) -> AABB:
 		for c in node.get_children():
 			stack.append(c)
 	return out
+
+func _test_upgrade_visuals() -> void:
+	## Verrouille le lien niveau → visuel : extras de caisse (niveaux 0/1/2), étoiles de l'enseigne
+	## (une par niveau, ailes et couronne), badge « NIV. n » et équipement des modules (niveaux 2/3),
+	## équipements d'établi visibles selon le palier, puis reconstruction après game_reset.
+	print("[4b] Visuels liés au niveau (caisse, enseigne, modules, établis, reset)")
+	var g := TycoonGame.new()
+	g.name = "VisualGame"
+	root.add_child(g)
+	g.setup(778)
+	g.start_fresh(false)
+	var world := ShopWorld.new()
+	world.name = "VisualWorld"
+	root.add_child(world)
+	world.setup(g)
+	await process_frame
+	g.add_full_money()
+	g.add_full_reputation()
+	# Caisse du comptoir principal : niveau 0 = aucun extra ; niveau 2 = galon, liseré, extrémités et
+	# second écran ; niveau 3 = arche dorée (2 poteaux + 2 lampes, panneau EXPRESS, étoile).
+	check(world.get_node_or_null("CashDeskExtras") == null and g.cash_desk_level == 0, "caisse niveau 1 (Basique) : aucun extra construit")
+	var cash1_up := g.upgrade_cash_desk()
+	await process_frame
+	var cash1 := world.get_node_or_null("CashDeskExtras") as Node3D
+	var cash1_id := cash1.get_instance_id() if cash1 != null else 0
+	var cash_lvl2_ok: bool = cash1_up and cash1 != null \
+		and cash1.get_node_or_null("CashDeskGoldEdge") != null \
+		and cash1.get_node_or_null("CashDeskLed") != null \
+		and _child_count_at(cash1, Vector3(1.672, 0.51, -2.35), true) == 2 \
+		and _child_count_at(cash1, Vector3(1.37, 1.40, -2.32)) == 1 \
+		and cash1.get_node_or_null("CashDeskArchBeam") == null \
+		and _child_count_at(cash1, Vector3(1.635, 1.39, -2.35), true) == 0 \
+		and cash1.get_node_or_null("CashDeskBoard") == null \
+		and cash1.get_node_or_null("CashDeskBoardLabel") == null
+	check(cash_lvl2_ok, "caisse niveau 2 : galon doré, liseré, 2 extrémités et second écran, sans arche ni panneau EXPRESS")
+	var cash2_up := g.upgrade_cash_desk()
+	await process_frame
+	var cash2 := world.get_node_or_null("CashDeskExtras") as Node3D
+	var cash2_id := cash2.get_instance_id() if cash2 != null else 0
+	var board_lbl := cash2.get_node_or_null("CashDeskBoardLabel") as Label3D if cash2 != null else null
+	var cash_lvl3_ok: bool = cash2_up and cash2 != null and cash2_id != cash1_id and not is_instance_valid(cash1) \
+		and cash2.get_node_or_null("CashDeskGoldEdge") != null \
+		and cash2.get_node_or_null("CashDeskLed") != null \
+		and _child_count_at(cash2, Vector3(1.672, 0.51, -2.35), true) == 2 \
+		and _child_count_at(cash2, Vector3(1.635, 1.39, -2.35), true) == 2 \
+		and _child_count_at(cash2, Vector3(1.635, 1.73, -2.35), true) == 2 \
+		and cash2.get_node_or_null("CashDeskArchBeam") != null \
+		and cash2.get_node_or_null("CashDeskArchLed") != null \
+		and cash2.get_node_or_null("CashDeskArchStar") != null \
+		and cash2.get_node_or_null("CashDeskBoardFrame") != null \
+		and cash2.get_node_or_null("CashDeskBoard") != null \
+		and board_lbl != null and board_lbl.text == "EXPRESS" \
+		and _root_child_count(world, "CashDeskExtras") == 1
+	check(cash_lvl3_ok, "caisse niveau 3 : arche dorée (2 poteaux + 2 lampes), panneau EXPRESS et étoile ; ancien extra remplacé sans doublon")
+	# Enseigne de la boutique : une étoile dorée par niveau (4 barres + cœur lumineux par étoile),
+	# ailes dorées dès le niveau 4, couronne à 5 pointes et gemme au niveau 6.
+	check(world.get_node_or_null("ShopLevelExtras") == null and g.shop_level_index == 0, "enseigne niveau 1 (Garage) : aucun extra construit")
+	var stars_ok := true
+	var wings_ok := true
+	var crown_ok := true
+	for lvl in range(1, 7):
+		if not g.upgrade_shop():
+			stars_ok = false
+			wings_ok = false
+			crown_ok = false
+			break
+		await process_frame
+		var ext := world.get_node_or_null("ShopLevelExtras") as Node3D
+		if ext == null:
+			stars_ok = false
+			continue
+		var star_xs := _sign_star_xs(ext)
+		var star_meshes := _sign_star_mesh_count(ext)
+		var wing_boxes := 0
+		var wing_lights := 0
+		var crown_spikes := 0
+		for ch in ext.get_children():
+			if not (ch is MeshInstance3D):
+				continue
+			var mi := ch as MeshInstance3D
+			var mp: Vector3 = mi.position
+			if absf(mp.z + 0.06) <= 0.005 and absf(mi.rotation_degrees.z) > 1.0:
+				wing_boxes += 1
+			if absf(mp.z + 0.08) <= 0.005 and absf(mp.y - 0.30) <= 0.01 and absf(mp.x) > 2.7:
+				wing_lights += 1
+			if absf(mp.z + 0.14) <= 0.005 and mi.mesh is CylinderMesh and absf(mp.y - 0.70) > 0.02:
+				crown_spikes += 1
+		var crest_ok: bool = ext.get_node_or_null("ShopSignGoldCrest") != null and _child_count_at(ext, Vector3(2.46, 0.60, -0.10), true) == 2
+		if star_xs.size() != lvl or star_meshes != lvl * 5 or not crest_ok or _root_child_count(world, "ShopLevelExtras") != 1:
+			stars_ok = false
+			print("  enseigne niveau %d : étoiles=%d maillages=%d crête=%s" % [lvl, star_xs.size(), star_meshes, str(crest_ok)])
+		if wing_boxes != (6 if lvl >= 4 else 0) or wing_lights != (2 if lvl >= 4 else 0):
+			wings_ok = false
+			print("  enseigne niveau %d : ailes=%d lampes=%d" % [lvl, wing_boxes, wing_lights])
+		var crown_base := ext.get_node_or_null("ShopCrownBase")
+		var crown_gem := _child_count_at(ext, Vector3(0, 0.88, -0.20)) == 1
+		if lvl >= 6:
+			if crown_base == null or crown_spikes != 5 or not crown_gem:
+				crown_ok = false
+				print("  enseigne niveau %d : couronne=%s pointes=%d gemme=%s" % [lvl, str(crown_base != null), crown_spikes, str(crown_gem)])
+		elif crown_base != null or crown_spikes != 0 or crown_gem:
+			crown_ok = false
+			print("  enseigne niveau %d : couronne présente trop tôt" % lvl)
+	check(stars_ok and g.shop_level_index == 6, "enseigne : une étoile dorée par niveau de boutique (1 à 6), corniche et fanions dorés à chaque niveau")
+	check(wings_ok and g.shop_level_index == 6, "enseigne : ailes dorées (3 par côté + 2 lampes) à partir du niveau 4, absentes avant")
+	check(crown_ok and g.shop_level_index == 6, "enseigne : couronne à 5 pointes et gemme au niveau 6, absente aux niveaux inférieurs")
+	# Modules de pièce : badge « NIV. n » flottant, socle doré et équipement au niveau 2 puis 3.
+	var rec_unlock := g.unlock_room("reception")
+	var buy_counter := g.purchase_room_item("reception", "reception_counter")
+	var buy_seats := g.purchase_room_item("reception", "reception_seats")
+	await process_frame
+	var rec_root := world.room_nodes.get("reception") as Node3D
+	var counter1 := rec_root.get_node_or_null("Item_reception_counter") as Node3D if rec_root != null else null
+	var seats1 := rec_root.get_node_or_null("Item_reception_seats") as Node3D if rec_root != null else null
+	var mod_base_ok: bool = rec_unlock and buy_counter and buy_seats and counter1 != null and seats1 != null \
+		and counter1.get_node_or_null("ShopCounter") != null \
+		and counter1.get_node_or_null("UpgradeBadge") == null and counter1.get_node_or_null("UpgradePlinth") == null \
+		and seats1.get_node_or_null("UpgradeBadge") == null and seats1.get_node_or_null("UpgradePlinth") == null
+	check(mod_base_ok, "modules niveau 1 : comptoir et zone d'attente achetés sans socle doré ni badge")
+	var up_counter2 := g.upgrade_room_item("reception", "reception_counter")
+	var up_seats2 := g.upgrade_room_item("reception", "reception_seats")
+	await process_frame
+	var rec_root2 := world.room_nodes.get("reception") as Node3D
+	var counter2 := rec_root2.get_node_or_null("Item_reception_counter") as Node3D if rec_root2 != null else null
+	var seats2 := rec_root2.get_node_or_null("Item_reception_seats") as Node3D if rec_root2 != null else null
+	var badge_c2 := counter2.get_node_or_null("UpgradeBadge") as Label3D if counter2 != null else null
+	var badge_s2 := seats2.get_node_or_null("UpgradeBadge") as Label3D if seats2 != null else null
+	var mod_lvl2_ok: bool = up_counter2 and up_seats2 and counter2 != null and seats2 != null \
+		and badge_c2 != null and badge_c2.text == "NIV. 2" and badge_c2.billboard == BaseMaterial3D.BILLBOARD_ENABLED \
+		and badge_s2 != null and badge_s2.text == "NIV. 2" \
+		and _child_text_count(counter2, "NIV. 2") == 1 and _child_text_count(seats2, "NIV. 2") == 1 \
+		and counter2.scale.is_equal_approx(Vector3.ONE * 1.04) and seats2.scale.is_equal_approx(Vector3.ONE * 1.04) \
+		and counter2.get_node_or_null("UpgradePlinth") != null and seats2.get_node_or_null("UpgradePlinth") != null \
+		and counter2.get_node_or_null("UpgradeCounterSocle") != null and counter2.get_node_or_null("UpgradeCounterPost") != null \
+		and _child_count_box_height(counter2, 0.60) == 4 and _child_count_box_height(counter2, 0.74) == 0 \
+		and seats2.get_node_or_null("UpgradeArmrest") != null and seats2.get_node_or_null("UpgradeCrest") != null \
+		and seats2.get_node_or_null("UpgradeChairCrown") == null \
+		and counter2.get_node_or_null("UpgradeCounterSign") == null and counter2.get_node_or_null("UpgradeCounterSignLabel") == null \
+		and _root_child_count(world.rooms_root, "Room_reception") == 1
+	check(mod_lvl2_ok, "module niveau 2 : badge « NIV. 2 » (comptoir et zone d'attente), socle doré, 4 colonnes au comptoir, accoudoirs et dossier rehaussé, sans enseigne ACCUEIL")
+	var up_counter3 := g.upgrade_room_item("reception", "reception_counter")
+	var up_seats3 := g.upgrade_room_item("reception", "reception_seats")
+	await process_frame
+	var rec_root3 := world.room_nodes.get("reception") as Node3D
+	var counter3 := rec_root3.get_node_or_null("Item_reception_counter") as Node3D if rec_root3 != null else null
+	var seats3 := rec_root3.get_node_or_null("Item_reception_seats") as Node3D if rec_root3 != null else null
+	var badge_c3 := counter3.get_node_or_null("UpgradeBadge") as Label3D if counter3 != null else null
+	var badge_s3 := seats3.get_node_or_null("UpgradeBadge") as Label3D if seats3 != null else null
+	var sign_lbl := counter3.get_node_or_null("UpgradeCounterSignLabel") as Label3D if counter3 != null else null
+	var mod_lvl3_ok: bool = up_counter3 and up_seats3 and counter3 != null and seats3 != null \
+		and badge_c3 != null and badge_c3.text == "NIV. 3" and badge_s3 != null and badge_s3.text == "NIV. 3" \
+		and _child_text_count(counter3, "NIV. 3") == 1 and _child_text_count(seats3, "NIV. 3") == 1 \
+		and _child_text_count(counter3, "ACCUEIL") == 1 \
+		and counter3.scale.is_equal_approx(Vector3.ONE * 1.08) and seats3.scale.is_equal_approx(Vector3.ONE * 1.08) \
+		and _child_count_box_height(counter3, 0.74) == 4 and _child_count_box_height(counter3, 0.60) == 0 \
+		and counter3.get_node_or_null("UpgradeCounterSocle") != null and counter3.get_node_or_null("UpgradeCounterSocleLed") != null \
+		and counter3.get_node_or_null("UpgradeCounterSignFrame") != null and counter3.get_node_or_null("UpgradeCounterSign") != null \
+		and sign_lbl != null and sign_lbl.text == "ACCUEIL" and absf(sign_lbl.rotation_degrees.y - 180.0) < 0.01 \
+		and seats3.get_node_or_null("UpgradeChairCrown") != null and seats3.get_node_or_null("UpgradeCrest") != null \
+		and _root_child_count(world.rooms_root, "Room_reception") == 1
+	check(mod_lvl3_ok, "module niveau 3 : badge « NIV. 3 », colonnes plus hautes et enseigne « ACCUEIL » au comptoir, couronne dorée sur la zone d'attente")
+	# Établis : équipements de palier visibles (Tier1Gear..Tier5Gear) mis à jour en place par le monde.
+	var bv0 := world.bench_visuals.get("bench_1") as BenchVisual
+	var bench_ok: bool = bv0 != null and bv0._tier_idx == 0 and bv0.tier_extras.is_empty() \
+		and bv0.get_node_or_null("Tier1Gear") == null \
+		and bv0.label_node != null and bv0.label_node.text == "Établi 1\n%s" % str(g.c.bench_tiers[0].name) \
+		and bv0.tier_mat.albedo_color.is_equal_approx(g.c.bench_tiers[0].color) \
+		and world.benches_root.get_child_count() == 1
+	check(bench_ok, "établi palier 1 (Basique) : aucun équipement de palier, nom et couleur du palier appliqués")
+	var bench_tiers_ok := true
+	var bench_same_node := true
+	for tier_idx in range(1, g.c.bench_tiers.size()):
+		if not g.upgrade_workbench("bench_1"):
+			bench_tiers_ok = false
+			break
+		await process_frame
+		var bv := world.bench_visuals.get("bench_1") as BenchVisual
+		if bv == null or bv._tier_idx != tier_idx:
+			bench_tiers_ok = false
+			continue
+		if bv != bv0:
+			bench_same_node = false
+		var tdef: Dictionary = g.c.bench_tiers[tier_idx]
+		if bv.label_node == null or bv.label_node.text != "Établi 1\n%s" % str(tdef.name) or not bv.tier_mat.albedo_color.is_equal_approx(tdef.color):
+			bench_tiers_ok = false
+		for k in range(1, g.c.bench_tiers.size()):
+			var gear := bv.get_node_or_null("Tier%dGear" % k) as Node3D
+			if gear == null or gear.visible != (k <= tier_idx):
+				bench_tiers_ok = false
+				print("  établi palier %d : Tier%dGear=%s" % [tier_idx, k, str(gear != null and gear.visible)])
+	check(bench_tiers_ok and bench_same_node and g.bench_tier_index("bench_1") == g.c.bench_tiers.size() - 1 and world.benches_root.get_child_count() == 1, "établi : un équipement de plus visible à chaque palier (Tier1Gear..Tier5Gear), couleur et nom du palier mis à jour en place")
+	# Reconstruction après « Nouvelle partie » (game_reset) : les visuels de niveau sont démontés,
+	# les nœuds recréés proprement, puis les améliorations les reconstruisent.
+	var old_cash := world.get_node_or_null("CashDeskExtras")
+	var old_stars := world.get_node_or_null("ShopLevelExtras")
+	var old_room := world.room_nodes.get("reception") as Node3D
+	var old_bench := world.bench_visuals.get("bench_1") as BenchVisual
+	var old_room_id := old_room.get_instance_id() if old_room != null else 0
+	var old_bench_id := old_bench.get_instance_id() if old_bench != null else 0
+	g.start_fresh(false)
+	await process_frame
+	await process_frame
+	var reset_room := world.room_nodes.get("reception") as Node3D
+	var reset_bench := world.bench_visuals.get("bench_1") as BenchVisual
+	var reset_ok: bool = g.shop_level_index == 0 and g.cash_desk_level == 0 and g.bench_tier_index("bench_1") == 0 \
+		and world.get_node_or_null("CashDeskExtras") == null and not is_instance_valid(old_cash) \
+		and world.get_node_or_null("ShopLevelExtras") == null and not is_instance_valid(old_stars) \
+		and reset_room != null and reset_room.get_instance_id() != old_room_id and not is_instance_valid(old_room) \
+		and str(reset_room.name) == "Room_reception" \
+		and reset_room.find_child("LockedFloorMarking", true, false) != null \
+		and reset_room.get_node_or_null("Item_reception_counter") == null \
+		and _root_child_count(world.rooms_root, "Room_reception") == 1 and world.rooms_root.get_child_count() == world.room_nodes.size() \
+		and reset_bench != null and reset_bench.get_instance_id() != old_bench_id and not is_instance_valid(old_bench) \
+		and reset_bench._tier_idx == 0 and reset_bench.tier_extras.is_empty() \
+		and reset_bench.get_node_or_null("Tier1Gear") == null \
+		and reset_bench.label_node != null and reset_bench.label_node.text == "Établi 1\n%s" % str(g.c.bench_tiers[0].name) \
+		and world.benches_root.get_child_count() == 1 and world.bench_visuals.size() == 1
+	check(reset_ok, "game_reset : extras de caisse et étoiles retirés, Accueil reconstruit verrouillé (Room_reception), établi recréé au palier 1 sans équipement, sans nœud fantôme")
+	g.add_full_money()
+	g.add_full_reputation()
+	var rebuild_up_ok := g.upgrade_shop() and g.upgrade_shop()
+	await process_frame
+	var stars_re := world.get_node_or_null("ShopLevelExtras") as Node3D
+	var stars_re_ok: bool = _sign_star_xs(stars_re).size() == 2 and _sign_star_mesh_count(stars_re) == 10
+	var re_unlock := g.unlock_room("reception")
+	var re_buy := g.purchase_room_item("reception", "reception_counter")
+	var re_cash := g.upgrade_cash_desk() and g.upgrade_cash_desk()
+	await process_frame
+	var rec_desk := world.room_nodes.get("reception") as Node3D
+	var counter_desk := rec_desk.get_node_or_null("Item_reception_counter") as Node3D if rec_desk != null else null
+	var desk_link_ok: bool = re_cash and counter_desk != null \
+		and counter_desk.find_child("UpgradeCounterGlassBeam", true, false) != null \
+		and counter_desk.find_child("UpgradeCounterArchBeam", true, false) != null \
+		and counter_desk.get_node_or_null("UpgradeBadge") == null
+	check(desk_link_ok, "caisse → comptoir d'Accueil : améliorer la caisse reconstruit le comptoir acheté (cadre vitré doré puis arche dorée), sans ajouter de badge de module")
+	var re_bench := g.upgrade_workbench("bench_1") and g.upgrade_workbench("bench_1")
+	var re_counter := g.upgrade_room_item("reception", "reception_counter") and g.upgrade_room_item("reception", "reception_counter")
+	await process_frame
+	await process_frame
+	var rec_re := world.room_nodes.get("reception") as Node3D
+	var counter_re := rec_re.get_node_or_null("Item_reception_counter") as Node3D if rec_re != null else null
+	var badge_re := counter_re.get_node_or_null("UpgradeBadge") as Label3D if counter_re != null else null
+	var bench_re := world.bench_visuals.get("bench_1") as BenchVisual
+	var cash_re := world.get_node_or_null("CashDeskExtras") as Node3D
+	var tier3_gear := bench_re.get_node_or_null("Tier3Gear") as Node3D if bench_re != null else null
+	var rebuild_ok: bool = rebuild_up_ok and stars_re_ok and re_unlock and re_buy and re_cash and re_bench and re_counter \
+		and rec_re != null and counter_re != null and badge_re != null and badge_re.text == "NIV. 3" \
+		and counter_re.get_node_or_null("UpgradeCounterSignLabel") != null \
+		and cash_re != null and cash_re.get_node_or_null("CashDeskArchBeam") != null \
+		and bench_re != null and bench_re._tier_idx == 2 and tier3_gear != null and not tier3_gear.visible \
+		and _root_child_count(world, "CashDeskExtras") == 1 and _root_child_count(world, "ShopLevelExtras") == 1 \
+		and world.benches_root.get_child_count() == 1 and _root_child_count(world.rooms_root, "Room_reception") == 1
+	check(rebuild_ok, "game_reset puis améliorations : étoiles (niveau 2), arche de caisse, badge « NIV. 3 » et équipements d'établi (palier 3) reconstruits, sans doublon")
+	world.queue_free()
+	await process_frame
+	g.queue_free()
+	await process_frame
 
 func _test_sculpta_fallback() -> void:
 	print("[5] Repli procédural sans GLB Sculta")
