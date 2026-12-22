@@ -2439,12 +2439,11 @@ func _test_world_and_hud() -> void:
 	g.level = 2
 	g.xp = TycoonGame.XP_PER_LEVEL
 	hud._refresh_top_bar()
-	check(hud.level_label.text == "2" and hud.level_caption.text.contains("+%d %% VITESSE" % hud_step_pct) and hud.level_caption.get_theme_font_size("font_size") >= GameHUD.LEVEL_CAPTION_FONT_SIZE and hud.xp_bar.custom_minimum_size.y >= GameHUD.XP_BAR_HEIGHT and hud.level_chip.custom_minimum_size.x >= GameHUD.LEVEL_CHIP_MIN_WIDTH and hud.level_chip.mouse_filter == Control.MOUSE_FILTER_STOP and hud.level_label.tooltip_text.contains("+%d %%" % hud_step_pct) and hud.xp_bar.tooltip_text.contains("+%d %%" % hud_step_pct) and hud.xp_bar.tooltip_text.contains("XP avant le niveau 3"), "HUD : niveau 2, bonus +%d %% et jauge XP lisibles" % hud_step_pct)
+	check(hud.level_label.text == "2" and hud.level_label.tooltip_text.contains("+%d %%" % hud_step_pct) and hud.level_label.tooltip_text.contains("%d / %d XP" % [g.xp_progress_in_level(), TycoonGame.XP_PER_LEVEL]) and hud.level_label.tooltip_text.contains("XP avant le niveau 3"), "HUD : niveau 2, bonus +%d %% et XP dans l'infobulle" % hud_step_pct)
 	g.level = TycoonGame.PLAYER_LEVEL_MAX
 	g.xp = TycoonGame.XP_PER_LEVEL * (TycoonGame.PLAYER_LEVEL_MAX - 1)
 	hud._refresh_top_bar()
-	var hud_caption_margin := hud.level_chip.custom_minimum_size.x - 2.0 * GameHUD.LEVEL_CHIP_PAD_X - hud.level_caption.get_combined_minimum_size().x
-	check(int(hud.xp_bar.value) == TycoonGame.XP_PER_LEVEL and hud.level_caption.text.contains("MAX") and hud.level_caption.text.contains("+%d %% VITESSE" % hud_max_pct) and hud_caption_margin >= 6.0 and hud.xp_bar.tooltip_text.contains("Niveau max") and hud.xp_bar.tooltip_text.contains("+%d %%" % hud_max_pct), "HUD : niveau maximum, bonus +%d %% et barre XP pleine affichés (marge libellé %.0f px)" % [hud_max_pct, hud_caption_margin])
+	check(hud.level_label.text == str(TycoonGame.PLAYER_LEVEL_MAX) and hud.level_label.tooltip_text.contains("Niveau maximum") and hud.level_label.tooltip_text.contains("+%d %%" % hud_max_pct) and hud.level_label.tooltip_text.contains("%d XP au total" % g.xp), "HUD : niveau maximum, bonus +%d %% et XP total dans l'infobulle" % hud_max_pct)
 	g.level = 1
 	g.xp = 0
 	hud._refresh_top_bar()
@@ -2454,18 +2453,18 @@ func _test_world_and_hud() -> void:
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	await process_frame
 	hud.level_chip.mouse_entered.emit()
-	check(hud.level_tip.visible and hud.level_tip_label.text == hud.level_label.tooltip_text and hud.level_tip_label.autowrap_mode != TextServer.AUTOWRAP_OFF and hud.level_tip.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.level_label.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.xp_bar.mouse_filter == Control.MOUSE_FILTER_IGNORE, "HUD : survol de la pastille → infobulle niveau intégrée, sans infobulle native")
+	check(hud.level_tip.visible and hud.level_tip_label.text == hud.level_label.tooltip_text and hud.level_tip_label.autowrap_mode != TextServer.AUTOWRAP_OFF and hud.level_tip.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.level_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "HUD : survol du diamant → infobulle niveau intégrée, sans infobulle native")
 	var hud_move := InputEventMouseMotion.new()
-	hud_move.position = hud.xp_bar.get_global_rect().get_center() - hud.level_chip.get_global_rect().position
+	hud_move.position = hud.level_chip.get_global_rect().get_center() - hud.level_chip.get_global_rect().position
 	hud.level_chip.gui_input.emit(hud_move)
 	await process_frame
 	var hud_tip_rect := hud.level_tip.get_global_rect()
 	var hud_top_rect := hud.top_bar.get_global_rect()
-	check(hud.level_tip.visible and hud.level_tip_label.text == hud.xp_bar.tooltip_text and hud.level_tip_label.text.contains("XP avant le niveau 2") and hud_tip_rect.position.y >= hud_top_rect.end.y and hud_tip_rect.position.x >= hud_top_rect.position.x and hud_tip_rect.end.x <= hud_top_rect.end.x, "HUD : mouvement sur la barre XP → infobulle XP sous la barre supérieure et sans débordement (y=%.0f, x=%.0f..%.0f)" % [hud_tip_rect.position.y, hud_tip_rect.position.x, hud_tip_rect.end.x])
+	check(hud.level_tip.visible and hud.level_tip_label.text == hud.level_label.tooltip_text and hud.level_tip_label.text.contains("XP avant le niveau 2") and hud_tip_rect.position.y >= hud_top_rect.end.y and hud_tip_rect.position.x >= hud_top_rect.position.x and hud_tip_rect.end.x <= hud_top_rect.end.x, "HUD : infobulle niveau sous la barre supérieure et sans débordement (y=%.0f, x=%.0f..%.0f)" % [hud_tip_rect.position.y, hud_tip_rect.position.x, hud_tip_rect.end.x])
 	g.level = TycoonGame.PLAYER_LEVEL_MAX
 	g.xp = TycoonGame.XP_PER_LEVEL * (TycoonGame.PLAYER_LEVEL_MAX - 1)
 	hud._refresh_top_bar()
-	check(hud.level_tip.visible and hud.level_tip_label.text == hud.xp_bar.tooltip_text and hud.level_tip_label.text.contains("Niveau max"), "HUD : infobulle XP actualisée au niveau maximum")
+	check(hud.level_tip.visible and hud.level_tip_label.text == hud.level_label.tooltip_text and hud.level_tip_label.text.contains("Niveau maximum"), "HUD : infobulle niveau actualisée au niveau maximum")
 	g.level = 1
 	g.xp = 0
 	hud._refresh_top_bar()
@@ -2476,17 +2475,44 @@ func _test_world_and_hud() -> void:
 	hud.level_chip.mouse_entered.emit()
 	hud.level_chip.mouse_exited.emit()
 	check(not hud.level_tip.visible, "HUD : infobulle masquée à la sortie du survol")
+	var hud_bar_panels: Array = [hud.money_panel, hud.gauge_panel, hud.level_panel, hud.clock_panel]
 	var hud_top_children_ok := true
-	var hud_header_col: Node = hud.top_bar.get_child(0).get_child(0)
-	for ch in hud_header_col.get_children():
-		if ch is Control:
-			var hr: Rect2 = (ch as Control).get_global_rect()
-			if hr.position.x < hud_top_rect.position.x - 0.5 or hr.end.x > hud_top_rect.end.x + 0.5 or hr.position.y < hud_top_rect.position.y - 0.5 or hr.end.y > hud_top_rect.end.y + 0.5:
-				hud_top_children_ok = false
+	for ch in hud_bar_panels:
+		var hr: Rect2 = (ch as Control).get_global_rect()
+		if hr.size.x <= 0.0 or hr.size.y <= 0.0 or hr.position.x < hud_top_rect.position.x - 0.5 or hr.end.x > hud_top_rect.end.x + 0.5 or hr.position.y < hud_top_rect.position.y - 0.5 or hr.end.y > hud_top_rect.end.y + 0.5:
+			hud_top_children_ok = false
 	check(hud_top_children_ok, "HUD : barre supérieure sans débordement en format vertical 720×1280")
-	check(hud_header_col.get_child_count() == 2 and hud.top_bar.get_node_or_null("HeaderResources") == null and hud_header_col.get_node_or_null("HeaderResources") != null and hud_header_col.get_node_or_null("HeaderActions") != null, "HUD : en-tête vertical en deux pastilles (ressources au-dessus, actions en dessous)")
+	var hud_bar_row: Node = hud.top_bar.get_child(0)
+	var hud_right_col: Node = hud_bar_row.get_node_or_null("PetTopRight")
+	check(hud_bar_row.get_child_count() == 3 and hud_right_col != null and hud_right_col.get_child_count() == 2 and hud.money_panel.get_parent() == hud_bar_row and hud.gauge_panel.get_parent() == hud_bar_row and hud.level_panel.get_parent() == hud_right_col and hud.clock_panel.get_parent() == hud_right_col, "HUD : barre PET en 3 colonnes (argent, éclair/goutte, diamant + horloge)")
+	var hud_bar_keys_ok := true
+	for bar_key in ["pet_bar_money", "pet_bar_balance", "pet_bar_energy", "prison_people", "pet_bar_gems", "pet_bar_sleep", "pet_bar_info", "pet_bar_plus"]:
+		if ApkAssetLibrary.sprite_texture(bar_key) == null:
+			hud_bar_keys_ok = false
+	var bar_export_cfg := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var hud_bar_export_ok := bar_export_cfg.contains("icon_money.png") and bar_export_cfg.contains("icon_balance.png") and bar_export_cfg.contains("icon_energy.png") and not bar_export_cfg.contains("icon_water.png") and bar_export_cfg.contains("icon_people.png") and bar_export_cfg.contains("icon_gems.png") and bar_export_cfg.contains("icon_sleep.png") and bar_export_cfg.contains("icon_information.png") and bar_export_cfg.contains("icon_plus__s1206.png")
+	check(hud_bar_keys_ok and hud_bar_export_ok, "HUD : 7 sprites de barre PET + l'icône personnes (clients) chargés et inclus dans l'export")
+	check(hud.money_panel.gui_input.is_connected(Callable(hud, "_on_money_panel_input")) and hud.plus_rep_btn.pressed.get_connections().size() == 1 and hud.plus_clients_btn.pressed.get_connections().size() == 1 and hud.plus_level_btn.pressed.get_connections().size() == 1 and hud.info_button.pressed.is_connected(Callable(hud, "_toggle_help_popup")) and hud.money_panel.mouse_filter == Control.MOUSE_FILTER_STOP and hud.gauge_panel.mouse_filter == Control.MOUSE_FILTER_STOP and hud.level_panel.mouse_filter == Control.MOUSE_FILTER_STOP and hud.clock_panel.mouse_filter == Control.MOUSE_FILTER_STOP and hud.plus_rep_btn != null and hud.plus_clients_btn != null and hud.plus_level_btn != null and hud.info_button != null, "HUD : panneaux et boutons « + » / « i » interactifs")
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	await process_frame
+	hud._on_money_panel_pressed()
+	await process_frame
+	var hud_bar_money_ok: bool = hud.menu_open and hud.active_tab == "shop" and hud.menu_panel.visible and hud.menu_panel.offset_top >= 100.0 and hud.top_bar.visible
+	hud._set_menu_open(false)
+	check(hud_bar_money_ok, "HUD : clic sur le panneau argent → menu AMÉLIORATIONS onglet BOUTIQUE sous la barre")
+	for bar_tab_expect in [[hud.plus_rep_btn, "employees"], [hud.plus_clients_btn, "shop"], [hud.plus_level_btn, "training"]]:
+		hud._set_menu_open(false)
+		(bar_tab_expect[0] as Button).pressed.emit()
+		await process_frame
+		check(hud.menu_open and hud.active_tab == str(bar_tab_expect[1]) and hud.menu_panel.visible and hud.top_bar.visible, "HUD : bouton « + » ouvre l'onglet %s sous la barre" % str(bar_tab_expect[1]).to_upper())
+	hud._set_menu_open(false)
+	await process_frame
+	hud._set_menu_open(true)
+	await process_frame
+	hud._toggle_help_popup()
+	await process_frame
+	check(hud.help_popup.visible and not hud.menu_open and not hud.menu_panel.visible and hud.top_bar.visible, "HUD : « i » pendant le menu ouvert ferme le menu et affiche l'aide")
+	hud._toggle_help_popup()
 	hud._toggle_help_popup()
 	var hud_help_open: bool = hud.help_popup != null and hud.help_popup.visible
 	hud._set_menu_open(true)
@@ -2497,11 +2523,23 @@ func _test_world_and_hud() -> void:
 	hud_help_esc.keycode = KEY_ESCAPE
 	hud_help_esc.pressed = true
 	hud._unhandled_input(hud_help_esc)
-	check(hud_help_open and hud_help_hidden_by_menu, "HUD : panneau d'aide repliable ouvert par AIDE ? et masqué à l'ouverture du menu")
+	check(hud_help_open and hud_help_hidden_by_menu, "HUD : panneau d'aide repliable ouvert par « i » et masqué à l'ouverture du menu")
 	check(not hud.help_popup.visible and not hud.room_panel.visible, "HUD : Échap ferme le panneau d'aide")
-	# Dock d'action mobile : 2 grandes tuiles (BOUTIQUE, AIDE), sans grille joueur.
-	check(hud.bottom_dock != null and hud.bottom_dock.visible and hud.dock_buttons.size() == 2 and hud.dock_buttons.has("shop") and hud.dock_buttons.has("help") and not hud.dock_buttons.has("place") and not hud.dock_buttons.has("grid"), "HUD : dock d'action à 2 tuiles visible au repos, sans PLACER ni GRILLE")
-	check(hud.find_child("PlacementBar", true, false) == null, "HUD : aucune barre de placement joueur")
+	check(hud.find_child("PlacementBar", true, false) == null and hud.find_child("LeftColumn", true, false) == null and hud.find_child("BottomDock", true, false) == null and hud.find_child("MenuButton", true, false) == null and hud.find_child("HeaderActions", true, false) == null and hud.find_child("HeaderResources", true, false) == null and hud.find_child("StatsCard", true, false) == null, "HUD : rien d'autre de permanent (ni colonne gauche, ni dock, ni bouton menu, ni en-tête)")
+	# Seule la barre supérieure (et l'infobulle de survol masquée) reste affichée au repos.
+	var bar_permanent_ok := hud.top_bar.visible
+	var bar_allowed_nodes: Array = [hud.top_bar, hud.level_tip, hud.tutorial_layer, hud.toast_box, hud.menu_panel, hud.room_panel, hud.daily_popup, hud.offline_popup, hud.help_popup, hud.confirm_panel]
+	for ch in hud.root.get_children():
+		if ch is Control and not bar_allowed_nodes.has(ch) and (ch as Control).visible:
+			bar_permanent_ok = false
+			print("  nœud permanent inattendu : ", ch.name)
+	check(bar_permanent_ok and not hud.menu_panel.visible and not hud.room_panel.visible and not hud.daily_popup.visible and not hud.offline_popup.visible and not hud.help_popup.visible and not hud.level_tip.visible, "HUD : seule la barre supérieure est affichée en permanence au repos")
+	# Panneau d'aide : vitesse, boost, cadeau, vue atelier.
+	hud._toggle_help_popup()
+	await process_frame
+	check(hud.help_popup.visible and hud.speed_buttons.size() == 3 and hud.help_popup.is_ancestor_of(hud.speed_buttons[1]) and hud.boost_button != null and hud.help_popup.is_ancestor_of(hud.boost_button) and hud.daily_button != null and hud.help_popup.is_ancestor_of(hud.daily_button) and hud.help_popup.is_ancestor_of(hud.daily_badge) and hud.home_btn != null and hud.help_popup.is_ancestor_of(hud.home_btn), "HUD : panneau d'aide contient vitesse ×1/×2/×4, boost, cadeau et vue atelier")
+	hud._toggle_help_popup()
+	check(not hud.help_popup.visible, "HUD : le bouton « i » referme le panneau d'aide")
 	check(GameHUD.TABS.size() == 7 and not hud.tab_buttons.has("placement") and hud.tab_buttons.has("shop") and hud.tab_buttons.has("system"), "HUD : menu à 7 onglets sans PLACER")
 	var system_has_grid_row := false
 	for sys_row in g.get_menu_rows("system"):
@@ -2509,33 +2547,61 @@ func _test_world_and_hud() -> void:
 			system_has_grid_row = true
 	check(not system_has_grid_row, "HUD : aucune option Grille logique dans le menu SYSTÈME (debug F9 uniquement)")
 	hud._set_menu_open(true)
-	var dock_hidden_menu: bool = not hud.bottom_dock.visible
+	var bar_stays_by_menu: bool = hud.top_bar.visible and hud.menu_panel.visible
 	hud._set_menu_open(false)
-	check(dock_hidden_menu and hud.bottom_dock.visible, "HUD : dock masqué par le menu puis réaffiché")
+	check(bar_stays_by_menu and hud.top_bar.visible, "HUD : barre supérieure toujours visible menu ouvert puis fermé")
 	hud.open_room("main_workshop")
 	await process_frame
-	var dock_hidden_room: bool = not hud.bottom_dock.visible
+	var bar_stays_by_room: bool = hud.top_bar.visible
 	hud._close_room_panel()
 	await process_frame
-	check(dock_hidden_room and hud.bottom_dock.visible, "HUD : dock masqué pendant l'inspection d'une pièce puis réaffiché")
-	hud._on_dock_shop_pressed()
-	await process_frame
-	var dock_shop_ok: bool = hud.menu_open and hud.active_tab == "shop" and not hud.bottom_dock.visible
-	hud._set_menu_open(false)
-	check(dock_shop_ok, "HUD : tuile BOUTIQUE ouvre l'onglet boutique")
+	check(bar_stays_by_room and hud.top_bar.visible, "HUD : barre supérieure visible pendant l'inspection d'une pièce puis après")
+	var bar_tab_before := hud.active_tab
 	hud._switch_tab("placement")
-	check(hud.active_tab == "shop" and g.get_menu_rows("placement").is_empty(), "HUD : onglet et catalogue de placement grille inaccessibles au joueur")
-	var help_before: bool = hud.help_popup != null and hud.help_popup.visible
-	hud._on_dock_help_pressed()
-	var help_opened: bool = hud.help_popup != null and hud.help_popup.visible != help_before
-	hud._on_dock_help_pressed()
-	check(help_opened and hud.help_popup.visible == help_before, "HUD : tuile AIDE ouvre et referme le panneau d'aide")
+	check(hud.active_tab == bar_tab_before and hud.active_tab != "placement" and g.get_menu_rows("placement").is_empty(), "HUD : onglet et catalogue de placement grille inaccessibles au joueur")
 	hud._open_daily_popup()
 	await process_frame
-	var dock_hidden_daily: bool = hud.daily_popup != null and hud.daily_popup.visible and not hud.bottom_dock.visible
+	var bar_help_closed_by_daily: bool = hud.daily_popup != null and hud.daily_popup.visible and not hud.help_popup.visible and hud.top_bar.visible
 	hud._close_daily_popup()
 	await process_frame
-	check(dock_hidden_daily and hud.bottom_dock.visible, "HUD : dock masqué par le popup cadeau puis réaffiché")
+	check(bar_help_closed_by_daily and not hud.daily_popup.visible and hud.top_bar.visible, "HUD : popup cadeau ferme l'aide et laisse la barre visible")
+	# Revenu du jour : gains positifs, achats négatifs, remise à zéro au changement de jour.
+	g.day_income = 0.0
+	g.day_income_day = g._today_number()
+	g._add_money_no_notify(120.0)
+	var bar_income_gain: float = g.day_income
+	g._add_money_no_notify(-45.0)
+	var bar_income_net: float = g.day_income
+	g._add_money_no_notify(-200.0)
+	var bar_income_neg: float = g.day_income
+	hud._refresh_top_bar()
+	var bar_income_txt_neg: String = hud.income_label.text
+	var bar_income_col_neg: Color = hud.income_label.get_theme_color("font_color")
+	g.day_income_day = g._today_number() - 1
+	g._add_money_no_notify(3.0)
+	var bar_income_reset: float = g.day_income
+	hud._refresh_top_bar()
+	var bar_income_txt_pos: String = hud.income_label.text
+	check(is_equal_approx(bar_income_gain, 120.0) and is_equal_approx(bar_income_net, 75.0) and is_equal_approx(bar_income_neg, -125.0) and bar_income_txt_neg == "-125" and bar_income_col_neg != GameHUD.C_BAR_INCOME, "HUD : revenu du jour = gains − achats (net %.0f, négatif affiché « %s »)" % [bar_income_net, bar_income_txt_neg])
+	check(is_equal_approx(bar_income_reset, 3.0) and bar_income_txt_pos == "+3", "HUD : revenu du jour remis à zéro au changement de jour (affiché « %s »)" % bar_income_txt_pos)
+	g.day_income = 42.0
+	g.day_income_day = g._today_number() - 1
+	hud._refresh_top_bar()
+	check(is_zero_approx(g.day_income) and hud.income_label.text == "+0", "HUD : revenu du jour remis à zéro au premier rafraîchissement après minuit (affiché « %s »)" % hud.income_label.text)
+	g.day_income = 0.0
+	g.day_income_day = g._today_number()
+	hud._refresh_top_bar()
+	check(hud.income_label.text == "+0" and hud.money_label.text == g.fmt_money(g.money).trim_suffix(" €") and not hud.money_label.text.ends_with("€") and hud.rep_label.text == str(int(round(g.reputation))) and hud.clients_label.text == str(g.customers.size()) and hud.clock_label.text.length() == 5 and hud.clock_label.text[2] == ":", "HUD : textes de la barre (argent %s, revenu %s, réputation %s, clients %s, niveau %s, horloge %s)" % [hud.money_label.text, hud.income_label.text, hud.rep_label.text, hud.clients_label.text, hud.level_label.text, hud.clock_label.text])
+	var bar_clients_before := hud.clients_label.text
+	var bar_probe_cust := {"id": "cust_bar_hud", "name": "Sonde", "arrived": true, "is_in_intake": false, "intake_complete": false, "checkout_pending": false, "checkout_ready": false, "checkout_timer": 0.0, "arrival_timer": 0.0, "device_ids": [], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0, "need_id": "seat", "place": {"kind": "queue", "index": 0}}
+	g.customers.append(bar_probe_cust)
+	var bar_clients_expected := str(g.customers.size())
+	hud._process(0.25)
+	var bar_clients_after := hud.clients_label.text
+	var bar_clients_tip := hud.clients_label.tooltip_text
+	g.customers.erase(bar_probe_cust)
+	hud._refresh_top_bar()
+	check(bar_clients_after == bar_clients_expected and bar_clients_after != bar_clients_before and bar_clients_tip.contains("dans l'atelier") and bar_clients_tip.contains("en file d'attente") and bar_clients_tip.contains("Satisfaction des clients"), "HUD : nombre de clients mis à jour en direct (%s → %s) avec file d'attente et satisfaction en infobulle" % [bar_clients_before, bar_clients_after])
 	var exterior_obstacle := false
 	for node in world.exterior_root.find_children("*", "Node3D", true, false):
 		if node.is_in_group(GridManager.GRID_OBSTACLE_GROUP):
@@ -2667,7 +2733,7 @@ func _test_world_and_hud() -> void:
 				if msz.x < 0.01 or msz.y < 0.01 or msz.z < 0.01:
 					reused_ok = false
 				mw.free()
-	var expected_models := {"hotel": 18, "police": 17, "tv": 8, "chief": 5}
+	var expected_models := {"hotel": 19, "police": 17, "tv": 10, "chief": 5}
 	for gk in expected_models.keys():
 		var game_count := 0
 		for k in reused_by_game.keys():
@@ -2675,7 +2741,7 @@ func _test_world_and_hud() -> void:
 				game_count += 1
 		if game_count != int(expected_models[gk]) or not reused_by_game.has("hotel:hq_construction_coffeemaker"):
 			reused_ok = false
-	if reused_by_game.size() != 48:
+	if reused_by_game.size() != 51:
 		reused_ok = false
 	check(reused_ok, "modèles multi-jeux : les %d GLB TV Empire, Hotel Empire, Idle Police et Police Chief référencés se chargent" % reused_by_game.size())
 	check(ApkAssetLibrary.boxed_model("hotl:hq_management_desk", 1.0, 1.0, 1.0, 0.0) == null and ApkAssetLibrary.boxed_model("tv:modele_absent", 1.0, 1.0, 1.0, 0.0) == null, "préfixe de jeu inconnu ou modèle absent : refusé sans repli silencieux vers Prison")
@@ -2796,6 +2862,14 @@ func _test_world_and_hud() -> void:
 	# Établi : la lampe respire et le voyant doré pulse.
 	var bench_probe := BenchVisual.new("Sonde")
 	root.add_child(bench_probe)
+	var bench_tools := bench_probe.get_node_or_null("BenchToolsApk") as Node3D
+	check(bench_tools != null and bench_tools.get_meta("apk_source", "") == "P07_workshop_lab_tools_lvl_05" and bench_probe.device_slot != null, "établi : outils APK sur le panneau et emplacement d'appareil conservé")
+	var saved_tools_scene: Variant = ApkAssetLibrary._scene_cache.get("P07_workshop_lab_tools_lvl_05")
+	ApkAssetLibrary._scene_cache["P07_workshop_lab_tools_lvl_05"] = null
+	var bench_fallback := BenchVisual.new("Repli")
+	check(bench_fallback.get_node_or_null("BenchToolsFallback") != null and bench_fallback.device_slot != null, "établi : repli des outils si le modèle APK manque")
+	bench_fallback.free()
+	ApkAssetLibrary._scene_cache["P07_workshop_lab_tools_lvl_05"] = saved_tools_scene
 	bench_probe.set_state(true, false)
 	var lamp0: float = bench_probe.lamp_mat.emission_energy_multiplier
 	bench_probe._process(0.3)
@@ -2806,6 +2880,20 @@ func _test_world_and_hud() -> void:
 	var led1: float = bench_probe.led_mat.emission_energy_multiplier
 	check(lamp0 > 2.0 and absf(lamp1 - lamp0) > 0.01 and led0 > 1.0 and absf(led1 - led0) > 0.01, "établi animé : lampe qui respire et voyant doré qui pulse")
 	bench_probe.queue_free()
+	# Les modèles manquants doivent conserver les décors de la promenade.
+	var saved_park_bench: Variant = ApkAssetLibrary._scene_cache.get("hotel:h1_exterior_bench")
+	ApkAssetLibrary._scene_cache["hotel:h1_exterior_bench"] = null
+	world._make_bench(Vector3(40.0, 0.0, 30.0))
+	var fallback_park_bench := world.exterior_root.get_child(world.exterior_root.get_child_count() - 1) as Node3D
+	check(fallback_park_bench != null and fallback_park_bench.position == Vector3(40.0, 0.0, 30.0) and fallback_park_bench.get_child_count() > 1 and fallback_park_bench.find_child("ApkModel", true, false) == null, "promenade : banc procédural si le modèle APK manque")
+	fallback_park_bench.free()
+	ApkAssetLibrary._scene_cache["hotel:h1_exterior_bench"] = saved_park_bench
+	var saved_park_tree: Variant = ApkAssetLibrary._scene_cache.get("tv:tv_channel01_exterior_tree_01")
+	ApkAssetLibrary._scene_cache["tv:tv_channel01_exterior_tree_01"] = null
+	var fallback_park_tree := world._make_rounded_tree(Vector3(40.0, 0.0, 30.0), 1.0, 0)
+	check(fallback_park_tree != null and fallback_park_tree.get_child_count() > 0 and fallback_park_tree.find_child("ApkModel", true, false) == null, "promenade : arbre de repli si le modèle APK manque")
+	fallback_park_tree.free()
+	ApkAssetLibrary._scene_cache["tv:tv_channel01_exterior_tree_01"] = saved_park_tree
 	# Carte épurée : socle unique, parvis, arbres APK rares ; aucune rue, aucun trafic.
 	var clean_exterior: bool = world.vehicles.is_empty() and world.traffic_lights.is_empty() and world.pedestrians.is_empty() and world.pedestrians_root == null
 	for old_node in ["MapGround", "MapGreenery", "MapStreet", "MapSkyline"]:
@@ -2882,8 +2970,9 @@ func _test_world_and_hud() -> void:
 			visible_seats += 1
 	check(visible_seats == 3, "3 chaises visibles au départ")
 	check(world.env.sky != null and world.sun != null, "ciel et soleil prêts")
-	check(hud.money_label.text == "750 €", "HUD argent initial : %s" % hud.money_label.text)
-	check(hud.obj_renovation != null and hud.obj_renovation.text == "5 %", "rénovation HUD : complétion globale 5 % affichée dans STATS DE L'ATELIER")
+	hud._refresh_top_bar()
+	check(hud.money_label.text == g.fmt_money(g.money).trim_suffix(" €") and not hud.money_label.text.contains("€"), "HUD argent affiché sans « € » : %s (argent réel %s €)" % [hud.money_label.text, g.fmt_money(g.money)])
+	check(hud.income_label.text == "+0" and hud.rep_label.text == str(int(round(g.reputation))) and hud.clients_label.text == str(g.customers.size()), "HUD barre initiale : revenu %s, réputation %s, clients %s" % [hud.income_label.text, hud.rep_label.text, hud.clients_label.text])
 	check(hud.rows_box != null and not hud.menu_open, "tiroir d'améliorations fermé au départ")
 	var paid := [0]
 	g.repair_paid.connect(func(_b, _p, _r, _x, _cn, _dn): paid[0] += 1)
@@ -2906,7 +2995,7 @@ func _test_world_and_hud() -> void:
 	var pet_only: bool = hud.room_body.get_child_count() == 2 and hud.room_body.find_child("RoomDetailCard", true, false) != null and hud.room_body.find_child("RoomTabsGrid", true, false) != null and hud.room_body.find_child("RoomRenovationCard", true, false) == null and hud.room_body.find_child("RoomPartsPolicyCard", true, false) == null and hud.room_body.find_child("RoomStaffingCard", true, false) == null and hud.room_body.find_child("RoomReceptionNeedsCard", true, false) == null
 	var pet_bar := hud.room_panel.find_child("RoomProgressBar", true, false) as ProgressBar
 	check(pet_only and pet_grid != null and pet_grid.columns == 5 and pet_tiles == g.room_build_items("main_workshop").size() and pet_bar != null and pet_bar.visible and is_equal_approx(pet_bar.max_value, 19.0) and is_equal_approx(pet_bar.value, 1.0), "panneau pièce PET : seule interface de modules (carte + grille 5 colonnes de %d tuiles, 2 rangées), barre orange 1 / 19 (poste de base niveau 1, 6 modules améliorables ×3)" % g.room_build_items("main_workshop").size())
-	check(hud.left_col != null and not hud.left_col.visible, "cartes d'info masquées pendant l'inspection d'une pièce")
+	check(hud.top_bar.visible and not hud.help_popup.visible and not hud.menu_panel.visible, "barre supérieure visible (seul HUD permanent) pendant l'inspection d'une pièce")
 	check(world._focus_room_id == "main_workshop" and world._panel_inset > 0.0, "caméra cadrée sur l'atelier principal (décalée pour le panneau)")
 	check(absf(world.cam_focus_target.z - 0.15) > 0.5, "cadrage décalé hors du panneau latéral")
 	check(world.cam_zoom_target < 0.95, "zoom caméra ajusté (%.2f)" % world.cam_zoom_target)
@@ -2915,7 +3004,7 @@ func _test_world_and_hud() -> void:
 	esc.pressed = true
 	hud._unhandled_input(esc)
 	await process_frame
-	check(not hud.room_panel.visible and hud.left_col.visible and world._focus_room_id == "", "Échap ferme le panneau de pièce et rétablit la vue d'ensemble")
+	check(not hud.room_panel.visible and hud.top_bar.visible and world._focus_room_id == "", "Échap ferme le panneau de pièce et rétablit la vue d'ensemble")
 	hud.open_room("storage")
 	await process_frame
 	check(hud.room_title.text == "CONSTRUIRE" and hud.room_icon != null and hud.room_icon.kind == "tab_tools" and ApkAssetLibrary.icon_texture(hud.room_icon.kind) != null, "panneau CONSTRUIRE : titre CONSTRUIRE et icône outils dans l'en-tête bleu")
@@ -2998,7 +3087,7 @@ func _test_world_and_hud() -> void:
 	var rec_row := hud.room_body.find_child("RoomTabsGrid", true, false) as GridContainer
 	check(rec_row != null and rec_row.columns == 5 and hud.room_tabs.size() == g.room_build_items("reception").size() and hud.room_body.find_child("RoomReceptionNeedsCard", true, false) == null and hud.room_tabs.has("reception_counter") and hud._room_selected_item == "reception_counter", "besoins HUD : panneau Accueil = modules PET (%d tuiles), plus de carte besoins dans la pièce" % g.room_build_items("reception").size())
 	hud._refresh_top_bar()
-	check(hud.clients_label.tooltip_text.contains("Besoins d'accueil") or hud.clients_label.tooltip_text.contains("Accueil : aucun client"), "besoins HUD : info besoins ajoutée à l'infobulle CLIENTS, sans nouveau widget")
+	check(hud.clients_label.tooltip_text.contains("Besoins d'accueil") or hud.clients_label.tooltip_text.contains("Accueil : aucun client"), "besoins HUD : info besoins ajoutée à l'infobulle du compteur de clients (personnes), sans nouveau widget")
 	hud._on_buy_item_pressed("reception")
 	check(hud._room_armed == "buy:reception", "besoins HUD : premier clic arme l'achat d'un module d'Accueil")
 	var wait_probe := {"id": "cust_need_hud", "name": "Sonde", "arrived": true, "is_in_intake": false, "intake_complete": false, "checkout_pending": false, "checkout_ready": false, "checkout_timer": 0.0, "arrival_timer": 0.0, "device_ids": [], "patience": 60.0, "max_patience": 60.0, "satisfaction": 1.0, "need_id": "seat", "place": {"kind": "queue", "index": 5}}
@@ -3035,7 +3124,30 @@ func _test_world_and_hud() -> void:
 	await process_frame
 	check(hud.menu_open and hud.menu_panel.visible, "menu améliorations ouvert")
 	check(world.input_locked, "caméra verrouillée quand le menu est ouvert")
-	check(not hud.room_panel.visible and not hud.left_col.visible and world._focus_room_id == "", "menu ouvert : panneau pièce fermé, widgets de gauche masqués et caméra revenue à la vue d'ensemble")
+	check(not hud.room_panel.visible and hud.top_bar.visible and not hud.help_popup.visible and world._focus_room_id == "", "menu ouvert : panneau pièce fermé, barre supérieure visible et caméra revenue à la vue d'ensemble")
+	hud._on_row_pressed("visual_normal", Callable(g, "add_full_money"), false, false, "Test", "", "CONFIRMER")
+	var confirm_green_ok := _pet_button_ok(hud.confirm_ok, "button_green.png", GameHUD.C_PET_GREEN)
+	hud._cancel_armed()
+	hud._on_row_pressed("visual_danger", Callable(g, "add_full_money"), false, true, "Test", "", "CONFIRMER")
+	var confirm_red_ok := _pet_button_ok(hud.confirm_ok, "button_red.png", GameHUD.C_PET_RED)
+	check(confirm_green_ok and confirm_red_ok and hud.confirm_ok.get_theme_stylebox("focus") is StyleBoxFlat, "HUD : boutons PET vert et rouge selon la confirmation, contour clavier conservé")
+	hud._cancel_armed()
+	var button_dark_path := "res://assets/apk/prison_empire/ui/sprites/button_dark_blue.png"
+	var saved_button_dark: Variant = ApkAssetLibrary._sprite_cache.get(button_dark_path)
+	ApkAssetLibrary._sprite_cache[button_dark_path] = null
+	var fallback_hud := GameHUD.new()
+	root.add_child(fallback_hud)
+	fallback_hud.root = Control.new()
+	fallback_hud.add_child(fallback_hud.root)
+	fallback_hud._build_menu()
+	var fallback_cancel: Button = null
+	for candidate in fallback_hud.confirm_panel.find_children("*", "Button", true, false):
+		if (candidate as Button).text == "ANNULER":
+			fallback_cancel = candidate as Button
+			break
+	check(fallback_cancel != null and fallback_cancel.get_theme_stylebox("normal") is StyleBoxFlat, "HUD : bouton d'annulation conserve son style si la texture APK manque")
+	fallback_hud.free()
+	ApkAssetLibrary._sprite_cache[button_dark_path] = saved_button_dark
 	for tab in ["shop", "workbenches", "employees", "training", "tools", "contracts", "system"]:
 		hud._switch_tab(tab)
 		await process_frame
@@ -3499,71 +3611,37 @@ func _test_world_and_hud() -> void:
 	check(world.bench_visuals.has("bench_1") and world.room_nodes.has("storage"), "pièces reconstruites après nouvelle partie")
 	check(world.env.fog_enabled == false and not world.rain_particles.emitting and not world.rain_particles.visible and is_zero_approx(world._rain_amount) and is_zero_approx(world._fog_amount) and not world._time_transitioning, "météo réinitialisée après nouvelle partie")
 	check(not g.boost_active() and g.daily_last_day == -1 and hud.daily_badge.visible and not hud.daily_popup.visible and not hud.offline_popup.visible, "nouvelle partie : boost, cadeau et popups réinitialisés")
-	# ── Style Prison Empire Tycoon : missions, panneaux, employés, main pointeuse ──
+	# ── Barre PET : seul HUD permanent, aucun widget mission ni dock ──
 	await process_frame
 	await process_frame
-	check(hud.objective_card != null and hud.express_card != null and hud.workshop_card != null and hud.express_card.visible and hud.workshop_card.visible, "HUD PET : trois cartes missions empilées (objectif, express, local)")
+	check(hud.get("objective_card") == null and hud.get("express_card") == null and hud.get("workshop_card") == null and hud.get("left_col") == null and hud.get("stats_card") == null and hud.get("bottom_dock") == null and hud.get("help_btn") == null and hud.get("xp_bar") == null, "HUD PET : plus de cartes missions, de statistiques, de colonne gauche, de dock ni d'en-tête XP (seule la barre supérieure reste)")
 	check(ApkAssetLibrary.sprite_texture("prison_hand") != null and ApkAssetLibrary.sprite_texture("prison_money") != null and ApkAssetLibrary.sprite_texture("prison_people") != null and ApkAssetLibrary.sprite_texture("prison_guard") != null and ApkAssetLibrary.sprite_texture("prison_janitor") != null and ApkAssetLibrary.sprite_texture("prison_button_green") != null and ApkAssetLibrary.sprite_texture("prison_button_red") != null and ApkAssetLibrary.sprite_texture("prison_button_gold") != null and ApkAssetLibrary.sprite_texture("prison_button_grey") != null, "HUD PET : sprites réels de l'APK décompilé chargés (main, billet, portraits, boutons)")
-	var export_cfg := FileAccess.get_file_as_string("res://export_presets.cfg")
-	var export_sprites_ok := export_cfg != ""
-	for sp in ["icon_hand", "icon_money", "icon_people", "icon_guard", "icon_janitor", "button_green", "button_red", "button_gold", "button_grey"]:
-		if not export_cfg.contains("res://assets/apk/prison_empire/ui/sprites/" + sp + ".png"):
+	var pet_export_cfg := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var export_sprites_ok := pet_export_cfg != ""
+	for sp in ["icon_hand", "icon_money", "icon_people", "icon_guard", "icon_janitor", "button_green", "button_red", "button_gold", "button_grey", "icon_balance", "icon_energy", "icon_gems", "icon_sleep", "icon_information", "icon_plus__s1206"]:
+		if not pet_export_cfg.contains("res://assets/apk/prison_empire/ui/sprites/" + sp + ".png"):
 			export_sprites_ok = false
-	check(export_sprites_ok, "export Windows : les 9 sprites PET décompilés du HUD sont inclus dans export_presets.cfg")
-	var obj_sb := hud.objective_card.get_theme_stylebox("panel") as StyleBoxFlat
-	check(obj_sb != null and obj_sb.bg_color.is_equal_approx(GameHUD.C_PET_NAVY) and obj_sb.border_color.is_equal_approx(GameHUD.C_PET_BLUE), "HUD PET : carte mission bleu nuit à bordure bleu clair")
-	check(hud.stats_card != null and hud.stats_card.visible and hud.obj_sat != null and hud.help_btn != null and hud.home_btn != null, "HUD PET : statistiques et boutons d'aide conservés")
-	# Missions locales : la carte OBJECTIF existante change de contenu, aucune carte ajoutée.
-	var mission_panels := 0
-	for child in hud.left_col.get_children():
-		if child is PanelContainer and (str(child.name) == "ObjectiveCard" or str(child.name).ends_with("MissionCard")):
-			mission_panels += 1
-	check(mission_panels == 3 and hud.left_col.get_child_count() == 6 and hud.objective_card.name == "ObjectiveCard" and hud.objective_card.visible and hud.express_card != null and hud.workshop_card != null, "HUD missions : aucune carte ajoutée (6 enfants dans la colonne, 3 cartes missions), la carte OBJECTIF existante porte la pioche")
-	g._set_current_local_mission(g._mission_from_template("mission_category_smartphone"))
-	g.ops["mission_deck"] = ["mission_rating_4", "mission_equipment_1"]
-	g.ops["mission_successes"] = 2
-	hud._objective_done_timer = 0.0
-	hud._refresh_objective()
-	check(hud.obj_title_value.text == "Réparer 3 smartphones" and hud.obj_kicker.text == "CATÉGORIE · BONUS 2/3" and hud.obj_count.text == "0 / 3" and hud.obj_timer.text == "05:00" and hud.obj_reward.text == "Récompense : +170 € · +22 rép." and hud.objective_card.tooltip_text.contains("Bonus après 3 réussites (2/3)") and hud.objective_card.tooltip_text.contains("Missions réussies :") and not hud.obj_ready_badge.visible, "HUD missions : la carte OBJECTIF affiche la carte piochée (catégorie, 0/3, 05:00, +170 € / +22 rép.), le bonus 2/3 et le total dans l'infobulle")
-	g._complete_objective()
-	hud._refresh_objective()
-	var green_sb := hud.objective_card.get_theme_stylebox("panel") as StyleBoxFlat
-	check(green_sb != null and green_sb.bg_color.is_equal_approx(GameHUD.C_PET_GREEN) and hud.obj_ready_badge.visible and hud.obj_title_value.text == "Objectif atteint !", "HUD PET : objectif atteint → carte mission verte et badge RÉCUPÉRÉ")
-	check(hud.obj_kicker.text == "MISSION ACCOMPLIE · BONUS" and hud.obj_reward.text == "Crédité : +170 € · +22 rép. + bonus" and hud.obj_count.text == "3 / 3" and hud.objective_card.tooltip_text.contains("Bonus crédité : +300 € · +40 rép. · +50 XP") and hud.objective_card.tooltip_text.contains("Réparer 3 smartphones"), "HUD missions : 3e réussite → carte verte « MISSION ACCOMPLIE · BONUS », cible 3/3 de la mission terminée, récompense compacte et détail du bonus en infobulle")
-	hud._objective_done_timer = 0.0
-	hud._refresh_objective()
-	var back_sb := hud.objective_card.get_theme_stylebox("panel") as StyleBoxFlat
-	check(back_sb != null and back_sb.bg_color.is_equal_approx(GameHUD.C_PET_NAVY) and not hud.obj_ready_badge.visible, "HUD PET : retour à la carte bleu nuit après la récompense")
-	check(hud.obj_title_value.text == "Installer 1 équipement" and hud.obj_kicker.text == "ÉQUIPEMENT · BONUS 0/3" and hud.obj_count.text == "0 / 1" and hud.obj_timer.text == "10:00" and hud.obj_reward.text == "Récompense : +160 € · +22 rép.", "HUD missions : après la récompense, la carte OBJECTIF affiche la mission suivante piochée (équipement, 0/1, 10:00) et le bonus 0/3")
-	# Minuterie : rouge sous 30 s, puis expiration → carte suivante sans animation de réussite.
-	var timed_mission: Dictionary = g.local_mission_current()
-	timed_mission["remaining"] = 12.0
-	g._set_current_local_mission(timed_mission)
-	hud._refresh_objective()
-	var timer_red := hud.obj_timer.text == "00:12" and hud.obj_timer.get_theme_color("font_color").is_equal_approx(GameHUD.C_PET_RED_VIF)
-	var expire_mission: Dictionary = g.local_mission_current()
-	expire_mission["remaining"] = 0.5
-	g._set_current_local_mission(expire_mission)
-	g.ops["mission_deck"] = ["mission_rating_4"]
-	g._tick_operations(1.0)
-	hud._refresh_objective()
-	var expire_sb := hud.objective_card.get_theme_stylebox("panel") as StyleBoxFlat
-	check(timer_red and hud.obj_title_value.text == "Obtenir 2 avis ≥ 4,0/5" and hud.obj_kicker.text == "NOTE MINIMALE · BONUS 0/3" and hud.obj_count.text == "0 / 2" and hud.obj_timer.text == "06:00" and not hud.obj_ready_badge.visible and expire_sb != null and expire_sb.bg_color.is_equal_approx(GameHUD.C_PET_NAVY), "HUD missions : minuterie rouge sous 30 s, expiration → carte suivante piochée (note minimale, 0/2, 06:00) sans carte verte ni récompense")
-	g.express_slots[0] = g._express_waiting_slot(25.0)
-	hud._refresh_objective()
-	var wait_sb := hud.express_card.get_theme_stylebox("panel") as StyleBoxFlat
-	check(hud.express_count.text == "—" and hud.express_timer.text == "00:25" and wait_sb != null and wait_sb.bg_color.is_equal_approx(GameHUD.C_PET_CARD), "HUD PET : commande express en recharge → carte secondaire bleu nuit et compte à rebours")
-	# Main pointeuse du tutoriel sur la tuile BOUTIQUE.
+	check(export_sprites_ok, "export Windows : les 15 sprites PET décompilés du HUD sont inclus dans export_presets.cfg")
+	check(hud.daily_badge.visible and hud.get("info_badge") == null and hud.info_button.get_child_count() == 1, "HUD PET : pastille cadeau sur CADEAU uniquement (aucun badge étranger sur le « i »)")
+	# L'aide masque la main du tutoriel ; on la rétablit ensuite pour contrôler son placement.
+	hud._toggle_help_popup()
+	await process_frame
+	var bar_help_hides_tutorial: bool = hud.help_popup.visible and not hud.tutorial_layer.visible and not hud.tutorial_hand.visible
+	hud._toggle_help_popup()
+	hud._start_boutique_tutorial()
+	await process_frame
+	check(bar_help_hides_tutorial and not hud.help_popup.visible, "HUD : ouvrir l'aide par « i » masque la main du tutoriel")
+	# Main pointeuse du tutoriel sur le panneau argent de la barre.
 	var tutorial_on: bool = hud.tutorial_layer != null and hud.tutorial_layer.visible and hud.tutorial_hand != null and hud.tutorial_hand.visible and hud.tutorial_hint != null and hud.tutorial_hint.visible
-	var shop_tile := hud.dock_buttons["shop"]["button"] as Control
-	check(tutorial_on and hud.tutorial_target == shop_tile and hud.tutorial_hand.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.tutorial_layer.mouse_filter == Control.MOUSE_FILTER_IGNORE, "tutoriel PET : main pointeuse et bulle affichées sur la tuile BOUTIQUE sans bloquer les clics")
+	check(tutorial_on and hud.tutorial_target == hud.money_panel and hud.tutorial_hand.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.tutorial_layer.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.tutorial_label.text.contains("argent"), "tutoriel PET : main pointeuse et bulle affichées sur le panneau argent sans bloquer les clics")
 	var hand_tex := hud.tutorial_hand.pet_texture()
 	check(hand_tex != null and str(hand_tex.resource_path).ends_with("icon_hand.png"), "tutoriel PET : main pointeuse = sprite réel icon_hand.png (APK décompilé)")
 	await process_frame
-	var shop_rect := shop_tile.get_global_rect()
+	var bar_money_rect := hud.money_panel.get_global_rect()
 	var hand_rect := hud.tutorial_hand.get_global_rect()
-	check(hand_rect.get_center().x > shop_rect.get_center().x and hand_rect.intersects(shop_rect) and hand_rect.end.y <= hud.root.get_global_rect().end.y + 0.5, "tutoriel PET : main bleue positionnée à droite de la tuile et dans l'écran")
-	hud._on_dock_shop_pressed()
+	var hint_rect := hud.tutorial_hint.get_global_rect()
+	check(hand_rect.intersects(bar_money_rect) and hand_rect.end.y <= hud.root.get_global_rect().end.y + 0.5 and not hand_rect.intersects(hint_rect), "tutoriel PET : main bleue sous le panneau argent, dans l'écran et sans recouvrir la bulle")
+	hud._on_money_panel_pressed()
 	await process_frame
 	check(hud.menu_open and not hud.tutorial_layer.visible and not hud.tutorial_hand.visible, "tutoriel PET : la main disparaît dès l'ouverture de la boutique")
 	hud._set_menu_open(false)

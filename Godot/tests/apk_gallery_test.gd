@@ -24,6 +24,12 @@ func _wait(frames: int = 3) -> void:
 		await process_frame
 
 
+func _wait_ms(ms: int) -> void:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < ms:
+		await process_frame
+
+
 func _tree_count(item: TreeItem) -> int:
 	var n := 1
 	for c in item.get_children():
@@ -388,6 +394,9 @@ func _run() -> void:
 	await _wait(3)
 	var first_len: float = g._audio_stream.get_length() if g._audio_stream != null else -1.0
 	_check(g._audio_player.playing and g._audio_stream is AudioStreamOggVorbis and absf(first_len - float(first_clip.get("duration", 0.0))) < 0.2 and g._audio_play_button.text == "Pause", "Prison audio : clic sur %s lance la lecture OGG (%.3f s)" % [str(first_clip.get("name", "")), first_len])
+	await _wait_ms(300)
+	var prog_pos: float = g._audio_player.get_playback_position()
+	_check(prog_pos > 0.05 and g._audio_progress.value > 0.05 and absf(g._audio_progress.value - prog_pos) < 0.2 and g._audio_progress.max_value >= 37.0, "Prison audio : la barre de progression avance pendant la lecture (%.2f s)" % prog_pos)
 	g._audio_play_button.pressed.emit()
 	await _wait(2)
 	_check(not g._audio_player.playing and g._audio_player.stream_paused and g._audio_play_button.text == "▶ Reprendre", "Prison audio : pause")
@@ -397,6 +406,9 @@ func _run() -> void:
 	g._audio_stop_button.pressed.emit()
 	await _wait(2)
 	_check(not g._audio_player.playing and not g._audio_player.stream_paused and g._audio_play_button.text == "▶ Écouter" and g._audio_progress.value == 0.0 and g._audio_time_label.text.begins_with("0:00 / "), "Prison audio : arrêt remet la lecture à zéro")
+	# Recherche pendant la lecture : un filtre qui garde le clip ne coupe pas la lecture
+	g._on_audio_button(first_clip)
+	await _wait(3)
 	g._search_edit.text = "music"
 	g._search = "music"
 	g._apply_search()
@@ -405,11 +417,27 @@ func _run() -> void:
 	for a in g._manifests["prison"].get("audio", []):
 		if str(a.get("name", "")).to_lower().contains("music") or str(a.get("file", "")).to_lower().contains("music"):
 			music_count += 1
-	_check(music_count > 0 and g._items.size() == music_count and g._count_label.text.contains("clip(s) audio") and g._count_label.text.contains("police(s)") and g._count_label.text.contains("filtre"), "recherche audio « music » = %d clip(s)" % music_count)
+	_check(music_count > 0 and g._items.size() == music_count and g._audio_buttons.size() == mini(music_count, 20) and g._count_label.text.contains("clip(s) audio") and g._count_label.text.contains("police(s)") and g._count_label.text.contains("filtre"), "recherche audio « music » = %d clip(s)" % music_count)
+	_check(g._selected_audio_file == str(first_clip.get("file", "")) and g._audio_player.playing and not g._audio_play_button.disabled and g._audio_title.text == str(first_clip.get("name", "")), "recherche « music » : le clip en cours reste sélectionné et continue de jouer")
+	_check(g._font_items.is_empty() and g._font_buttons.is_empty() and g._font_title.text == "Aucune police" and g._font_info.text.contains("filtre") and g._font_info.text.contains("music"), "filtre clip seul : message de filtre pour les polices")
+	# Filtre sans résultat : la lecture s'arrête et la page vide remplace les contrôles
+	g._search_edit.text = "zzzz"
+	g._search = "zzzz"
+	g._apply_search()
+	await _wait(3)
+	_check(g._content_child is Label and g._items.is_empty() and g._font_items.is_empty() and not g._audio_player.playing and g._audio_stream == null and g._audio_player.stream == null and g._audio_buttons.is_empty() and g._font_buttons.is_empty(), "filtre sans résultat : lecture arrêtée, flux libéré, boutons oubliés")
+	_check(g._count_label.text.contains("0 clip(s) audio") and g._count_label.text.contains("0 police(s)") and g._count_label.text.contains("filtre"), "filtre sans résultat : compteur à zéro")
+	# Filtre police seule : 0 clip, message de filtre
+	g._search_edit.text = "LiberationSans"
+	g._search = "LiberationSans"
+	g._apply_search()
+	await _wait(3)
+	_check(g._items.is_empty() and g._font_items.size() == 1 and g._audio_buttons.is_empty() and g._audio_stream == null and g._audio_info.text.contains("Aucun clip audio") and g._audio_info.text.contains("filtre") and g._audio_info.text.contains("LiberationSans") and g._font_title.text == "LiberationSans", "filtre police seule : message de filtre pour les clips")
 	g._search_edit.text = ""
 	g._search = ""
 	g._apply_search()
 	await _wait(3)
+	_check(g._selected_audio_file == str(first_clip.get("file", "")) and g._audio_stream != null and not g._audio_player.playing and g._audio_info.text.contains("audio/gacha_music.ogg"), "retour sans filtre : premier clip rechargé sans lecture")
 
 	# Polices Prison : aperçu et changement par bouton
 	_check(g._font_buttons.size() == 2 and g._font_items.size() == 2, "Prison polices : 2 boutons")
@@ -428,9 +456,16 @@ func _run() -> void:
 		fff_btn.pressed.emit()
 		await _wait(2)
 		_check(g._selected_font_file == str(fff_item.get("file", "")) and g._font_title.text == "FFF Forward" and g._font_font is FontFile and g._font_preview.get_theme_font("font") == g._font_font, "clic sur FFF Forward change l'aperçu")
+	# Pagination pendant la lecture : le clip reste sélectionné et continue de jouer
+	g._on_audio_button(first_clip)
+	await _wait(3)
 	g._on_next_page()
 	await _wait(3)
-	_check(g._page == 1 and g._page_label.text == "Page 2 / 11" and g._audio_buttons.size() == 20 and g._selected_audio_file == str(g._items[20].get("file", "")) and not g._audio_player.playing, "Prison audio : page 2 sélectionne le premier clip sans jouer")
+	_check(g._page == 1 and g._page_label.text == "Page 2 / 11" and g._audio_buttons.size() == 20 and g._selected_audio_file == str(first_clip.get("file", "")) and g._audio_player.playing and g._audio_stream != null, "Prison audio : page 2 garde le clip sélectionné et la lecture continue")
+	g._on_prev_page()
+	await _wait(3)
+	_check(g._page == 0 and g._selected_audio_file == str(first_clip.get("file", "")) and g._audio_player.playing and g._audio_buttons.has(str(first_clip.get("file", ""))), "Prison audio : retour page 1, le clip est toujours sélectionné et lu")
+	g._on_audio_stop_pressed()
 
 	# Police Chief : les 6 clips MP3 se lisent
 	g._on_tab_selected("audio_policechief")

@@ -266,8 +266,9 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
      demande avec détail RectTransform et JSON, lecteur audio OGG/MP3 avec pause /
      reprise / arrêt et barre de progression, aperçu des polices TTF/OTF rendu par
      `FontFile.load_dynamic_font` ; test headless `tests/apk_gallery_test.gd`,
-     114 vérifications, dont l'aperçu GLB et l'aperçu de sprite de TV Empire et
-     l'onglet Audio & polices : 772 clips décodés et lus, 20 polices chargées).
+     122 vérifications, dont l'aperçu GLB et l'aperçu de sprite de TV Empire et
+     l'onglet Audio & polices : 772 clips décodés, lecture OGG et MP3, pause / reprise /
+     arrêt, barre de progression qui avance, 20 polices chargées avec aperçu).
    - Intégration dans le jeu principal `Main.tscn` (`scripts/apk_asset_library.gd`) :
      personnages GLB de Prison Empire Tycoon par rôle (gérant, techniciens H/F, caissiers
      H/F, clients, piétons ; rig chibi conservé pour le test de fumée, maillages

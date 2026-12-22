@@ -47,6 +47,13 @@ const APK_ROOM_SHELLS := {
 	"showroom": "tv_dialynew_zone_01_part_01",
 	"break_room": "tv_breakroom_zone_01",
 }
+## Coques TV Empire sans murs complets : les GLB tv_office_zone_01 et tv_breakroom_zone_01
+## ne portent que les murs sud et ouest. Les côtés nord et est reçoivent un mur
+## procédural de même hauteur (2 m), couleur et finitions, dans l'emprise 14 × 8 m.
+const APK_ROOM_SHELL_WALL_FILL := {
+	"office": Color(0.96, 0.78, 0.55),
+	"break_room": Color(0.98, 0.86, 0.64),
+}
 
 const COL_FLOOR_A := Color(0.30, 0.40, 0.52)
 const COL_FLOOR_B := Color(0.36, 0.47, 0.60)
@@ -181,6 +188,8 @@ func setup(p_game: TycoonGame) -> void:
 	_build_environment()
 	_build_camera()
 	_build_shop_shell()
+	_build_cash_desk_extras()
+	_build_shop_level_extras()
 	_build_room_colliders()
 	_build_exterior()
 	_sync_rooms(true)
@@ -200,6 +209,8 @@ func setup(p_game: TycoonGame) -> void:
 	game.room_updated.connect(_on_room_updated)
 	game.bench_added.connect(_on_bench_added)
 	game.bench_updated.connect(_on_bench_updated)
+	game.cash_desk_updated.connect(_on_cash_desk_updated)
+	game.shop_updated.connect(_on_shop_updated)
 	game.game_reset.connect(_on_game_reset)
 	game.level_up.connect(_on_level_up)
 	game.state_changed.connect(_on_state_changed)
@@ -562,6 +573,104 @@ func _build_shop_shell_sculpted(shell: Node3D) -> void:
 	interior_light.omni_attenuation = 1.1
 	interior_light.shadow_enabled = false
 	add_child(interior_light)
+
+func _build_cash_desk_extras() -> void:
+	## Comptoir principal de la boutique : la caisse améliorée ajoute un second écran côté
+	## visible, un habillage doré à liseré lumineux puis une arche « express » et un bandeau
+	## lumineux sur la façade (les éléments cachés derrière l'auvent sont placés côté +X).
+	var old := get_node_or_null("CashDeskExtras")
+	if old != null:
+		remove_child(old)
+		old.queue_free()
+	var level := game.cash_desk_level if game != null else 0
+	if level <= 0:
+		return
+	var root := Node3D.new()
+	root.name = "CashDeskExtras"
+	add_child(root)
+	var gold_mat := PropFactory.mat(COL_GOLD, 0.25, 0.34, 0.55)
+	var gold_dark := PropFactory.mat(Color(0.90, 0.66, 0.24), 0.12, 0.42, 0.45)
+	var accent := COL_CYAN
+	var accent_mat := PropFactory.mat(accent, 1.9)
+	var dark := Color(0.08, 0.10, 0.13)
+	# Second écran de caisse sur le côté gauche visible du comptoir, à côté de la caisse.
+	var base_pos := Vector3(1.37, 1.08, -2.32)
+	PropFactory.box(root, Vector3(0.32, 0.06, 0.26), base_pos + Vector3(0, 0.03, 0), dark)
+	PropFactory.box(root, Vector3(0.12, 0.16, 0.10), base_pos + Vector3(0, 0.14, 0), dark)
+	PropFactory.box(root, Vector3(0.42, 0.30, 0.06), base_pos + Vector3(0.0, 0.32, 0), dark, Vector3(-8, 12, 0))
+	PropFactory.box(root, Vector3(0.34, 0.22, 0.014), base_pos + Vector3(0.02, 0.32, -0.045), accent, Vector3(-8, 12, 0), accent_mat)
+	# Galon doré et liseré lumineux sur le nez du comptoir.
+	PropFactory.box(root, Vector3(3.40, 0.045, 0.045), Vector3(0, 1.085, -2.75), COL_GOLD, Vector3.ZERO, gold_mat, "CashDeskGoldEdge")
+	PropFactory.box(root, Vector3(3.10, 0.04, 0.03), Vector3(0, 1.035, -2.76), accent, Vector3.ZERO, accent_mat, "CashDeskLed")
+	# Habillage doré des deux extrémités du comptoir (counter_sides : x = ±1,66 m).
+	for sx in [-1.0, 1.0]:
+		PropFactory.box(root, Vector3(0.035, 0.68, 0.68), Vector3(float(sx) * 1.672, 0.51, -2.35), COL_GOLD, Vector3.ZERO, gold_dark, "CashDeskEndCap")
+	if level >= 2:
+		# Arche « express » : poteaux dorés, traverse, bandeau lumineux et étoile.
+		for sx in [-1.0, 1.0]:
+			PropFactory.box(root, Vector3(0.075, 0.62, 0.075), Vector3(float(sx) * 1.635, 1.39, -2.35), COL_GOLD, Vector3.ZERO, gold_mat, "CashDeskArchPost")
+			PropFactory.sphere(root, 0.07, Vector3(float(sx) * 1.635, 1.73, -2.35), accent, Vector3.ONE, PropFactory.mat(accent, 2.2), "CashDeskArchLight")
+		PropFactory.box(root, Vector3(3.42, 0.085, 0.10), Vector3(0, 1.76, -2.35), COL_GOLD, Vector3.ZERO, gold_mat, "CashDeskArchBeam")
+		PropFactory.box(root, Vector3(3.16, 0.032, 0.04), Vector3(0, 1.71, -2.36), accent, Vector3.ZERO, accent_mat, "CashDeskArchLed")
+		PropFactory.sphere(root, 0.11, Vector3(0, 1.88, -2.35), COL_GOLD.lightened(0.1), Vector3(1.0, 1.15, 1.0), PropFactory.mat(COL_GOLD, 0.9), "CashDeskArchStar")
+		# Panneau « EXPRESS » lumineux encadré d'or sur la façade visible du comptoir.
+		PropFactory.box(root, Vector3(0.62, 0.40, 0.035), Vector3(1.26, 0.48, -2.685), COL_GOLD, Vector3.ZERO, gold_mat, "CashDeskBoardFrame")
+		PropFactory.box(root, Vector3(0.52, 0.30, 0.016), Vector3(1.26, 0.48, -2.706), accent, Vector3.ZERO, accent_mat, "CashDeskBoard")
+		var board_lbl := PropFactory.label(root, "EXPRESS", Vector3(1.26, 0.48, -2.722), COL_NAVY, 0.0022, 44, false, false, "CashDeskBoardLabel")
+		board_lbl.rotation_degrees.y = 180.0
+		board_lbl.outline_size = 0
+
+func _add_sign_star(parent: Node3D, x: float, y: float, z: float, half: float, mat: StandardMaterial3D) -> void:
+	## Étoile à quatre branches en relief (croix de barres dorées + cœur lumineux).
+	PropFactory.box(parent, Vector3(half * 2.0, half * 0.52, 0.07), Vector3(x, y, z), COL_GOLD, Vector3.ZERO, mat, "ShopLevelStar")
+	PropFactory.box(parent, Vector3(half * 0.52, half * 2.0, 0.07), Vector3(x, y, z), COL_GOLD, Vector3.ZERO, mat, "ShopLevelStar")
+	PropFactory.box(parent, Vector3(half * 1.2, half * 0.40, 0.06), Vector3(x, y, z), COL_GOLD, Vector3(0, 0, 45), mat, "ShopLevelStar")
+	PropFactory.box(parent, Vector3(half * 1.2, half * 0.40, 0.06), Vector3(x, y, z), COL_GOLD, Vector3(0, 0, -45), mat, "ShopLevelStar")
+	PropFactory.sphere(parent, half * 0.42, Vector3(x, y, z - 0.02), Color(1.0, 0.92, 0.62), Vector3(1.0, 1.0, 0.7), PropFactory.mat(Color(1.0, 0.88, 0.48), 1.8), "ShopLevelStarCore")
+
+func _build_shop_level_extras() -> void:
+	## Enseigne de la boutique : chaque niveau de boutique ajoute une étoile dorée au-dessus
+	## du cadre ; les niveaux élevés reçoivent des ailes dorées et une couronne au niveau 6.
+	var old := get_node_or_null("ShopLevelExtras")
+	if old != null:
+		remove_child(old)
+		old.queue_free()
+	var level := game.shop_level_index if game != null else 0
+	if level <= 0:
+		return
+	var root := Node3D.new()
+	root.name = "ShopLevelExtras"
+	root.position = Vector3(0, 3.42, -4.16)
+	add_child(root)
+	var gold_mat := PropFactory.mat(Color(1.0, 0.70, 0.20), 0.18, 0.36, 0.5)
+	var glow_mat := PropFactory.mat(Color(1.0, 0.76, 0.28), 0.85 + 0.10 * float(level), 0.34, 0.4)
+	# Corniche dorée sur le haut du cadre de l'enseigne (cadre : y local 0,51, façade z local -0,06).
+	PropFactory.box(root, Vector3(4.96, 0.095, 0.22), Vector3(0, 0.565, -0.10), COL_GOLD, Vector3.ZERO, gold_mat, "ShopSignGoldCrest")
+	for sx in [-1.0, 1.0]:
+		PropFactory.sphere(root, 0.075, Vector3(float(sx) * 2.46, 0.60, -0.10), COL_GOLD.lightened(0.1), Vector3.ONE, gold_mat, "ShopSignCrestFinial")
+	# Une étoile dorée par niveau de boutique, au-dessus de la corniche.
+	var count := clampi(level, 1, 6)
+	var star_half := 0.17 if level >= 4 else 0.14
+	for i in count:
+		var x := (float(i) - float(count - 1) * 0.5) * 0.50
+		PropFactory.cyl(root, 0.022, 0.04, 0.14, Vector3(x, 0.665, -0.10), COL_GOLD, Vector3.ZERO, gold_mat, 8, "ShopLevelPeg")
+		_add_sign_star(root, x, 0.86, -0.12, star_half, glow_mat)
+	if level >= 4:
+		# Ailes dorées déployées de chaque côté de l'enseigne.
+		for sx in [-1.0, 1.0]:
+			for k in 3:
+				var wing_len := 0.62 - 0.10 * float(k)
+				PropFactory.box(root, Vector3(wing_len, 0.10, 0.09), Vector3(float(sx) * (2.30 + wing_len * 0.42), 0.40 - 0.13 * float(k), -0.06), COL_GOLD, Vector3(0, 0, float(sx) * (16.0 + 7.0 * float(k))), gold_mat, "ShopSignWing")
+			PropFactory.sphere(root, 0.08, Vector3(float(sx) * 2.83, 0.30, -0.08), Color(0.62, 0.92, 1.0), Vector3.ONE, PropFactory.mat(Color(0.62, 0.92, 1.0), 2.2), "ShopSignWingLight")
+	if level >= 6:
+		# Couronne dorée à cinq pointes du Siège Social, au centre au-dessus du cadre.
+		PropFactory.cyl(root, 0.10, 0.15, 0.12, Vector3(0, 0.70, -0.14), COL_GOLD, Vector3.ZERO, gold_mat, 14, "ShopCrownBase")
+		for i in 5:
+			var ang := deg_to_rad(-60.0 + 30.0 * float(i))
+			var tip := Vector3(sin(ang) * 0.30, 0.76 + cos(ang) * 0.30, -0.14)
+			PropFactory.cyl(root, 0.012, 0.05, 0.30, Vector3(tip.x * 0.5, 0.76 + (tip.y - 0.76) * 0.5, -0.14), COL_GOLD, Vector3(0, 0, -rad_to_deg(ang)), gold_mat, 8, "ShopCrownSpike")
+			PropFactory.sphere(root, 0.062, tip, Color(1.0, 0.84, 0.40), Vector3.ONE, PropFactory.mat(Color(1.0, 0.82, 0.38), 1.5), "ShopCrownJewel")
+		PropFactory.sphere(root, 0.095, Vector3(0, 0.88, -0.20), Color(1.0, 0.88, 0.50), Vector3.ONE, PropFactory.mat(Color(1.0, 0.84, 0.42), 1.6), "ShopCrownGem")
 
 func _place_apk_fit(parent: Node3D, model_name: String, w: float, d: float, h: float, yaw_deg: float, bottom_center: Vector3) -> Node3D:
 	## Place un GLB APK à emprise imposée : bottom_center = centre au sol (y = bas du modèle).
@@ -1262,7 +1371,8 @@ func _make_rock_spots(x: float, z: float, sc: float, variant: int) -> void:
 	PropFactory.sphere(exterior_root, 0.42 * sc, Vector3(x, -0.10 + 0.22 * sc, z), Color(0.62, 0.60, 0.56), Vector3(1.15, 0.72, 0.95))
 
 func _make_rounded_tree(pos: Vector3, sc: float = 1.0, variant: int = 0) -> Node3D:
-	## Arbre feuillu Kenney (Nature Kit) : houppier et tronc réels, échelle uniforme.
+	## Arbres TV Empire sur la promenade ; échelle uniforme et emprise limitée.
+	## Les arbres restent purement visuels, sans collision ni obstacle de grille.
 	var root := Node3D.new()
 	root.name = "RoundTree"
 	root.position = pos
@@ -1271,7 +1381,10 @@ func _make_rounded_tree(pos: Vector3, sc: float = 1.0, variant: int = 0) -> Node
 	var species := ["tree_oak", "tree_detailed", "tree_default", "tree_fat", "tree_oak_dark", "tree_thin", "tree_blocks", "tree_plateau"]
 	var tree_name := str(species[v % species.size()])
 	var tree_h := (3.55 + 0.28 * float(v % 3)) * sc
-	var tree := KN.fitted("nature", tree_name, 0.0, 0.0, tree_h, float((v * 53) % 360))
+	var apk_tree_name := "tv:tv_channel01_exterior_tree_01" if v % 2 == 0 else "tv:tv_channel01_exterior_tree_02"
+	var tree := APK.fitted_model(apk_tree_name, 2.8 * sc, 2.8 * sc, tree_h, float((v * 53) % 360))
+	if tree == null:
+		tree = KN.fitted("nature", tree_name, 0.0, 0.0, tree_h, float((v * 53) % 360))
 	if tree != null:
 		root.add_child(tree)
 		return root
@@ -1359,11 +1472,17 @@ func _make_traffic_light(pos: Vector3, yaw_deg: float) -> void:
 	traffic_lights.append(lens_mats)
 
 func _make_bench(pos: Vector3, yaw_deg: float = 0.0) -> void:
-	## Banc public en lattes de bois (dossier vers +Z local, assise vers -Z).
+	## Banc de promenade Hotel Empire, avec repli en lattes de bois si le modèle manque.
+	## Décor sans collision, hors de la grille logique et du trajet d'entrée.
 	var root := Node3D.new()
+	root.name = "PlazaBench"
 	root.position = pos
 	root.rotation_degrees.y = yaw_deg
 	exterior_root.add_child(root)
+	var apk_bench := APK.fitted_model("hotel:h1_exterior_bench", 1.85, 0.65, 1.00, 180.0)
+	if apk_bench != null:
+		root.add_child(apk_bench)
+		return
 	var wood := Color(0.62, 0.40, 0.22)
 	var wood_l := Color(0.72, 0.50, 0.30)
 	var iron := Color(0.16, 0.19, 0.24)
@@ -1857,7 +1976,25 @@ func _add_apk_room_shell(root: Node3D, room_id: String) -> bool:
 		return false
 	shell.name = "ApkRoomShell"
 	root.add_child(shell)
+	_complete_apk_room_shell_walls(root, room_id)
 	return true
+
+func _complete_apk_room_shell_walls(root: Node3D, room_id: String) -> void:
+	## Complète les coques TV Empire dont le GLB n'a que les murs sud et ouest (Bureau,
+	## Salle de pause) : murs nord et est pleine hauteur dans la bande extérieure du sol.
+	if not APK_ROOM_SHELL_WALL_FILL.has(room_id):
+		return
+	var wall_color: Color = APK_ROOM_SHELL_WALL_FILL[room_id]
+	var cap_color := wall_color.lightened(0.10)
+	var base_color := wall_color.darkened(0.22)
+	# Mur nord (z = +4) et mur est (x = +7) : épaisseur 0,23 m, hauteur 2 m.
+	PropFactory.box(root, Vector3(14.0, 2.0, 0.23), Vector3(0.0, 1.0, 3.885), wall_color)
+	PropFactory.box(root, Vector3(0.23, 2.0, 7.77), Vector3(6.885, 1.0, -0.115), wall_color)
+	# Plinthes et couronnement côté intérieur, alignés sur les murs d'origine.
+	PropFactory.box(root, Vector3(13.80, 0.14, 0.03), Vector3(0.0, 0.19, 3.755), base_color)
+	PropFactory.box(root, Vector3(0.03, 0.14, 7.54), Vector3(6.755, 0.19, -0.115), base_color)
+	PropFactory.box(root, Vector3(14.0, 0.08, 0.25), Vector3(0.0, 1.96, 3.875), cap_color)
+	PropFactory.box(root, Vector3(0.25, 0.08, 7.77), Vector3(6.875, 1.96, -0.115), cap_color)
 
 func _build_room_node(room: Dictionary) -> Node3D:
 	var root := Node3D.new()
@@ -1963,7 +2100,7 @@ func _build_room_node(room: Dictionary) -> Node3D:
 	for item in game.room_build_items(room.id):
 		if not owned.has(item.id):
 			continue
-		var prop := _create_room_item_prop(item)
+		var prop := _create_room_item_prop(item, game.room_item_level(str(room.id), str(item.id)))
 		prop.position = Vector3(item.local.x, 0.12, item.local.y)
 		root.add_child(prop)
 	if not exterior:
@@ -2526,8 +2663,9 @@ func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color
 				PropFactory.cyl(root, 0.025, 0.025, 1.18, Vector3(3.86, 0.73, 3.25), Color(0.56, 0.37, 0.20), Vector3(0, 0, 16), null, 8)
 				PropFactory.box(root, Vector3(0.26, 0.12, 0.20), Vector3(3.68, 0.18, 3.25), Color(0.86, 0.69, 0.30), Vector3(0, 0, 16))
 
-func _create_shop_counter(sc: Vector3, color: Color) -> Node3D:
+func _create_shop_counter(sc: Vector3, color: Color, desk_level: int = 0) -> Node3D:
 	## Comptoir d'accueil sur mesure : caisson laqué à panneaux, plan bois, cloche et bandeau lumineux.
+	## La caisse améliorée (niveau 1 puis 2) ajoute un écran, un galon doré, une vitre et une arche lumineuse.
 	var root := Node3D.new()
 	root.name = "ShopCounter"
 	root.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
@@ -2547,7 +2685,31 @@ func _create_shop_counter(sc: Vector3, color: Color) -> Node3D:
 	PropFactory.sphere(root, 0.075, Vector3(-w * 0.28, 1.02, 0.04), COL_GOLD, Vector3(1.0, 0.85, 1.0), PropFactory.mat(COL_GOLD, 0.7))
 	PropFactory.box(root, Vector3(0.44, 0.015, 0.30), Vector3(w * 0.24, 0.947, 0.02), Color(0.86, 0.88, 0.92))
 	PropFactory.box(root, Vector3(0.26, 0.02, 0.035), Vector3(w * 0.24, 0.985, -0.10), COL_GOLD, Vector3(-18, 0, 0))
+	if desk_level >= 1:
+		# Caisse Moderne : second écran de caisse, galon doré et liseré lumineux.
+		_add_counter_screen(root, Vector3(w * 0.40, 0.94, 0.06), color)
+		PropFactory.box(root, Vector3(w + 0.15, 0.032, 0.032), Vector3(0, 0.952, -(d + 0.14) * 0.5 - 0.018), COL_GOLD, Vector3.ZERO, PropFactory.mat(COL_GOLD, 0.4, 0.3, 0.7), "UpgradeCounterTopTrim")
+		PropFactory.box(root, Vector3(w * 0.90, 0.022, 0.016), Vector3(0, 0.86, -(d + 0.14) * 0.5 - 0.035), color.lightened(0.45), Vector3.ZERO, PropFactory.mat(color.lightened(0.45), 1.8), "UpgradeCounterLed")
+	if desk_level >= 2:
+		# Caisse Haute Performance : écran côté gauche, vitre de protection et arche lumineuse.
+		_add_counter_screen(root, Vector3(-w * 0.40, 0.94, 0.06), color)
+		var glass := PropFactory.unique_mat(Color(0.74, 0.90, 1.0, 0.22), 0.0, 0.08)
+		PropFactory.box(root, Vector3(w * 0.52, 0.36, 0.025), Vector3(0, 1.14, -0.20), Color.WHITE, Vector3.ZERO, glass, "UpgradeCounterGlass")
+		for sx in [-1.0, 1.0]:
+			PropFactory.box(root, Vector3(0.045, 0.50, 0.045), Vector3(sx * w * 0.27, 1.19, -0.20), COL_GOLD, Vector3.ZERO, PropFactory.mat(COL_GOLD, 0.4, 0.3, 0.7))
+		PropFactory.box(root, Vector3(w * 0.56, 0.04, 0.05), Vector3(0, 1.45, -0.20), COL_GOLD, Vector3.ZERO, PropFactory.mat(COL_GOLD, 0.4, 0.3, 0.7))
+		PropFactory.box(root, Vector3(w * 0.50, 0.022, 0.03), Vector3(0, 1.415, -0.205), color.lightened(0.45), Vector3.ZERO, PropFactory.mat(color.lightened(0.45), 2.0))
+		for sx in [-1.0, 1.0]:
+			PropFactory.sphere(root, 0.045, Vector3(sx * w * 0.27, 1.50, -0.20), COL_GOLD.lightened(0.15), Vector3.ONE, PropFactory.mat(COL_GOLD, 1.3))
 	return root
+
+func _add_counter_screen(root: Node3D, pos: Vector3, color: Color) -> void:
+	## Petit écran de caisse orienté vers la façade (-Z) : socle, mât, cadre sombre, dalle lumineuse.
+	var dark := Color(0.08, 0.10, 0.13)
+	PropFactory.box(root, Vector3(0.32, 0.05, 0.24), pos + Vector3(0, 0.025, 0), dark)
+	PropFactory.box(root, Vector3(0.12, 0.14, 0.10), pos + Vector3(0, 0.12, -0.01), dark)
+	PropFactory.box(root, Vector3(0.44, 0.30, 0.05), pos + Vector3(0, 0.30, 0.02), dark, Vector3(-8, 0, 0))
+	PropFactory.box(root, Vector3(0.37, 0.23, 0.014), pos + Vector3(0, 0.30, -0.012), color.lightened(0.30), Vector3(-8, 0, 0), PropFactory.mat(color.lightened(0.30), 1.8))
 
 func _create_office_desk() -> Node3D:
 	## Bureau administratif : plateau bois, caissons laqués, tiroirs à poignées dorées.
@@ -2623,7 +2785,16 @@ func _make_apk_workstation(desk_name: String, desk_w: float, desk_d: float, desk
 			root.add_child(tower)
 	return root
 
-func _create_room_item_prop(item: Dictionary) -> Node3D:
+func _create_room_item_prop(item: Dictionary, level: int = 1) -> Node3D:
+	## Mobilier acheté. Au-delà du niveau 1, le module passe à une version améliorée :
+	## socle doré, liseré lumineux, badge de niveau et matériel ajouté.
+	var lvl := clampi(level, 1, 3)
+	var root := _create_room_item_base(item)
+	if lvl > 1:
+		_apply_item_upgrade_visual(root, item, lvl)
+	return root
+
+func _create_room_item_base(item: Dictionary) -> Node3D:
 	## Mobilier acheté : modèles Kenney (Furniture Kit) ou APK adaptés (matériel de labo),
 	## repli procédural si aucun GLB n'est disponible.
 	var type := str(item.type)
@@ -2699,7 +2870,7 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 				root.add_child(locker)
 				return root
 		"counter":
-			root.add_child(_create_shop_counter(sc, color))
+			root.add_child(_create_shop_counter(sc, color, game.cash_desk_level if game != null else 0))
 			return root
 		"table":
 			if id == "showcase_pedestal":
@@ -2852,6 +3023,225 @@ func _create_room_item_prop(item: Dictionary) -> Node3D:
 	root.add_child(PropFactory.create_room_prop(type, color, sc))
 	return root
 
+func _apply_item_upgrade_visual(root: Node3D, item: Dictionary, level: int) -> void:
+	## Niveau 2 « Amélioré » et niveau 3 « Premium » : le module reçoit un socle doré à liseré
+	## lumineux, des piliers d'angle, un équipement supplémentaire et un badge de niveau.
+	var bb := _local_aabb_under(root, root)
+	if bb.size.x < 0.01 or bb.size.z < 0.01:
+		return
+	var id := str(item.get("id", ""))
+	var type := str(item.get("type", ""))
+	var color: Color = item.get("color", Color(0.40, 0.52, 0.64))
+	var accent := color.lightened(0.38)
+	var glow := 2.0 if level >= 3 else 1.35
+	var cx := bb.position.x + bb.size.x * 0.5
+	var cz := bb.position.z + bb.size.z * 0.5
+	var top := bb.position.y + bb.size.y
+	var gold_mat := _upgrade_gold_mat()
+	var accent_mat := PropFactory.mat(accent, glow)
+	# Socle doré (plus large au niveau 3) posé sur un socle bleu nuit.
+	var margin := 0.08 if level == 2 else 0.12
+	var pw := bb.size.x + margin * 2.0
+	var pd := bb.size.z + margin * 2.0
+	PropFactory.box(root, Vector3(pw + 0.06, 0.020, pd + 0.06), Vector3(cx, 0.010, cz), COL_NAVY, Vector3.ZERO, null, "UpgradePlinthBase")
+	PropFactory.box(root, Vector3(pw, 0.052, pd), Vector3(cx, 0.046, cz), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradePlinth")
+	PropFactory.box(root, Vector3(pw, 0.030, 0.018), Vector3(cx, 0.046, cz - pd * 0.5 - 0.009), accent, Vector3.ZERO, accent_mat, "UpgradeLedFront")
+	for sx in [-1.0, 1.0]:
+		PropFactory.box(root, Vector3(0.018, 0.030, pd), Vector3(cx + sx * (pw * 0.5 + 0.009), 0.046, cz), accent, Vector3.ZERO, accent_mat, "UpgradeLedSide")
+	# Piliers d'angle dorés : deux devant au niveau 2, quatre avec sphère lumineuse au niveau 3.
+	var post_h := 0.12 if level == 2 else 0.20
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			if level == 2 and sz > 0.0:
+				continue
+			var px: float = cx + float(sx) * pw * 0.5
+			var pz: float = cz + float(sz) * pd * 0.5
+			PropFactory.cyl(root, 0.026, 0.038, post_h, Vector3(px, 0.050 + post_h * 0.5, pz), COL_GOLD, Vector3.ZERO, gold_mat, 10, "UpgradePost")
+			PropFactory.sphere(root, 0.042 if level >= 3 else 0.034, Vector3(px, 0.060 + post_h, pz), accent, Vector3.ONE, PropFactory.mat(accent, glow + 0.5), "UpgradePostLight")
+	# Équipement supplémentaire propre au type de module.
+	_add_item_upgrade_gear(root, id, type, level, bb, color, accent, glow)
+	# Badge de niveau flottant, lisible à l'écran au-dessus du module.
+	var badge_pos := Vector3(cx, top + 0.42, cz)
+	var badge_col := COL_GOLD.lightened(0.22) if level == 2 else Color(0.72, 0.96, 1.0)
+	var badge := PropFactory.label(root, "NIV. %d" % level, badge_pos, badge_col, 0.0044, 48, true, false, "UpgradeBadge")
+	badge.outline_size = 10
+	# Présence accrue : mise à l'échelle depuis le sol.
+	root.scale = Vector3.ONE * (1.04 if level == 2 else 1.08)
+
+func _upgrade_gold_mat() -> StandardMaterial3D:
+	## Doré brossé des versions améliorées : plus mat que l'or des enseignes pour éviter
+	## l'effet néon sous la lumière du jour.
+	return PropFactory.mat(Color(0.92, 0.69, 0.27), 0.10, 0.42, 0.45)
+
+func _add_item_upgrade_gear(root: Node3D, id: String, type: String, level: int, bb: AABB, color: Color, accent: Color, glow: float) -> void:
+	## Matériel ajouté à un module amélioré : chaque type reçoit un équipement visible
+	## en plus (écran d'analyse, lampes, caissons, décor doré…), renforcé au niveau 3.
+	var cx := bb.position.x + bb.size.x * 0.5
+	var cz := bb.position.z + bb.size.z * 0.5
+	var top := bb.position.y + bb.size.y
+	var front := bb.position.z
+	var right := bb.position.x + bb.size.x
+	var left := bb.position.x
+	var h := bb.size.y
+	var w := bb.size.x
+	var d := bb.size.z
+	var dark := Color(0.10, 0.13, 0.18)
+	var gold_mat := _upgrade_gold_mat()
+	var holo_mat := PropFactory.mat(accent.lightened(0.10), glow + 0.6)
+	var strong := level >= 3
+	match type:
+		"machine":
+			# Bras porte-écran et écran d'analyse suspendu au-dessus de la machine.
+			PropFactory.box(root, Vector3(0.05, 0.24, 0.05), Vector3(cx, top + 0.12, cz + 0.08), dark, Vector3.ZERO, null, "UpgradeArm")
+			var sw := 0.54 if strong else 0.42
+			var sh := 0.34 if strong else 0.26
+			PropFactory.box(root, Vector3(sw, sh, 0.04), Vector3(cx, top + 0.32, cz + 0.02), dark, Vector3(-10, 0, 0), null, "UpgradeHoloFrame")
+			PropFactory.box(root, Vector3(sw - 0.08, sh - 0.08, 0.014), Vector3(cx, top + 0.32, cz - 0.012), accent, Vector3(-10, 0, 0), holo_mat, "UpgradeHoloScreen")
+			if strong:
+				for sx in [-1.0, 1.0]:
+					PropFactory.box(root, Vector3(0.16, 0.06, 0.10), Vector3(cx + sx * (sw * 0.5 + 0.08), top + 0.14, cz + 0.02), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeSensor")
+					PropFactory.sphere(root, 0.045, Vector3(cx + sx * (sw * 0.5 + 0.08), top + 0.20, cz + 0.02), accent, Vector3.ONE, PropFactory.mat(accent, glow + 0.6))
+		"monitor":
+			# Second écran suspendu au-dessus du poste et tour de calcul dorée à droite.
+			var sw2 := 0.50 if strong else 0.38
+			var sh2 := 0.30 if strong else 0.22
+			PropFactory.box(root, Vector3(0.045, 0.22, 0.045), Vector3(cx + w * 0.28, top + 0.11, cz + 0.04), dark, Vector3.ZERO, null, "UpgradeArm")
+			PropFactory.box(root, Vector3(sw2, sh2, 0.035), Vector3(cx + w * 0.28, top + 0.26, cz), dark, Vector3(-8, 0, 0), null, "UpgradeHoloFrame")
+			PropFactory.box(root, Vector3(sw2 - 0.07, sh2 - 0.07, 0.012), Vector3(cx + w * 0.28, top + 0.26, cz - 0.022), accent, Vector3(-8, 0, 0), holo_mat, "UpgradeHoloScreen")
+			PropFactory.box(root, Vector3(0.16, 0.30, 0.26), Vector3(right + 0.02, 0.15, cz), dark, Vector3.ZERO, null, "UpgradeTower")
+			PropFactory.box(root, Vector3(0.012, 0.20, 0.18), Vector3(right - 0.066, 0.17, cz), accent, Vector3.ZERO, holo_mat, "UpgradeTowerLed")
+			PropFactory.box(root, Vector3(0.17, 0.03, 0.27), Vector3(right + 0.02, 0.30, cz), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeTowerTop")
+		"cabinet":
+			# Plaque dorée sur la façade et trophée doré sur le dessus.
+			var plaque_w := minf(w * 0.62, 0.62)
+			PropFactory.box(root, Vector3(plaque_w + 0.06, 0.24, 0.035), Vector3(cx, bb.position.y + h * 0.66, front - 0.02), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradePlaqueFrame")
+			PropFactory.box(root, Vector3(plaque_w, 0.16, 0.02), Vector3(cx, bb.position.y + h * 0.66, front - 0.042), COL_NAVY, Vector3.ZERO, null, "UpgradePlaque")
+			var tcx := cx + (w * 0.28 if id == "break_coffee" else 0.0)
+			PropFactory.box(root, Vector3(0.20, 0.05, 0.20), Vector3(tcx, top + 0.025, cz), COL_NAVY, Vector3.ZERO, null, "UpgradeTrophyBase")
+			PropFactory.cyl(root, 0.025, 0.035, 0.12, Vector3(tcx, top + 0.11, cz), COL_GOLD, Vector3.ZERO, gold_mat, 10)
+			PropFactory.sphere(root, 0.105 if strong else 0.085, Vector3(tcx, top + 0.23, cz), COL_GOLD, Vector3(1.0, 0.85, 1.0), PropFactory.mat(COL_GOLD, 0.55, 0.28, 0.75), "UpgradeTrophyCup")
+			PropFactory.sphere(root, 0.035, Vector3(tcx, top + (0.37 if strong else 0.33), cz), accent, Vector3.ONE, PropFactory.mat(accent, glow + 0.6), "UpgradeTrophyGem")
+		"shelf":
+			# Caisses et bacs empilés sur le dessus + montants dorés sur la façade.
+			var cols := 3 if strong else 2
+			var box_cols := [Color(0.78, 0.58, 0.34), Color(0.36, 0.58, 0.78), Color(0.86, 0.72, 0.40), Color(0.62, 0.42, 0.62)]
+			for i in cols:
+				var bx := cx + (float(i) - float(cols - 1) * 0.5) * (w / float(cols + 1))
+				var bw := minf(0.30, w / float(cols + 2))
+				var bh := 0.20 + 0.05 * float((i + absi(id.hash())) % 3)
+				var bc: Color = box_cols[(i + absi(id.hash())) % box_cols.size()]
+				PropFactory.box(root, Vector3(bw, bh, bw * 0.82), Vector3(bx, top + bh * 0.5, cz + 0.02), bc, Vector3(0, float(i * 7 - 6), 0), null, "UpgradeTopBox")
+				if strong:
+					PropFactory.box(root, Vector3(bw + 0.012, 0.035, bw * 0.82 + 0.012), Vector3(bx, top + bh * 0.55, cz + 0.02), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeBoxStrap")
+			for sx in [-1.0, 1.0]:
+				PropFactory.box(root, Vector3(0.045, h, 0.045), Vector3(cx + sx * (w * 0.5 + 0.01), bb.position.y + h * 0.5, front + 0.045), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeShelfPost")
+		"table":
+			if id == "break_sofa":
+				# Coussinets d'appoint et galons dorés sur l'assise.
+				var seat_y := bb.position.y + h * 0.56
+				for sx in [-0.24, 0.24]:
+					PropFactory.box(root, Vector3(w * 0.30, 0.10, d * 0.46), Vector3(cx + sx * w, seat_y, cz - d * 0.10), Color(0.95, 0.72, 0.34) if sx < 0.0 else Color(0.35, 0.74, 0.80), Vector3.ZERO, null, "UpgradeCushion")
+				PropFactory.box(root, Vector3(w * 0.98, 0.035, 0.03), Vector3(cx, bb.position.y + h * 0.36, front - 0.015), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeSofaTrim")
+				if strong:
+					PropFactory.box(root, Vector3(w * 0.62, 0.16, 0.10), Vector3(cx, bb.position.y + h * 0.92, cz + d * 0.30), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeSofaCrest")
+			elif id == "showcase_pedestal":
+				# Étoile dorée au sommet de la vitrine + projecteurs d'exposition.
+				PropFactory.cyl(root, 0.05, 0.07, 0.06, Vector3(cx, top + 0.03, cz), COL_GOLD, Vector3.ZERO, gold_mat, 12, "UpgradeStarBase")
+				PropFactory.cyl(root, 0.02, 0.02, 0.14, Vector3(cx, top + 0.13, cz), COL_GOLD, Vector3.ZERO, gold_mat, 8)
+				PropFactory.sphere(root, 0.10 if strong else 0.08, Vector3(cx, top + 0.24, cz), COL_GOLD, Vector3.ONE, PropFactory.mat(COL_GOLD, 0.7, 0.28, 0.75), "UpgradeStar")
+				for sx in [-1.0, 1.0]:
+					PropFactory.sphere(root, 0.045, Vector3(cx + sx * w * 0.36, top + 0.08, cz - d * 0.28), Color(1.0, 0.88, 0.55), Vector3.ONE, PropFactory.mat(Color(1.0, 0.86, 0.5), 2.0), "UpgradeSpot")
+			elif id == "office_desk":
+				# Lampe de bureau dorée, dossiers et plaque dorée sur la façade.
+				var lx := cx - w * 0.34
+				PropFactory.cyl(root, 0.055, 0.07, 0.03, Vector3(lx, top + 0.015, cz + 0.12), COL_GOLD, Vector3.ZERO, gold_mat, 12)
+				PropFactory.cyl(root, 0.018, 0.018, 0.30, Vector3(lx, top + 0.16, cz + 0.12), COL_GOLD, Vector3.ZERO, gold_mat, 8)
+				PropFactory.box(root, Vector3(0.24, 0.035, 0.16), Vector3(lx + 0.09, top + 0.31, cz + 0.08), dark, Vector3(0, 0, -12), null, "UpgradeLampArm")
+				PropFactory.box(root, Vector3(0.20, 0.03, 0.13), Vector3(lx + 0.12, top + 0.285, cz + 0.08), Color(1.0, 0.86, 0.55), Vector3(0, 0, -12), PropFactory.mat(Color(1.0, 0.84, 0.5), 1.9), "UpgradeDeskLamp")
+				PropFactory.box(root, Vector3(0.26, 0.10, 0.34), Vector3(cx + w * 0.30, top + 0.05, cz + 0.10), Color(0.92, 0.93, 0.96), Vector3(0, 8, 0), null, "UpgradeFolders")
+				PropFactory.box(root, Vector3(w * 0.42, 0.035, 0.03), Vector3(cx - w * 0.10, bb.position.y + 0.70, front - 0.02), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeDeskPlate")
+			elif id == "break_table":
+				# Plateau doré, tasses et fruits sur la table de pause.
+				PropFactory.box(root, Vector3(w * 0.42, 0.025, d * 0.36), Vector3(cx, top + 0.015, cz), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeTray")
+				for sx in [-0.10, 0.10]:
+					PropFactory.cyl(root, 0.05, 0.04, 0.09, Vector3(cx + sx * w, top + 0.08, cz - 0.04), Color(0.96, 0.96, 0.98), Vector3.ZERO, null, 10, "UpgradeCup")
+				PropFactory.sphere(root, 0.07, Vector3(cx - w * 0.28, top + 0.08, cz + 0.10), Color(0.95, 0.55, 0.25), Vector3(1.0, 0.9, 1.0))
+				PropFactory.sphere(root, 0.065, Vector3(cx - w * 0.20, top + 0.09, cz + 0.02), Color(0.88, 0.30, 0.28), Vector3.ONE)
+				if strong:
+					PropFactory.cyl(root, 0.10, 0.12, 0.14, Vector3(cx, top + 0.08, cz + 0.12), COL_GOLD, Vector3.ZERO, gold_mat, 14, "UpgradeCenterpiece")
+					PropFactory.sphere(root, 0.10, Vector3(cx, top + 0.20, cz + 0.12), Color(0.30, 0.72, 0.42), Vector3(1.0, 1.15, 1.0))
+			else:
+				# Table de travail : lampe d'établi, bac à outils et rack de pièces.
+				var lx2 := cx - w * 0.34
+				PropFactory.cyl(root, 0.05, 0.065, 0.03, Vector3(lx2, top + 0.015, cz + 0.10), dark, Vector3.ZERO, null, 12)
+				PropFactory.cyl(root, 0.018, 0.018, 0.32, Vector3(lx2, top + 0.17, cz + 0.10), dark, Vector3.ZERO, null, 8)
+				PropFactory.box(root, Vector3(0.30, 0.035, 0.12), Vector3(lx2 + 0.11, top + 0.33, cz + 0.06), dark, Vector3(0, 0, -10), null, "UpgradeLampArm")
+				PropFactory.box(root, Vector3(0.26, 0.03, 0.10), Vector3(lx2 + 0.14, top + 0.305, cz + 0.06), Color(1.0, 0.88, 0.6), Vector3(0, 0, -10), PropFactory.mat(Color(1.0, 0.86, 0.5), 2.0), "UpgradeTaskLamp")
+				PropFactory.box(root, Vector3(0.42, 0.09, 0.30), Vector3(cx + w * 0.24, top + 0.045, cz + 0.02), Color(0.20, 0.24, 0.30), Vector3.ZERO, null, "UpgradeToolTray")
+				for i in (4 if strong else 2):
+					PropFactory.box(root, Vector3(0.06, 0.07, 0.18), Vector3(cx + w * 0.24 + (float(i) - 0.5) * 0.11, top + 0.115, cz + 0.02), [COL_GOLD, accent, Color(0.86, 0.88, 0.92)][i % 3], Vector3.ZERO, null, "UpgradeTool")
+				if strong:
+					PropFactory.box(root, Vector3(0.045, 0.26, 0.045), Vector3(cx, top + 0.13, cz + 0.12), dark, Vector3.ZERO, null, "UpgradeTableHoloArm")
+					PropFactory.box(root, Vector3(0.40, 0.28, 0.04), Vector3(cx, top + 0.38, cz + 0.12), dark, Vector3(-12, 0, 0), null, "UpgradeTableHoloFrame")
+					PropFactory.box(root, Vector3(0.32, 0.20, 0.014), Vector3(cx, top + 0.38, cz + 0.092), accent, Vector3(-12, 0, 0), holo_mat, "UpgradeTableHolo")
+		"chair":
+			# Accoudoirs dorés et dossier rehaussé (couronne dorée au niveau 3).
+			var seat_top := bb.position.y + h * 0.56
+			for sx in [-1.0, 1.0]:
+				PropFactory.box(root, Vector3(0.05, 0.05, d * 0.70), Vector3(cx + sx * (w * 0.5 + 0.02), seat_top, cz - d * 0.05), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeArmrest")
+				PropFactory.box(root, Vector3(0.05, 0.20, 0.05), Vector3(cx + sx * (w * 0.5 + 0.02), seat_top - 0.10, cz + d * 0.20), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeArmrestPost")
+			PropFactory.box(root, Vector3(w * 0.88, 0.05, 0.05), Vector3(cx, top + 0.01, cz + d * 0.36), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeCrest")
+			if strong:
+				PropFactory.sphere(root, 0.075, Vector3(cx, top + 0.10, cz + d * 0.36), COL_GOLD, Vector3(1.0, 1.15, 1.0), PropFactory.mat(COL_GOLD, 0.6, 0.28, 0.75), "UpgradeChairCrown")
+		"plant":
+			# Fleurs colorées dans le feuillage et bandeau doré sur le pot.
+			var flowers := 6 if strong else 3
+			var flower_cols := [Color(0.98, 0.45, 0.55), Color(1.0, 0.85, 0.35), Color(0.55, 0.85, 1.0), Color(0.95, 0.65, 0.98)]
+			for i in flowers:
+				var ang := float(i) * TAU / float(flowers) + 0.4
+				var r := minf(w, d) * 0.28
+				var fy := bb.position.y + h * (0.62 + 0.08 * float(i % 3))
+				var fc: Color = flower_cols[i % flower_cols.size()]
+				PropFactory.sphere(root, 0.055, Vector3(cx + cos(ang) * r, fy, cz + sin(ang) * r), fc, Vector3.ONE, PropFactory.mat(fc, 0.7), "UpgradeFlower")
+			if strong:
+				PropFactory.cyl(root, minf(w, d) * 0.30, minf(w, d) * 0.34, 0.10, Vector3(cx, bb.position.y + h * 0.22, cz), COL_GOLD, Vector3.ZERO, gold_mat, 16, "UpgradePlanterBand")
+		"box":
+			# Caisses supplémentaires empilées et ruban doré.
+			var extra_boxes := [[cx + w * 0.14, top + 0.12, cz, 0.34, 0.24, 0.28], [cx - w * 0.16, top + 0.11, cz + 0.02, 0.30, 0.22, 0.26]]
+			if strong:
+				extra_boxes.append([cx + w * 0.14, top + 0.34, cz, 0.26, 0.20, 0.22])
+			for i in extra_boxes.size():
+				var spec: Array = extra_boxes[i]
+				var bpos := Vector3(float(spec[0]), float(spec[1]), float(spec[2]))
+				var bsize := Vector3(float(spec[3]), float(spec[4]), float(spec[5]))
+				PropFactory.box(root, bsize, bpos, Color(0.70, 0.48, 0.26).lightened(0.06 * float(i)), Vector3(0, float(i * 11 - 8), 0), null, "UpgradeExtraBox")
+				PropFactory.box(root, Vector3(bsize.x + 0.014, 0.04, bsize.z + 0.014), bpos + Vector3(0, bsize.y * 0.12, 0), COL_GOLD, Vector3(0, float(i * 11 - 8), 0), gold_mat, "UpgradeBoxTape")
+		"bench":
+			# Chariot d'outils doré à côté de l'établi et rampe lumineuse.
+			PropFactory.box(root, Vector3(0.34, 0.56, 0.42), Vector3(right + 0.04, 0.28, cz - d * 0.10), Color(0.18, 0.24, 0.32), Vector3.ZERO, null, "UpgradeToolCart")
+			for i in 3:
+				PropFactory.box(root, Vector3(0.26, 0.025, 0.02), Vector3(right + 0.04, 0.16 + float(i) * 0.16, cz - d * 0.10 - 0.215), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeCartHandle")
+			PropFactory.box(root, Vector3(0.38, 0.04, 0.46), Vector3(right + 0.04, 0.58, cz - d * 0.10), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeCartTop")
+			PropFactory.box(root, Vector3(minf(w * 0.72, 0.92), 0.035, 0.045), Vector3(cx, top - 0.02, front + 0.04), accent, Vector3.ZERO, holo_mat, "UpgradeBenchLed")
+		"counter":
+			# Colonnes dorées aux angles et enseigne lumineuse au-dessus du comptoir.
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var px: float = cx + float(sx) * w * 0.46
+					var pz: float = cz + float(sz) * d * 0.34
+					PropFactory.box(root, Vector3(0.07, 0.34, 0.07), Vector3(px, top + 0.15, pz), COL_GOLD, Vector3.ZERO, gold_mat, "UpgradeCounterPost")
+					PropFactory.sphere(root, 0.055, Vector3(px, top + 0.35, pz), accent, Vector3.ONE, PropFactory.mat(accent, glow + 0.5), "UpgradeCounterPostLight")
+			if strong:
+				PropFactory.box(root, Vector3(w * 0.44, 0.30, 0.04), Vector3(cx, top + 0.22, cz + 0.02), dark, Vector3.ZERO, null, "UpgradeCounterSignFrame")
+				PropFactory.box(root, Vector3(w * 0.38, 0.22, 0.014), Vector3(cx, top + 0.22, cz - 0.004), accent, Vector3.ZERO, holo_mat, "UpgradeCounterSign")
+		"light":
+			# Couronne d'éclairage : projecteurs supplémentaires et anneau doré sur le mât.
+			for i in (4 if strong else 2):
+				var ang := float(i) * PI + (0.0 if not strong else PI * 0.5)
+				PropFactory.box(root, Vector3(0.22, 0.04, 0.10), Vector3(cx + cos(ang) * 0.24, top - 0.28 - float(i % 2) * 0.18, cz + sin(ang) * 0.24), dark, Vector3(0, rad_to_deg(ang), 12), null, "UpgradeSpotArm")
+				PropFactory.sphere(root, 0.06, Vector3(cx + cos(ang) * 0.34, top - 0.34 - float(i % 2) * 0.18, cz + sin(ang) * 0.34), color.lightened(0.3), Vector3.ONE, PropFactory.mat(color.lightened(0.25), 2.2), "UpgradeSpotLamp")
+			PropFactory.cyl(root, 0.09, 0.09, 0.05, Vector3(cx, bb.position.y + h * 0.55, cz), COL_GOLD, Vector3.ZERO, gold_mat, 14, "UpgradeLightCollar")
+
 func _refresh_main_props() -> void:
 	if main_props_root != null and is_instance_valid(main_props_root):
 		props_root.remove_child(main_props_root)
@@ -2863,7 +3253,7 @@ func _refresh_main_props() -> void:
 	for item in game.room_build_items("main_workshop"):
 		if str(item.id) == "workbench" or not owned.has(item.id):
 			continue
-		var prop := _create_room_item_prop(item)
+		var prop := _create_room_item_prop(item, game.room_item_level("main_workshop", str(item.id)))
 		prop.position = Vector3(item.local.x, 0.02, item.local.y)
 		main_props_root.add_child(prop)
 
@@ -3017,6 +3407,16 @@ func _on_room_updated(room_id: String) -> void:
 	_update_seats_visibility()
 	_refresh_grid_world()
 
+func _on_cash_desk_updated(_level: int) -> void:
+	## Caisse améliorée : le comptoir principal et le comptoir d'accueil changent d'aspect.
+	_build_cash_desk_extras()
+	if game != null and game.unlocked_rooms.has("reception"):
+		_on_room_updated("reception")
+
+func _on_shop_updated(_level: int) -> void:
+	## Boutique améliorée : l'enseigne gagne une étoile dorée par niveau.
+	_build_shop_level_extras()
+
 func _on_customer_added(cust: Dictionary) -> void:
 	_ensure_customer_visual(cust, false)
 
@@ -3069,6 +3469,8 @@ func _on_game_reset() -> void:
 		if is_instance_valid(entry.node):
 			entry.node.queue_free()
 	floats.clear()
+	_build_cash_desk_extras()
+	_build_shop_level_extras()
 	_sync_rooms(true)
 	_refresh_main_props()
 	_sync_benches()

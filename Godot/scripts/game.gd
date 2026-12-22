@@ -14,6 +14,8 @@ signal level_up(new_level: int)
 signal room_updated(room_id: String)
 signal bench_added(bench_id: String)
 signal bench_updated(bench_id: String)
+signal cash_desk_updated(level: int)
+signal shop_updated(level: int)
 signal game_reset
 signal toast_requested(text: String, kind: String)
 signal review_added(text: String, rating: float)
@@ -142,6 +144,9 @@ var parts_policy: String = "standard"
 var repair_pass: Dictionary = {}
 var boost_remaining: float = 0.0
 var boost_cooldown: float = 0.0
+# Revenu net du jour calendaire (gains − achats et salaires), affiché dans la barre du haut.
+var day_income: float = 0.0
+var day_income_day: int = -1
 var _reno_progress_cache_key: String = ""
 var _reno_progress_cache: Dictionary = {}
 
@@ -252,6 +257,8 @@ func _init_fresh_state() -> void:
 	repair_pass = _default_repair_pass()
 	boost_remaining = 0.0
 	boost_cooldown = 0.0
+	day_income = 0.0
+	day_income_day = _today_number()
 	last_offline_summary = {}
 	employees = []
 	customers = []
@@ -1960,6 +1967,7 @@ func upgrade_shop() -> bool:
 	_add_money_no_notify(-float(nxt.cost))
 	shop_level_index += 1
 	purchased_ids[nxt.id] = true
+	shop_updated.emit(shop_level_index)
 	ensure_all_techs_assigned()
 	_promote_queue_customers()
 	_notify()
@@ -1979,6 +1987,7 @@ func upgrade_cash_desk() -> bool:
 	_add_money_no_notify(-float(nxt.cost))
 	cash_desk_level += 1
 	purchased_ids[nxt.id] = true
+	cash_desk_updated.emit(cash_desk_level)
 	_notify()
 	_toast("Caisse améliorée : %s." % nxt.name, "success")
 	return true
@@ -2568,7 +2577,22 @@ func _tick_repair_pass() -> void:
 # ───────────────────────────── Opérations / avis / objectifs ─────────────────────────────
 
 func _add_money_no_notify(amount: float) -> void:
+	var before := money
 	money = max(0.0, money + amount)
+	# Revenu net du jour : écart réellement crédité, remis à zéro au changement de jour.
+	var today := _today_number()
+	if today != day_income_day:
+		day_income_day = today
+		day_income = 0.0
+	day_income += money - before
+
+func current_day_income() -> float:
+	## Revenu net du jour affiché au HUD : remis à zéro dès que le jour calendaire change.
+	var today := _today_number()
+	if today != day_income_day:
+		day_income_day = today
+		day_income = 0.0
+	return day_income
 
 func _add_rep_no_notify(amount: float) -> void:
 	reputation = clampf(reputation + amount, 0.0, MAX_REPUTATION)
@@ -5053,6 +5077,8 @@ func load_game() -> bool:
 		_loaded_with_changes = true
 	# Statistiques de base
 	money = maxf(0.0, float(data.get("money", 750.0)))
+	day_income = 0.0
+	day_income_day = _today_number()
 	reputation = clampf(float(data.get("reputation", 10.0)), 0.0, MAX_REPUTATION)
 	xp = clampi(int(data.get("xp", 0)), 0, XP_FOR_MAX_LEVEL)
 	level = level_from_xp(xp)

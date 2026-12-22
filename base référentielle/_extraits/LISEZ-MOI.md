@@ -169,13 +169,15 @@ python "base référentielle/_extraits/outils/extract_apk_assets.py" tvempire \
   jeux ; `assets/meta.mp4`, identique dans cinq APK, n'est pas copié).
 - **Import Godot** : 37 514 fichiers `.import` générés (dont 772 audio, 20 polices et 7 icônes), 0 erreur (cache `.godot/imported` d'environ 982 Mo, 75 666 fichiers, ignoré par Git).
 - **Galerie Godot** : `godot --path Godot res://scenes/ApkGallery.tscn` (7 jeux ×
-  4 types : sélecteur de jeu et sélecteur 2D/UI, modèles 3D, textes et interface ;
-  recherche, pagination, aperçu 2D agrandi, aperçu 3D, aperçu des TextAssets en lecture
-  seule, arborescence des interfaces chargée à la demande avec détail
-  RectTransform/JSON, `Échap` pour fermer l'aperçu). Test headless :
+  5 types : sélecteur de jeu et sélecteur 2D/UI, modèles 3D, textes, interface,
+  audio & polices ; recherche, pagination, aperçu 2D agrandi, aperçu 3D, aperçu des
+  TextAssets en lecture seule, arborescence des interfaces chargée à la demande avec
+  détail RectTransform/JSON, `Échap` pour fermer l'aperçu ; onglet Audio & polices :
+  lecture OGG/MP3 avec pause, reprise, arrêt et barre de progression, aperçu des
+  20 polices TTF/OTF). Test headless :
   `godot --headless --path Godot --script res://tests/apk_gallery_test.gd`
-  (77 vérifications, dont l'aperçu GLB et l'aperçu de sprite de TV Empire). Détail dans
-  `Godot/assets/apk/README.md`.
+  (122 vérifications, dont l'aperçu GLB et l'aperçu de sprite de TV Empire et l'onglet
+  Audio & polices). Détail dans `Godot/assets/apk/README.md`.
 
 ## Décompilation complète des APK (`_decompilation/`)
 

@@ -844,10 +844,11 @@ func _test_real_world_and_hud() -> void:
 
 	# UI : aucune grille côté joueur ; les équipements passent par le panneau de pièce.
 	check(not hud.tab_buttons.has("placement") and GameHUD.TABS.size() == 7, "HUD : aucun onglet PLACER (7 onglets, pas de grille joueur)")
-	check(not hud.dock_buttons.has("place") and not hud.dock_buttons.has("grid") and hud.dock_buttons.size() == 2 and hud.dock_buttons.has("shop") and hud.dock_buttons.has("help"), "HUD : dock à 2 tuiles (BOUTIQUE, AIDE) sans PLACER ni GRILLE")
+	check(hud.get("dock_buttons") == null and hud.find_child("BottomDock", true, false) == null and not hud.tab_buttons.has("place") and not hud.tab_buttons.has("grid") and hud.money_panel != null and hud.gauge_panel != null and hud.level_panel != null and hud.clock_panel != null and hud.money_panel.visible and hud.top_bar.visible, "HUD : barre supérieure seule (3 colonnes, sans dock ni tuile PLACER/GRILLE)")
 	check(hud.find_child("PlacementBar", true, false) == null and g.get_menu_rows("placement").is_empty(), "HUD : aucune barre de placement ni catalogue grille côté joueur")
+	var grid_tab_before := hud.active_tab
 	hud._switch_tab("placement")
-	check(hud.active_tab == "shop", "HUD : onglet placement refusé, onglet courant inchangé")
+	check(hud.active_tab == grid_tab_before and hud.active_tab != "placement", "HUD : onglet placement refusé, onglet courant inchangé")
 	hud._set_menu_open(true)
 	await process_frame
 	check(hud.menu_open and hud.active_tab == "shop", "HUD : menu ouvert sur l'onglet boutique")

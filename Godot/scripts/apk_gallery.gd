@@ -385,7 +385,7 @@ func _build_base() -> void:
 	add_child(_search_timer)
 
 	_audio_player = AudioStreamPlayer.new()
-	_audio_player.finished.connect(_on_audio_finished)
+	_audio_player.finished.connect(_update_audio_controls)
 	add_child(_audio_player)
 
 
@@ -450,7 +450,9 @@ func _on_tab_selected(tab_id: String) -> void:
 	_selected_model_file = ""
 	_selected_text_file = ""
 	_selected_hierarchy_path = ""
-	_reset_audio_state()
+	_clear_audio()
+	_selected_font_file = ""
+	_font_font = null
 	_search = ""
 	_search_edit.text = ""
 	_search_timer.stop()
@@ -638,6 +640,12 @@ func _update_page() -> void:
 		_content_child = null
 	var empty_result := _items.is_empty() and _font_items.is_empty() if kind == "audio" else (_hierarchy_view.is_empty() if kind == "hierarchy" else _items.is_empty())
 	if empty_result:
+		if kind == "audio":
+			_audio_buttons.clear()
+			_font_buttons.clear()
+			_clear_audio()
+			_selected_font_file = ""
+			_font_font = null
 		var empty := Label.new()
 		if not filter_txt.is_empty():
 			empty.text = "Aucun résultat pour le filtre « %s »." % filter_txt
@@ -1281,19 +1289,16 @@ func _show_hierarchy_detail(item: TreeItem, remember: bool = true) -> void:
 # ---------------------------------------------------------------------------
 
 func _fmt_time(seconds: float) -> String:
-	var total := int(round(maxf(seconds, 0.0)))
+	var total := int(maxf(seconds, 0.0))
 	return "%d:%02d" % [int(total / 60.0), total % 60]
 
 
-func _reset_audio_state() -> void:
-	_selected_audio_file = ""
-	_selected_font_file = ""
-	_font_font = null
-	_stop_audio()
-	_audio_stream = null
-	if _audio_player != null and is_instance_valid(_audio_player):
-		_audio_player.stream_paused = false
-		_audio_player.stream = null
+func _audio_channel_label(channels: int) -> String:
+	if channels == 2:
+		return "stéréo"
+	if channels == 1:
+		return "mono"
+	return "%d canaux" % channels
 
 
 func _build_audio_page() -> void:
@@ -1329,10 +1334,9 @@ func _build_audio_page() -> void:
 	var end := mini(start + PAGE_AUDIO, _items.size())
 	for i in range(start, end):
 		var item: Dictionary = _items[i]
-		var channels := int(item.get("channels", 0))
 		var tip := "%s\n%s — %s — %s · %d Hz · %d bits — %.1f Ko — source : %s" % [
 			str(item.get("name", "sans nom")), str(item.get("format", "?")).to_upper(),
-			_fmt_time(float(item.get("duration", 0.0))), "stéréo" if channels == 2 else ("mono" if channels == 1 else "%d canaux" % channels),
+			_fmt_time(float(item.get("duration", 0.0))), _audio_channel_label(int(item.get("channels", 0))),
 			int(item.get("frequency", 0)), int(item.get("bits", 0)), float(item.get("bytes", 0)) / 1024.0,
 			str(item.get("source", "?"))
 		]
@@ -1359,16 +1363,29 @@ func _build_audio_page() -> void:
 	_build_audio_player_panel(right)
 	_build_font_preview_panel(right)
 
+	# Sélection : le clip en cours reste sélectionné s'il est encore dans la liste
+	# filtrée ; la lecture continue pendant la pagination ou une recherche. Sinon le
+	# premier clip de la page est sélectionné, sans démarrer la lecture.
 	if not _items.is_empty():
-		var chosen: Dictionary = _items[start]
+		var chosen: Dictionary = {}
 		if not _selected_audio_file.is_empty():
-			for i in range(start, end):
-				if str(_items[i].get("file", "")) == _selected_audio_file:
-					chosen = _items[i]
+			for it in _items:
+				if str(it.get("file", "")) == _selected_audio_file:
+					chosen = it
 					break
-		_select_audio_item(chosen, false)
+		if not chosen.is_empty() and _audio_stream != null:
+			_highlight_asset_buttons(_audio_buttons, _selected_audio_file)
+			_show_audio_item_info(chosen)
+			_update_audio_controls()
+		else:
+			if chosen.is_empty():
+				chosen = _items[start]
+			_select_audio_item(chosen, false)
 	else:
-		_clear_audio_selection("Aucun clip audio pour ce jeu : seules les polices sont listées.")
+		if _search.strip_edges().is_empty():
+			_clear_audio("Aucun clip audio pour ce jeu : seules les polices sont listées.")
+		else:
+			_clear_audio("Aucun clip audio ne correspond au filtre « %s »." % _search.strip_edges())
 
 	if not _font_items.is_empty():
 		var chosen_font: Dictionary = _font_items[0]
@@ -1379,7 +1396,10 @@ func _build_audio_page() -> void:
 					break
 		_select_font_item(chosen_font)
 	else:
-		_clear_font_selection()
+		if _search.strip_edges().is_empty():
+			_clear_font_selection("Aucune police pour ce jeu.")
+		else:
+			_clear_font_selection("Aucune police ne correspond au filtre « %s »." % _search.strip_edges())
 
 
 func _build_audio_player_panel(parent: VBoxContainer) -> void:
@@ -1488,7 +1508,7 @@ func _make_font_button(item: Dictionary) -> Button:
 	if font != null:
 		b.add_theme_font_override("font", font)
 		b.add_theme_font_size_override("font_size", 16)
-	b.pressed.connect(_on_font_button.bind(item))
+	b.pressed.connect(_select_font_item.bind(item))
 	_font_buttons[str(item.get("file", ""))] = b
 	return b
 
@@ -1497,8 +1517,9 @@ func _load_font(item: Dictionary) -> Font:
 	var rel := str(item.get("file", ""))
 	if rel.is_empty():
 		return null
-	if _fonts.has(rel):
-		return _fonts[rel]
+	var key := "%s/%s" % [_game_dir(), rel]
+	if _fonts.has(key):
+		return _fonts[key]
 	var abs_path := _asset_abs_path(rel)
 	var font: Font = null
 	if FileAccess.file_exists(abs_path):
@@ -1511,7 +1532,7 @@ func _load_font(item: Dictionary) -> Font:
 			font = load(res_path) as Font
 	if font == null:
 		push_error("Police introuvable ou illisible : " + abs_path)
-	_fonts[rel] = font
+	_fonts[key] = font
 	return font
 
 
@@ -1519,10 +1540,6 @@ func _select_font_item(item: Dictionary) -> void:
 	_selected_font_file = str(item.get("file", ""))
 	_highlight_asset_buttons(_font_buttons, _selected_font_file)
 	_apply_font_preview(item)
-
-
-func _on_font_button(item: Dictionary) -> void:
-	_select_font_item(item)
 
 
 func _apply_font_preview(item: Dictionary) -> void:
@@ -1544,12 +1561,12 @@ func _apply_font_preview(item: Dictionary) -> void:
 	_font_preview.text = FONT_PREVIEW_TEXT
 
 
-func _clear_font_selection() -> void:
+func _clear_font_selection(message: String = "") -> void:
 	_font_font = null
 	if _font_title == null or not is_instance_valid(_font_title):
 		return
 	_font_title.text = "Aucune police"
-	_font_info.text = "Aucune police pour ce jeu."
+	_font_info.text = message
 	_font_preview.text = ""
 	_font_preview.remove_theme_font_override("font")
 
@@ -1580,30 +1597,32 @@ func _on_audio_button(item: Dictionary) -> void:
 	_select_audio_item(item, true)
 
 
-func _load_audio_item(item: Dictionary, play: bool) -> void:
-	_stop_audio()
-	_audio_stream = _load_audio_stream(item)
-	if _audio_player != null and is_instance_valid(_audio_player):
-		_audio_player.stream = _audio_stream
+func _show_audio_item_info(item: Dictionary) -> void:
 	if _audio_title != null and is_instance_valid(_audio_title):
 		_audio_title.text = str(item.get("name", "sans nom"))
 	if _audio_info != null and is_instance_valid(_audio_info):
 		if _audio_stream == null:
 			_audio_info.text = "Lecture impossible : %s" % str(item.get("file", ""))
 		else:
-			var channels := int(item.get("channels", 0))
-			var channel_label := "stéréo" if channels == 2 else ("mono" if channels == 1 else "%d canaux" % channels)
 			_audio_info.text = "%s — %s — %s — %d Hz · %d bits — %.1f Ko — source : %s\n%s" % [
-				str(item.get("format", "?")).to_upper(), _fmt_time(float(item.get("duration", 0.0))), channel_label,
+				str(item.get("format", "?")).to_upper(), _fmt_time(float(item.get("duration", 0.0))), _audio_channel_label(int(item.get("channels", 0))),
 				int(item.get("frequency", 0)), int(item.get("bits", 0)), float(item.get("bytes", 0)) / 1024.0,
 				str(item.get("source", "?")), str(item.get("file", ""))
 			]
+
+
+func _load_audio_item(item: Dictionary, play: bool) -> void:
+	_stop_audio()
+	_audio_stream = _load_audio_stream(item)
+	if _audio_player != null and is_instance_valid(_audio_player):
+		_audio_player.stream = _audio_stream
+	_show_audio_item_info(item)
 	if play and _audio_stream != null and _audio_player != null and is_instance_valid(_audio_player):
 		_audio_player.play()
 	_update_audio_controls()
 
 
-func _clear_audio_selection(message: String) -> void:
+func _clear_audio(message: String = "") -> void:
 	_selected_audio_file = ""
 	_stop_audio()
 	_audio_stream = null
@@ -1636,10 +1655,6 @@ func _on_audio_play_pressed() -> void:
 
 func _on_audio_stop_pressed() -> void:
 	_stop_audio()
-	_update_audio_controls()
-
-
-func _on_audio_finished() -> void:
 	_update_audio_controls()
 
 
