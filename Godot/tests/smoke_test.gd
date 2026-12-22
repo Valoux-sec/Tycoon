@@ -2833,6 +2833,44 @@ func _test_world_and_hud() -> void:
 	var lot_lbl := lot_mark.find_child("LockedFloorNameLabel", true, false) as Label3D if lot_mark != null else null
 	var lot_picto := lot_mark.find_child("LockedFloorPicto", true, false) if lot_mark != null else null
 	check(lot_root != null and lot_mark != null and not world.floor_markings.has("parking_part_1") and lot_picto is MeshInstance3D and lot_lbl != null and lot_lbl.text == "PARKING — PARTIE 1", "parcelle extérieure non débloquée PET : marquage bleu nuit hors floor_markings, pictogramme P et nom PARKING — PARTIE 1 peints au sol")
+	var delivery_root := world.room_nodes.get("delivery_zone") as Node3D
+	var recv_root := world.room_nodes.get("reception") as Node3D
+	var recv_mark := recv_root.find_child("LockedFloorMarking", true, false) as Node3D if recv_root != null else null
+	var recv_panel := recv_mark.find_child("LockedFloorPanel", true, false) as MeshInstance3D if recv_mark != null else null
+	var recv_plate := recv_mark.find_child("LockedFloorPictoPlate", true, false) as MeshInstance3D if recv_mark != null else null
+	var recv_picto := recv_mark.find_child("LockedFloorPicto", true, false) as Node3D if recv_mark != null else null
+	var recv_lbl := recv_mark.find_child("LockedFloorNameLabel", true, false) as Label3D if recv_mark != null else null
+	var wall_edge: float = ShopWorld.RECEPTION_COUNTER_WALL_EDGE_X
+	var cell: float = world.grid_config.sanitized_cell_size()
+	check(recv_mark != null and recv_panel != null and recv_plate != null and recv_picto != null and recv_lbl != null and is_equal_approx(recv_panel.position.x, float(ShopWorld.RECEPTION_MARKING_OFFSET_CELLS) * cell) and is_zero_approx(recv_panel.position.z) and is_equal_approx(recv_plate.position.x, recv_panel.position.x) and is_equal_approx(recv_plate.position.z, cell) and recv_plate.position.x + cell < wall_edge and recv_picto.position.x + 0.8 * cell < wall_edge and is_equal_approx(recv_lbl.position.x, recv_panel.position.x) and recv_lbl.position.x + 1.55 * cell < wall_edge and is_equal_approx(recv_lbl.position.z, -cell) and recv_panel.position.x - 3.0 * cell > -6.55, "pièce Accueil verrouillée : marquage aligné sur la grille (3 cases à gauche), plaque, pictogramme et nom hors du muret du comptoir")
+	var locked_panel_aabb := locked_panel.mesh.get_aabb() if locked_panel != null and locked_panel.mesh != null else AABB()
+	var locked_plate_node := locked_plate as MeshInstance3D
+	var locked_halo := locked_mark.find_child("LockedFloorHalo", true, false) as MeshInstance3D if locked_mark != null else null
+	var locked_halo_aabb := locked_halo.mesh.get_aabb() if locked_halo != null and locked_halo.mesh != null else AABB()
+	var locked_mat_node := locked_mat as MeshInstance3D
+	var locked_mat_box := locked_mat_node.mesh.get_aabb() if locked_mat_node != null and locked_mat_node.mesh != null else AABB()
+	var panel_world: Vector3 = locked_root.global_position + locked_panel.position if locked_root != null and locked_panel != null else Vector3.ZERO
+	var panel_node: Vector3 = world.grid_manager.cell_to_world_corner(world.grid_manager.world_to_cell(panel_world))
+	var on_grid_node: bool = absf(panel_world.x - panel_node.x) < 0.01 and absf(panel_world.z - panel_node.z) < 0.01
+	check(locked_panel != null and locked_plate_node != null and locked_halo != null and locked_mat_node != null and on_grid_node and is_zero_approx(locked_panel.position.x) and is_zero_approx(locked_panel.position.z) and absf(locked_panel_aabb.size.x - 6.0 * cell) < 0.01 and absf(locked_panel_aabb.size.z - 4.0 * cell) < 0.01 and absf(locked_halo_aabb.size.x - 7.0 * cell) < 0.01 and absf(locked_halo_aabb.size.z - 5.0 * cell) < 0.01 and absf(locked_mat_box.size.x - 13.0 * cell) < 0.01 and absf(locked_mat_box.size.z - 7.0 * cell) < 0.01 and is_equal_approx(locked_plate_node.position.z, cell) and locked_lbl != null and is_equal_approx(locked_lbl.position.z, -cell), "marquage verrouillé aligné sur la grille invisible : panneau 6 × 4 cases centré sur un nœud réel de GridManager, halo 7 × 5, tapis 13 × 7, plaque 2 × 2 cases, nom à z = -1 case")
+	var recv_fallback_holder := Node3D.new()
+	world._build_locked_floor_marking(recv_fallback_holder, g.room_def("reception"), 0.145, false)
+	var recv_fallback_plate := recv_fallback_holder.find_child("LockedFloorPictoPlate", true, false) as MeshInstance3D
+	check(recv_fallback_plate != null and is_zero_approx(recv_fallback_plate.position.x), "pièce Accueil verrouillée sans coque APK : marquage centré, sans décalage")
+	recv_fallback_holder.free()
+	check(lot_root != null and lot_root.find_child("LotStallLine*", true, false) == null and lot_root.find_child("LotCenterLine*", true, false) == null and lot_root.find_child("LotYellowBand*", true, false) == null and delivery_root != null and delivery_root.find_child("LockedFloorMarking", true, false) != null and delivery_root.find_child("LotDockStrip*", true, false) == null and delivery_root.find_child("LotDockHatch*", true, false) == null, "parcelles extérieures verrouillées : marquage bleu nuit sans ligne blanche, ligne centrale ni bande jaune")
+	var slab_holder := Node3D.new()
+	world._build_lot_slab(slab_holder, "parking_part_1", Color(0.25, 0.70, 0.90), true)
+	world._build_lot_slab(slab_holder, "delivery_zone", Color(0.95, 0.62, 0.18), true)
+	var stall_lines := 0
+	var dock_hatches := 0
+	for ch in slab_holder.get_children():
+		if str(ch.name).begins_with("LotStallLine_"):
+			stall_lines += 1
+		elif str(ch.name).begins_with("LotDockHatch_"):
+			dock_hatches += 1
+	check(stall_lines == 4 and slab_holder.find_child("LotCenterLine*", true, false) != null and slab_holder.find_child("LotYellowBand*", true, false) != null and slab_holder.find_child("LotDockStrip*", true, false) != null and dock_hatches == 9, "parcelles débloquées : les 4 lignes blanches, la ligne centrale et la bande jaune du parking, la bande jaune et les 9 bandes noires du quai restent peintes")
+	slab_holder.free()
 	var glyph_holder := Node3D.new()
 	var glyph_fallback := world._make_floor_picto(glyph_holder, null, Vector3.ZERO, 1.62, Vector3(-90, 180, 0), 5, "TestPicto", "TestPictoFallback", 160, 0.010, 4)
 	check(glyph_fallback is Label3D and glyph_fallback.name == "TestPictoFallback" and glyph_fallback.text == "★", "repli du pictogramme au sol : étoile Label3D quand la texture APK manque")

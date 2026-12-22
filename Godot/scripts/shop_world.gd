@@ -13,6 +13,12 @@ const SC := preload("res://scripts/sculpta_asset_library.gd")
 const GRID_CONFIG: GridConfig = preload("res://data/grid/grid_config.tres")
 ## Demi-largeur (m) de l'ouverture logique de façade devant la porte d'entrée.
 const GRID_ENTRANCE_OPENING_HALF_M := 3.0
+## Marquage verrouillé : gabarit aligné sur la grille invisible de 1 m (nœuds aux angles de
+## pièce, une case par mètre) — panneau 6 × 4 cases centré sur le nœud de la pièce, plaque
+## 2 × 2 cases, nom sur la ligne z = -1 case. La coque APK de l'Accueil (tv_cleaners_zone_01)
+## porte un muret de comptoir dont le bord est à x = -0,69 m : le marquage y décale de 3 cases.
+const RECEPTION_COUNTER_WALL_EDGE_X := -0.69
+const RECEPTION_MARKING_OFFSET_CELLS := -3
 
 ## Vue isométrique stricte de tycoon : projection orthographique, lacet 45°,
 ## plongée 35,264° (angle isométrique classique, comme Lumber Inc).
@@ -156,6 +162,9 @@ var last_scan_report: Dictionary = {}
 func setup(p_game: TycoonGame) -> void:
 	game = p_game
 	rng.seed = 77219
+	# Configuration de la grille logique chargée avant de construire les pièces : le
+	# marquage au sol verrouillé lit cell_size dès _sync_rooms(true).
+	grid_config = GRID_CONFIG if GRID_CONFIG != null else GridConfig.new()
 	for root_name in ["Characters", "Benches", "Customers", "FX", "Rooms", "Props", "Exterior", "Weather"]:
 		var n := Node3D.new()
 		n.name = root_name
@@ -1865,7 +1874,7 @@ func _build_room_node(room: Dictionary) -> Node3D:
 			_build_lot_slab(root, room_id, accent, false)
 			_build_locked_floor_marking(root, room, 0.148, true)
 		elif _add_apk_room_shell(root, room_id):
-			_build_locked_floor_marking(root, room, 0.145, false)
+			_build_locked_floor_marking(root, room, 0.145, false, true)
 		else:
 			var sc_locked: Node3D = SC.raw("room_locked")
 			if sc_locked != null:
@@ -2081,69 +2090,82 @@ func _make_floor_picto(parent: Node3D, tex: Texture2D, pos: Vector3, size: float
 	parent.add_child(glyph_lbl)
 	return glyph_lbl
 
-func _build_locked_floor_marking(root: Node3D, room: Dictionary, floor_y: float, is_lot: bool) -> void:
-	## Pièce non débloquée façon PET : sol teinté bleu nuit translucide, panneau central
-	## turquoise à coins blancs, pictogramme blanc de la pièce et nom peint au sol.
-	## Aucun cadenas ni prix flottant ; le marquage reste sous le nom LockedFloorMarking
-	## (hors `floor_markings`, réservé aux pièces débloquées et à leurs coins d'inspection).
+func _build_locked_floor_marking(root: Node3D, room: Dictionary, floor_y: float, is_lot: bool, apk_shell: bool = false) -> void:
+	## Pièce non débloquée façon PET : sol teinté bleu nuit translucide, panneau turquoise
+	## à coins blancs, pictogramme blanc de la pièce et nom peint au sol. Tout le gabarit est
+	## exprimé en cases de la grille invisible et multiplié par cell_size (1 m actuellement) :
+	## tapis 13 × 7 cases (12,8 × 6,8 pour les parcelles), halo 7 × 5, panneau 6 × 4 centré sur
+	## le nœud de la pièce, plaque 2 × 2 centrée en (0, +1) case, coins aux angles du panneau,
+	## pixels et taches de 0,5 case aux centres de cases, nom sur la ligne z = -1 case. Seuls
+	## les décalages verticaux de superposition restent en mètres. Sur l'Accueil avec coque
+	## APK, tout le marquage décale de 3 cases à gauche, hors du muret du comptoir. Aucun
+	## cadenas ni prix flottant ; le marquage reste sous le nom LockedFloorMarking (hors
+	## `floor_markings`, réservé aux pièces débloquées et à leurs coins d'inspection).
 	var rid := str(room.get("id", ""))
 	if rid == "":
 		return
+	var cell := 1.0
+	if grid_config != null:
+		cell = grid_config.sanitized_cell_size()
 	var marking := Node3D.new()
 	marking.name = "LockedFloorMarking"
 	root.add_child(marking)
 	var y := floor_y
-	var half_w := 6.42 if is_lot else 6.55
-	var half_d := 3.42 if is_lot else 3.55
+	var half_w := (6.4 if is_lot else 6.5) * cell
+	var half_d := (3.4 if is_lot else 3.5) * cell
 	var mat := _make_floor_plane(marking, Vector2(half_w * 2.0, half_d * 2.0), Vector3(0, y, 0), Color(0.075, 0.20, 0.43, 0.78), "LockedFloorMat")
 	var mat_override := mat.material_override as StandardMaterial3D
 	if mat_override != null:
 		mat_override.render_priority = 1
-	var cz := 0.15
-	_make_floor_rounded_rect(marking, 6.55, 4.70, 0.95, Vector3(0, y + 0.006, cz), Color(0.22, 0.74, 0.66, 0.18), "LockedFloorHalo", 2)
-	_make_floor_rounded_rect(marking, 5.90, 4.15, 0.62, Vector3(0, y + 0.012, cz), Color(0.17, 0.57, 0.54, 0.66), "LockedFloorPanel", 3)
-	# Petits pixels blancs et turquoise éparpillés autour du panneau, comme sur la référence PET.
+	var cx := 0.0
+	if rid == "reception" and apk_shell:
+		# Le muret du comptoir (coque APK tv_cleaners_zone_01) occupe le côté droit :
+		# le marquage décale de 3 cases vers la gauche, la zone dégagée de la pièce.
+		cx = float(RECEPTION_MARKING_OFFSET_CELLS) * cell
+	_make_floor_rounded_rect(marking, 7.0 * cell, 5.0 * cell, 0.95 * cell, Vector3(cx, y + 0.006, 0.0), Color(0.22, 0.74, 0.66, 0.18), "LockedFloorHalo", 2)
+	_make_floor_rounded_rect(marking, 6.0 * cell, 4.0 * cell, 0.62 * cell, Vector3(cx, y + 0.012, 0.0), Color(0.17, 0.57, 0.54, 0.66), "LockedFloorPanel", 3)
+	# Petits pixels blancs aux centres des cases autour du panneau, comme sur la référence PET.
 	var pixel_mat := _floor_gfx_material(Color(0.94, 1.0, 1.0, 0.86))
 	pixel_mat.render_priority = 4
-	var pixels := [[-4.05, 0.55, 0.30], [3.95, -0.85, 0.24], [-2.35, 2.55, 0.22], [2.55, 2.35, 0.26], [1.45, -2.55, 0.20], [-1.75, -2.30, 0.24]]
+	var pixels := [[-4.5, 0.5, 0.30], [3.5, -0.5, 0.24], [-2.5, 2.5, 0.22], [2.5, 2.5, 0.26], [1.5, -2.5, 0.20], [-1.5, -2.5, 0.24]]
 	for raw_px in pixels:
 		var px: Array = raw_px
-		_make_floor_plane(marking, Vector2(float(px[2]), float(px[2])), Vector3(float(px[0]), y + 0.016, float(px[1])), Color.WHITE, "LockedFloorPixel", pixel_mat)
+		_make_floor_plane(marking, Vector2(float(px[2]) * cell, float(px[2]) * cell), Vector3(float(px[0]) * cell, y + 0.016, float(px[1]) * cell), Color.WHITE, "LockedFloorPixel", pixel_mat)
 	var green_mat := _floor_gfx_material(Color(0.32, 0.82, 0.62, 0.55))
 	green_mat.render_priority = 4
-	for gx in [-3.15, 3.05]:
-		_make_floor_plane(marking, Vector2(0.52, 0.48), Vector3(float(gx), y + 0.015, cz + 1.95), Color.WHITE, "LockedFloorPatch", green_mat)
-	# Coins blancs autour du panneau central.
+	for gx in [-1.5, 1.5]:
+		_make_floor_plane(marking, Vector2(0.5 * cell, 0.5 * cell), Vector3(cx + float(gx) * cell, y + 0.015, 1.5 * cell), Color.WHITE, "LockedFloorPatch", green_mat)
+	# Coins blancs aux angles du panneau (nœuds de la grille).
 	var frame := Node3D.new()
 	frame.name = "LockedCornerFrame"
 	marking.add_child(frame)
 	var corner_col := Color(0.97, 1.0, 1.0, 0.94)
 	var corner_mat := _floor_gfx_material(corner_col)
 	corner_mat.render_priority = 4
-	var hx := 3.02
-	var hz := 2.14
-	var arm := 0.70
-	var thick := 0.11
+	var hx := 3.0 * cell
+	var hz := 2.0 * cell
+	var arm := 0.70 * cell
+	var thick := 0.11 * cell
 	var fy := y + 0.020
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			var px := float(sx) * hx
-			var pz := cz + float(sz) * hz
+			var px := cx + float(sx) * hx
+			var pz := float(sz) * hz
 			_make_floor_box(frame, Vector3(arm, 0.02, thick), Vector3(px - float(sx) * (arm * 0.5 - thick * 0.5), fy, pz), corner_col, corner_mat)
 			_make_floor_box(frame, Vector3(thick, 0.02, arm), Vector3(px, fy, pz - float(sz) * (arm * 0.5 - thick * 0.5)), corner_col, corner_mat)
-	# Pictogramme blanc de la pièce, grand, sur une petite plaque arrondie plus claire au centre du panneau.
+	# Pictogramme blanc de la pièce, grand, sur une plaque 2 × 2 cases au-dessus du nom.
 	var icon_tex: Texture2D = APK.icon_texture(APK.room_icon_key(rid))
-	var icon_pos := Vector3(0, y + 0.024, cz + 0.52)
-	_make_floor_rounded_rect(marking, 2.02, 2.02, 0.42, Vector3(0, y + 0.018, cz + 0.52), Color(0.42, 0.86, 0.82, 0.55), "LockedFloorPictoPlate", 4)
-	_make_floor_picto(marking, icon_tex, icon_pos, 1.62, Vector3(-90, 180, 0), 5, "LockedFloorPicto", "LockedFloorPictoFallback", 160, 0.010, 4)
-	# Nom de la pièce peint au sol, sous le pictogramme, en blanc.
+	var icon_pos := Vector3(cx, y + 0.024, 1.0 * cell)
+	_make_floor_rounded_rect(marking, 2.0 * cell, 2.0 * cell, 0.42 * cell, Vector3(cx, y + 0.018, 1.0 * cell), Color(0.42, 0.86, 0.82, 0.55), "LockedFloorPictoPlate", 4)
+	_make_floor_picto(marking, icon_tex, icon_pos, 1.6 * cell, Vector3(-90, 180, 0), 5, "LockedFloorPicto", "LockedFloorPictoFallback", 160, 0.010 * cell, 4)
+	# Nom de la pièce peint au sol, centré sur la ligne de grille z = -1 case, en blanc.
 	var room_name := str(room.get("name", "")).to_upper()
 	if room_name != "":
 		var lbl := Label3D.new()
 		lbl.name = "LockedFloorNameLabel"
 		lbl.text = room_name
 		lbl.font_size = 64
-		lbl.pixel_size = clampf(4.2 / maxf(1.0, float(room_name.length()) * 0.62 * 64.0), 0.007, 0.011)
+		lbl.pixel_size = clampf(4.2 / maxf(1.0, float(room_name.length()) * 0.62 * 64.0), 0.007, 0.011) * cell
 		lbl.modulate = Color(0.98, 1.0, 1.0, 0.98)
 		lbl.outline_size = 10
 		lbl.outline_modulate = Color(0.03, 0.14, 0.20, 0.86)
@@ -2153,7 +2175,7 @@ func _build_locked_floor_marking(root: Node3D, room: Dictionary, floor_y: float,
 		lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.position = Vector3(0, y + 0.028, cz - 1.02)
+		lbl.position = Vector3(cx, y + 0.028, -1.0 * cell)
 		lbl.rotation_degrees = Vector3(-90, 180, 0)
 		lbl.render_priority = 6
 		marking.add_child(lbl)
@@ -2282,22 +2304,27 @@ func _make_lot_planter(root: Node3D, pos: Vector3, accent: Color) -> void:
 
 func _build_lot_slab(root: Node3D, room_id: String, accent: Color, unlocked: bool) -> float:
 	## Parcelles extérieures épurées : dalle de parking ou de livraison, sans véhicule.
-	## Renvoie la hauteur de référence de la parcelle (1,92 m).
+	## Verrouillée, la parcelle ne peint ni lignes blanches ni bande jaune : le tapis bleu nuit
+	## du marquage ne laisse rien transparaître. Renvoie la hauteur de référence (1,92 m).
 	var is_parking := room_id.begins_with("parking")
 	var base_col := Color(0.24, 0.27, 0.32) if is_parking else Color(0.36, 0.39, 0.43)
 	PropFactory.box(root, Vector3(13.9, 0.14, 7.9), Vector3(0, 0.035, 0), accent.darkened(0.38 if unlocked else 0.48))
 	# Dalle propre : parking (verrouillé ou non) et livraison.
 	PropFactory.box(root, Vector3(13.3, 0.03, 7.3), Vector3(0, 0.095, 0), base_col if unlocked else base_col.darkened(0.22))
 	if is_parking:
-		for i in 4:
-			PropFactory.box(root, Vector3(5.75, 0.010, 0.10), Vector3(-3.575, 0.116, [-3.7, -1.225, 1.225, 3.7][i]), Color(0.88, 0.90, 0.93))
-		PropFactory.box(root, Vector3(0.10, 0.010, 7.50), Vector3(-0.70, 0.116, 0.0), Color(0.88, 0.90, 0.93))
-		PropFactory.box(root, Vector3(0.45, 0.016, 7.3), Vector3(-6.42, 0.116, 0.0), Color(0.98, 0.74, 0.24))
-	else:
-		PropFactory.box(root, Vector3(13.2, 0.022, 0.22), Vector3(0, 0.118, -3.42), Color(0.98, 0.74, 0.24))
-		for i in 9:
-			PropFactory.box(root, Vector3(0.60, 0.012, 0.23), Vector3(-5.8 + float(i) * 1.45, 0.134, -3.42), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0))
 		if unlocked:
+			# Lignes blanches des places, ligne centrale et bande jaune de rive :
+			# masquées sous le marquage bleu nuit quand la parcelle est verrouillée.
+			for i in 4:
+				PropFactory.box(root, Vector3(5.75, 0.010, 0.10), Vector3(-3.575, 0.116, [-3.7, -1.225, 1.225, 3.7][i]), Color(0.88, 0.90, 0.93), Vector3.ZERO, null, "LotStallLine_%d" % i)
+			PropFactory.box(root, Vector3(0.10, 0.010, 7.50), Vector3(-0.70, 0.116, 0.0), Color(0.88, 0.90, 0.93), Vector3.ZERO, null, "LotCenterLine")
+			PropFactory.box(root, Vector3(0.45, 0.016, 7.3), Vector3(-6.42, 0.116, 0.0), Color(0.98, 0.74, 0.24), Vector3.ZERO, null, "LotYellowBand")
+	else:
+		if unlocked:
+			# Bande jaune et bandes noires du quai : masquées sous le marquage bleu nuit verrouillé.
+			PropFactory.box(root, Vector3(13.2, 0.022, 0.22), Vector3(0, 0.118, -3.42), Color(0.98, 0.74, 0.24), Vector3.ZERO, null, "LotDockStrip")
+			for i in 9:
+				PropFactory.box(root, Vector3(0.60, 0.012, 0.23), Vector3(-5.8 + float(i) * 1.45, 0.134, -3.42), Color(0.10, 0.11, 0.14), Vector3(0, 28, 0), null, "LotDockHatch_%d" % i)
 			# Deux palettes et un carton APK suffisent à identifier la zone de livraison.
 			_place_apk_fit(root, "P06_building_brick_pallet", 1.05, 0.95, 0.92, 0.0, Vector3(2.55, 0.11, 1.9))
 			_place_apk_fit(root, "P00_building_cement_pallet_b", 1.0, 0.78, 0.70, 0.0, Vector3(2.5, 0.11, 0.45))
@@ -3294,7 +3321,8 @@ func _process_weather_transition(delta: float) -> void:
 func _init_grid_placement() -> void:
 	if game == null:
 		return
-	grid_config = GRID_CONFIG if GRID_CONFIG != null else GridConfig.new()
+	if grid_config == null:
+		grid_config = GRID_CONFIG if GRID_CONFIG != null else GridConfig.new()
 	grid_manager = GridManager.new()
 	grid_manager.apply_config(grid_config)
 	grid_obstacle_root = Node3D.new()
