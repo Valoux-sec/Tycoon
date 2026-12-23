@@ -66,40 +66,11 @@ namespace ElectronicsRepairTycoon.Systems
         private int offlineStaffedBenches;
         private int offlineEstimatedParts;
 
-        private static readonly string[] PrestigeTitles =
-        {
-            "Atelier débutant",
-            "Atelier reconnu",
-            "Atelier réputé",
-            "Atelier expert",
-            "Atelier d’élite",
-            "Légende de la réparation"
-        };
-
-        public float AverageRating => averageRating;
-        public int WarrantyClaims => warrantyClaims;
-        public int Branches => branches;
-        public int PendingWarrantyClaims => pendingWarrantyClaims;
         public string ActiveMarketEventId => activeMarketEventId;
         public DeviceCategory ActiveEventCategory => activeEventCategory;
-        public int ObjectiveProgress => objectiveProgress;
-        public int ObjectiveTarget => objectiveTarget;
-        public int ObjectiveCycle => objectiveCycle;
         public int PrestigeLevel => prestigeLevel;
-        public string LastReviewRating => lastReviewRating;
-        public int ReviewHistoryCount => reviewHistory.Count;
-        public int OfflineRepairs => offlineRepairs;
-        public int OfflineClients => offlineClients;
-        public double OfflineMoney => offlineMoney;
-        public float OfflineReputation => offlineReputation;
-        public int OfflineContracts => offlineContracts;
-        public int OfflineXP => offlineXP;
-        public float OfflineElapsedSeconds => offlineElapsedSeconds;
-        public int OfflineStaffedBenches => offlineStaffedBenches;
-        public int OfflineEstimatedParts => offlineEstimatedParts;
         public int MilestoneCount => milestoneIds.Count;
         public int BadgeCount => badgeIds.Count;
-        public int EncyclopediaCount => encyclopediaDeviceIds.Count;
 
         public float DemandMultiplier
         {
@@ -110,32 +81,6 @@ namespace ElectronicsRepairTycoon.Systems
                 float prestigeMultiplier = 1f + prestigeLevel * 0.06f;
                 return marketingDemandMultiplier * eventMultiplier * wordOfMouthMultiplier * prestigeMultiplier;
             }
-        }
-
-        public string PrestigeTitle => PrestigeTitles[Mathf.Clamp(prestigeLevel, 0, PrestigeTitles.Length - 1)];
-
-        public int GetNextPrestigeLevel() => Mathf.Min(5, prestigeLevel + 1);
-
-        private int GetPrestigeRequiredRepairs()
-        {
-            return 100 + prestigeLevel * 50;
-        }
-
-        private float GetPrestigeDemandBonus(int level)
-        {
-            return Mathf.Clamp(level, 0, 5) * 0.06f;
-        }
-
-        public string GetPrestigeRewardSummary(int level)
-        {
-            level = Mathf.Clamp(level, 1, 5);
-            return $"+{level * 1_000:N0} € · +{level * 5} réputation · +{GetPrestigeDemandBonus(level) * 100f:F0}% demande · titre {PrestigeTitles[level]}";
-        }
-
-        public ReviewEntry GetReview(int index)
-        {
-            if (index < 0 || index >= reviewHistory.Count) return default;
-            return reviewHistory[index];
         }
 
         public int SaveLoadOrder => SaveOrder.Operations;
@@ -319,23 +264,6 @@ namespace ElectronicsRepairTycoon.Systems
             return $"{duration} · {offlineStaffedBenches} établi(s) · {offlineRepairs} réparation(s) · {offlineClients} client(s) · +{offlineMoney:F0} € · +{offlineReputation:F1} rép. · +{offlineXP} XP · ~{offlineEstimatedParts} pièce(s)";
         }
 
-        public string GetBottleneckSummary()
-        {
-            var customerManager = CustomerManager.Instance;
-            int waiting = customerManager != null ? customerManager.GetActiveCustomers().Count : 0;
-            int freeBenches = 0;
-            int busyBenches = 0;
-            foreach (var bench in ElectronicsRepairTycoon.Buildings.Building.ActiveBuildings)
-            {
-                if (bench == null || !bench.IsUnlocked) continue;
-                if (bench.ActiveJob == null) freeBenches++; else busyBenches++;
-            }
-            if (waiting >= 4) return $"Goulot : file client ({waiting})";
-            if (freeBenches == 0 && busyBenches > 0) return "Goulot : capacité des établis";
-            if (pendingWarrantyClaims > 0) return $"Attention : {pendingWarrantyClaims} retour(s) sous garantie";
-            return "Atelier fluide : aucun goulot critique";
-        }
-
         public float GetReceptionPatienceBonus()
         {
             var progression = ProgressionManager.Instance;
@@ -390,103 +318,6 @@ namespace ElectronicsRepairTycoon.Systems
             marketEventRemainingSeconds = 120f;
             OnMarketEventStarted?.Invoke(activeMarketEventId);
             NotifyChanged();
-        }
-
-        public bool CanStartMarketingCampaign(int level)
-        {
-            if (marketingRemainingSeconds > 0f || MoneyManager.Instance == null) return false;
-            double cost = GetMarketingCost(level);
-            return level >= 1 && level <= 2 && MoneyManager.Instance.Money >= cost;
-        }
-
-        public bool StartMarketingCampaign(int level)
-        {
-            if (!CanStartMarketingCampaign(level)) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(GetMarketingCost(level))) return false;
-            marketingRemainingSeconds = level == 1 ? 180f : 360f;
-            marketingDemandMultiplier = level == 1 ? 1.25f : 1.6f;
-            NotifyChanged();
-            return true;
-        }
-
-        public double GetMarketingCost(int level)
-        {
-            return level == 2 ? 1000d : 250d;
-        }
-
-        public bool CanOpenBranch()
-        {
-            return branches < 5 && MoneyManager.Instance != null && MoneyManager.Instance.Money >= GetBranchCost();
-        }
-
-        public double GetBranchCost()
-        {
-            return 5000d * branches;
-        }
-
-        public bool OpenBranch()
-        {
-            if (!CanOpenBranch()) return false;
-            if (!MoneyManager.Instance.TrySpendMoney(GetBranchCost())) return false;
-            branches++;
-            if (MoneyManager.Instance != null)
-                MoneyManager.Instance.SetWorkshopsCount(branches);
-            departmentIds.Add("logistics");
-            NotifyChanged();
-            return true;
-        }
-
-        public bool CanPrestige()
-        {
-            return prestigeLevel < 5 && successfulRepairs >= GetPrestigeRequiredRepairs()
-                && MoneyManager.Instance != null && MoneyManager.Instance.Reputation >= 100f + prestigeLevel * 25f;
-        }
-
-        public string GetPrestigeRequirementSummary()
-        {
-            if (prestigeLevel >= 5) return "Niveau maximum atteint";
-            return $"{successfulRepairs}/{GetPrestigeRequiredRepairs()} réparations · {MoneyManager.Instance?.Reputation ?? 0f:F0}/{100f + prestigeLevel * 25f:F0} réputation";
-        }
-
-        public bool Prestige()
-        {
-            if (!CanPrestige()) return false;
-            prestigeLevel++;
-            prestigePoints += prestigeLevel;
-            successfulRepairs = 0;
-            objectiveProgress = 0;
-            averageRating = 0f;
-            reviewsReceived = 0;
-            certificationIds.Clear();
-            collectionIds.Clear();
-            pendingWarrantyClaims = 0;
-            warrantyTimer = 0f;
-            marketingRemainingSeconds = 0f;
-            marketingDemandMultiplier = 1f;
-            activeMarketEventId = null;
-            marketEventRemainingSeconds = 0f;
-            wordOfMouthCount = 0;
-            wordOfMouthRemainingSeconds = 0f;
-            objectiveRemainingSeconds = 300f;
-            lastReviewText = null;
-            lastReviewRating = null;
-            reviewHistory.Clear();
-            if (MoneyManager.Instance != null)
-            {
-                MoneyManager.Instance.AddMoney(1000d * prestigeLevel);
-                MoneyManager.Instance.AddReputation(5f);
-            }
-            UnlockBadge($"badge_prestige_{prestigeLevel}");
-            NotifyChanged();
-            return true;
-        }
-
-        public string GetStatusSummary()
-        {
-            string eventText = string.IsNullOrEmpty(activeMarketEventId) ? "aucun événement" : activeMarketEventId;
-            string marketingText = marketingRemainingSeconds > 0f ? $"marketing {marketingRemainingSeconds:F0}s" : "marketing inactif";
-            string reviewText = string.IsNullOrEmpty(lastReviewRating) ? "aucun avis" : $"dernier avis {lastReviewRating}";
-            return $"Satisfaction {workshopSatisfaction * 100f:F0}% · qualité {qualityScore * 100f:F0}% · {reviewText} · {reviewHistory.Count} avis · {eventText} · {marketingText}";
         }
 
         private void ResolveWarrantyClaim()

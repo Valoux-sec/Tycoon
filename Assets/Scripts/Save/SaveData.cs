@@ -37,7 +37,6 @@ namespace ElectronicsRepairTycoon.Save
 
         // Customer System
         public List<CustomerSaveState> customers = new List<CustomerSaveState>();
-        public List<string> customerQueueIds = new List<string>();
 
         // Repair Jobs
         public List<RepairJobSaveState> activeJobs = new List<RepairJobSaveState>();

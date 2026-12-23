@@ -26,6 +26,5 @@ namespace ElectronicsRepairTycoon.Data
         public double repairPrice = 50.0; // in euros
         public int xpReward = 10;
         public float reputationReward = 1.0f;
-        public Sprite deviceSprite;
     }
 }

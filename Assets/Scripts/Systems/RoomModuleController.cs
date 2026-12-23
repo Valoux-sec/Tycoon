@@ -11,8 +11,6 @@ namespace ElectronicsRepairTycoon.Systems
     {
         public static RoomModuleController Instance { get; private set; }
 
-        public static bool AddOnlyBake;
-
         private const float DoorWidth = 2.2f;
         private const float WallThickness = 0.3f;
         private const float WallHeight = 3f;
@@ -611,8 +609,7 @@ namespace ElectronicsRepairTycoon.Systems
             }
 
             geometry.gameObject.SetActive(true);
-            if (!AddOnlyBake)
-                DestroyAllChildrenNamed(geometry, "Walls");
+            DestroyAllChildrenNamed(geometry, "Walls");
 
             CreateFloor(geometry, definition);
             CreateWalls(GetOrCreateWallsRoot(), definition);
@@ -736,9 +733,7 @@ namespace ElectronicsRepairTycoon.Systems
             bool rightOpen = HasUnlockedNeighbour(definition, Vector3.right) || HasCorridorOpening(definition, Vector3.right);
             bool bottomOpen = HasUnlockedNeighbour(definition, Vector3.back);
             bool topOpen = HasUnlockedNeighbour(definition, Vector3.forward);
-
-            if (!AddOnlyBake)
-                DestroyRoomWalls(parent, prefix);
+            DestroyRoomWalls(parent, prefix);
 
             // Murs latéraux : ne débordent que vers un bord libre. Vers une pièce voisine,
             // le mur s'arrête à la limite (pas de chevauchement = pas de double mur).
@@ -1533,65 +1528,6 @@ namespace ElectronicsRepairTycoon.Systems
         public bool IsRoomUnlockedForSlot(string slotId)
         {
             return progression == null || progression.IsRoomUnlockedForSlot(slotId);
-        }
-
-        public void CreateEditorPreview()
-        {
-            var previewContent = ProgressionContent.CreateDefault();
-            UnsubscribeProgression();
-            progression = null;
-            if (!AddOnlyBake)
-            {
-                RemoveLegacyWorkbenchPoints();
-                DestroyLegacyUnprefixedWalls();
-            }
-            roomDefinitions = previewContent.rooms;
-            workbenchSlots = previewContent.workbenchSlots;
-            foreach (var slotId in workbenchWorkPoints.Keys)
-                WorkshopLayout.Instance?.RegisterWorkbenchWorkPoint(slotId, null);
-            workbenchSlotPoints.Clear();
-            workbenchWorkPoints.Clear();
-            roomRoots.Clear();
-            foreach (var definition in roomDefinitions)
-            {
-                if (definition == null || string.IsNullOrEmpty(definition.id)) continue;
-                var root = EnsureRoomRoot(definition);
-                if (!AddOnlyBake)
-                {
-                    root.localPosition = definition.position;
-                    root.localRotation = Quaternion.identity;
-                    root.localScale = Vector3.one;
-                }
-            }
-            foreach (var definition in roomDefinitions)
-            {
-                if (definition == null || string.IsNullOrEmpty(definition.id)) continue;
-                var root = EnsureRoomRoot(definition);
-                root.gameObject.SetActive(true);
-                var module = root.GetComponent<RoomModule>();
-                if (module == null)
-                    module = root.gameObject.AddComponent<RoomModule>();
-                module.Configure(definition.id, definition.theme, definition.size, definition.unlockShopLevel, true);
-                if (module.CameraFocus == null)
-                    EnsureRoomPoint(root, "CameraFocus", Vector3.zero, true);
-                module.ResolveSceneReferences();
-                module.MarkSceneAuthoritative();
-                if (definition.id == "main_workshop")
-                {
-                    BindMainRoom(root);
-                    EnsureRoomPoint(root, "RoomEntryPoint", definition.entryPoint);
-                    EnsureRoomPoint(root, "RoomExitPoint", definition.exitPoint);
-                }
-                else
-                    EnsureRoomGeometry(root, definition);
-                EnsureRoomInteractionSurface(root, definition);
-                EnsureWorkbenchSlotPoints(root, definition, false);
-                EnsureConstructionSlots(root, definition);
-            }
-            BindPersistentWorkbenchVisuals();
-            EnsureCorridor();
-            RefreshMainBoundaryVisibility();
-            ApplyUnifiedWallColor();
         }
     }
 }

@@ -20,7 +20,6 @@ namespace ElectronicsRepairTycoon.Data
         public int waitingSeatCount = 3;
         public Color wallColor = new Color(0.52f, 0.58f, 0.64f, 1f);
         public Color floorColor = new Color(0.2f, 0.2f, 0.22f);
-        public Vector3 cameraPosition = new Vector3(0, 10, 0);
         public float cameraSize = 7.5f;
         public VisualChange[] visualChanges;
     }
@@ -73,7 +72,6 @@ namespace ElectronicsRepairTycoon.Data
         public Vector3 newScale = Vector3.one;
         public Color newColor = Color.white;
         public bool createIfMissing;
-        public string prefabType;
     }
 
     #endregion
@@ -349,7 +347,6 @@ namespace ElectronicsRepairTycoon.Data
         public float qualityBonus;
         public float costReduction;
         public DeviceCategory[] unlocksDeviceCategories;
-        public string[] unlocksContractIds;
         public string[] requiredResearchIds;
     }
 

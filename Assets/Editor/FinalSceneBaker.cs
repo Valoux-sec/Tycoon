@@ -5,7 +5,6 @@ using UnityEngine.SceneManagement;
 
 using ElectronicsRepairTycoon.Data;
 using ElectronicsRepairTycoon.Systems;
-using ElectronicsRepairTycoon.Systems.Exterior;
 
 using Object = UnityEngine.Object;
 
@@ -82,90 +81,6 @@ public static class FinalSceneBaker
         return changes;
     }
 
-    // --- Cuisson du contenu statique genere au runtime ---
-    // Le mobilier VNB, les outils d'etabli et la geometrie exterieure sont recrees
-    // a chaque demarrage par le runtime (IsometricSetup / ExteriorEnvironmentController).
-    // Ces operations les cuisent dans Final.unity avec les MEMES noms/positions que le
-    // runtime, pour que celui-ci les trouve et les skippe (idempotence partagee).
-
-    private static int BakeExteriorGeometry(Scene scene)
-    {
-        var root = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
-        if (root == null)
-        {
-            Debug.LogWarning("[Dbg][Bake] Racine exterieure introuvable : GameManager/ExteriorVisualEnvironment");
-            return 0;
-        }
-
-        if (root.transform.Find("Road") != null)
-            return 0;
-
-        var manager = ResolveScenePath(scene, "GameManager");
-        if (manager == null)
-            return 0;
-
-        var controller = manager.GetComponent<ExteriorEnvironmentController>();
-        if (controller == null)
-            controller = manager.AddComponent<ExteriorEnvironmentController>();
-
-        controller.CreateEditorPreview();
-        Debug.Log("[Dbg][Bake] Geometrie exterieure statique cuite sous GameManager/ExteriorVisualEnvironment.");
-        return 1;
-    }
-
-    private static int BakeVNBDecor(Scene scene)
-    {
-        var parent = ResolveScenePath(scene, "GameManager");
-        if (parent == null) return 0;
-
-        int before = CountChildrenWithPrefix(parent.transform, "VNBDecor_");
-        IsometricSetup.EnsureVNBDecor(parent.transform);
-        int after = CountChildrenWithPrefix(parent.transform, "VNBDecor_");
-        return after - before;
-    }
-
-    private static int BakeBenchToolDecor(Scene scene)
-    {
-        var bench = ResolveScenePath(scene, "RepairBenchVisual");
-        if (bench == null) return 0;
-
-        int before = CountChildrenWithPrefix(bench.transform, "BenchTool_");
-        IsometricSetup.EnsureBenchToolDecor(bench.transform);
-        int after = CountChildrenWithPrefix(bench.transform, "BenchTool_");
-        return after - before;
-    }
-
-    private static int CountChildrenWithPrefix(Transform parent, string prefix)
-    {
-        int count = 0;
-        if (parent == null) return 0;
-        foreach (Transform child in parent)
-        {
-            if (child != null && child.name.StartsWith(prefix))
-                count++;
-        }
-        return count;
-    }
-
-    private static int BakeWorkshopPlants(Scene scene)
-    {
-        int before = CountObjectsNamed("PlantVNB");
-        IsometricSetup.EnsureWorkshopPlants();
-        int after = CountObjectsNamed("PlantVNB");
-        return after - before;
-    }
-
-    private static int CountObjectsNamed(string name)
-    {
-        int count = 0;
-        foreach (var transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
-        {
-            if (transform != null && transform.name == name)
-                count++;
-        }
-        return count;
-    }
-
     private static int ReparentObject(Scene scene, string childPath, string newParentPath)
     {
         var child = ResolveScenePath(scene, childPath);
@@ -189,59 +104,12 @@ public static class FinalSceneBaker
         return 1;
     }
 
-    private static int AddPrefab(Scene scene, string parentPath, string name, string prefabPath, Vector3 localPosition, Vector3 localScale, Quaternion localRotation)
-    {
-        var parent = ResolveScenePath(scene, parentPath);
-        if (parent == null)
-        {
-            Debug.LogWarning("[Dbg][Bake] Parent introuvable : " + parentPath);
-            return 0;
-        }
-
-        if (parent.transform.Find(name) != null)
-            return 0;
-
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-        if (prefab == null)
-        {
-            Debug.LogWarning("[Dbg][Bake] Prefab introuvable : " + prefabPath);
-            return 0;
-        }
-
-        var instance = PrefabUtility.InstantiatePrefab(prefab, parent.transform) as GameObject;
-        if (instance == null)
-            return 0;
-
-        instance.name = name;
-        instance.transform.localPosition = localPosition;
-        instance.transform.localRotation = localRotation;
-        instance.transform.localScale = localScale;
-        foreach (var collider in instance.GetComponentsInChildren<Collider>(true))
-            collider.enabled = false;
-        return 1;
-    }
-
     private static int RemoveObject(Scene scene, string path)
     {
         var target = ResolveScenePath(scene, path);
         if (target == null)
             return 0;
         Object.DestroyImmediate(target);
-        return 1;
-    }
-
-    private static int ModifyObject(Scene scene, string path, Vector3? localPosition = null, Vector3? localScale = null, Quaternion? localRotation = null)
-    {
-        var target = ResolveScenePath(scene, path);
-        if (target == null)
-            return 0;
-        var transform = target.transform;
-        if (localPosition.HasValue)
-            transform.localPosition = localPosition.Value;
-        if (localScale.HasValue)
-            transform.localScale = localScale.Value;
-        if (localRotation.HasValue)
-            transform.localRotation = localRotation.Value;
         return 1;
     }
 
@@ -400,41 +268,6 @@ public static class FinalSceneBaker
         }
         return changes;
     }
-
-    private static int SnapSpawnTrucksToLanes(Scene scene)
-    {
-        var parent = ResolveScenePath(scene, "GameManager/ExteriorVisualEnvironment");
-        if (parent == null)
-        {
-            Debug.LogWarning("[Dbg][Bake] Racine exterieure introuvable : GameManager/ExteriorVisualEnvironment");
-            return 0;
-        }
-
-        int moved = 0;
-        for (int i = 0; i < SpawnTruckPositions.Length; i++)
-        {
-            var truck = parent.transform.Find("TruckSpawn_" + i);
-            if (truck == null)
-                continue;
-
-            truck.localPosition = SpawnTruckPositions[i];
-            truck.localRotation = Quaternion.Euler(0f, SpawnTruckRotationsY[i], 0f);
-            truck.localScale = Vector3.one;
-            moved++;
-        }
-        return moved;
-    }
-
-    // --- Pietons : miroir du trafic. "Miroir pietons" cree les marqueurs
-    // PedestrianSpawn_A/B/C sous ExteriorVisualEnvironment a la position canonique
-    // (PedestrianDefs, source de verite partagee GetPedestrianSpawnPositions).
-    // Si le marqueur existe dans la scene, le pieton spawn a sa position ; sinon
-    // les constantes PedestrianDefs font foi. Marqueurs caches en Play par
-    // EditorOnlySceneProp. Ce bouton ne touche QUE les pietons : il ne reordonne
-    // ni ne reserialise le reste de la scene et n'execute aucune operation du
-    // bouton "Ajouter".
-
-    private static readonly string[] PedestrianSpawnSuffixes = { "A", "B", "C" };
 
     [MenuItem("Tools/Final Scene/Sauvegarder")]
     public static void SaveFinalScene()

@@ -46,11 +46,6 @@ namespace ElectronicsRepairTycoon.Systems
             sceneAuthoritative = false;
         }
 
-        public void MarkSceneAuthoritative()
-        {
-            sceneAuthoritative = true;
-        }
-
         public void ResolveSceneReferences()
         {
             interactionZone = interactionZone != null

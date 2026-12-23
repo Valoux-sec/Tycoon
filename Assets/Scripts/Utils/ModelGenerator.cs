@@ -985,17 +985,6 @@ namespace ElectronicsRepairTycoon.Utils
         }
 
         /// <summary>
-        /// Recolors the work surface of a bench built by CreateDetailedBench (child named
-        /// "BenchModel/BenchTop"). Bench tier upgrades are visualized by color, not size.
-        /// </summary>
-        public static void ApplyBenchTierColor(GameObject root, Color color)
-        {
-            var options = BenchModelOptions.Default();
-            options.topColor = color;
-            ApplyBenchOptions(root, options, false);
-        }
-
-        /// <summary>
         /// Applies tier color + accessory visibility to a bench built by CreateDetailedBench.
         /// Missing accessory children are created on demand, so a base bench can gain a lamp,
         /// monitor or tool shelf without being rebuilt.

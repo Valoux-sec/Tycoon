@@ -146,11 +146,6 @@ namespace ElectronicsRepairTycoon.Managers
             return !string.IsNullOrEmpty(roomId) && unlockedRoomIds.Contains(roomId);
         }
 
-        public List<string> GetUnlockedRoomIds()
-        {
-            return new List<string>(unlockedRoomIds);
-        }
-
         public RoomDefinition GetRoomDefinition(string roomId)
         {
             if (content?.rooms == null || string.IsNullOrEmpty(roomId)) return null;
@@ -549,19 +544,9 @@ namespace ElectronicsRepairTycoon.Managers
             return def != null ? def : GetHireableCashierRole();
         }
 
-        public bool CanHireCashier(string cashierId)
-        {
-            return CanHire(cashierChain, cashierId);
-        }
-
         public bool HireCashier(string cashierId)
         {
             return Hire(cashierChain, cashierId, hiredCashierIds, "Cashier");
-        }
-
-        public bool CanPromoteCashier(string roleId, string employeeId)
-        {
-            return CanPromote(cashierChain, roleId, employeeId);
         }
 
         public bool PromoteCashier(string roleId, string employeeId)
@@ -584,11 +569,6 @@ namespace ElectronicsRepairTycoon.Managers
         public int GetCashierLevelUpCost(string roleId, string employeeId)
         {
             return GetLevelUpCost(cashierChain, roleId, employeeId);
-        }
-
-        public bool CanUpgradeCashier(string roleId, string employeeId)
-        {
-            return CanUpgrade(cashierChain, roleId, employeeId);
         }
 
         public bool UpgradeCashier(string roleId, string employeeId)
@@ -1095,16 +1075,6 @@ namespace ElectronicsRepairTycoon.Managers
             return Mathf.RoundToInt((float)(def.levelUpCostBase + def.levelUpCostStep * (level - 1)));
         }
 
-        private bool CanUpgrade(RoleChain chain, string roleId, string employeeId)
-        {
-            var def = FindRole(chain, roleId);
-            var emp = GetEmployeeById(employeeId);
-            if (def == null || emp == null) return false;
-            if (emp.level >= GetMaxLevel(chain, roleId)) return false;
-            if (MoneyManager.Instance != null && MoneyManager.Instance.Money < GetLevelUpCost(chain, roleId, employeeId)) return false;
-            return true;
-        }
-
         private bool Upgrade(RoleChain chain, string roleId, string employeeId, string kind)
         {
             var def = FindRole(chain, roleId);
@@ -1132,19 +1102,9 @@ namespace ElectronicsRepairTycoon.Managers
             return purchasedIds.Contains(id);
         }
 
-        public bool CanHireTechnician(string technicianId)
-        {
-            return CanHire(technicianChain, technicianId);
-        }
-
         public bool HireTechnician(string technicianId)
         {
             return Hire(technicianChain, technicianId, hiredTechnicianIds, "Technician");
-        }
-
-        public bool CanPromoteTechnician(string roleId, string employeeId)
-        {
-            return CanPromote(technicianChain, roleId, employeeId);
         }
 
         public bool PromoteTechnician(string roleId, string employeeId)
@@ -1209,11 +1169,6 @@ namespace ElectronicsRepairTycoon.Managers
         public int GetTechnicianLevelUpCost(string roleId, string employeeId)
         {
             return GetLevelUpCost(technicianChain, roleId, employeeId);
-        }
-
-        public bool CanUpgradeTechnician(string roleId, string employeeId)
-        {
-            return CanUpgrade(technicianChain, roleId, employeeId);
         }
 
         public bool UpgradeTechnician(string roleId, string employeeId)

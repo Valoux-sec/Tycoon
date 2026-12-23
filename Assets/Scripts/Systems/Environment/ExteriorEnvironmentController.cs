@@ -27,7 +27,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
         private const float ReverseLaneNearZ = -9.55f;
         private const float ReverseLaneFarZ = -11.25f;
         private const float RoadSurfaceY = 0.025f;
-        private const float SidewalkSurfaceY = 0.08f;
         private const float BikeWheelLiftY = 0.06f;
 
         private static readonly int[] LampIndices = { 1, -1, 2, -2, 3, -3 };
@@ -161,38 +160,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             ResolveTimeOfDayController()?.RefreshVehicleHeadlights();
             LogExteriorPositions();
         }
-
-#if UNITY_EDITOR
-        public void CreateEditorPreview()
-        {
-            var existingRoot = transform.Find(RootName);
-            if (existingRoot != null)
-            {
-                visualRoot = existingRoot;
-                if (visualRoot.GetComponent<PersistentWorkshopObject>() == null)
-                    visualRoot.gameObject.AddComponent<PersistentWorkshopObject>();
-                EnsureMissingExteriorSections();
-                EnsureExpandedExterior();
-                EnsureExteriorRenderersAndColliders();
-                decorMaterials.Clear();
-                return;
-            }
-
-            var root = new GameObject(RootName);
-            root.transform.SetParent(transform, false);
-            visualRoot = root.transform;
-            visualRoot.localPosition = new Vector3(0f, 0f, ExteriorOffsetZ);
-            if (root.GetComponent<PersistentWorkshopObject>() == null)
-                root.AddComponent<PersistentWorkshopObject>();
-
-            BuildGroundAndRoad();
-            BuildStreetFurniture();
-            EnsureExpandedExterior();
-            EnsureExteriorRenderersAndColliders();
-
-            decorMaterials.Clear();
-        }
-#endif
 
         private void LogExteriorPositions()
         {
@@ -1113,17 +1080,6 @@ namespace ElectronicsRepairTycoon.Systems.Exterior
             new PedestrianDef { suffix = "B", startY = PedestrianSurfaceY, walkZ = InnerSidewalkCenterZ + 0.35f, startX = 3.4f, direction = -1, speed = 0.62f, phase = 1.8f },
             new PedestrianDef { suffix = "C", startY = PedestrianSurfaceY, walkZ = OuterSidewalkCenterZ, startX = 7.8f, direction = -1, speed = 0.78f, phase = 3.1f }
         };
-
-        public static Vector3[] GetPedestrianSpawnPositions()
-        {
-            var positions = new Vector3[PedestrianDefs.Length];
-            for (int i = 0; i < PedestrianDefs.Length; i++)
-            {
-                var def = PedestrianDefs[i];
-                positions[i] = new Vector3(def.startX, def.startY, def.walkZ);
-            }
-            return positions;
-        }
 
         private readonly int[] laneModelIndex = new int[TrafficLanes.Length];
 

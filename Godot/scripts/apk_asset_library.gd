@@ -210,30 +210,9 @@ static func _model_scene(model_name: String) -> PackedScene:
 	_scene_cache[model_name] = res
 	return res as PackedScene
 
-static func _aabb_in_parent(root: Node3D) -> AABB:
-	# Emprise des maillages dans le repère du parent de root (racine GLB incluse).
-	var out := AABB()
-	var has_box := false
-	var stack: Array = [[root, root.transform]]
-	while not stack.is_empty():
-		var item: Array = stack.pop_back()
-		var node: Node3D = item[0] as Node3D
-		var xf: Transform3D = item[1] as Transform3D
-		if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
-			var box: AABB = xf * (node as MeshInstance3D).get_aabb()
-			if has_box:
-				out = out.merge(box)
-			else:
-				out = box
-				has_box = true
-		for child in node.get_children():
-			if child is Node3D:
-				stack.append([child, xf * (child as Node3D).transform])
-	return out
-
 ## Dimensions (largeur, hauteur, profondeur) d'un nœud modèle dans le repère de son parent.
 static func model_bounds(node: Node3D) -> Vector3:
-	return _aabb_in_parent(node).size
+	return GlbFit.aabb_in_parent(node).size
 
 ## Instancie un GLB, l'oriente (lacet), le met à l'échelle pour tenir dans les limites demandées
 ## (0 = non borné) puis le centre au sol (pieds à y = 0, centre x/z à l'origine du wrapper).
@@ -249,21 +228,11 @@ static func fitted_model(model_name: String, max_w: float = 0.0, max_d: float = 
 	var wrapper := Node3D.new()
 	wrapper.name = "ApkModel"
 	wrapper.add_child(inst)
-	var bb := _aabb_in_parent(inst)
-	if bb.size.y < 0.0001 or bb.size.x < 0.0001 or bb.size.z < 0.0001:
+	if not GlbFit.fit_grounded(inst, max_w, max_d, max_h):
 		wrapper.free()
 		return null
-	var sc := max_h / bb.size.y
-	if max_w > 0.0:
-		sc = minf(sc, max_w / bb.size.x)
-	if max_d > 0.0:
-		sc = minf(sc, max_d / bb.size.z)
-	inst.scale = inst.scale * sc
-	bb = _aabb_in_parent(inst)
-	var center := bb.get_center()
-	inst.position -= Vector3(center.x, bb.position.y, center.z)
 	wrapper.set_meta("apk_source", model_name)
-	wrapper.set_meta("apk_height", bb.size.y)
+	wrapper.set_meta("apk_height", GlbFit.aabb_in_parent(inst).size.y)
 	return wrapper
 
 static func _uf_find(parent: Array, i: int) -> int:
@@ -377,7 +346,7 @@ static func boxed_model(model_name: String, target_w: float, target_d: float, ta
 	var wrapper := Node3D.new()
 	wrapper.name = "ApkBoxed"
 	wrapper.add_child(inst)
-	var bb := _aabb_in_parent(inst)
+	var bb := GlbFit.aabb_in_parent(inst)
 	if bb.size.y < 0.0001 or bb.size.x < 0.0001 or bb.size.z < 0.0001:
 		wrapper.free()
 		return null
@@ -387,7 +356,7 @@ static func boxed_model(model_name: String, target_w: float, target_d: float, ta
 	var sy := target_h / bb.size.y
 	inst.scale = Vector3(inst.scale.x * sx, inst.scale.y * sy, inst.scale.z * sz)
 	inst.rotation_degrees.y = yaw_deg
-	bb = _aabb_in_parent(inst)
+	bb = GlbFit.aabb_in_parent(inst)
 	var center := bb.get_center()
 	inst.position -= Vector3(center.x, bb.position.y, center.z)
 	wrapper.set_meta("apk_source", model_name)
