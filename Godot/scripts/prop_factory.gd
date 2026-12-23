@@ -81,26 +81,6 @@ static func capsule(parent: Node3D, radius: float, height: float, pos: Vector3, 
 	mesh.rings = 4
 	return add_mesh(parent, mesh, pos, color, rot_deg, mat_override, name)
 
-static func label(parent: Node3D, text: String, pos: Vector3, color: Color, pixel_size: float = 0.006, font_size: int = 42, billboard: bool = true, no_depth: bool = true, name: String = "") -> Label3D:
-	var l := Label3D.new()
-	l.text = text
-	l.position = pos
-	l.modulate = color
-	l.pixel_size = pixel_size
-	l.font_size = font_size
-	l.outline_size = 10
-	l.outline_modulate = Color(0.02, 0.035, 0.055, 0.95)
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED if billboard else BaseMaterial3D.BILLBOARD_DISABLED
-	l.no_depth_test = no_depth
-	l.shaded = false
-	l.double_sided = true
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if name != "":
-		l.name = name
-	parent.add_child(l)
-	return l
-
 # ───────────────────────────── Appareils ─────────────────────────────
 
 static func create_device(category: String, accent: Color) -> Node3D:

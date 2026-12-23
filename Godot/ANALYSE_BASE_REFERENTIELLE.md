@@ -477,19 +477,21 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   2 chaises). Le test utilise son
   propre fichier `user://savegame_test.json` et ne touche jamais la sauvegarde réelle
   du joueur.
-- Captures réelles Vulkan Forward+ 1280×720 : **66 vues** dans
-  `base référentielle/_extraits/electro_fix/isometrique/` (ambiances et météo en vue
-  isométrique, gros plans, **7 onglets du menu** (OUTILS en haut, au milieu pour les
-  machines, et en bas) et état armé avec barre `CONFIRMER`, galerie studio des
-  20 personnages et 5 gros plans, boutique complète aménagée avec équipe et clients
-  en jour, crépuscule et nuit pluvieuse, **les 11 panneaux de pièce** dont le panneau
-  verrouillé, notifications, **popups cadeau du jour (disponible puis récupéré) et
+- Captures réelles Vulkan Forward+ portrait 720×1280 : **66 vues** dans
+  `base référentielle/_extraits/electro_fix/isometrique/` (HUD portrait 720×1280 et vue
+  isométrique, ambiances et météo, gros plans, **6 onglets du menu** : BOUTIQUE,
+  ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS, SYSTÈME, aide/vitesse et états armés avec
+  barre `CONFIRMER` météo et licenciement, galerie studio des 20 personnages et 5 gros
+  plans, boutique complète aménagée avec équipe et clients en jour, crépuscule et nuit
+  pluvieuse, **les 11 panneaux de pièce** dont le panneau verrouillé et un module
+  sélectionné, notifications, **popups cadeau du jour (disponible puis récupéré) et
   bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**,
-  menus en état complet : boutique, établis, employés, formation, contrats et bas de
-  SYSTÈME), générées par `tools/capture_screens.gd` avec sauvegarde dédiée
-  `user://capture_save.json` et `APPDATA` isolé ; l'outil échoue en sortie 1 si une
-  étape de préparation rate. Les 6 vues avant/après précédentes restent dans
-  `electro_fix/{avant,apres}/`.
+  menus en état complet : boutique, établis, employés, équipements, contrats et bas de
+  SYSTÈME), générées par `tools/capture_screens.gd` (SubViewport portrait 720×1280
+  autonome, sans script temporaire) avec sauvegarde dédiée `user://capture_save.json`
+  nettoyée et installation atomique des captures ; l'outil échoue en sortie 1 si une
+  étape de préparation ou une capture rate. Les 6 vues avant/après précédentes restent
+  dans `electro_fix/{avant,apres}/`.
 - Audit complet (captures + relecture simulation, interface, monde 3D, sauvegarde,
   parité Unity, documentation) : corrections appliquées — clients de la rangée nord
   tournés vers la pièce, employés face à leur établi ou au comptoir, piétons séparés
@@ -638,7 +640,8 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   sont conservées. Si le shader manque, le GLB garde son matériau et une animation
   rigide.
 - Les captures avec `tools/capture_screens.gd` nécessitent un rendu Vulkan disponible
-  (fenêtre 1280×720) ; les tests de fumée et le démarrage headless n'en dépendent pas.
+  (SubViewport portrait 720×1280 indépendant de la taille de la fenêtre sur le bureau) ;
+  les tests de fumée et le démarrage headless n'en dépendent pas.
 - Les animations restent procédurales ; les séquences de contrôle ne sont pas
   conservées dans le dépôt. Les 66 captures de référence de
   `_extraits/electro_fix/isometrique/` intègrent le plan du complexe unifié et les

@@ -7,8 +7,6 @@ const APK := preload("res://scripts/apk_asset_library.gd")
 
 const COL_GOLD_BENCH := Color(1.0, 0.78, 0.34)
 
-var slot_label: String = "Établi"
-var label_node: Label3D
 var tier_mat: StandardMaterial3D
 var tier_led_mat: StandardMaterial3D
 var tier_extras: Array = []
@@ -21,8 +19,7 @@ var _complete: bool = false
 var _tier_idx: int = -1
 var _anim_time: float = 0.0
 
-func _init(p_label: String = "Établi") -> void:
-	slot_label = p_label
+func _init(_p_label: String = "Établi") -> void:
 	_build()
 
 func _build() -> void:
@@ -80,9 +77,6 @@ func _build() -> void:
 	device_slot = Node3D.new()
 	device_slot.position = Vector3(0.05, 1.005, -0.03)
 	add_child(device_slot)
-	# Plaque nominative flottant au-dessus du panneau arrière (ne masque pas le technicien)
-	label_node = PropFactory.label(self, slot_label, Vector3(0, 2.08, 0.28), Color(0.92, 0.96, 1.0), 0.0036, 30, true, true, "BenchLabel")
-	label_node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 
 func _make_tier_extra(min_tier: int, node_name: String) -> Node3D:
 	## Nœud d'équipement affiché à partir d'un palier donné (masqué avant).
@@ -132,10 +126,8 @@ func _build_tier_extras() -> void:
 	PropFactory.cyl(t5, 0.018, 0.022, 0.34, Vector3(-0.34, 1.86, 0.32), metal, Vector3.ZERO, null, 8)
 	PropFactory.sphere(t5, 0.05, Vector3(-0.34, 2.05, 0.32), Color(0.5, 0.95, 1.0), Vector3.ONE, PropFactory.mat(Color(0.5, 0.95, 1.0), 2.2))
 
-func set_tier(idx: int, tier_name: String, color: Color) -> void:
+func set_tier(idx: int, _tier_name: String, color: Color) -> void:
 	if idx == _tier_idx:
-		if label_node != null:
-			label_node.text = "%s\n%s" % [slot_label, tier_name]
 		return
 	_tier_idx = idx
 	tier_mat.albedo_color = color
@@ -153,9 +145,6 @@ func set_tier(idx: int, tier_name: String, color: Color) -> void:
 		var node: Node3D = pair[0]
 		if is_instance_valid(node):
 			node.visible = idx >= int(pair[1])
-	if label_node != null:
-		label_node.text = "%s\n%s" % [slot_label, tier_name]
-		label_node.modulate = color.lightened(0.45)
 
 func set_device(device_id: String, category: String, color: Color) -> void:
 	if device_id == _device_id:

@@ -10,6 +10,10 @@ render_mode unshaded, cull_disabled, depth_draw_opaque;
 // sans ce masque (uv2_mask = 0), les bras restent à leur pose de repos.
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
+// Teinte d'éclairage ambiant (jour = blanc, crépuscule = chaud, nuit = bleu sombre) :
+// le GLB est non éclairé pour garder ses couleurs d'origine, cette teinte le fond
+// dans l'ambiance de l'heure sans dégrader son visage.
+uniform vec3 light_tint : source_color = vec3(1.0, 1.0, 1.0);
 uniform float body_scale = 1.0;
 uniform float uv2_mask = 0.0;
 uniform float hip_left : hint_range(-1.6, 1.6) = 0.0;
@@ -114,5 +118,5 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = texture(albedo_tex, UV).rgb * v_col.rgb;
+	ALBEDO = texture(albedo_tex, UV).rgb * v_col.rgb * light_tint;
 }

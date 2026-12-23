@@ -1,57 +1,85 @@
 extends SceneTree
-## Outil de captures d'écran réelles du jeu (Vulkan, fenêtre 1280x720).
-## Usage :
-##   godot --path Godot --rendering-driver vulkan --resolution 1280x720 \
-##     --script res://tools/capture_screens.gd -- <dossier_sortie>
-## Les sauvegardes sont isolées par la variable d'environnement APPDATA (voir README).
-## Produit : ambiances, menus (7 onglets + confirmation armée + onglets à l'état complet), galerie de
-## personnages (studio), gros plans, boutique complète, les 11 panneaux de pièce, panneau verrouillé,
-## notifications, Laboratoire et Salle premium, Accueil, popups cadeau du jour et bonus de retour (66 vues).
-## Les attentes avant chaque capture après un changement d'heure ou de météo laissent le fondu de 0,6 s se terminer.
+## Outil de captures d'écran réelles du jeu en portrait 720×1280 (Vulkan, Forward+).
+## Aucun script temporaire n'est nécessaire : la scène Main.tscn complète tourne dans un
+## SubViewport 720×1280 et chaque vue est lue directement depuis ce rendu.
+## Usage (depuis la racine du dépôt) :
+##   GODOT="M:/Projets/Tycoon/Godot/.godot/godot-tools/Godot_v4.8-stable_win64_console.exe"
+##   "$GODOT" --path Godot --rendering-driver vulkan \
+##     --script res://tools/capture_screens.gd -- "<dossier_sortie>"
+## Les sauvegardes sont isolées : fichier dédié user://capture_save.json, supprimé au début
+## et à la fin (la vraie sauvegarde user://savegame.json n'est jamais touchée). APPDATA peut
+## aussi être redirigé pour un isolement complet.
+## Produit 66 vues : ambiances et météo, gros plans, panneaux de pièce (dont verrouillé et
+## module sélectionné), HUD portrait (6 onglets : BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS,
+## CONTRATS, SYSTÈME), aide/vitesse, confirmations armées (météo et licenciement), galerie
+## studio des personnages, boutique complète aménagée, Laboratoire et Salle premium,
+## notifications, popups cadeau du jour et bonus de retour.
+## Les attentes après un changement d'heure ou de météo laissent le fondu de 0,6 s finir;
+## la météo est un état exclusif (clair, pluie, brouillard, orage).
+## Le dossier de sortie doit être un chemin Windows (C:/...) sous Windows.
 
+const CAPTURE_WIDTH := 720
+const CAPTURE_HEIGHT := 1280
+const EXPECTED_SHOTS := 66
 const GALLERY_CENTER := Vector3(14.0, 0.07, 12.0)
 const ISO_RIGHT := Vector3(-0.70710678, 0.0, -0.70710678)
 const ISO_BACK := Vector3(-0.70710678, 0.0, 0.70710678)
 
 var _out_dir: String = ""
+var _capture_viewport: SubViewport
+var _scene: Node
 var game: TycoonGame
 var hud: GameHUD
 var world: ShopWorld
 var _gallery_root: Node3D = null
 var _stage_errors: Array = []
+var _staging_dir: String = ""
+var _written_shots: Array = []
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
-		_out_dir = args[0]
+		_out_dir = ProjectSettings.globalize_path(args[0])
 	else:
 		_out_dir = ProjectSettings.globalize_path("user://captures")
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	_run.call_deferred()
 
 func _run() -> void:
-	# Double isolation : fichier de sauvegarde dédié (même sans APPDATA isolé) + dossier APPDATA externe.
+	# Double isolation : sauvegarde dédiée (même sans APPDATA isolé) + nettoyage des captures.
 	TycoonGame.save_path = "user://capture_save.json"
-	# Partie neuve : on nettoie uniquement la sauvegarde du dossier isolé (l'aléa de simulation reste libre).
 	var cleaner := TycoonGame.new()
 	cleaner.delete_save_files()
 	cleaner.free()
-	var scene: Node = load("res://scenes/Main.tscn").instantiate()
-	root.add_child(scene)
+	_prepare_staging()
+	# Rendu portrait fixe 720×1280 indépendant de la taille de la fenêtre sur le bureau.
+	_capture_viewport = SubViewport.new()
+	_capture_viewport.name = "CaptureViewport"
+	_capture_viewport.size = Vector2i(CAPTURE_WIDTH, CAPTURE_HEIGHT)
+	_capture_viewport.own_world_3d = true
+	_capture_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_capture_viewport.msaa_3d = Viewport.MSAA_2X
+	_capture_viewport.handle_input_locally = false
+	root.add_child(_capture_viewport)
+	_scene = load("res://scenes/Main.tscn").instantiate()
+	_capture_viewport.add_child(_scene)
 	await process_frame
 	await process_frame
-	game = scene.get("game")
-	hud = scene.get("hud")
-	world = scene.get("world")
+	game = _scene.get("game")
+	hud = _scene.get("hud")
+	world = _scene.get("world")
 	if game == null or hud == null or world == null:
 		printerr("Capture: Main.tscn n'a pas exposé game/hud/world.")
-		quit(1)
+		await _finish(1)
 		return
 	# Laisse la boucle tourner pour peupler l'atelier (clients, gérant au comptoir).
 	game.time_multiplier = 2.0
 	await _wait(5.0)
 	game.time_multiplier = 1.0
 	await _wait(0.3)
+	# Masque la main de tutoriel pour des captures de référence sans surimpression.
+	hud.hide_tutorial_pointer()
+	await _wait(0.2)
 
 	# ── 1. Vue isométrique, ambiances et météo ─────────────────────────────
 	await _wait(0.5)
@@ -66,38 +94,31 @@ func _run() -> void:
 	game.set_time_of_day("night")
 	await _wait(0.7)
 	await _shot("04_iso_nuit")
-	game.toggle_weather(GameContent.WEATHER_RAIN)
+	game.set_weather(GameContent.WEATHER_RAIN)
 	await _wait(0.9)
 	await _shot("05_nuit_pluie")
-	game.toggle_weather(GameContent.WEATHER_RAIN)
+	game.set_weather(GameContent.WEATHER_FOG)
 	game.set_time_of_day("day")
-	await _wait(0.5)
-	game.toggle_weather(GameContent.WEATHER_FOG)
 	await _wait(0.8)
 	await _shot("06_jour_brouillard")
-	game.toggle_weather(GameContent.WEATHER_FOG)
+	game.set_weather(GameContent.WEATHER_STORM)
 	game.set_time_of_day("night")
-	game.toggle_weather(GameContent.WEATHER_RAIN)
-	game.toggle_weather(GameContent.WEATHER_STORM)
 	await _wait(0.7)
 	hud.root.visible = false
-	world._lightning_timer = 6.0
-	world._lightning_flash = 0.22
-	await process_frame
+	world.weather.trigger_lightning(1.0)
 	await _shot("07_orage_nuit")
-	game.toggle_weather(GameContent.WEATHER_RAIN)
-	game.toggle_weather(GameContent.WEATHER_STORM)
+	game.set_weather(GameContent.WEATHER_CLEAR)
 	game.set_time_of_day("day")
 	await _wait(0.6)
 
 	# ── 2. Gros plans de jeu (sans HUD) ────────────────────────────────────
-	await _focus_and_shot(Vector3(0.4, 0.9, -0.6), 0.42, "08_zoom_atelier")
-	await _focus_and_shot(Vector3(3.5, 0.6, -10.6), 0.58, "09_rue_trafic")
+	await _focus_and_shot(Vector3(0.4, 0.9, -0.6), 0.72, "08_zoom_atelier")
+	await _focus_and_shot(Vector3(3.5, 0.6, -10.6), 0.85, "09_rue_trafic")
 	world.reset_camera()
 	hud.root.visible = true
 	await _wait(0.9)
 
-	# ── 3. Panneau de pièce et menus ───────────────────────────────────────
+	# ── 3. Panneau de pièce et menus (6 onglets du HUD portrait) ───────────
 	hud.open_room("main_workshop")
 	await _wait(0.9)
 	await _shot("10_panneau_atelier")
@@ -116,7 +137,7 @@ func _run() -> void:
 		["shop", "11_menu_boutique"],
 		["workbenches", "12_menu_etablis"],
 		["employees", "13_menu_employes"],
-		["training", "14_menu_formation"],
+		["tools", "14_menu_equipements"],
 		["contracts", "15_menu_contrats"],
 		["system", "16_menu_systeme"],
 	]
@@ -124,26 +145,31 @@ func _run() -> void:
 		hud._switch_tab(str(mt[0]))
 		await _wait(0.3)
 		await _shot(str(mt[1]))
-	# 7e onglet (OUTILS) et état armé : bordure dorée, bouton CONFIRMER, barre de confirmation.
-	hud._switch_tab("tools")
-	await _wait(0.3)
-	await _shot("42_menu_outils")
-	# Milieu de l'onglet OUTILS : machines.
-	hud.menu_scroll.scroll_vertical = 600
-	await _wait(0.3)
-	await _shot("62_menu_outils_machines")
-	# Bas de l'onglet OUTILS : recherche.
-	hud.menu_scroll.scroll_vertical = 99999
-	await _wait(0.3)
-	await _shot("52_menu_outils_bas")
+	# État armé dans SYSTÈME : bordure dorée, bouton CONFIRMER, barre de confirmation.
 	hud._switch_tab("system")
 	await _wait(0.3)
-	hud._on_row_pressed("sys_rain", Callable(game, "toggle_weather").bind(GameContent.WEATHER_RAIN), false, false, "Pluie", "Météo", "ACTIVER")
+	if not _arm_row("system", "sys_rain"):
+		_stage_errors.append("ligne système sys_rain introuvable")
 	await _wait(0.3)
 	await _shot("43_menu_confirmation_armee")
 	hud._cancel_armed()
 	await _wait(0.2)
 	hud._set_menu_open(false)
+	await _wait(0.4)
+	# Panneau de pièce avec un module sélectionné (chaise technicien), puis aide et vitesse.
+	hud.open_room("main_workshop")
+	await _wait(0.9)
+	hud._on_room_tab_selected("chair")
+	await _wait(0.4)
+	await _shot("42_panneau_module_selectionne")
+	hud._close_room_panel()
+	await _wait(0.5)
+	hud._open_help_popup()
+	await _wait(0.3)
+	await _shot("52_aide_vitesse")
+	hud._toggle_help_popup()
+	await _wait(0.3)
+	world.reset_camera()
 	await _wait(0.4)
 
 	# ── 4. Galerie de personnages (studio sur pelouse, HUD masqué) ─────────
@@ -155,20 +181,21 @@ func _run() -> void:
 		{"style": "cashier", "seed": 71, "female": true, "lane": 1.15, "row": 0.0},
 		{"style": "cashier", "seed": 74, "female": false, "lane": 2.3, "row": 0.0},
 	]
-	await _gallery_shot(equipe, 0.19, 1.0, "17_equipe_chantier")
+	await _gallery_shot(equipe, 0.32, 1.0, "17_equipe_chantier")
+	# Dix clients sur deux rangées pour remplir le cadre portrait.
 	var clients := [
-		{"style": "customer", "seed": 4, "female": false, "lane": -4.5, "row": 0.0},
-		{"style": "customer", "seed": 6, "female": true, "lane": -3.5, "row": 0.0},
-		{"style": "customer", "seed": 12, "female": false, "lane": -2.5, "row": 0.0},
-		{"style": "customer", "seed": 9, "female": true, "lane": -1.5, "row": 0.0},
-		{"style": "customer", "seed": 17, "female": false, "lane": -0.5, "row": 0.0},
-		{"style": "customer", "seed": 14, "female": true, "lane": 0.5, "row": 0.0},
-		{"style": "customer", "seed": 20, "female": false, "lane": 1.5, "row": 0.0},
-		{"style": "customer", "seed": 22, "female": true, "lane": 2.5, "row": 0.0},
-		{"style": "customer", "seed": 23, "female": false, "lane": 3.5, "row": 0.0},
-		{"style": "customer", "seed": 31, "female": true, "lane": 4.5, "row": 0.0},
+		{"style": "customer", "seed": 4, "female": false, "lane": -2.3, "row": 0.0},
+		{"style": "customer", "seed": 6, "female": true, "lane": -1.15, "row": 0.0},
+		{"style": "customer", "seed": 12, "female": false, "lane": 0.0, "row": 0.0},
+		{"style": "customer", "seed": 9, "female": true, "lane": 1.15, "row": 0.0},
+		{"style": "customer", "seed": 17, "female": false, "lane": 2.3, "row": 0.0},
+		{"style": "customer", "seed": 14, "female": true, "lane": -2.3, "row": 1.9},
+		{"style": "customer", "seed": 20, "female": false, "lane": -1.15, "row": 1.9},
+		{"style": "customer", "seed": 22, "female": true, "lane": 0.0, "row": 1.9},
+		{"style": "customer", "seed": 23, "female": false, "lane": 1.15, "row": 1.9},
+		{"style": "customer", "seed": 31, "female": true, "lane": 2.3, "row": 1.9},
 	]
-	await _gallery_shot(clients, 0.28, 1.0, "18_clients")
+	await _gallery_shot(clients, 0.35, 1.0, "18_clients")
 	var pietons := [
 		{"style": "pedestrian", "seed": 33, "female": true, "lane": -2.2, "row": 0.0},
 		{"style": "pedestrian", "seed": 37, "female": false, "lane": -1.1, "row": 0.0},
@@ -176,35 +203,37 @@ func _run() -> void:
 		{"style": "pedestrian", "seed": 44, "female": false, "lane": 1.1, "row": 0.0},
 		{"style": "pedestrian", "seed": 49, "female": true, "lane": 2.2, "row": 0.0},
 	]
-	await _gallery_shot(pietons, 0.2, 1.0, "19_pietons")
+	await _gallery_shot(pietons, 0.30, 1.0, "19_pietons")
 	var tous: Array = []
 	for e in equipe:
 		var copy_e: Dictionary = e.duplicate()
 		copy_e["row"] = 0.0
 		tous.append(copy_e)
-	for c in clients:
-		var copy_c: Dictionary = c.duplicate()
-		copy_c["lane"] = float(c["lane"]) * 0.80
-		copy_c["row"] = 1.95
+	# Mêmes apparences clients que la vue 18, réparties sur une seule rangée large.
+	var flat_lanes := [-4.5, -3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5, 4.5]
+	for i in clients.size():
+		var copy_c: Dictionary = (clients[i] as Dictionary).duplicate()
+		copy_c["lane"] = float(flat_lanes[i]) * 0.80
+		copy_c["row"] = 2.0
 		tous.append(copy_c)
 	for p in pietons:
 		var copy_p: Dictionary = p.duplicate()
 		copy_p["lane"] = float(p["lane"]) * 0.90
-		copy_p["row"] = 3.6
+		copy_p["row"] = 4.0
 		tous.append(copy_p)
-	await _gallery_shot(tous, 0.42, 1.15, "20_tous_personnages")
-	await _gallery_shot([{"style": "manager", "seed": 3, "female": false, "lane": 0.0, "row": 0.0}], 0.11, 1.02, "21_gros_plan_gerant")
-	await _gallery_shot([{"style": "tech", "seed": 11, "female": false, "lane": 0.0, "row": 0.0}], 0.11, 1.02, "22_gros_plan_technicien")
-	await _gallery_shot([{"style": "cashier", "seed": 71, "female": true, "lane": 0.0, "row": 0.0}], 0.11, 1.02, "23_gros_plan_caissier")
-	await _gallery_shot([{"style": "customer", "seed": 20, "female": false, "lane": 0.0, "row": 0.0}], 0.11, 1.02, "24_gros_plan_client")
-	await _gallery_shot([{"style": "customer", "seed": 31, "female": true, "lane": 0.0, "row": 0.0}], 0.11, 1.02, "25_gros_plan_cliente")
+	await _gallery_shot(tous, 0.48, 1.15, "20_tous_personnages")
+	await _gallery_shot([{"style": "manager", "seed": 3, "female": false, "lane": 0.0, "row": 0.0}], 0.075, 1.0, "21_gros_plan_gerant")
+	await _gallery_shot([{"style": "tech", "seed": 11, "female": false, "lane": 0.0, "row": 0.0}], 0.075, 1.0, "22_gros_plan_technicien")
+	await _gallery_shot([{"style": "cashier", "seed": 71, "female": true, "lane": 0.0, "row": 0.0}], 0.075, 1.0, "23_gros_plan_caissier")
+	await _gallery_shot([{"style": "customer", "seed": 20, "female": false, "lane": 0.0, "row": 0.0}], 0.075, 1.0, "24_gros_plan_client")
+	await _gallery_shot([{"style": "customer", "seed": 31, "female": true, "lane": 0.0, "row": 0.0}], 0.075, 1.0, "25_gros_plan_cliente")
 	_exit_gallery_mode()
 
 	# ── 5. Boutique complète : pièces, personnel, mobilier ─────────────────
 	_stage_full_shop()
 	if not _stage_errors.is_empty():
 		printerr("Capture: préparation incomplète : ", ", ".join(_stage_errors))
-		quit(1)
+		await _finish(1)
 		return
 	await _wait(0.3)
 	game.time_multiplier = 4.0
@@ -214,16 +243,16 @@ func _run() -> void:
 	await _inject_customers(8)
 	await _wait(1.2)
 	hud.root.visible = true
-	await _focus_and_shot(Vector3(0.0, 0.5, 9.0), 1.20, "26_boutique_complete_jour")
+	await _focus_and_shot(Vector3(6.5, 0.5, 10.0), 1.55, "26_boutique_complete_jour")
 	hud.root.visible = false
-	await _focus_and_shot(Vector3(-0.9, 0.5, 5.8), 1.68, "27_grande_vue_complexe")
-	await _focus_and_shot(Vector3(14.0, 0.8, -1.8), 0.50, "66_accueil_ensemble")
-	await _focus_and_shot(Vector3(0.4, 0.9, -0.6), 0.42, "28_equipe_atelier")
-	await _focus_and_shot(Vector3(3.4, 1.0, 0.4), 0.17, "29_zoom_technicien")
+	await _focus_and_shot(Vector3(-0.9, 0.5, 5.8), 1.75, "27_grande_vue_complexe")
+	await _focus_and_shot(Vector3(14.0, 0.8, 0.0), 0.82, "66_accueil_ensemble")
+	await _focus_and_shot(Vector3(0.4, 0.9, -0.6), 0.62, "28_equipe_atelier")
+	await _focus_and_shot(Vector3(3.4, 1.0, 0.4), 0.30, "29_zoom_technicien")
 	await _inject_customers(10)
 	await _wait(1.2)
-	await _focus_and_shot(Vector3(-0.2, 0.78, -2.5), 0.23, "30_zoom_caisse")
-	await _focus_and_shot(Vector3(-4.7, 0.9, -0.2), 0.25, "31_clients_attente")
+	await _focus_and_shot(Vector3(-0.2, 0.78, -2.5), 0.38, "30_zoom_caisse")
+	await _focus_and_shot(Vector3(-4.7, 0.9, -0.2), 0.42, "31_clients_attente")
 	world.reset_camera()
 	hud.root.visible = true
 	await _wait(0.9)
@@ -234,12 +263,12 @@ func _run() -> void:
 	await _wait(0.5)
 	hud.root.visible = false
 	# ── 6. Laboratoire et Salle premium : établis repositionnés ────────────
-	await _focus_and_shot(Vector3(-21.0, 0.5, 4.0), 0.95, "33_parking_livraison")
-	await _focus_and_shot(Vector3(17.3, 0.9, 9.9), 0.30, "34_laboratoire_etablis")
-	await _focus_and_shot(Vector3(17.3, 0.85, 9.4), 0.16, "61_laboratoire_zoom_etabli")
-	await _focus_and_shot(Vector3(14.4, 0.8, 7.6), 0.48, "35_laboratoire_ensemble")
-	await _focus_and_shot(Vector3(16.6, 0.85, 16.9), 0.30, "36_salle_premium_etablis")
-	await _focus_and_shot(Vector3(14.2, 0.8, 16.0), 0.46, "37_salle_premium_ensemble")
+	await _focus_and_shot(Vector3(-21.0, 0.5, 4.0), 1.35, "33_parking_livraison")
+	await _focus_and_shot(Vector3(17.3, 0.9, 9.9), 0.57, "34_laboratoire_etablis")
+	await _focus_and_shot(Vector3(17.3, 0.85, 9.4), 0.30, "61_laboratoire_zoom_etabli")
+	await _focus_and_shot(Vector3(14.4, 0.8, 7.6), 0.92, "35_laboratoire_ensemble")
+	await _focus_and_shot(Vector3(16.6, 0.85, 16.9), 0.57, "36_salle_premium_etablis")
+	await _focus_and_shot(Vector3(14.2, 0.8, 16.0), 0.88, "37_salle_premium_ensemble")
 	world.reset_camera()
 	hud.root.visible = true
 	await _wait(0.9)
@@ -269,7 +298,7 @@ func _run() -> void:
 		await _shot(str(rp[1]))
 		hud._close_room_panel()
 		await _wait(0.5)
-	# Menus à l'état complet : boutique aménagée, équipe, contrats et caisse.
+	# Menus à l'état complet : boutique aménagée, équipe, équipements et contrats.
 	hud.root.visible = true
 	hud._set_menu_open(true)
 	await _wait(0.4)
@@ -282,19 +311,27 @@ func _run() -> void:
 		hud._switch_tab(str(ft[0]))
 		await _wait(0.3)
 		await _shot(str(ft[1]))
-	# Bas de l'onglet EMPLOYÉS : réception, caissiers et embauche.
+	# Bas de l'onglet EMPLOYÉS : accueil, caissiers et embauche.
 	hud.menu_scroll.scroll_vertical = 99999
 	await _wait(0.3)
-	await _shot("57_menu_employes_caisse")
-	var full_tabs2 := [
-		["training", "58_menu_formation_complete"],
-		["contracts", "59_menu_contrats_actifs"],
-	]
-	for ft in full_tabs2:
-		hud._switch_tab(str(ft[0]))
-		await _wait(0.3)
-		await _shot(str(ft[1]))
-	# Bas de l'onglet SYSTÈME : outils de test et nouvelle partie.
+	await _shot("57_menu_employes_accueil")
+	# ÉQUIPEMENTS à l'état complet : formations validées puis outils possédés.
+	hud._switch_tab("tools")
+	await _wait(0.3)
+	await _shot("58_menu_equipements_complete")
+	# Carte employé armée pour un licenciement (confirmation rouge en deux temps).
+	hud._switch_tab("employees")
+	await _wait(0.3)
+	if not _arm_employee_secondary("employees"):
+		_stage_errors.append("carte employé secondaire introuvable")
+	await _wait(0.3)
+	await _shot("62_menu_employes_licenciement_arme")
+	hud._cancel_armed()
+	await _wait(0.2)
+	hud._switch_tab("contracts")
+	await _wait(0.3)
+	await _shot("59_menu_contrats_actifs")
+	# Bas de l'onglet SYSTÈME : sauvegarde et nouvelle partie.
 	hud._switch_tab("system")
 	await _wait(0.3)
 	hud.menu_scroll.scroll_vertical = 99999
@@ -305,22 +342,22 @@ func _run() -> void:
 	# Notifications (toasts) visibles, sans les effacer avant la prise.
 	hud.root.visible = true
 	hud._on_toast("Objectif atteint : +150 € · +2 rép.", "reward")
-	hud._on_toast("Commande express livrée : +204 € · +1,4 rép.", "success")
-	hud._on_toast("Julie a perdu patience et quitté l'atelier (-21,5 rép.).", "warning")
+	hud._on_toast("Nouvel équipement : Étagère — +2 % qualité, +3 s patience.", "success")
+	hud._on_toast("Un client a perdu patience et quitté l'atelier (-21,5 rép.).", "warning")
 	await _wait(0.3)
 	await _shot("51_notifications", false)
 	_clear_toasts()
-	world.focus_camera_on(Vector3(2.0, 0.5, 8.0), 1.12)
+	world.focus_camera_on(Vector3(2.0, 0.5, 8.0), 1.75)
 	game.set_time_of_day("dusk")
 	await _wait(1.0)
 	await _shot("40_boutique_complete_crepuscule")
 	game.set_time_of_day("night")
-	game.toggle_weather(GameContent.WEATHER_RAIN)
+	game.set_weather(GameContent.WEATHER_RAIN)
 	await _wait(1.1)
 	await _shot("41_boutique_complete_nuit_pluie")
-	game.toggle_weather(GameContent.WEATHER_RAIN)
+	game.set_weather(GameContent.WEATHER_CLEAR)
 	game.set_time_of_day("day")
-	# ── 6. Popups tycoon : cadeau du jour et bonus de retour ──────────────
+	# ── 7. Popups tycoon : cadeau du jour et bonus de retour ───────────────
 	hud.root.visible = true
 	hud._open_daily_popup()
 	await _wait(0.5)
@@ -330,21 +367,138 @@ func _run() -> void:
 	await _shot("65_popup_cadeau_recupere")
 	hud._close_daily_popup()
 	await _wait(0.3)
-	game.last_offline_summary = {"repairs": 12, "clients": 12, "money": 540.0, "reputation": 1.16, "contracts": 1, "xp": 67, "elapsed": 1800.0, "staffed_benches": 1, "extra_money": 120.0, "extra_rep": 0.2, "extra_xp": 19}
+	game.last_offline_summary = {"repairs": 12, "clients": 12, "money": 540.0, "reputation": 1.16, "contracts": 1, "xp": 67, "elapsed": 1800.0, "staffed_benches": 1}
 	hud._open_offline_popup()
 	await _wait(0.5)
 	await _shot("64_popup_bon_retour")
-	hud._on_offline_claim_pressed()
+	hud._on_offline_dismiss_pressed()
 	await _wait(0.3)
 	if not _stage_errors.is_empty():
 		printerr("Capture: échec(s) : ", ", ".join(_stage_errors))
-		quit(1)
+		await _finish(1)
 		return
-	print("Captures écrites dans : ", _out_dir)
-	quit(0)
+	if not _commit_captures():
+		await _finish(1)
+		return
+	print("Captures écrites dans : ", _out_dir, " (", CAPTURE_WIDTH, "×", CAPTURE_HEIGHT, ")")
+	await _finish(0)
+
+func _finish(code: int) -> void:
+	if code != 0:
+		_remove_staging()
+	if _scene != null and is_instance_valid(_scene):
+		_scene.queue_free()
+	await process_frame
+	await process_frame
+	var cleaner := TycoonGame.new()
+	cleaner.delete_save_files()
+	cleaner.free()
+	quit(code)
+
+func _prepare_staging() -> void:
+	## Les captures sont écrites dans un sous-dossier temporaire puis installées d'un coup
+	## après vérification : un échec ou une interruption laisse le dossier de référence intact.
+	_staging_dir = _out_dir.path_join(".capture_staging")
+	_remove_staging()
+	DirAccess.make_dir_recursive_absolute(_staging_dir)
+	_written_shots.clear()
+
+func _remove_staging() -> void:
+	if _staging_dir == "":
+		return
+	var dir := DirAccess.open(_staging_dir)
+	if dir != null:
+		dir.list_dir_begin()
+		var f := dir.get_next()
+		while f != "":
+			if not dir.current_is_dir():
+				dir.remove(f)
+			f = dir.get_next()
+		dir.list_dir_end()
+	DirAccess.remove_absolute(_staging_dir)
+
+func _commit_captures() -> bool:
+	if not _stage_errors.is_empty() or _written_shots.size() != EXPECTED_SHOTS:
+		printerr("Capture: génération incomplète (%d/%d), dossier de sortie inchangé." % [_written_shots.size(), EXPECTED_SHOTS])
+		return false
+	var out := DirAccess.open(_out_dir)
+	if out == null:
+		printerr("Capture: dossier de sortie inaccessible.")
+		return false
+	# 1. Copie complète des nouvelles vues en .tmp sans toucher aux anciennes captures.
+	var staged: Array = []
+	for raw_name in _written_shots:
+		var fname := str(raw_name) + ".png"
+		var tmp := fname + ".tmp"
+		if DirAccess.copy_absolute(_staging_dir.path_join(fname), _out_dir.path_join(tmp)) != OK:
+			printerr("Capture: impossible de préparer ", fname, ".")
+			_abort_staged_files(out, staged)
+			_stage_errors.append("installation " + fname)
+			return false
+		staged.append(tmp)
+	# 2. Toutes les copies sont prêtes : remplace les anciennes captures numérotées.
+	_clean_previous_captures()
+	for i in _written_shots.size():
+		var final_name := str(_written_shots[i]) + ".png"
+		var tmp_name := str(staged[i])
+		if out.rename(tmp_name, final_name) != OK:
+			if DirAccess.copy_absolute(_out_dir.path_join(tmp_name), _out_dir.path_join(final_name)) != OK:
+				printerr("Capture: impossible d'installer ", final_name, ".")
+				_abort_staged_files(out, staged)
+				_stage_errors.append("installation " + final_name)
+				return false
+			out.remove(tmp_name)
+	_remove_staging()
+	return true
+
+func _abort_staged_files(out: DirAccess, staged: Array) -> void:
+	for raw_tmp in staged:
+		out.remove(str(raw_tmp))
+
+func _clean_previous_captures() -> void:
+	## Retire les anciennes captures numérotées du dossier de sortie pour éviter les restes.
+	var dir := DirAccess.open(_out_dir)
+	if dir == null:
+		return
+	var removed := 0
+	dir.list_dir_begin()
+	var f := dir.get_next()
+	while f != "":
+		if not dir.current_is_dir() and f.ends_with(".png") and f.length() > 4 and f.substr(0, 2).is_valid_int() and f[2] == "_":
+			if dir.remove(f) == OK:
+				removed += 1
+		f = dir.get_next()
+	dir.list_dir_end()
+	if removed > 0:
+		print("Anciennes captures retirées : ", removed)
 
 func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
+
+func _arm_row(tab: String, key: String) -> bool:
+	## Arme une ligne réelle du menu courant (même chemin que le clic joueur).
+	for row in game.get_menu_rows(tab):
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		if str((row as Dictionary).get("key", "")) != key:
+			continue
+		var act: Callable = (row as Dictionary).get("action", Callable())
+		hud._on_row_pressed(key, act, bool((row as Dictionary).get("no_autosave", false)), bool((row as Dictionary).get("danger", false)), str((row as Dictionary).get("title", key)), str((row as Dictionary).get("price", "")), str((row as Dictionary).get("button", "")))
+		return true
+	return false
+
+func _arm_employee_secondary(tab: String) -> bool:
+	## Arme l'action secondaire (licenciement) de la première carte employé.
+	for row in game.get_menu_rows(tab):
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var r: Dictionary = row
+		if str(r.get("secondary_key", "")) == "":
+			continue
+		var key := str(r.secondary_key)
+		hud._on_row_pressed(key, r.get("secondary_action", Callable()), bool(r.get("secondary_no_autosave", false)), bool(r.get("secondary_danger", true)), str(r.get("secondary_title", key)), "", str(r.get("secondary_button", "LICENCIER")))
+		return true
+	return false
 
 func _focus_and_shot(point: Vector3, zoom_level: float, shot_name: String) -> void:
 	world.focus_camera_on(point, zoom_level)
@@ -370,18 +524,24 @@ func _shot(shot_name: String, clear_notifications: bool = true) -> void:
 	if clear_notifications:
 		_clear_toasts()
 	await process_frame
+	await process_frame
 	await RenderingServer.frame_post_draw
-	var img := root.get_texture().get_image()
+	var img := _capture_viewport.get_texture().get_image()
 	if img == null:
 		printerr("Capture impossible : ", shot_name)
 		_stage_errors.append("capture " + shot_name)
 		return
-	var path := _out_dir.path_join(shot_name + ".png")
+	if img.get_width() != CAPTURE_WIDTH or img.get_height() != CAPTURE_HEIGHT:
+		printerr("Format inattendu pour ", shot_name, " : ", img.get_width(), "x", img.get_height())
+		_stage_errors.append("format " + shot_name)
+		return
+	var path := _staging_dir.path_join(shot_name + ".png")
 	var err := img.save_png(path)
 	if err != OK:
 		printerr("Échec d'écriture ", path, " (code ", err, ")")
 		_stage_errors.append("écriture " + shot_name)
 	else:
+		_written_shots.append(shot_name)
 		print("  capture ", shot_name, " ", img.get_width(), "x", img.get_height())
 
 # ───────────────────────────── Galerie personnages ─────────────────────────────
@@ -459,59 +619,79 @@ func _must(ok: bool, what: String) -> void:
 		_stage_errors.append(what)
 
 func _stage_full_shop() -> void:
-	_stage_errors.clear()
+	## État complet du jeu actuel : Siège Social, 5 paliers, 4 formations + 6 outils,
+	## niveau joueur max, 11 pièces avec tous leurs modules, caisse Pro, 12 établis Expert,
+	## 12 techniciens (grades variés), 4 hôtes d'accueil et les 5 contrats actifs.
 	game.add_full_money()
 	game.add_full_reputation()
-	for i in 10:
-		if not game.upgrade_shop():
-			break
-	if game.shop_level_index < game.c.shop_levels.size() - 1:
-		_stage_errors.append("shop max")
-	for tid in ["training_android", "training_apple", "training_console", "training_pc", "training_soldering", "training_diagnostic", "training_tv", "training_drone", "training_watch"]:
-		_must(game.complete_training(tid), "training " + tid)
-	# Ordre de déblocage imposé par les prérequis de progression des pièces (comme Unity).
-	_must(game.unlock_room("parking_part_1"), "unlock parking_part_1")
-	_must(game.unlock_room("delivery_zone"), "unlock delivery_zone")
-	_must(game.unlock_room("storage"), "unlock storage")
-	for i in 2:
-		game.purchase_room_item("storage")
-	_must(game.unlock_room("reception"), "unlock reception")
-	_must(game.unlock_room("parking_part_2"), "unlock parking_part_2")
-	for i in 2:
-		game.purchase_room_item("storage")
-	_must(game.unlock_room("laboratory"), "unlock laboratory")
-	for i in 3:
-		game.purchase_room_item("reception")
-	_must(game.unlock_room("office"), "unlock office")
-	for i in 3:
-		game.purchase_room_item("laboratory")
-	_must(game.unlock_room("premium_lab"), "unlock premium_lab")
-	for i in 3:
-		game.purchase_room_item("premium_lab")
-	_must(game.unlock_room("break_room"), "unlock break_room")
-	for i in 3:
-		game.purchase_room_item("office")
-	_must(game.unlock_room("showroom"), "unlock showroom")
-	# Achète tout le reste des aménagements de chaque pièce intérieure.
-	for rid in ["main_workshop", "storage", "reception", "laboratory", "office", "premium_lab", "break_room", "showroom"]:
-		var guard := 0
-		while game.purchase_room_item(rid) and guard < 12:
-			guard += 1
-	_must(game.upgrade_cash_desk(), "cash desk 1")
-	_must(game.upgrade_cash_desk(), "cash desk 2")
+	for i in game.c.shop_levels.size() - 1:
+		_must(game.upgrade_shop(), "boutique palier %d" % (i + 2))
+	_must(game.shop_level_index == game.c.shop_levels.size() - 1, "Siège Social non atteint")
+	for t in game.c.trainings:
+		_must(game.complete_training(str(t.id)), "formation " + str(t.id))
+	for d in game.c.tools:
+		_must(game.purchase_tool(str(d.id)), "outil " + str(d.id))
+	game.xp = TycoonGame.XP_FOR_MAX_LEVEL
+	game.level = game.level_from_xp(game.xp)
+	game._notify()
+	_must(game.level == TycoonGame.PLAYER_LEVEL_MAX, "niveau joueur max non atteint")
+	# Déblocage progressif des 10 autres pièces avec leurs prérequis et tous leurs modules.
+	for pass_i in 12:
+		game.add_full_money()
+		game.add_full_reputation()
+		for room in game.c.rooms:
+			var rid := str(room.id)
+			if rid != "main_workshop" and not game.unlocked_rooms.has(rid) and game.can_unlock_room(rid):
+				_must(game.unlock_room(rid), "déblocage " + rid)
+			if game.unlocked_rooms.has(rid):
+				while game.can_purchase_room_item(rid):
+					_must(game.purchase_room_item(rid), "module " + rid)
+	for room in game.c.rooms:
+		var rid := str(room.id)
+		if rid != "main_workshop":
+			_must(game.unlocked_rooms.has(rid), "pièce verrouillée " + rid)
+		_must(game.get_room_progress(rid) == game.get_room_max_progress(rid), "modules incomplets " + rid)
+	game.add_full_money()
+	game.add_full_reputation()
+	# Caisse Pro (2 niveaux).
+	for i in game.c.cash_desk_levels.size() - 1:
+		_must(game.upgrade_cash_desk(), "caisse palier %d" % (i + 2))
+	_must(game.cash_desk_level == game.c.cash_desk_levels.size() - 1, "Caisse Pro non atteinte")
+	# 12 établis (emplacements 1 à 12) puis 12 techniciens.
 	var bench_guard := 0
 	while game.purchase_workbench() and bench_guard < 20:
 		bench_guard += 1
+	_must(game.bench_levels.size() == game.c.bench_slots.size(), "établis incomplets (%d/%d)" % [game.bench_levels.size(), game.c.bench_slots.size()])
+	for i in game.c.bench_slots.size():
+		_must(game.hire_technician("tech_apprentice"), "embauche technicien %d" % (i + 1))
+	_must(game.hired_tech_count() == game.c.bench_slots.size(), "techniciens incomplets (%d)" % game.hired_tech_count())
+	# Tous les établis au palier Expert (2 améliorations chacun).
+	game.add_full_money()
 	for bid in game.bench_levels.keys():
 		for k in 2:
-			game.upgrade_workbench(str(bid))
-	var techs_hired := 0
-	for i in 12:
-		if game.hire_technician("tech_intern"):
-			techs_hired += 1
-	if techs_hired < 12 or game.bench_levels.size() < 12:
-		_stage_errors.append("boutique incomplète (%d techniciens, %d établis)" % [techs_hired, game.bench_levels.size()])
-	for i in 3:
-		_must(game.hire_cashier("cashier_starter"), "cashier %d" % (i + 1))
-	for cid in ["contract_tablets", "contract_gamers", "contract_tvs"]:
-		_must(game.start_contract(cid), "contract " + cid)
+			_must(game.upgrade_workbench(str(bid)), "établi Expert " + str(bid))
+	# Grades variés pour la carte employés : 1 Expert, 1 Technicien, le reste Apprenti.
+	var tech_ids: Array = []
+	for emp in game.tech_employees():
+		tech_ids.append(str(emp.id))
+	if tech_ids.size() >= 1:
+		_must(game.promote_technician("tech_technician", str(tech_ids[0])), "promotion technicien 1")
+		_must(game.promote_technician("tech_expert", str(tech_ids[0])), "promotion expert 1")
+	if tech_ids.size() >= 2:
+		_must(game.promote_technician("tech_technician", str(tech_ids[1])), "promotion technicien 2")
+	# 4 hôtes d'accueil (Siège Social + Caisse Pro) et 1 Réceptionniste.
+	game.add_full_money()
+	game.add_full_reputation()
+	for i in game.c.cash_desk_levels[game.cash_desk_level].max_cashiers:
+		_must(game.hire_cashier("cashier_host"), "embauche hôte %d" % (i + 1))
+	var cash_ids: Array = []
+	for emp in game.cashier_employees():
+		cash_ids.append(str(emp.id))
+	_must(cash_ids.size() == 4, "hôtes d'accueil incomplets (%d)" % cash_ids.size())
+	if cash_ids.size() >= 1:
+		_must(game.promote_cashier("cashier_receptionist", str(cash_ids[0])), "promotion réceptionniste")
+	# Les 5 contrats uniques actifs.
+	for ct in game.c.contracts:
+		_must(game.start_contract(str(ct.id)), "contrat " + str(ct.id))
+	game.add_full_money()
+	game._notify()

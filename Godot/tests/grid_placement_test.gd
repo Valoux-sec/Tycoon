@@ -26,6 +26,7 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _cleanup_test_saves() -> void:
+	## Supprime tous les fichiers du test et leurs artefacts : .bak, .tmp, .migration-v*, .unreadable-*, .restore.*
 	var paths: Array[String] = []
 	for base in SAVE_FILES:
 		paths.append(base)
@@ -35,6 +36,27 @@ func _cleanup_test_saves() -> void:
 	for p in paths:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	var dir := DirAccess.open("user://")
+	if dir == null:
+		return
+	for base in SAVE_FILES:
+		var base_name: String = str(base).get_file()
+		for fname in dir.get_files():
+			if fname == base_name or fname.begins_with(base_name + "."):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://".path_join(fname)))
+
+func _save_leftovers() -> Array:
+	var leftovers: Array = []
+	var dir := DirAccess.open("user://")
+	if dir == null:
+		return leftovers
+	for base in SAVE_FILES:
+		var base_name: String = str(base).get_file()
+		for fname in dir.get_files():
+			if (fname == base_name or fname.begins_with(base_name + ".")) and not leftovers.has(fname):
+				leftovers.append(fname)
+	leftovers.sort()
+	return leftovers
 
 
 func _run() -> void:
@@ -51,6 +73,8 @@ func _run() -> void:
 	await _test_save_load_and_v1_migration()
 	await _test_real_world_and_hud()
 	_cleanup_test_saves()
+	var leftovers := _save_leftovers()
+	check(leftovers.is_empty(), "ménage : aucune copie .bak/.tmp/.migration laissée par les tests (%s)" % ("aucune" if leftovers.is_empty() else ", ".join(leftovers)))
 	var real_save_after := FileAccess.get_file_as_string(real_save) if FileAccess.file_exists(real_save) else ""
 	check(real_save_after == real_save_before, "vraie sauvegarde du joueur inchangée (savegame.json)")
 	print("=== %d vérifications, %d échec(s) ===" % [checks, failures])
@@ -655,11 +679,11 @@ func _test_save_load_and_v1_migration() -> void:
 	check(g.save_game(), "save_game() réussit")
 	var raw_text := FileAccess.get_file_as_string(TycoonGame.save_path)
 	var parsed = JSON.parse_string(raw_text)
-	check(typeof(parsed) == TYPE_DICTIONARY and int((parsed as Dictionary).get("save_version", 0)) == 2, "sauvegarde au format version 2")
+	check(typeof(parsed) == TYPE_DICTIONARY and int((parsed as Dictionary).get("save_version", 0)) == TycoonGame.SAVE_VERSION, "sauvegarde au format version %d" % TycoonGame.SAVE_VERSION)
 	check(typeof(parsed) == TYPE_DICTIONARY and (parsed as Dictionary).get("placed_objects", null) is Array and ((parsed as Dictionary).get("placed_objects", []) as Array).size() == 3, "champ additif placed_objects écrit (3 entrées)")
 
 	var g2 := _new_game(203)
-	check(g2.load_game(), "load_game() recharge la sauvegarde v2")
+	check(g2.load_game(), "load_game() recharge la sauvegarde v3")
 	check(is_equal_approx(g2.money, money_before) and g2.placed_objects.size() == 3, "solde et 3 objets placés rechargés")
 	var fields_ok := true
 	for raw in g2.placed_objects:
@@ -678,18 +702,34 @@ func _test_save_load_and_v1_migration() -> void:
 	check(snap_after.get("obstacles", []) == snap_before.get("obstacles", []), "cycle : obstacles identiques après rechargement")
 	check(bool(pm2.scan_scene().get("ok", false)) and pm2.objects_root.get_child_count() == 3, "cycle : scan 0 erreur et 3 visuels recréés")
 
-	# Migration : ancienne sauvegarde v1 sans placed_objects.
-	var v1_data: Dictionary = (parsed as Dictionary).duplicate(true)
-	v1_data.erase("placed_objects")
-	v1_data["save_version"] = 1
+	# Migration : vraie sauvegarde v1 d'origine (sans placed_objects, daily_* ni ops récents, avec express_*).
+	var v1_data := {
+		"godot_port": true, "save_version": 1, "saved_at": Time.get_unix_time_from_system(),
+		"money": money_before, "reputation": 10.0, "level": 1, "xp": 0,
+		"workshops_count": 1, "employees_count": 0, "clients_served": 0, "repairs_completed": 0,
+		"shop_level_index": 0, "cash_desk_level": 0,
+		"purchased_ids": [], "completed_trainings": [], "unlocked_rooms": ["main_workshop"],
+		"room_items": {"main_workshop": ["workbench"]},
+		"bench_levels": {"bench_1": 1}, "bench_staff": {"bench_1": ""}, "bench_jobs": {"bench_1": null}, "bench_completed": {"bench_1": null},
+		"employees": [], "customers": [], "contracts_active": {}, "contracts_completed": [],
+		"express_slots": [{"active": false}], "express_auto": false,
+		"weather_mask": 0, "time_of_day": "day",
+		"ops": {"satisfaction": 0.5, "reviews_received": 2, "review_history": [], "pending_warranty": 0, "warranty_timer": 0.0, "warranty_claims": 1, "successful_repairs": 2},
+		"customer_counter": 0, "job_counter": 0,
+	}
+	check(not v1_data.has("placed_objects") and not v1_data.has("daily_last_day") and not v1_data.has("daily_streak") and v1_data.has("express_slots") and v1_data.has("express_auto"), "fixture v1 : format d'origine (sans placed_objects ni daily_*, avec express_*)")
+	var v1_bytes := JSON.stringify(v1_data, "\t").to_utf8_buffer()
 	var f := FileAccess.open(TEST_V1_SAVE, FileAccess.WRITE)
-	f.store_string(JSON.stringify(v1_data, "\t"))
+	f.store_buffer(v1_bytes)
 	f.close()
 	TycoonGame.save_path = TEST_V1_SAVE
 	var g3 := _new_game(204)
 	var loaded_v1 := g3.load_game()
-	check(loaded_v1, "migration : sauvegarde v1 (sans placed_objects) toujours chargeable")
-	check(g3.placed_objects.is_empty() and is_equal_approx(g3.money, money_before), "migration v1 → v2 : placed_objects vide par défaut, argent et progression conservés")
+	check(loaded_v1, "migration : sauvegarde v1 authentique chargeable")
+	check(g3.placed_objects.is_empty() and is_equal_approx(g3.money, money_before), "migration v1 → v3 : placed_objects vide par défaut, argent et progression conservés")
+	check(g3._loaded_with_changes and int(g3.ops.reviews_received) == 2 and is_equal_approx(float(g3.ops.satisfaction), 0.5) and not g3.ops.has("warranty_claims"), "migration v1 → v3 : compteurs ops conservés, anciens champs ops ignorés")
+	var grid_v1_copies := g3.get_migration_backups()
+	check(grid_v1_copies.size() == 1 and str(grid_v1_copies[0]).get_file().begins_with("grid_placement_v1_test.json.migration-v1-") and FileAccess.get_file_as_bytes(str(grid_v1_copies[0])) == v1_bytes, "migration v1 → v3 : copie horodatée v1 exacte créée")
 	var grid3 := _fresh_grid(true)
 	var pm3 := _new_manager(g3, grid3)
 	check(pm3.restore_from_game() == 0 and pm3.restore_issues.is_empty(), "migration : grille vide restaurée sans erreur depuis une sauvegarde v1")
@@ -743,9 +783,13 @@ func _test_real_world_and_hud() -> void:
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	await process_frame
 	var vp_size: Vector2 = root.get_visible_rect().size
-	check(int(ProjectSettings.get_setting("display/window/size/viewport_width", 0)) == 720 and int(ProjectSettings.get_setting("display/window/size/viewport_height", 0)) == 1280 and vp_size.y > vp_size.x, "format vertical : viewport de base 720×1280 et écran de test portrait (%s)" % str(vp_size))
+	check(int(ProjectSettings.get_setting("display/window/size/viewport_width", 0)) == 720 and int(ProjectSettings.get_setting("display/window/size/viewport_height", 0)) == 1280 and int(ProjectSettings.get_setting("display/window/handheld/orientation", 0)) == 1 and not bool(ProjectSettings.get_setting("display/window/size/resizable", true)) and vp_size.y > vp_size.x, "format vertical : viewport de base 720×1280, orientation portrait et fenêtre desktop non redimensionnable (%s)" % str(vp_size))
 	check(world._is_portrait_layout() and is_equal_approx(world._camera_fit(), ShopWorld.PORTRAIT_CAMERA_FIT), "caméra portrait : cadrage élargi actif (×%.2f)" % world._camera_fit())
-	check(hud.toast_box != null and hud.toast_box.get_index() < hud.menu_panel.get_index() and hud.toast_box.get_index() < hud.room_panel.get_index(), "HUD vertical : toasts sous les panneaux pleine largeur (pas d'interception des clics)")
+	check(hud.toast_box != null and hud.toast_box.get_index() > hud.menu_panel.get_index() and hud.toast_box.get_index() > hud.room_panel.get_index() and hud.toast_box.get_index() > hud.daily_popup.get_index() and hud.toast_box.get_index() > hud.offline_popup.get_index() and hud.toast_box.get_index() > hud.save_warning_popup.get_index(), "HUD vertical : toasts au-dessus des menus, panneaux et modales")
+	hud._on_toast("Test notification au-dessus", "info")
+	await process_frame
+	var toast_last := hud.toast_box.get_child(hud.toast_box.get_child_count() - 1) as Control if hud.toast_box.get_child_count() > 0 else null
+	check(hud.toast_box.z_index > 0 and toast_last != null and toast_last.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.toast_box.mouse_filter == Control.MOUSE_FILTER_IGNORE, "HUD vertical : toast visible au-dessus et transparent aux clics")
 
 	check(world.grid_manager != null and world.placement_manager != null, "monde : GridManager et PlacementManager créés par ShopWorld.setup")
 	var grid := world.grid_manager
@@ -843,7 +887,7 @@ func _test_real_world_and_hud() -> void:
 	check(pm.restore_issues.is_empty(), "aucun objet fixe existant n'est entré dans la grille comme objet plaçable")
 
 	# UI : aucune grille côté joueur ; les équipements passent par le panneau de pièce.
-	check(not hud.tab_buttons.has("placement") and GameHUD.TABS.size() == 7, "HUD : aucun onglet PLACER (7 onglets, pas de grille joueur)")
+	check(not hud.tab_buttons.has("placement") and GameHUD.TABS.size() == 6, "HUD : aucun onglet PLACER (6 onglets, pas de grille joueur)")
 	check(hud.get("dock_buttons") == null and hud.find_child("BottomDock", true, false) == null and not hud.tab_buttons.has("place") and not hud.tab_buttons.has("grid") and hud.money_panel != null and hud.gauge_panel != null and hud.level_panel != null and hud.clock_panel != null and hud.money_panel.visible and hud.top_bar.visible, "HUD : barre supérieure seule (3 colonnes, sans dock ni tuile PLACER/GRILLE)")
 	check(hud.find_child("PlacementBar", true, false) == null and g.get_menu_rows("placement").is_empty(), "HUD : aucune barre de placement ni catalogue grille côté joueur")
 	var grid_tab_before := hud.active_tab
@@ -856,15 +900,27 @@ func _test_real_world_and_hud() -> void:
 	check(menu_rect.position.x >= 0.0 and menu_rect.end.x <= vp_size.x + 0.5 and menu_rect.position.y >= 0.0 and menu_rect.end.y <= vp_size.y + 0.5 and menu_rect.size.x >= vp_size.x * 0.9, "HUD vertical : menu pleine largeur contenu dans l'écran (%s)" % str(menu_rect))
 	hud._set_menu_open(false)
 	await process_frame
-	# Panneau de pièce en portrait : plein écran, la caméra ne décale pas latéralement.
+	# Panneau de pièce en portrait : feuille basse, la pièce est remontée au-dessus du panneau.
 	hud.open_room("main_workshop")
-	await process_frame
+	for f in 3:
+		await process_frame
 	var main_room := g.room_def("main_workshop")
-	var expected_target: Vector3 = world._clamp_cam_xz(Vector3(main_room.pos.x, 0.5, main_room.pos.y + 0.15))
+	var panel_h := maxf(0.0, -hud.room_panel.offset_top)
+	var view_h_px := maxf(1.0, vp_size.y)
+	var vis_h := ShopWorld.ISO_VIEW_HEIGHT * ShopWorld.PORTRAIT_ROOM_ZOOM_MAIN * ShopWorld.PORTRAIT_CAMERA_FIT
+	var lift_px := maxf(0.0, (panel_h - ShopWorld.TOP_BAR_INSET_PX) * 0.5)
+	var screen_down: Vector3 = Vector3(ShopWorld.ISO_OFFSET.x, 0.0, ShopWorld.ISO_OFFSET.z).normalized()
+	var expected_target: Vector3 = world._clamp_cam_xz(Vector3(main_room.pos.x, 0.5, main_room.pos.y + 0.15) + screen_down * ((lift_px / view_h_px) * vis_h))
 	expected_target.y = world.CAM_PAN_Y
-	check(hud.room_panel.visible and is_zero_approx(world._panel_inset) and world.cam_focus_target.distance_to(expected_target) < 0.05, "caméra portrait : panneau de pièce plein écran sans décalage latéral (inset %.0f)" % world._panel_inset)
+	check(hud.room_panel.visible and is_zero_approx(world._panel_inset) and world._panel_bottom_inset > 0.0 and panel_h > 0.0 and world.cam_focus_target.distance_to(expected_target) < 0.05, "caméra portrait : pièce remontée au-dessus du panneau (décalage %.0f px, feuille %.0f px)" % [lift_px, panel_h])
+	world.cam_target = world.cam_focus_target
+	world._update_camera()
+	var center_px: Vector2 = world.cam.unproject_position(Vector3(main_room.pos.x, 0.5, main_room.pos.y))
+	var panel_top := vp_size.y - panel_h
+	check(center_px.y > 0.0 and center_px.y < panel_top, "caméra portrait : centre de la pièce visible au-dessus du panneau (y=%.0f < %.0f)" % [center_px.y, panel_top])
 	hud._close_room_panel()
 	await process_frame
+	check(is_zero_approx(world._panel_bottom_inset) and is_zero_approx(world._panel_inset), "caméra : fermeture du panneau réinitialise le cadrage de pièce")
 
 	# Cycle interne de la grille (outils/tests uniquement, sans UI joueur) : plante.
 	var plant_bd := BuildingCatalog.by_id("deco_plant")
@@ -1053,6 +1109,16 @@ func _test_real_world_and_hud() -> void:
 		if bench2_sid != "" and str(anchor.get("id", "")) == "workbench_" + bench2_sid and str(anchor.get("zone_id", "")) != "":
 			bench2_anchor_after = true
 	check(bench2_sid != "" and bench2_bought and not bench2_anchor_before and bench2_anchor_after and bool(world2.scan_grid().get("ok", false)), "monde réel : achat d'un établis → ancrage de connectivité ajouté sans rechargement (%s achat=%s avant=%s après=%s)" % [bench2_sid, str(bench2_bought), str(bench2_anchor_before), str(bench2_anchor_after)])
+	# 3e établi du Petit Atelier : rattaché à l'Atelier principal, ancré sans rechargement.
+	var bench3_sid := str(g2.next_free_bench_slot().get("id", ""))
+	g2.money = 9999.0
+	var bench3_bought := g2.purchase_workbench()
+	await process_frame
+	var bench3_anchor_after := false
+	for anchor in grid2.get_service_anchors():
+		if str(anchor.get("id", "")) == "workbench_bench_3" and str(anchor.get("zone_id", "")) == "main_workshop":
+			bench3_anchor_after = true
+	check(bench3_sid == "bench_3" and bench3_bought and bench3_anchor_after and g2.bench_levels.size() == 3 and bool(world2.scan_grid().get("ok", false)), "monde réel : 3e établi du Petit Atelier acheté → ancrage dans l'Atelier principal et scan à 0 erreur (%s achat=%s ancrage=%s)" % [bench3_sid, str(bench3_bought), str(bench3_anchor_after)])
 
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	world.queue_free()

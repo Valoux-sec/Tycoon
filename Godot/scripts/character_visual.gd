@@ -54,6 +54,8 @@ var _donut_visible: bool = false
 var _seed: int = 0
 var apk_model: Node3D
 var apk_pose_mat: ShaderMaterial
+var apk_face_root: Node3D
+var _light_tint: Color = Color.WHITE
 var _pose: Dictionary = {}
 var _pose_target: Dictionary = {}
 var _walk_omega: float = 10.5
@@ -456,6 +458,10 @@ func _attach_apk_visual() -> void:
 	rig.add_child(model)
 	apk_model = model
 	_setup_apk_pose()
+	# Les GLB ont un visage vide : ajoute des yeux, sourcils et une bouche lisibles
+	# devant la face du modèle, alignés sur son plan de visage mesuré.
+	_build_apk_face(model, target_height)
+	set_light_tint(_light_tint)
 
 func _setup_apk_pose() -> void:
 	# Le GLB n'a ni squelette ni animation : on remplace son matériau par un shader
@@ -498,6 +504,99 @@ func _push_pose() -> void:
 		return
 	for key in POSE_KEYS:
 		apk_pose_mat.set_shader_parameter(key, float(_pose.get(key, 0.0)))
+	_update_apk_face_pose()
+
+func set_light_tint(tint: Color) -> void:
+	## Teinte d'ambiance (jour/crépuscule/nuit) appliquée au personnage GLB non éclairé.
+	_light_tint = tint
+	if apk_pose_mat != null:
+		apk_pose_mat.set_shader_parameter("light_tint", Vector3(tint.r, tint.g, tint.b))
+
+func _apk_rot_x(p: Vector3, a: float) -> Vector3:
+	var c := cos(a)
+	var s := sin(a)
+	return Vector3(p.x, p.y * c - p.z * s, p.y * s + p.z * c)
+
+func _apk_rot_y(p: Vector3, a: float) -> Vector3:
+	var c := cos(a)
+	var s := sin(a)
+	return Vector3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+
+func _build_apk_face(model: Node3D, target_height: float) -> void:
+	var scale_k := target_height / 1.8
+	# Plan du visage : bord avant des sommets de la tête à hauteur des yeux.
+	var front_z := -0.20 * scale_k
+	var mesh_inst: MeshInstance3D = null
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if mi != null and mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			mesh_inst = mi
+			break
+	if mesh_inst != null:
+		var xf := Transform3D.IDENTITY
+		var cur: Node = mesh_inst
+		while cur != null:
+			if cur is Node3D:
+				xf = (cur as Node3D).transform * xf
+			if cur == model:
+				break
+			cur = cur.get_parent()
+		var arrays := mesh_inst.mesh.surface_get_arrays(0)
+		var verts = arrays[Mesh.ARRAY_VERTEX]
+		if verts is PackedVector3Array:
+			var found := false
+			var min_z := 1e9
+			for p in (verts as PackedVector3Array):
+				var wp: Vector3 = xf * p
+				if wp.y > target_height * 0.76 and wp.y < target_height * 0.86 and absf(wp.x) < target_height * 0.14:
+					min_z = minf(min_z, wp.z)
+					found = true
+			if found:
+				front_z = clampf(min_z, -0.24 * scale_k, -0.10 * scale_k) - 0.005
+	apk_face_root = Node3D.new()
+	apk_face_root.name = "ApkFace"
+	# Enfant du GLB : le visage suit automatiquement son inclinaison, son lacet et son
+	# échelle de corps pendant la marche, le travail et la position assise.
+	model.add_child(apk_face_root)
+	# Yeux expressifs (blanc, iris, reflet) : ajoutés aussi aux yeux clignotants.
+	var eye_y := 0.015 * scale_k
+	for sx in [-0.102 * scale_k, 0.102 * scale_k]:
+		var eye := Node3D.new()
+		eye.position = Vector3(float(sx), eye_y, 0.0)
+		apk_face_root.add_child(eye)
+		_sph(eye, 0.060 * scale_k, Vector3.ZERO, Color(0.98, 0.98, 0.99), Vector3(0.95, 1.18, 0.36), false)
+		_sph(eye, 0.036 * scale_k, Vector3(0.0, 0.0, -0.018 * scale_k), Color(0.09, 0.09, 0.14), Vector3(1.0, 1.15, 0.42), false)
+		_sph(eye, 0.012 * scale_k, Vector3(0.013 * scale_k, 0.018 * scale_k, -0.030 * scale_k), Color.WHITE, Vector3.ONE, false)
+		_eye_roots.append(eye)
+	# Sourcils et bouche souriante, alignés sur la largeur du visage.
+	var brow_col := Color(0.16, 0.11, 0.08)
+	_box(apk_face_root, Vector3(0.105, 0.024, 0.024) * scale_k, Vector3(-0.102, 0.115, 0.0) * scale_k, brow_col, Vector3(0, 0, -6), false)
+	_box(apk_face_root, Vector3(0.105, 0.024, 0.024) * scale_k, Vector3(0.102, 0.115, 0.0) * scale_k, brow_col, Vector3(0, 0, 6), false)
+	var lip_col := Color(0.55, 0.24, 0.22)
+	_box(apk_face_root, Vector3(0.080, 0.022, 0.022) * scale_k, Vector3(0.0, -0.095, 0.0) * scale_k, lip_col, Vector3.ZERO, false)
+	_box(apk_face_root, Vector3(0.030, 0.020, 0.022) * scale_k, Vector3(-0.052, -0.086, 0.0) * scale_k, lip_col, Vector3(0, 0, -26), false)
+	_box(apk_face_root, Vector3(0.030, 0.020, 0.022) * scale_k, Vector3(0.052, -0.086, 0.0) * scale_k, lip_col, Vector3(0, 0, 26), false)
+	apk_face_root.set_meta("face_base", Vector3(0.0, target_height * (1.45 / 1.8), front_z))
+	apk_face_root.position = apk_face_root.get_meta("face_base")
+	_update_apk_face_pose()
+
+func _update_apk_face_pose() -> void:
+	## Le shader plie la tête du GLB autour du cou : le visage rapporté suit la même
+	## rotation (lacet puis tangage) pour rester collé au visage du modèle.
+	if apk_face_root == null or not is_instance_valid(apk_face_root):
+		return
+	var h := 1.8
+	if apk_model != null and is_instance_valid(apk_model) and apk_model.has_meta("apk_height"):
+		h = float(apk_model.get_meta("apk_height"))
+	var pivot_y := h * (1.40 / 1.70)
+	var yaw := float(_pose.get("head_yaw", 0.0))
+	var pitch := float(_pose.get("head_pitch", 0.0))
+	var base: Vector3 = apk_face_root.get_meta("face_base", apk_face_root.position)
+	var rel := base - Vector3(0.0, pivot_y, 0.0)
+	rel = _apk_rot_y(rel, yaw)
+	rel = _apk_rot_x(rel, -pitch)
+	apk_face_root.position = Vector3(0.0, pivot_y, 0.0) + rel
+	apk_face_root.basis = Basis(Vector3.RIGHT, -pitch) * Basis(Vector3.UP, yaw)
 
 func _build_hair(head: Node3D, hair: Color, hair_id: int, is_female: bool) -> void:
 	if not is_female and hair_id == 3:
