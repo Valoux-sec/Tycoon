@@ -4,19 +4,20 @@ extends RefCounted
 ## Hotel Empire Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon, Lumber Inc).
 ## Les ressources importées sont chargées à la demande puis mises en cache. En cas de fichier
 ## absent ou illisible, les fonctions renvoient null : l'appelant garde son repli procédural.
+## Seule la sélection utile au jeu principal est versionnée dans assets/apk_game/ ;
+## le dataset complet de la galerie vit dans le dossier local ignoré apk_local/.
 
-const MODELS_DIR := "res://assets/apk/prison_empire/models/"
+const MODELS_DIR := "res://assets/apk_game/prison_empire/models/"
 
 ## Racines par jeu. Un modèle préfixé "hotel:hq_management_desk" pointe vers
-## res://assets/apk/hotel_empire_tycoon/models/hq_management_desk.glb.
+## res://assets/apk_game/hotel_empire_tycoon/models/hq_management_desk.glb.
 const ROOTS := {
-	"prison": "res://assets/apk/prison_empire/",
-	"tv": "res://assets/apk/tv_empire_tycoon/",
-	"hotel": "res://assets/apk/hotel_empire_tycoon/",
-	"police": "res://assets/apk/idle_police_tycoon/",
-	"chief": "res://assets/apk/police_chief/",
-	"empire": "res://assets/apk/empire_tv_tycoon/",
-	"lumber": "res://assets/apk/lumber_inc/",
+	"prison": "res://assets/apk_game/prison_empire/",
+	"tv": "res://assets/apk_game/tv_empire_tycoon/",
+	"hotel": "res://assets/apk_game/hotel_empire_tycoon/",
+	"police": "res://assets/apk_game/idle_police_tycoon/",
+	"chief": "res://assets/apk_game/police_chief/",
+	"empire": "res://assets/apk_game/empire_tv_tycoon/",
 }
 
 ## Icônes du HUD : clé HudGlyph -> [jeu, chemin relatif, teinté par la couleur demandée].

@@ -2,10 +2,11 @@ extends Control
 ## Galerie des assets extraits des APK (Prison Empire Tycoon, Idle Lumber Empire,
 ## Hotel Empire Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon, TV Empire Tycoon).
 ## Scène autonome : res://scenes/ApkGallery.tscn. Elle lit directement les PNG, GLB,
-## TextAssets, fichiers audio (OGG/MP3), polices (TTF/OTF) et ui/hierarchy.json de
-## res://assets/apk/ (sans dépendre de l'import Godot), avec pagination et recherche.
+## TextAssets, fichiers audio (OGG/MP3), polices (TTF/OTF) et ui/hierarchy.json du
+## dossier local ignoré par Git apk_local/ à la racine du dépôt,
+## sans dépendre de l'import Godot, avec pagination et recherche.
 
-const APK_ROOT := "res://assets/apk"
+const APK_LOCAL_DIR := "apk_local"
 const PAGE_UI := 30
 const PAGE_MODELS := 24
 const PAGE_TEXTS := 24
@@ -41,6 +42,7 @@ const KINDS := [
 	{"id": "audio", "label": "Audio & polices"},
 ]
 
+var _apk_root := ""
 var _manifests: Dictionary = {}
 var _hierarchies: Dictionary = {}
 var _tab := "ui_prison"
@@ -113,6 +115,7 @@ var _audio_time_label: Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_apk_root = resolve_apk_root()
 	_load_manifests()
 	_build_base()
 	_build_overlay()
@@ -133,16 +136,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+static func resolve_apk_root() -> String:
+	## Dossier local ignoré par Git : apk_local/ à la racine du dépôt (à côté de Godot/).
+	return ProjectSettings.globalize_path("res://").path_join("..").simplify_path().path_join(APK_LOCAL_DIR)
+
+
 func _load_manifests() -> void:
 	for g in GAMES:
-		var path := "%s/%s/manifest.json" % [APK_ROOT, str(g.dir)]
+		var path := _apk_root.path_join(str(g.dir)).path_join("manifest.json")
 		var txt := FileAccess.get_file_as_string(path)
 		if txt.is_empty():
-			push_error("Manifest introuvable : " + path)
 			continue
 		var parsed = JSON.parse_string(txt)
 		if parsed is Dictionary:
 			_manifests[str(g.id)] = parsed
+	if _manifests.is_empty():
+		push_warning("Assets APK locaux absents : %s (dossier ignoré par Git ; voir Godot/README.md)" % _apk_root)
 
 
 func _ensure_hierarchy(game: String) -> Dictionary:
@@ -151,7 +160,7 @@ func _ensure_hierarchy(game: String) -> Dictionary:
 		return _hierarchies[game]
 	var meta: Dictionary = _manifests.get(game, {})
 	var hier_rel := str(meta.get("ui", {}).get("hierarchy", {}).get("file", "ui/hierarchy.json"))
-	var path := "%s/%s/%s" % [APK_ROOT, str(_game_meta(game).get("dir", "")), hier_rel]
+	var path := _apk_root.path_join(str(_game_meta(game).get("dir", ""))).path_join(hier_rel)
 	var htxt := FileAccess.get_file_as_string(path)
 	var hparsed = JSON.parse_string(htxt)
 	if hparsed is Dictionary:
@@ -647,16 +656,18 @@ func _update_page() -> void:
 			_selected_font_file = ""
 			_font_font = null
 		var empty := Label.new()
-		if not filter_txt.is_empty():
+		if _manifests.is_empty():
+			empty.text = "Assets APK locaux absents de :\n%s\nCopiez ou extrayez les assets des jeux dans ce dossier local ignoré par Git (voir Godot/README.md)." % _apk_root
+		elif not filter_txt.is_empty():
 			empty.text = "Aucun résultat pour le filtre « %s »." % filter_txt
 		elif kind == "hierarchy":
-			empty.text = "Aucune arborescence d'interface. Vérifiez ui/hierarchy.json dans Godot/assets/apk/."
+			empty.text = "Aucune arborescence d'interface. Vérifiez ui/hierarchy.json dans apk_local/."
 		elif kind == "texts":
-			empty.text = "Aucun texte. Vérifiez ui/text/ dans Godot/assets/apk/."
+			empty.text = "Aucun texte. Vérifiez ui/text/ dans apk_local/."
 		elif kind == "audio":
-			empty.text = "Aucun clip audio ni police pour ce jeu. Vérifiez audio/ et fonts/ dans Godot/assets/apk/."
+			empty.text = "Aucun clip audio ni police pour ce jeu. Vérifiez audio/ et fonts/ dans apk_local/."
 		else:
-			empty.text = "Aucun élément. Vérifiez que les fichiers sont bien extraits dans Godot/assets/apk/."
+			empty.text = "Aucun élément. Vérifiez que les fichiers sont bien extraits dans apk_local/."
 		empty.add_theme_font_size_override("font_size", 17)
 		empty.add_theme_color_override("font_color", COLORS.muted)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -738,7 +749,7 @@ func _on_card_gui_input(event: InputEvent, index: int) -> void:
 
 
 func _asset_abs_path(rel_file: String) -> String:
-	return ProjectSettings.globalize_path("%s/%s/%s" % [APK_ROOT, _game_dir(), rel_file])
+	return _apk_root.path_join(_game_dir()).path_join(rel_file)
 
 
 func _load_texture_thumb(rel_file: String, max_side: int = 320) -> ImageTexture:
@@ -985,7 +996,7 @@ func _load_text_preview(item: Dictionary) -> void:
 	var shown := txt.substr(0, TEXT_PREVIEW_MAX_CHARS) if truncated else txt
 	shown = _wrap_long_lines(shown)
 	if truncated:
-		shown += "\n…\n[aperçu tronqué : %d premiers caractères sur %d — le fichier complet reste dans Godot/assets/apk/]" % [TEXT_PREVIEW_MAX_CHARS, total_chars]
+		shown += "\n…\n[aperçu tronqué : %d premiers caractères sur %d — le fichier complet reste dans apk_local/]" % [TEXT_PREVIEW_MAX_CHARS, total_chars]
 	_text_editor.text = shown
 	_text_editor.scroll_vertical = 0
 	var lines := 0 if txt.is_empty() else txt.count("\n") + (0 if txt.ends_with("\n") else 1)
@@ -1526,10 +1537,6 @@ func _load_font(item: Dictionary) -> Font:
 		var ff := FontFile.new()
 		if ff.load_dynamic_font(abs_path) == OK:
 			font = ff
-	if font == null:
-		var res_path := "%s/%s/%s" % [APK_ROOT, _game_dir(), rel]
-		if ResourceLoader.exists(res_path):
-			font = load(res_path) as Font
 	if font == null:
 		push_error("Police introuvable ou illisible : " + abs_path)
 	_fonts[key] = font

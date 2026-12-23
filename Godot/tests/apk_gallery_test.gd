@@ -2,7 +2,11 @@ extends SceneTree
 ## Test headless de la galerie ApkGallery : 7 jeux (5 types d'onglets chacun), compteurs,
 ## TextAssets, interfaces, aperçus GLB et sprite TV Empire, onglet Audio (lecture des
 ## 772 clips OGG/MP3 et aperçu des 20 polices), sélecteurs de jeu et de type.
+## La galerie lit le dataset local ignoré apk_local/ (racine du dépôt) ; si ce dossier
+## est absent (clone neuf), le test est ignoré proprement (sortie 0).
 ## Lancer : godot --headless --path Godot --script res://tests/apk_gallery_test.gd
+
+const APK_GALLERY := preload("res://scripts/apk_gallery.gd")
 
 var _checks := 0
 var _fails := 0
@@ -78,6 +82,11 @@ func _finish() -> void:
 
 
 func _run() -> void:
+	var local_manifest := APK_GALLERY.resolve_apk_root().path_join("prison_empire").path_join("manifest.json")
+	if not FileAccess.file_exists(local_manifest):
+		print("=== Test ApkGallery ignoré : assets APK locaux absents (apk_local/ à la racine du dépôt) ===")
+		_finish()
+		return
 	var packed: PackedScene = load("res://scenes/ApkGallery.tscn")
 	_check(packed != null, "scène ApkGallery chargeable")
 	if packed == null:

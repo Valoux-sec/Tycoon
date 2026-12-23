@@ -3210,7 +3210,7 @@ func _test_world_and_hud() -> void:
 	var confirm_red_ok := _pet_button_ok(hud.confirm_ok, "button_red.png", GameHUD.C_PET_RED)
 	check(confirm_green_ok and confirm_red_ok and hud.confirm_ok.get_theme_stylebox("focus") is StyleBoxFlat, "HUD : boutons PET vert et rouge selon la confirmation, contour clavier conservé")
 	hud._cancel_armed()
-	var button_dark_path := "res://assets/apk/prison_empire/ui/sprites/button_dark_blue.png"
+	var button_dark_path := "res://assets/apk_game/prison_empire/ui/sprites/button_dark_blue.png"
 	var saved_button_dark: Variant = ApkAssetLibrary._sprite_cache.get(button_dark_path)
 	ApkAssetLibrary._sprite_cache[button_dark_path] = null
 	var fallback_hud := GameHUD.new()
@@ -3697,7 +3697,7 @@ func _test_world_and_hud() -> void:
 	var pet_export_cfg := FileAccess.get_file_as_string("res://export_presets.cfg")
 	var export_sprites_ok := pet_export_cfg != ""
 	for sp in ["icon_hand", "icon_money", "icon_people", "icon_guard", "icon_janitor", "button_green", "button_red", "button_gold", "button_grey", "icon_balance", "icon_energy", "icon_gems", "icon_sleep", "icon_information", "icon_plus__s1206"]:
-		if not pet_export_cfg.contains("res://assets/apk/prison_empire/ui/sprites/" + sp + ".png"):
+		if not pet_export_cfg.contains("res://assets/apk_game/prison_empire/ui/sprites/" + sp + ".png"):
 			export_sprites_ok = false
 	check(export_sprites_ok, "export Windows : les 15 sprites PET décompilés du HUD sont inclus dans export_presets.cfg")
 	check(hud.daily_badge.visible and hud.get("info_badge") == null and hud.info_button.get_child_count() == 1, "HUD PET : pastille cadeau sur CADEAU uniquement (aucun badge étranger sur le « i »)")

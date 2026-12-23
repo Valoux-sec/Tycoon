@@ -223,7 +223,7 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
      en tête de l'onglet **Contrats**.
    Pistes non implémentées (à arbitrer) : rareté de clients avec cartes à collectionner,
    événements saisonniers, prestige et passe de progression.
-5. **Assets des APK copiés dans Godot** (`Godot/assets/apk/`, outil
+5. **Assets des APK copiés dans Godot** (`apk_local/` pour la galerie et `Godot/assets/apk_game/` pour la sélection du jeu, outil
    `_extraits/outils/extract_apk_assets.py`) : tous les assets extractibles des sept
    jeux Unity de référence (Prison Empire Tycoon, Idle Lumber Empire, Hotel Empire
    Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon et TV Empire Tycoon) sont
@@ -614,7 +614,7 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   `apk-install`, `apk-screenshot`, `scrcpy` dans le `PATH`).
 - Les assets graphiques des sept jeux (Prison Empire Tycoon, Idle Lumber Empire, Hotel
   Empire Tycoon, Idle Police Tycoon, Police Chief, Empire TV Tycoon, TV Empire Tycoon)
-  sont copiés dans `Godot/assets/apk/`.
+  sont copiés dans `apk_local/` (dossier local ignoré par Git) pour la galerie ; la sélection utilisée par le jeu principal est versionnée dans `Godot/assets/apk_game/`.
   Ceux de Prison Empire Tycoon, Hotel Empire Tycoon, Idle Police Tycoon, Police Chief,
   TV Empire Tycoon et Empire TV Tycoon sont intégrés à `Main.tscn` : personnages GLB
   (Prison), HUD (icônes, onglets, pictogrammes de pièce, fond de bouton, affiches),

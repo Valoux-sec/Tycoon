@@ -3,25 +3,27 @@
 Usage (depuis la racine du projet) :
     python "base référentielle/_extraits/outils/extract_apk_assets.py" prison \
         --apk "base référentielle/prison-empire-tycoon-mod_4.6.1-an1.com.apk" \
-        --out "Godot/assets/apk/prison_empire"
+        --out "apk_local/prison_empire"
     python "base référentielle/_extraits/outils/extract_apk_assets.py" lumber \
         --apk "base référentielle/Idle+Lumber+Empire_+Tycoon+Inc_1.13.4_APKPure.xapk" \
-        --out "Godot/assets/apk/lumber_inc"
+        --out "apk_local/lumber_inc"
     python "base référentielle/_extraits/outils/extract_apk_assets.py" hotel \
         --src "base référentielle/_decompilation/hotel-empire-tycoon_4.4.0_APKPure.xapk" \
-        --out "Godot/assets/apk/hotel_empire_tycoon"
+        --out "apk_local/hotel_empire_tycoon"
     python "base référentielle/_extraits/outils/extract_apk_assets.py" idlepolice \
         --src "base référentielle/_decompilation/idle-police-tycoon_1.3_APKPure.xapk" \
-        --out "Godot/assets/apk/idle_police_tycoon"
+        --out "apk_local/idle_police_tycoon"
     python "base référentielle/_extraits/outils/extract_apk_assets.py" policechief \
         --src "base référentielle/_decompilation/police-chief_0.1.259_APKPure.xapk" \
-        --out "Godot/assets/apk/police_chief"
+        --out "apk_local/police_chief"
     python "base référentielle/_extraits/outils/extract_apk_assets.py" empiretv \
         --apk "base référentielle/empire-tv-tycoon_1.3_APTOIDE.apk" \
-        --out "Godot/assets/apk/empire_tv_tycoon"
+        --out "apk_local/empire_tv_tycoon"
     python "base référentielle/_extraits/outils/extract_apk_assets.py" tvempire \
         --src "base référentielle/_decompilation/tv-empire-tycoon_1.29_APKPure.xapk" \
-        --out "Godot/assets/apk/tv_empire_tycoon"
+        --out "apk_local/tv_empire_tycoon"
+
+Les sorties vont dans apk_local/ a la racine du depot (dossier local ignore par Git).
 
 Les jeux hotel, idlepolice, policechief et tvempire lisent directement les dossiers deja
 decompiles par decompiler_apks_reference.py (data.unity3d / datapack.unity3d ou bundles

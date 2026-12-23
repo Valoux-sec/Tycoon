@@ -111,6 +111,11 @@ Godot/.godot/
 Godot/tmp/
 Godot/Godot/
 
+# Dataset APK complet de la galerie ApkGallery (local uniquement, ~1,6 Go ; voir Godot/README.md)
+/apk_local/
+# Ancien emplacement local du dataset APK (ne plus suivre)
+/Godot/assets/apk/
+
 # Cache de prévisualisation généré par Unity
 /[Gg]eneratedAssets/
 
