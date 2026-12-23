@@ -238,10 +238,6 @@ func is_showing_valid() -> bool:
 	return _active and _valid
 
 
-func get_last_result() -> Dictionary:
-	return _result
-
-
 func get_ghost_node() -> Node3D:
 	return _ghost
 
@@ -266,11 +262,3 @@ func get_tile_build_count() -> int:
 
 func get_preview_rotation() -> int:
 	return _rotation
-
-
-func get_anchor() -> Vector2i:
-	return _anchor
-
-
-func get_data() -> BuildingData:
-	return _data

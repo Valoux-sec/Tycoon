@@ -312,11 +312,6 @@ func get_cell(coord: Vector2i) -> GridCell:
 	return cells.get(coord, null)
 
 
-func get_state(coord: Vector2i) -> String:
-	var cell := get_cell(coord)
-	return cell.state if cell != null else ""
-
-
 func get_occupant(coord: Vector2i) -> String:
 	var cell := get_cell(coord)
 	return cell.occupant_id if cell != null else ""
@@ -618,13 +613,6 @@ func get_object(uid: String) -> Dictionary:
 
 func get_objects() -> Dictionary:
 	return _objects
-
-
-func get_object_at(coord: Vector2i) -> String:
-	var cell := get_cell(coord)
-	if cell != null and cell.state == STATE_OCCUPIED and cell.occupant_kind == KIND_PLACED:
-		return cell.occupant_id
-	return ""
 
 
 func _free_cell(cell: GridCell) -> void:

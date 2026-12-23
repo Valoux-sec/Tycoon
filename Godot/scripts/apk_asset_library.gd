@@ -5,7 +5,6 @@ extends RefCounted
 ## Les ressources importées sont chargées à la demande puis mises en cache. En cas de fichier
 ## absent ou illisible, les fonctions renvoient null : l'appelant garde son repli procédural.
 
-const PRISON_ROOT := "res://assets/apk/prison_empire/"
 const MODELS_DIR := "res://assets/apk/prison_empire/models/"
 
 ## Racines par jeu. Un modèle préfixé "hotel:hq_management_desk" pointe vers

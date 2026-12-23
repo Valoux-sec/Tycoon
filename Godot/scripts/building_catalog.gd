@@ -71,9 +71,3 @@ static func has(id: String) -> bool:
 static func load_errors() -> Array[String]:
 	_ensure_loaded()
 	return _load_errors.duplicate()
-
-
-static func clear_cache() -> void:
-	_cache.clear()
-	_load_errors.clear()
-	_loaded = false

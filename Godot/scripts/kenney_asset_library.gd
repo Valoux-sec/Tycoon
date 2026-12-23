@@ -1,7 +1,7 @@
 class_name KenneyAssetLibrary
 extends RefCounted
 ## Bibliothèque de vrais modèles 3D Kenney (packs CC0, licence Creative Commons Zero) :
-## Nature Kit, Furniture Kit, City Kit (Commercial / Suburban / Roads) et Car Kit.
+## Nature Kit et Furniture Kit.
 ## Les GLB sont importés tels quels ; la palette de matériaux est harmonisée avec le jeu
 ## (verts pour la nature, bois/fabrics bleus pour le mobilier). En cas de fichier absent,
 ## les fonctions renvoient null : l'appelant garde son repli procédural.
@@ -12,10 +12,6 @@ const ROOT := "res://assets/kenney/"
 const PACKS := {
 	"nature": "nature",
 	"furniture": "furniture",
-	"commercial": "commercial",
-	"suburban": "suburban",
-	"roads": "roads",
-	"cars": "cars",
 }
 
 ## Nature Kit : feuillages verts, troncs bruns, pierres grises (la palette d'origine est turquoise/orange).
@@ -53,18 +49,6 @@ const FURNITURE_PALETTE := {
 	"carpetWhite": Color(0.90, 0.93, 0.96),
 	"plant": Color(0.27, 0.62, 0.35),
 	"lamp": Color(1.0, 0.88, 0.62),
-}
-
-## Car Kit : hauteur finale (m) de chaque véhicule ; l'échelle uniforme garde les proportions réelles.
-const VEHICLES := {
-	"sedan": ["sedan", 1.30],
-	"suv": ["suv", 1.45],
-	"taxi": ["taxi", 1.45],
-	"hatch": ["hatchback-sports", 1.15],
-	"luxury": ["suv-luxury", 1.40],
-	"van": ["van", 1.55],
-	"delivery": ["delivery", 1.78],
-	"ambulance": ["ambulance", 1.92],
 }
 
 static var _scene_cache: Dictionary = {}
@@ -234,38 +218,3 @@ static func boxed(pack: String, model_name: String, target_w: float, target_d: f
 	wrapper.set_meta("model_size", bb.size)
 	return wrapper
 
-## Véhicule Kenney (Car Kit), longueur le long de +X (avant vers +X). kind : clé de VEHICLES.
-## Méta "wheels" : liste [nœud de roue, rayon final] pour faire tourner les roues.
-static func vehicle_model(kind: String, height_scale: float = 1.0, yaw_deg: float = 90.0) -> Node3D:
-	if not VEHICLES.has(kind):
-		return null
-	var spec: Array = VEHICLES[kind]
-	var wrapper := fitted("cars", str(spec[0]), 0.0, 0.0, float(spec[1]) * height_scale, yaw_deg)
-	if wrapper == null:
-		return null
-	wrapper.set_meta("wheels", _collect_wheels(wrapper))
-	return wrapper
-
-static func _collect_wheels(wrapper: Node3D) -> Array:
-	## Les GLB du Car Kit ont des nœuds de roue séparés ("wheel-front-left"…) centrés
-	## sur l'essieu X local ; leur maillage est centré en y/z sur le moyeu.
-	var out: Array = []
-	var stack: Array = [wrapper]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		if node is MeshInstance3D:
-			var mi := node as MeshInstance3D
-			var nname := str(mi.name)
-			if mi.mesh != null and nname.begins_with("wheel") and (nname.ends_with("left") or nname.ends_with("right")):
-				# Les 4 roues roulantes ("wheel-front-left"…) ; la roue de secours "wheel-back" reste fixe.
-				var radius := mi.mesh.get_aabb().size.y * 0.5
-				var s := 1.0
-				var p: Node = mi
-				while p != null and p != wrapper:
-					if p is Node3D:
-						s *= (p as Node3D).scale.y
-					p = p.get_parent()
-				out.append([mi, radius * s])
-		for child in node.get_children():
-			stack.append(child)
-	return out

@@ -55,8 +55,6 @@ const APK_ROOM_SHELL_WALL_FILL := {
 	"break_room": Color(0.98, 0.86, 0.64),
 }
 
-const COL_FLOOR_A := Color(0.30, 0.40, 0.52)
-const COL_FLOOR_B := Color(0.36, 0.47, 0.60)
 const COL_WALL := Color(0.68, 0.76, 0.84)
 const COL_WALL_DARK := Color(0.40, 0.48, 0.58)
 const COL_TRIM := Color(0.92, 0.96, 0.99)
@@ -69,14 +67,6 @@ const COL_DARK_METAL := Color(0.18, 0.21, 0.26)
 const COL_NAVY := Color(0.07, 0.11, 0.19)
 const COL_ORANGE := Color(0.98, 0.58, 0.16)
 
-## Circulation décorative : boucle de 68 unités (de -32 à 36), lignes d'arrêt avant le passage piéton.
-const TRAFFIC_LOOP_MIN_X := -32.0
-const TRAFFIC_LOOP_MAX_X := 36.0
-const TRAFFIC_LOOP_LENGTH := 68.0
-const TRAFFIC_STOP_LINE_EAST_X := 5.1
-const TRAFFIC_STOP_LINE_WEST_X := 10.9
-const TRAFFIC_WHEEL_RADIUS := 0.27
-const TRAFFIC_FOLLOW_GAP := 0.9
 ## Durée des fondus d'ambiance et de météo (assez courte pour que les attentes
 ## de capture ≥ 0,7 s montrent toujours l'état final).
 const TIME_TRANSITION_DURATION := 0.6
@@ -107,8 +97,6 @@ var fx_root: Node3D
 var rooms_root: Node3D
 var props_root: Node3D
 var exterior_root: Node3D
-var traffic_root: Node3D
-var pedestrians_root: Node3D
 var weather_root: Node3D
 
 # Environnement
@@ -122,9 +110,6 @@ var rain_particles: CPUParticles3D
 var rain_mat: StandardMaterial3D
 var street_lights: Array = []
 var street_lamp_mat: StandardMaterial3D
-var window_mat: StandardMaterial3D
-var headlight_mat: StandardMaterial3D
-var taillight_mat: StandardMaterial3D
 ## Mode et masque demandés (cibles) ; l'état affiché est dans _time_params,
 ## _rain_amount et _fog_amount pendant les fondus.
 var _time_target_mode: String = ""
@@ -151,10 +136,6 @@ var workers: Dictionary = {}
 var customer_vis: Dictionary = {}
 var leaving_customers: Array = []
 var floats: Array = []
-var vehicles: Array = []
-var pedestrians: Array = []
-var traffic_lights: Array = []
-var _traffic_light_clock: float = 0.0
 
 # Placement par grille (GridManager = données, PlacementManager = seul créateur/déplaceur/retireur)
 var grid_manager: GridManager
@@ -817,9 +798,6 @@ func _build_room_colliders() -> void:
 
 func _build_exterior() -> void:
 	street_lamp_mat = PropFactory.unique_mat(Color(1.0, 0.84, 0.58), 0.1)
-	window_mat = PropFactory.unique_mat(Color(1.0, 0.84, 0.56), 0.05)
-	headlight_mat = PropFactory.unique_mat(Color(0.95, 0.95, 0.85), 0.15)
-	taillight_mat = PropFactory.unique_mat(Color(0.9, 0.18, 0.14), 0.4)
 	# Carte épurée façon tycoon : un socle, un parvis, quelques arbres APK.
 	# Plus de rue, de trafic, de piétons, de skyline ni de décor dense.
 	_build_clean_ground()
@@ -954,214 +932,6 @@ func _scatter_apk_greenery() -> void:
 		tree.position = Vector3(float(t[0]), -0.10, float(t[1]))
 		exterior_root.add_child(tree)
 
-func _add_map_layer(model_name: String, node_name: String) -> Node3D:
-	## Ajoute une couche de carte Sculta telle quelle (coordonnees monde). null si le GLB manque.
-	var layer := SC.raw(model_name)
-	if layer == null:
-		return null
-	layer.name = node_name
-	exterior_root.add_child(layer)
-	return layer
-
-func _scatter_map_props() -> void:
-	## Mobilier dynamique de la carte Sculta : ardoise OUVERT, ratelier a velos, pots de fleurs
-	## du parvis. Repli sur les anciens modeles si un GLB manque.
-	var aframe := SC.fitted("aframe_sign", 0.0, 0.0, 0.97, 194.0)
-	if aframe != null:
-		aframe.position = Vector3(-5.6, 0.045, -4.62)
-		exterior_root.add_child(aframe)
-	else:
-		_make_a_frame_sign(Vector3(-5.6, 0.045, -4.62), 14.0)
-	var rack := SC.fitted("bike_rack", 0.0, 0.0, 1.0, 180.0)
-	if rack != null:
-		rack.position = Vector3(5.4, 0.045, -4.75)
-		exterior_root.add_child(rack)
-	else:
-		_make_bike_parking(Vector3(5.4, 0.045, -4.62))
-	for sx in [-1.92, 1.92]:
-		var pot := SC.fitted("potted_plant", 0.0, 0.0, 0.94, 0.0)
-		if pot != null:
-			SC.apply_palette(pot, {"leaf": Color(0.26, 0.64, 0.35)})
-			pot.position = Vector3(float(sx), 0.045, -4.70)
-			exterior_root.add_child(pot)
-		else:
-			_place_apk_fit(exterior_root, "P00_flowerpot_02", 0.34, 0.34, 0.94, 0.0, Vector3(float(sx), 0.05, -4.70))
-
-func _add_street_light(pos: Vector3, light_range: float = 10.5, attenuation: float = 1.15) -> void:
-	var l := OmniLight3D.new()
-	l.position = pos
-	l.light_color = Color(1.0, 0.82, 0.56)
-	l.omni_range = light_range
-	l.omni_attenuation = attenuation
-	l.light_energy = 0.0
-	l.shadow_enabled = false
-	exterior_root.add_child(l)
-	street_lights.append(l)
-
-func _add_street_lights_and_labels() -> void:
-	## Les luminaires sont dans map_street (Sculta) : on ne recree que les sources ponctuelles
-	## (mêmes reglages que _make_street_lamp) et les textes lisibles (BUS, lignes, POSTE).
-	for x in [-27.0, -15.0, -6.5, 3.0, 12.6, 26.0, 32.5]:
-		_add_street_light(Vector3(float(x), 4.063, -8.75 - 1.02))
-	for x in [-21.5, 4.0, 19.5, 33.5]:
-		_add_street_light(Vector3(float(x), 4.063, -16.05 + 1.02))
-	# Lumignon sous le toit de l'abribus (l'axe de la rue est deja couvert par le lampadaire a x = 12,6).
-	_add_street_light(Vector3(12.75, 2.3, -6.85), 5.5, 1.3)
-	var bus_lbl := PropFactory.label(exterior_root, "BUS", Vector3(15.15, 2.42, -6.56), Color(0.98, 0.98, 1.0), 0.0042, 48, false, false, "BusSignLabel")
-	bus_lbl.rotation_degrees.y = 180.0
-	bus_lbl.outline_size = 4
-	var lignes := PropFactory.label(exterior_root, "LIGNES 12 · 34", Vector3(12.01, 1.973, -6.455), Color(0.98, 0.98, 1.0), 0.0019, 30, false, false, "BusStopLignes")
-	lignes.rotation_degrees.y = 180.0
-	lignes.outline_size = 2
-	var poste := PropFactory.label(exterior_root, "POSTE", Vector3(-8.3, 0.72, -6.305), Color(0.96, 0.96, 0.9), 0.0026, 30, false, false, "MailboxLabel")
-	poste.rotation_degrees.y = 180.0
-	poste.outline_size = 3
-
-func _build_ground() -> void:
-	# Prairie de base, plus douce que l'ancien vert néon
-	PropFactory.box(exterior_root, Vector3(92, 0.12, 100), Vector3(2, -0.16, 6), Color(0.21, 0.47, 0.26))
-	# Parcelles d'herbe ton sur ton (grandes zones, dessus à -0.07)
-	var patches := [
-		[-29.0, 2.0, 12.0, 16.0, Color(0.25, 0.53, 0.29)], [-29.0, 20.0, 12.0, 18.0, Color(0.18, 0.43, 0.24)],
-		[-30.0, 38.0, 14.0, 14.0, Color(0.24, 0.52, 0.28)], [31.5, 1.0, 13.0, 14.0, Color(0.19, 0.44, 0.25)],
-		[32.0, 17.0, 13.0, 18.0, Color(0.26, 0.54, 0.29)], [31.0, 36.0, 14.0, 15.0, Color(0.20, 0.46, 0.26)],
-		[-16.0, 34.0, 14.0, 8.0, Color(0.25, 0.53, 0.29)], [2.0, 37.0, 16.0, 10.0, Color(0.19, 0.44, 0.25)],
-		[18.0, 35.0, 14.0, 8.0, Color(0.24, 0.52, 0.28)], [-10.0, -19.5, 12.0, 2.2, Color(0.25, 0.52, 0.28)],
-		[22.0, -20.0, 14.0, 2.4, Color(0.20, 0.45, 0.25)],
-	]
-	for p in patches:
-		PropFactory.box(exterior_root, Vector3(float(p[2]), 0.04, float(p[3])), Vector3(float(p[0]), -0.083, float(p[1])), p[4])
-
-func _build_ground_cover() -> void:
-	# Touffes d'herbe et fleurs sauvages en MultiMesh : habille les grands prés sans coût notable.
-	var rng_g := RandomNumberGenerator.new()
-	rng_g.seed = 918273
-	var tuft_mesh := CylinderMesh.new()
-	tuft_mesh.top_radius = 0.0
-	tuft_mesh.bottom_radius = 0.14
-	tuft_mesh.height = 0.30
-	tuft_mesh.radial_segments = 4
-	tuft_mesh.rings = 1
-	var tuft_cols := [Color(0.17, 0.41, 0.22), Color(0.22, 0.50, 0.26), Color(0.28, 0.58, 0.29), Color(0.35, 0.65, 0.32)]
-	var buckets: Array = [[], [], [], []]
-	var flower_buckets: Array = [[], [], []]
-	var flower_cols := [Color(1.0, 0.95, 0.85), Color(1.0, 0.82, 0.32), Color(0.98, 0.55, 0.70)]
-	var tries := 0
-	while (buckets[0].size() + buckets[1].size() + buckets[2].size() + buckets[3].size()) < 1150 and tries < 12000:
-		tries += 1
-		var x := rng_g.randf_range(-36.0, 40.0)
-		var z := rng_g.randf_range(-20.0, 46.0)
-		if z > -19.3 and z < -4.9:
-			continue
-		# Emprise réelle du complexe (rangée z=-4..4, bande z=4..12 à l'est de x=-21,
-		# colonne est x=-7..21 au nord de z=12) : le coin nord-ouest et la pelouse ouest restent engazonnés.
-		if (z > -6.0 and z < 4.1 and x > -35.5 and x < 21.5) or (z >= 4.1 and z < 12.3 and x > -21.2 and x < 21.5) or (z >= 12.3 and z < 28.5 and x > -7.5 and x < 21.5):
-			continue
-		buckets[rng_g.randi() % 4].append(Vector2(x, z))
-	tries = 0
-	while (flower_buckets[0].size() + flower_buckets[1].size() + flower_buckets[2].size()) < 230 and tries < 5000:
-		tries += 1
-		var fx := rng_g.randf_range(-35.0, 39.0)
-		var fz := rng_g.randf_range(-19.0, 45.0)
-		if fz > -19.3 and fz < -4.9:
-			continue
-		if (fz > -6.0 and fz < 4.1 and fx > -35.5 and fx < 21.5) or (fz >= 4.1 and fz < 12.3 and fx > -21.2 and fx < 21.5) or (fz >= 12.3 and fz < 28.5 and fx > -7.5 and fx < 21.5):
-			continue
-		flower_buckets[rng_g.randi() % 3].append(Vector2(fx, fz))
-	for bi in 4:
-		var pts: Array = buckets[bi]
-		if pts.is_empty():
-			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = tuft_mesh
-		mm.instance_count = pts.size()
-		for i in pts.size():
-			var p: Vector2 = pts[i]
-			var s := rng_g.randf_range(0.75, 1.5)
-			var basis := Basis(Vector3.UP, rng_g.randf_range(0.0, TAU)).scaled(Vector3(s * rng_g.randf_range(0.85, 1.35), s, s * rng_g.randf_range(0.85, 1.35)))
-			mm.set_instance_transform(i, Transform3D(basis, Vector3(p.x, -0.10, p.y)))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = PropFactory.mat(tuft_cols[bi], 0.0, 0.9)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		exterior_root.add_child(mi)
-	var flower_mesh := SphereMesh.new()
-	flower_mesh.radius = 0.055
-	flower_mesh.height = 0.085
-	flower_mesh.radial_segments = 8
-	flower_mesh.rings = 4
-	for bi in 3:
-		var pts: Array = flower_buckets[bi]
-		if pts.is_empty():
-			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = flower_mesh
-		mm.instance_count = pts.size()
-		for i in pts.size():
-			var p: Vector2 = pts[i]
-			var s := rng_g.randf_range(0.7, 1.25)
-			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3(s, s * 0.8, s)), Vector3(p.x, -0.02, p.y)))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = PropFactory.mat(flower_cols[bi], 0.15, 0.6)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		exterior_root.add_child(mi)
-
-func _build_road_and_sidewalks() -> void:
-	# Route : asphalte avec rustines discrètes et traces d'usure
-	PropFactory.box(exterior_root, Vector3(74, 0.08, 6.2), Vector3(2, -0.02, -12.35), Color(0.25, 0.29, 0.36))
-	var patches := [[-18.0, 2.6, 5.5, 2.0, Color(0.22, 0.26, 0.33)], [1.5, -13.4, 6.0, 1.8, Color(0.28, 0.32, 0.39)], [16.0, -11.2, 4.0, 2.4, Color(0.22, 0.26, 0.33)], [29.0, -13.6, 5.0, 1.6, Color(0.28, 0.32, 0.39)]]
-	for pa in patches:
-		PropFactory.box(exterior_root, Vector3(float(pa[2]), 0.008, float(pa[3])), Vector3(float(pa[0]), 0.021, float(pa[1])), pa[4])
-	# Bordures et caniveaux
-	for zc in [-9.25, -15.55]:
-		PropFactory.box(exterior_root, Vector3(72, 0.18, 0.24), Vector3(2, 0.02, zc), Color(0.84, 0.87, 0.90))
-		PropFactory.box(exterior_root, Vector3(72, 0.03, 0.16), Vector3(2, 0.125, zc), Color(0.94, 0.96, 0.98))
-	for zc in [-9.62, -15.38]:
-		PropFactory.box(exterior_root, Vector3(72, 0.012, 0.34), Vector3(2, 0.024, zc), Color(0.19, 0.22, 0.27))
-	for i in 9:
-		PropFactory.box(exterior_root, Vector3(0.9, 0.02, 0.30), Vector3(-30.0 + i * 8.0, 0.03, -9.62), Color(0.10, 0.12, 0.15))
-		PropFactory.box(exterior_root, Vector3(0.9, 0.02, 0.30), Vector3(-26.0 + i * 8.0, 0.03, -15.38), Color(0.10, 0.12, 0.15))
-	# Trottoirs dallés (2 rangées de dalles par trottoir, joints visibles)
-	_build_sidewalk_strip(-7.55, 3.4, 2)
-	_build_sidewalk_strip(-16.85, 2.4, 2)
-	# Marquage routier : ligne centrale discontinue, lignes de rive
-	for i in 21:
-		PropFactory.box(exterior_root, Vector3(1.05, 0.018, 0.12), Vector3(-32 + i * 3.3, 0.030, -12.35), Color(1.0, 0.80, 0.25))
-	for zc in [-9.78, -14.92]:
-		PropFactory.box(exterior_root, Vector3(72, 0.014, 0.07), Vector3(2, 0.029, zc), Color(0.88, 0.90, 0.93))
-	# Passage piéton à x ≈ 8 + lignes d'arrêt et flèches de voie
-	for i in 5:
-		PropFactory.box(exterior_root, Vector3(0.55, 0.02, 5.5), Vector3(6.6 + i * 0.7, 0.032, -12.35), Color(0.92, 0.94, 0.96))
-	PropFactory.box(exterior_root, Vector3(0.26, 0.02, 2.35), Vector3(5.0, 0.032, -11.05), Color(0.92, 0.94, 0.96))
-	PropFactory.box(exterior_root, Vector3(0.26, 0.02, 2.35), Vector3(11.0, 0.032, -13.65), Color(0.92, 0.94, 0.96))
-	for arrow in [[-0.8, -10.85, 1], [17.5, -13.75, -1]]:
-		var ax: float = arrow[0]
-		var az: float = arrow[1]
-		var ad: float = arrow[2]
-		PropFactory.box(exterior_root, Vector3(1.3, 0.018, 0.16), Vector3(ax, 0.032, az), Color(0.9, 0.92, 0.94))
-		for side in [-1.0, 1.0]:
-			PropFactory.box(exterior_root, Vector3(0.62, 0.018, 0.13), Vector3(ax + ad * 0.62, 0.032, az + side * 0.22), Color(0.9, 0.92, 0.94), Vector3(0, ad * side * 42.0, 0))
-	# Plaques d'égout
-	for mh in [[-6.0, -11.2], [16.0, -11.2], [24.0, -13.1]]:
-		PropFactory.cyl(exterior_root, 0.38, 0.38, 0.025, Vector3(float(mh[0]), 0.028, float(mh[1])), Color(0.08, 0.09, 0.11), Vector3.ZERO, null, 16)
-		PropFactory.cyl(exterior_root, 0.28, 0.28, 0.03, Vector3(float(mh[0]), 0.030, float(mh[1])), Color(0.16, 0.18, 0.21), Vector3.ZERO, null, 16)
-
-func _build_sidewalk_strip(center_z: float, width: float, rows: int) -> void:
-	PropFactory.box(exterior_root, Vector3(74, 0.10, width), Vector3(2, -0.01, center_z), Color(0.50, 0.54, 0.60))
-	var row_h := width / float(rows)
-	var cols := 44
-	for r in rows:
-		var tz := center_z - width * 0.5 + (float(r) + 0.5) * row_h
-		for i in cols:
-			var tx := -34.5 + float(i) * 1.70
-			var shade := 0.63 + 0.032 * float((i * 3 + r * 5) % 3)
-			var col := Color(shade, shade + 0.02, shade + 0.045)
-			if (i + r) % 7 == 0:
-				col = Color(0.59, 0.61, 0.65)
-			PropFactory.box(exterior_root, Vector3(1.64, 0.014, row_h - 0.05), Vector3(tx, 0.036, tz), col)
 
 func _build_shop_forecourt() -> void:
 	# Repli procédural aligné sur map_ground.sculta : socle continu en trois blocs, parvis
@@ -1213,31 +983,6 @@ func _build_shop_forecourt() -> void:
 		PropFactory.box(exterior_root, Vector3(0.14, 0.012, 1.95), Vector3(float(ex), 0.051, -4.875), ramp_yellow)
 	PropFactory.box(exterior_root, Vector3(28.3, 0.012, 0.12), Vector3(-21.05, 0.051, -5.79), ramp_yellow)
 
-func _make_a_frame_sign(pos: Vector3, yaw_deg: float) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	root.rotation_degrees.y = yaw_deg
-	exterior_root.add_child(root)
-	for side in [-1.0, 1.0]:
-		PropFactory.box(root, Vector3(0.62, 0.92, 0.045), Vector3(0, 0.46, side * 0.19), Color(0.16, 0.13, 0.10), Vector3(side * 15.5, 0, 0))
-	PropFactory.box(root, Vector3(0.50, 0.74, 0.02), Vector3(0, 0.47, -0.235), Color(0.10, 0.25, 0.19), Vector3(-15.5, 0, 0))
-	var lbl := PropFactory.label(root, "OUVERT\nRÉPARATION\nEXPRESS", Vector3(0, 0.48, -0.262), Color(0.96, 0.95, 0.86), 0.0029, 30, false, false, "AFrameLabel")
-	lbl.rotation_degrees.x = -15.5
-	lbl.outline_size = 4
-	PropFactory.box(root, Vector3(0.56, 0.035, 0.05), Vector3(0, 0.93, 0), Color(0.40, 0.28, 0.16))
-
-func _make_bike_parking(pos: Vector3) -> void:
-	# Deux vélos APK électriques et arceaux métalliques
-	var rack := Node3D.new()
-	rack.position = pos
-	exterior_root.add_child(rack)
-	for i in 3:
-		var rx := -0.75 + i * 0.75
-		PropFactory.box(rack, Vector3(0.06, 0.65, 0.06), Vector3(rx, 0.32, 0.18), Color(0.30, 0.34, 0.40))
-		PropFactory.box(rack, Vector3(0.06, 0.65, 0.06), Vector3(rx, 0.32, -0.18), Color(0.30, 0.34, 0.40))
-		PropFactory.box(rack, Vector3(0.06, 0.06, 0.42), Vector3(rx, 0.66, 0), Color(0.34, 0.38, 0.44))
-	_place_apk_fit(rack, "P07_workshop_bicycle_bike_lvl_10_02", 0.24, 1.30, 0.92, 18.0, Vector3(0.18, 0.0, -0.10))
-	_place_apk_fit(rack, "P07_workshop_bicycle_bike_lvl_09_02", 0.42, 1.22, 0.98, -14.0, Vector3(-0.62, 0.0, 0.08))
 
 func _make_planter_bed(pos: Vector3, w: float, d: float, h: float, flowers: bool = true) -> void:
 	var root := Node3D.new()
@@ -1281,45 +1026,6 @@ func _make_planter_bed(pos: Vector3, w: float, d: float, h: float, flowers: bool
 				var fc: Color = [Color(1.0, 0.86, 0.35), Color(0.98, 0.56, 0.68), Color(0.96, 0.96, 0.92), Color(0.78, 0.56, 0.96)][(i + j) % 4]
 				PropFactory.sphere(root, 0.045, Vector3(bx + rng_p.randf_range(-0.12, 0.12), h + 0.26 + r * 0.4, bz + rng_p.randf_range(-0.09, 0.09)), fc)
 
-func _make_hedge_block(pos: Vector3, length: float, depth: float, height: float, flowers: bool = false, along_z: bool = false) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	exterior_root.add_child(root)
-	var sx := depth if along_z else length
-	var sz := length if along_z else depth
-	PropFactory.box(root, Vector3(sx, height, sz), Vector3(0, height * 0.5, 0), Color(0.20, 0.49, 0.27))
-	PropFactory.box(root, Vector3(sx + (0.0 if along_z else 0.06), 0.10, sz + (0.06 if along_z else 0.0)), Vector3(0, height + 0.02, 0), Color(0.27, 0.60, 0.32))
-	var rng_h := RandomNumberGenerator.new()
-	rng_h.seed = int(pos.x * 71.0 + pos.z * 37.0) + 11
-	var steps := int(length / 0.55)
-	var bush_names := ["plant_bushLarge", "plant_bushDetailed", "plant_bushTriangle"]
-	var used_any := false
-	for i in steps:
-		var t := -length * 0.5 + 0.28 + float(i) * 0.55
-		var off := rng_h.randf_range(-depth * 0.14, depth * 0.14)
-		var p := Vector3(0, height - 0.26, t + off) if along_z else Vector3(t + off, height - 0.26, 0)
-		var bush := KN.fitted("nature", str(bush_names[i % 3]), (depth * 1.25) if along_z else 0.0, 0.0 if along_z else (depth * 1.25), 0.82, rng_h.randf_range(0.0, 360.0))
-		if bush != null:
-			bush.position = p
-			root.add_child(bush)
-			used_any = true
-		if flowers and i % 2 == 0:
-			var fl := KN.fitted("nature", str(["flower_yellowB", "flower_redB", "flower_purpleB"][(i / 2) % 3]), 0.0, 0.0, 0.34, rng_h.randf_range(0.0, 360.0))
-			if fl != null:
-				fl.position = p + Vector3(rng_h.randf_range(-0.12, 0.12), 0.28, rng_h.randf_range(-0.12, 0.12))
-				root.add_child(fl)
-				used_any = true
-	if used_any:
-		return
-	# Repli si les GLB manquent : anciennes sphères de feuillage.
-	for i in steps:
-		var t := -length * 0.5 + 0.26 + float(i) * 0.48
-		var off := rng_h.randf_range(-depth * 0.2, depth * 0.2)
-		var p := Vector3(0, height + 0.06, t + off) if along_z else Vector3(t + off, height + 0.06, 0)
-		PropFactory.sphere(root, rng_h.randf_range(0.20, 0.27), p, [Color(0.24, 0.56, 0.29), Color(0.30, 0.64, 0.33), Color(0.35, 0.69, 0.36)][i % 3], Vector3(0.95, 0.55, 0.95))
-		if flowers and i % 2 == 0:
-			var fc: Color = [Color(1.0, 0.86, 0.35), Color(0.98, 0.56, 0.68), Color(0.96, 0.96, 0.92)][(i / 2) % 3]
-			PropFactory.sphere(root, 0.05, p + Vector3(rng_h.randf_range(-0.12, 0.12), 0.12, rng_h.randf_range(-0.12, 0.12)), fc)
 
 func _make_bush_cluster(x: float, z: float, sc: float, flowers: bool = false) -> void:
 	## Bosquet de 3 buissons Kenney (Nature Kit) et fleurs sauvages optionnelles.
@@ -1356,19 +1062,6 @@ func _make_bush_cluster(x: float, z: float, sc: float, flowers: bool = false) ->
 				var fc: Color = [Color(1.0, 0.86, 0.35), Color(0.98, 0.56, 0.68), Color(0.96, 0.96, 0.92), Color(0.78, 0.56, 0.96)][j]
 				PropFactory.sphere(exterior_root, 0.055 * sc, Vector3(x + rng_b.randf_range(-0.4, 0.4) * sc, 0.06 + rng_b.randf_range(0.0, 0.25) * sc, z + rng_b.randf_range(-0.4, 0.4) * sc), fc)
 
-func _make_rock_spots(x: float, z: float, sc: float, variant: int) -> void:
-	## Rocher Kenney (Nature Kit, pierre grise moussue) accompagné d'un petit caillou.
-	var picks := ["rock_largeA", "rock_largeC", "rock_largeE", "rock_largeB", "rock_largeD", "rock_largeF"]
-	var rock := KN.fitted("nature", str(picks[absi(variant) % picks.size()]), 1.9 * sc, 1.8 * sc, 0.98 * sc, float((absi(variant) * 37) % 4) * 90.0)
-	if rock != null:
-		rock.position = Vector3(x, -0.09, z)
-		exterior_root.add_child(rock)
-		var pebble := KN.fitted("nature", "rock_smallH" if absi(variant) % 2 == 0 else "rock_smallD", 0.62 * sc, 0.62 * sc, 0.42 * sc, float((absi(variant) * 53) % 360))
-		if pebble != null:
-			pebble.position = Vector3(x + 0.78 * sc, -0.09, z + 0.28 * sc)
-			exterior_root.add_child(pebble)
-		return
-	PropFactory.sphere(exterior_root, 0.42 * sc, Vector3(x, -0.10 + 0.22 * sc, z), Color(0.62, 0.60, 0.56), Vector3(1.15, 0.72, 0.95))
 
 func _make_rounded_tree(pos: Vector3, sc: float = 1.0, variant: int = 0) -> Node3D:
 	## Arbres TV Empire sur la promenade ; échelle uniforme et emprise limitée.
@@ -1394,37 +1087,6 @@ func _make_rounded_tree(pos: Vector3, sc: float = 1.0, variant: int = 0) -> Node
 	PropFactory.sphere(root, 0.54 * sc, Vector3(-0.35 * sc, 2.35 * sc, -0.15 * sc), Color(0.36, 0.74, 0.40), Vector3(1.0, 0.85, 1.0))
 	return root
 
-func _make_pine(pos: Vector3, sc: float = 1.0) -> Node3D:
-	## Conifère : pin Police Chief pour un tiers des arbres, sinon Kenney (Nature Kit) ;
-	## repli en cônes étagés.
-	var root := Node3D.new()
-	root.name = "Pine"
-	root.position = pos
-	exterior_root.add_child(root)
-	var species := ["tree_pineTallA_detailed", "tree_pineTallB_detailed", "tree_cone", "tree_pineTallC_detailed", "tree_pineRoundA", "tree_cone_dark"]
-	var v := absi(int(pos.x * 13.0 + pos.z * 7.0))
-	var pine: Node3D = null
-	if v % 3 == 0:
-		pine = APK.fitted_model("chief:props_city_plants_2", 0.0, 0.0, (4.3 + 0.35 * float(v % 3)) * sc, float((v * 47) % 360))
-	if pine == null:
-		pine = KN.fitted("nature", str(species[v % species.size()]), 0.0, 0.0, (4.3 + 0.35 * float(v % 3)) * sc, float((v * 47) % 360))
-	if pine != null:
-		root.add_child(pine)
-		return root
-	root.scale = Vector3.ONE * sc
-	PropFactory.cyl(root, 0.13, 0.19, 1.5, Vector3(0, 0.75, 0), Color(0.42, 0.28, 0.17), Vector3.ZERO, null, 9)
-	var tiers := [[1.75, 1.22, 1.85, Color(0.13, 0.47, 0.26)], [2.52, 1.00, 1.55, Color(0.17, 0.55, 0.29)], [3.20, 0.78, 1.35, Color(0.22, 0.63, 0.33)], [3.85, 0.54, 1.15, Color(0.28, 0.72, 0.38)]]
-	for t in tiers:
-		PropFactory.cyl(root, 0.02, float(t[1]), float(t[2]), Vector3(0, float(t[0]), 0), t[3], Vector3.ZERO, null, 9)
-	return root
-
-func _make_street_tree(x: float, z: float, sc: float = 1.0, variant: int = 0) -> void:
-	## Arbre de trottoir dans un carré de terre bordé, sur le trottoir dallé.
-	PropFactory.box(exterior_root, Vector3(1.15, 0.014, 1.15), Vector3(x, 0.047, z), Color(0.24, 0.18, 0.13))
-	for bx in [-0.60, 0.60]:
-		PropFactory.box(exterior_root, Vector3(0.09, 0.03, 1.30), Vector3(x + bx, 0.052, z), Color(0.46, 0.50, 0.56))
-		PropFactory.box(exterior_root, Vector3(1.30, 0.03, 0.09), Vector3(x, 0.052, z + bx), Color(0.46, 0.50, 0.56))
-	_make_rounded_tree(Vector3(x, 0.052, z), sc, variant)
 
 func _make_street_lamp(x: float, z: float, south: bool = false, base_y: float = 0.043) -> void:
 	## Réverbère urbain : mât fonte, bras cintré, lanterne à vitrage chaud et source omni.
@@ -1455,21 +1117,6 @@ func _make_street_lamp(x: float, z: float, south: bool = false, base_y: float = 
 	root.add_child(l)
 	street_lights.append(l)
 
-func _make_traffic_light(pos: Vector3, yaw_deg: float) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	root.rotation_degrees.y = yaw_deg
-	exterior_root.add_child(root)
-	PropFactory.box(root, Vector3(0.34, 0.12, 0.34), Vector3(0, 0.06, 0), Color(0.15, 0.17, 0.2))
-	PropFactory.cyl(root, 0.055, 0.075, 3.1, Vector3(0, 1.55, 0), Color(0.16, 0.18, 0.22), Vector3.ZERO, null, 10)
-	PropFactory.box(root, Vector3(0.30, 0.82, 0.26), Vector3(0, 3.12, 0.06), Color(0.08, 0.10, 0.12))
-	var lens_mats: Array = []
-	for i in 3:
-		var col: Color = [Color(0.95, 0.22, 0.18), Color(0.95, 0.72, 0.22), Color(0.25, 0.82, 0.45)][i]
-		var lens_mat := PropFactory.unique_mat(col, 0.03, 0.4)
-		lens_mats.append(lens_mat)
-		PropFactory.sphere(root, 0.075, Vector3(0, 3.36 - i * 0.24, 0.20), col, Vector3.ONE, lens_mat)
-	traffic_lights.append(lens_mats)
 
 func _make_bench(pos: Vector3, yaw_deg: float = 0.0) -> void:
 	## Banc de promenade Hotel Empire, avec repli en lattes de bois si le modèle manque.
@@ -1497,145 +1144,6 @@ func _make_bench(pos: Vector3, yaw_deg: float = 0.0) -> void:
 		PropFactory.box(root, Vector3(0.07, 0.56, 0.07), Vector3(sx, 0.72, 0.30), iron, Vector3(-10, 0, 0))
 		PropFactory.box(root, Vector3(0.08, 0.05, 0.56), Vector3(sx, 0.70, 0.01), iron)
 
-func _make_bin(x: float, z: float) -> void:
-	## Corbeille publique : modèle Kenney (Furniture Kit), repli cylindrique.
-	var korv := KN.fitted("furniture", "trashcan", 0.0, 0.0, 0.86, float(absi(int(x * 17.0)) % 360))
-	if korv != null:
-		korv.position = Vector3(x, 0.043, z)
-		exterior_root.add_child(korv)
-		return
-	var root := Node3D.new()
-	root.position = Vector3(x, 0.043, z)
-	exterior_root.add_child(root)
-	var body := Color(0.16, 0.36, 0.42)
-	PropFactory.cyl(root, 0.20, 0.17, 0.62, Vector3(0, 0.33, 0), body, Vector3.ZERO, null, 12)
-	PropFactory.cyl(root, 0.22, 0.22, 0.08, Vector3(0, 0.66, 0), body.darkened(0.25), Vector3.ZERO, null, 12)
-	PropFactory.cyl(root, 0.16, 0.16, 0.03, Vector3(0, 0.70, 0), Color(0.06, 0.07, 0.09), Vector3.ZERO, null, 12)
-	for i in 6:
-		var a := TAU * float(i) / 6.0
-		PropFactory.box(root, Vector3(0.035, 0.54, 0.035), Vector3(cos(a) * 0.19, 0.33, sin(a) * 0.19), body.lightened(0.18))
-	PropFactory.box(root, Vector3(0.2, 0.16, 0.03), Vector3(0, 0.36, -0.19), Color(0.90, 0.92, 0.94))
-	PropFactory.box(root, Vector3(0.12, 0.05, 0.035), Vector3(0, 0.36, -0.20), Color(0.20, 0.62, 0.42))
-
-func _make_hydrant(x: float, z: float) -> void:
-	var root := Node3D.new()
-	root.position = Vector3(x, 0.043, z)
-	exterior_root.add_child(root)
-	var red := Color(0.82, 0.20, 0.18)
-	PropFactory.cyl(root, 0.15, 0.18, 0.10, Vector3(0, 0.05, 0), red.darkened(0.25), Vector3.ZERO, null, 10)
-	PropFactory.cyl(root, 0.105, 0.125, 0.48, Vector3(0, 0.33, 0), red, Vector3.ZERO, null, 10)
-	PropFactory.sphere(root, 0.125, Vector3(0, 0.58, 0), red.lightened(0.06), Vector3(1.0, 0.8, 1.0))
-	PropFactory.cyl(root, 0.035, 0.05, 0.09, Vector3(0, 0.67, 0), Color(0.86, 0.76, 0.36), Vector3.ZERO, null, 8)
-	for side in [-1.0, 1.0]:
-		PropFactory.cyl(root, 0.055, 0.055, 0.10, Vector3(side * 0.15, 0.40, 0), red.darkened(0.1), Vector3(0, 0, 90), null, 8)
-	PropFactory.cyl(root, 0.06, 0.06, 0.12, Vector3(0, 0.38, -0.13), red.darkened(0.15), Vector3(90, 0, 0), null, 8)
-	PropFactory.box(root, Vector3(0.26, 0.05, 0.03), Vector3(0, 0.22, -0.115), Color(0.92, 0.92, 0.9))
-
-func _make_mailbox(x: float, z: float) -> void:
-	var root := Node3D.new()
-	root.position = Vector3(x, 0.043, z)
-	exterior_root.add_child(root)
-	var blue := Color(0.16, 0.40, 0.72)
-	PropFactory.box(root, Vector3(0.09, 0.62, 0.09), Vector3(0, 0.31, 0), Color(0.20, 0.23, 0.28))
-	PropFactory.box(root, Vector3(0.44, 0.34, 0.36), Vector3(0, 0.78, 0), blue)
-	PropFactory.box(root, Vector3(0.48, 0.06, 0.40), Vector3(0, 0.98, 0), blue.darkened(0.2))
-	PropFactory.box(root, Vector3(0.28, 0.045, 0.02), Vector3(0, 0.84, -0.185), Color(0.06, 0.08, 0.12))
-	var lbl := PropFactory.label(root, "POSTE", Vector3(0, 0.72, -0.19), Color(0.96, 0.96, 0.9), 0.0026, 30, false, false, "MailboxLabel")
-	lbl.rotation_degrees.y = 180.0
-	lbl.outline_size = 3
-
-func _make_bus_sign(x: float, z: float) -> void:
-	## Panneau d'arrêt : GLB TV Empire Tycoon d'abord, sinon panneau procédural.
-	var apk_sign := APK.fitted_model("tv:tv_channel01_exterior_bussign", 0.0, 0.0, 2.45, 180.0)
-	if apk_sign != null:
-		apk_sign.position = Vector3(x, 0.043, z)
-		exterior_root.add_child(apk_sign)
-		return
-	var root := Node3D.new()
-	root.position = Vector3(x, 0.043, z)
-	exterior_root.add_child(root)
-	PropFactory.cyl(root, 0.04, 0.05, 2.55, Vector3(0, 1.275, 0), Color(0.24, 0.27, 0.32), Vector3.ZERO, null, 10)
-	PropFactory.box(root, Vector3(0.56, 0.56, 0.06), Vector3(0, 2.35, -0.02), Color(0.96, 0.97, 0.99))
-	PropFactory.box(root, Vector3(0.48, 0.48, 0.07), Vector3(0, 2.35, -0.025), Color(0.12, 0.44, 0.82))
-	var lbl := PropFactory.label(root, "BUS", Vector3(0, 2.37, -0.07), Color(0.98, 0.98, 1.0), 0.0042, 48, false, false, "BusSignLabel")
-	lbl.rotation_degrees.y = 180.0
-	lbl.outline_size = 4
-
-func _make_bus_stop(x: float, z: float) -> void:
-	## Abribus vitré : toit, paroi arrière, panneaux latéraux, banc et plan de lignes.
-	var root := Node3D.new()
-	root.name = "BusStop"
-	root.position = Vector3(x, 0.043, z)
-	exterior_root.add_child(root)
-	var metal := Color(0.18, 0.22, 0.28)
-	var glass := PropFactory.unique_mat(Color(0.62, 0.82, 0.95, 0.42), 0.0, 0.12)
-	var roof_mat := Color(0.86, 0.45, 0.22)
-	for px in [-1.36, 1.36]:
-		PropFactory.box(root, Vector3(0.09, 2.46, 0.09), Vector3(px, 1.23, 0.52), metal)
-		PropFactory.box(root, Vector3(0.09, 2.46, 0.09), Vector3(px, 1.23, -0.46), metal)
-		PropFactory.box(root, Vector3(0.075, 0.075, 1.16), Vector3(px, 2.46, 0.03), metal)
-	PropFactory.box(root, Vector3(3.04, 0.09, 1.34), Vector3(0, 2.50, 0.03), roof_mat)
-	PropFactory.box(root, Vector3(3.10, 0.06, 0.10), Vector3(0, 2.55, -0.64), roof_mat.lightened(0.16))
-	PropFactory.box(root, Vector3(1.1, 0.05, 0.9), Vector3(-0.7, 2.56, 0.0), Color.WHITE, Vector3.ZERO, glass)
-	PropFactory.box(root, Vector3(2.66, 1.42, 0.05), Vector3(0, 1.42, 0.52), Color.WHITE, Vector3.ZERO, glass)
-	PropFactory.box(root, Vector3(2.70, 0.08, 0.08), Vector3(0, 2.16, 0.52), metal)
-	PropFactory.box(root, Vector3(2.70, 0.08, 0.08), Vector3(0, 0.72, 0.52), metal)
-	for px in [-1.36, 1.36]:
-		PropFactory.box(root, Vector3(0.045, 1.38, 0.96), Vector3(px, 1.42, 0.04), Color.WHITE, Vector3.ZERO, glass)
-		PropFactory.box(root, Vector3(0.07, 0.07, 1.0), Vector3(px, 2.13, 0.04), metal)
-		PropFactory.box(root, Vector3(0.07, 0.07, 1.0), Vector3(px, 0.74, 0.04), metal)
-	# Banc intégré (assise face à la rue, -Z)
-	for i in 3:
-		PropFactory.box(root, Vector3(2.05, 0.055, 0.11), Vector3(0, 0.48, 0.05 - i * 0.12), Color(0.60, 0.38, 0.22) if i % 2 == 0 else Color(0.70, 0.48, 0.30))
-	for sx in [-0.78, 0.78]:
-		PropFactory.box(root, Vector3(0.07, 0.46, 0.07), Vector3(sx, 0.23, 0.27), metal)
-		PropFactory.box(root, Vector3(0.07, 0.46, 0.07), Vector3(sx, 0.23, -0.22), metal)
-		PropFactory.box(root, Vector3(0.07, 0.07, 0.52), Vector3(sx, 0.45, 0.03), metal)
-	# Plan des lignes et panneau publicitaire sur la paroi arrière
-	PropFactory.box(root, Vector3(0.86, 1.02, 0.04), Vector3(-0.74, 1.55, 0.48), Color(0.94, 0.96, 0.98))
-	PropFactory.box(root, Vector3(0.86, 0.22, 0.05), Vector3(-0.74, 1.95, 0.475), Color(0.12, 0.44, 0.82))
-	var l1 := PropFactory.label(root, "LIGNES 12 · 34", Vector3(-0.74, 1.95, 0.44), Color(0.98, 0.98, 1.0), 0.0019, 30, false, false, "BusStopLignes")
-	l1.rotation_degrees.y = 180.0
-	l1.outline_size = 2
-	for i in 5:
-		PropFactory.box(root, Vector3(0.62, 0.035, 0.02), Vector3(-0.74, 1.74 - i * 0.12, 0.455), Color(0.52, 0.58, 0.66))
-	PropFactory.box(root, Vector3(0.62, 0.92, 0.04), Vector3(0.76, 1.55, 0.48), Color(0.96, 0.72, 0.30))
-	PropFactory.box(root, Vector3(0.52, 0.30, 0.025), Vector3(0.76, 1.78, 0.455), Color(0.24, 0.46, 0.72))
-	PropFactory.cyl(root, 0.18, 0.18, 0.03, Vector3(0.76, 1.36, 0.45), Color(0.88, 0.36, 0.30), Vector3(90, 0, 0), null, 16)
-
-func _build_street_furniture() -> void:
-	# Réverbères de rue : côté boutique (bras vers la rue, -Z) et côté sud (bras vers +Z)
-	for x in [-27.0, -15.0, -6.5, 3.0, 12.6, 26.0, 32.5]:
-		_make_street_lamp(x, -8.75, false)
-	for x in [-21.5, 4.0, 19.5, 33.5]:
-		_make_street_lamp(x, -16.05, true)
-	# Arbres arrondis dans des fosses de trottoir
-	var north_trees := [[-30.0, 1.05], [-11.0, 0.98], [10.6, 1.0], [21.4, 0.96], [35.5, 0.9]]
-	for i in north_trees.size():
-		_make_street_tree(float(north_trees[i][0]), -6.42, float(north_trees[i][1]), i + 1)
-	var south_trees := [[-27.0, 0.86], [-15.0, 0.88], [-1.5, 0.84], [12.0, 0.88], [24.0, 0.86], [31.0, 0.82]]
-	for i in south_trees.size():
-		_make_street_tree(float(south_trees[i][0]), -16.12, float(south_trees[i][1]), i + 3)
-	# Bancs, corbeilles, bornes d'incendie, boîte aux lettres
-	_make_bench(Vector3(-17.4, 0.043, -6.5), 0.0)
-	_make_bench(Vector3(-3.9, 0.043, -6.5), 0.0)
-	_make_bench(Vector3(24.1, 0.043, -6.5), 0.0)
-	_make_bin(-16.1, -6.46)
-	_make_bin(-2.0, -6.46)
-	_make_bin(15.85, -6.46)
-	_make_bin(-24.0, -16.56)
-	_make_bin(10.25, -16.56)
-	_make_hydrant(-13.2, -8.62)
-	_make_hydrant(28.7, -8.62)
-	_make_mailbox(-8.3, -6.12)
-	# Abribus et arrêt de bus (décalés à l'ouest de l'entrée vitrée de l'Accueil)
-	_make_bus_stop(12.75, -6.88)
-	_make_bus_sign(15.15, -6.42)
-	# Bacs à fleurs sur les trottoirs
-	for px in [-19.2, 19.3, 30.25]:
-		_make_planter_bed(Vector3(px, 0.043, -6.28), 1.32, 0.54, 0.36, true)
-	for px in [-9.0, 17.9, 27.6]:
-		_make_planter_bed(Vector3(px, 0.043, -16.3), 1.32, 0.54, 0.36, true)
 
 func _make_flower_patch(x: float, z: float, w: float, d: float) -> void:
 	var rng_f := RandomNumberGenerator.new()
@@ -1670,261 +1178,6 @@ func _make_flower_patch(x: float, z: float, w: float, d: float) -> void:
 		PropFactory.sphere(exterior_root, rng_f.randf_range(0.16, 0.24), Vector3(fx, -0.02, fz), [Color(0.24, 0.56, 0.29), Color(0.31, 0.64, 0.34)][i % 2], Vector3(1.0, 0.62, 1.0))
 		PropFactory.sphere(exterior_root, rng_f.randf_range(0.042, 0.062), Vector3(fx + rng_f.randf_range(-0.09, 0.09), 0.08, fz + rng_f.randf_range(-0.09, 0.09)), cols[i % cols.size()])
 
-func _build_landscaping() -> void:
-	# Haies taillées autour du parc d'activités (côté ouest, est et nord)
-	for hz in [17.0, 23.0]:
-		_make_hedge_block(Vector3(-22.35, -0.10, hz), 6.0, 0.62, 0.66, hz == 23.0, true)
-	for hz in [-0.8, 5.8, 12.4, 19.0, 25.6]:
-		_make_hedge_block(Vector3(25.35, -0.10, hz), 6.0, 0.62, 0.66, hz == 5.8, true)
-	for hx in [-18.6, -11.8, -5.0, 1.8, 14.4, 21.2]:
-		_make_hedge_block(Vector3(hx, -0.10, 29.25), 6.2, 0.62, 0.66, hx == -5.0 or hx == 14.4, false)
-	# Arbres : pré fleuri à l'ouest, bosquets à l'est et rideau d'arbres au nord
-	var trees := [
-		[-37.8, 16.0, 1.0, 1], [-36.5, 26.0, 1.1, 0],
-		[-33.5, 15.0, 1.05, 1], [-26.5, 18.5, 1.0, 0], [-31.5, 23.5, 1.15, 0], [-25.6, 27.5, 0.9, 1],
-		[-29.0, 32.0, 1.1, 0], [-34.0, 35.5, 1.0, 1], [-27.0, 38.5, 1.0, 0],
-		[29.0, -1.5, 1.05, 0], [34.0, 2.5, 1.1, 1], [28.2, 6.5, 0.95, 0], [36.0, 10.5, 1.15, 0],
-		[30.5, 14.5, 1.0, 0], [35.0, 19.0, 1.1, 1], [28.4, 23.0, 0.95, 0], [32.8, 27.5, 1.15, 0],
-		[37.0, 31.5, 1.05, 1], [29.5, 35.5, 1.05, 0], [34.5, 39.5, 1.0, 0],
-		[-18.0, 32.5, 1.15, 0], [-11.0, 36.0, 1.05, 1], [-4.5, 33.0, 1.1, 0], [2.5, 37.5, 1.15, 0],
-		[10.5, 34.5, 1.0, 0], [16.5, 38.0, 1.1, 1], [23.0, 34.0, 1.0, 0], [5.0, 42.0, 1.25, 0],
-		[-9.0, 41.5, 1.2, 1], [26.0, 42.0, 1.15, 0], [-22.0, 41.0, 1.1, 0], [38.0, 44.0, 1.2, 1],
-	]
-	for i in trees.size():
-		var t: Array = trees[i]
-		if int(t[3]) == 0:
-			_make_rounded_tree(Vector3(float(t[0]), -0.10, float(t[1])), float(t[2]), i + 1)
-		else:
-			_make_pine(Vector3(float(t[0]), -0.10, float(t[1])), float(t[2]))
-	# Arbres de devanture proches de la réserve (est du complexe)
-	var front_trees := [[25.6, -4.9, 0.78], [25.7, 1.6, 0.74]]
-	for i in front_trees.size():
-		var ft: Array = front_trees[i]
-		_make_rounded_tree(Vector3(float(ft[0]), -0.10, float(ft[1])), float(ft[2]), 37 + i)
-	# Buissons fleuris
-	var bushes := [
-		[-37.8, 14.2, 0.9, false], [-32.0, 20.0, 1.0, false],
-		[-24.8, 24.0, 0.9, true], [-33.0, 28.5, 1.05, false], [-28.0, 35.0, 1.0, true], [27.0, 2.0, 1.0, false],
-		[31.5, 8.5, 0.95, true], [26.8, 12.5, 1.05, false], [34.0, 16.0, 1.0, false], [27.0, 20.5, 0.95, true],
-		[33.5, 24.5, 1.0, false], [27.2, 31.0, 1.05, true], [35.5, 36.0, 1.0, false], [-15.0, 31.0, 1.0, true],
-		[-1.0, 31.5, 0.95, false], [7.0, 31.2, 0.9, true], [19.0, 32.0, 1.0, true], [-6.0, 30.2, 0.85, false],
-	]
-	for b in bushes:
-		_make_bush_cluster(float(b[0]), float(b[1]), float(b[2]), bool(b[3]))
-	# Rochers APK
-	var rocks := [[-38.0, 22.5, 0.9], [-24.3, 15.6, 1.05], [-31.0, 27.2, 0.95], [-26.0, 34.6, 1.0], [26.6, 0.5, 0.95], [33.0, 9.0, 1.0], [26.4, 17.3, 0.9], [34.6, 29.0, 1.05], [27.6, 36.8, 1.0], [12.8, 30.8, 0.9], [-12.4, 31.4, 0.95]]
-	for i in rocks.size():
-		var r: Array = rocks[i]
-		_make_rock_spots(float(r[0]), float(r[1]), float(r[2]), i)
-	# Massifs de fleurs sauvages
-	for fp in [[-24.0, 21.0, 1.6, 2.2], [26.9, 4.2, 1.6, 2.4], [27.0, 18.6, 1.8, 2.6], [-9.0, 30.1, 2.4, 1.2], [17.0, 30.2, 2.6, 1.2]]:
-		_make_flower_patch(float(fp[0]), float(fp[1]), float(fp[2]), float(fp[3]))
-
-func _build_skyline() -> void:
-	## Front bâti au nord : immeubles et tours Kenney (City Kit Commercial) à l'échelle,
-	## puis une seconde rangée de tours pour la profondeur. Repli en boîtes si les GLB manquent.
-	var near := [
-		[-27.0, 9.2, 12.5, "building-j", 180.0],
-		[-17.4, 8.8, 10.2, "building-f", 180.0],
-		[-8.0, 8.8, 15.5, "building-skyscraper-a", 180.0],
-		[1.4, 9.0, 11.5, "building-n", 180.0],
-		[11.0, 8.8, 16.5, "building-skyscraper-b", 180.0],
-		[20.5, 8.8, 11.2, "building-i", 180.0],
-		[30.0, 9.0, 14.5, "building-m", 180.0],
-		[39.0, 8.4, 9.8, "building-k", 180.0],
-	]
-	var near_cols := [Color(0.36, 0.55, 0.80), Color(0.88, 0.58, 0.40), Color(0.42, 0.67, 0.62), Color(0.72, 0.55, 0.82), Color(0.90, 0.70, 0.36), Color(0.40, 0.62, 0.84), Color(0.80, 0.48, 0.46), Color(0.45, 0.66, 0.54)]
-	for bi in near.size():
-		var b: Array = near[bi]
-		var bx: float = b[0]
-		var bw: float = b[1]
-		var bh: float = b[2]
-		var placed := _place_kenney_fit(exterior_root, "commercial", str(b[3]), bw, 7.8, bh, float(b[4]), Vector3(bx, -0.06, 41.0))
-		if placed == null:
-			var col: Color = near_cols[bi % near_cols.size()]
-			PropFactory.box(exterior_root, Vector3(bw, bh, 6.2), Vector3(bx, bh * 0.5, 41.0), col)
-			PropFactory.box(exterior_root, Vector3(bw + 0.24, 0.30, 6.4), Vector3(bx, bh + 0.12, 41.0), col.lightened(0.20))
-	# Seconde rangée : tours plus hautes pour la profondeur de champ.
-	var far := [
-		[-31.0, 55.0, 23.0, "building-skyscraper-c"],
-		[-19.0, 58.0, 27.0, "building-skyscraper-d"],
-		[-7.0, 56.0, 20.0, "building-skyscraper-e"],
-		[5.0, 59.0, 25.0, "building-skyscraper-b"],
-		[17.0, 56.0, 21.0, "building-skyscraper-a"],
-		[29.0, 58.0, 24.0, "building-skyscraper-c"],
-		[40.0, 55.0, 19.0, "building-skyscraper-e"],
-	]
-	var far_cols := [Color(0.48, 0.60, 0.76), Color(0.56, 0.64, 0.78), Color(0.52, 0.62, 0.72), Color(0.60, 0.62, 0.78)]
-	for i in far.size():
-		var f: Array = far[i]
-		var placed := _place_kenney_fit(exterior_root, "commercial", str(f[3]), 11.0, 0.0, float(f[2]), 180.0, Vector3(float(f[0]), -0.06, float(f[1])))
-		if placed == null:
-			var fcol: Color = far_cols[i % far_cols.size()]
-			PropFactory.box(exterior_root, Vector3(10.5, float(f[2]), 8.0), Vector3(float(f[0]), float(f[2]) * 0.5, float(f[1])), fcol)
-			PropFactory.box(exterior_root, Vector3(10.8, 0.4, 8.3), Vector3(float(f[0]), float(f[2]) + 0.2, float(f[1])), fcol.lightened(0.12))
-
-func _make_vehicle(kind: int, color: Color, lane_z: float, dir: int, start_x: float, speed: float) -> void:
-	var root := Node3D.new()
-	root.position = Vector3(start_x, 0.0, lane_z)
-	root.rotation_degrees.y = 0.0 if dir > 0 else 180.0
-	traffic_root.add_child(root)
-	var length := 2.4
-	var width := 1.12
-	var body_h := 0.50
-	var cabin_h := 0.42
-	if kind == 1:
-		length = 2.0
-		body_h = 0.46
-		cabin_h = 0.38
-	elif kind == 2:
-		length = 2.75
-		width = 1.20
-		body_h = 0.72
-		cabin_h = 0.46
-	elif kind == 3:
-		length = 3.4
-		width = 1.28
-		body_h = 0.92
-		cabin_h = 0.40
-	var wheel_r := 0.27
-	var body_y := 0.30 + body_h * 0.5
-	PropFactory.box(root, Vector3(length * 0.94, body_h, width), Vector3(0, body_y, 0), color)
-	PropFactory.box(root, Vector3(length * 0.96, 0.14, width + 0.02), Vector3(0, 0.34, 0), color.darkened(0.3))
-	if kind == 3:
-		PropFactory.box(root, Vector3(length * 0.84, cabin_h, width * 0.94), Vector3(-0.05, 0.30 + body_h + cabin_h * 0.45, 0), Color(0.10, 0.14, 0.19))
-		PropFactory.box(root, Vector3(length * 0.86, 0.10, width), Vector3(-0.05, 0.30 + body_h + cabin_h + 0.03, 0), color.lightened(0.15))
-		PropFactory.box(root, Vector3(0.06, 0.26, width * 0.72), Vector3(length * 0.48, 0.72, 0), Color(0.10, 0.14, 0.19))
-	else:
-		var cabin_len := length * (0.48 if kind != 2 else 0.52)
-		var cab_x := -length * 0.06
-		PropFactory.box(root, Vector3(cabin_len, cabin_h, width * 0.88), Vector3(cab_x, 0.30 + body_h + cabin_h * 0.42, 0), Color(0.11, 0.15, 0.21))
-		PropFactory.box(root, Vector3(cabin_len * 0.86, 0.08, width * 0.84), Vector3(cab_x, 0.30 + body_h + cabin_h * 0.92, 0), color.lightened(0.12))
-		PropFactory.box(root, Vector3(0.06, cabin_h * 0.62, width * 0.9), Vector3(cab_x + cabin_len * 0.5, 0.30 + body_h + cabin_h * 0.42, 0), color)
-	var wheels: Array = []
-	for wx in [-length * 0.31, length * 0.31]:
-		for wz in [-width * 0.5, width * 0.5]:
-			var wheel := Node3D.new()
-			wheel.position = Vector3(wx, wheel_r, wz)
-			root.add_child(wheel)
-			PropFactory.cyl(wheel, wheel_r, wheel_r, 0.18, Vector3.ZERO, Color(0.06, 0.065, 0.075), Vector3(90, 0, 0), null, 12)
-			# Branche claire sur la face extérieure : la rotation du pivot reste visible.
-			var face_z := 0.094 if wz > 0.0 else -0.094
-			PropFactory.box(wheel, Vector3(0.06, wheel_r * 1.5, 0.022), Vector3(0, 0, face_z), Color(0.62, 0.66, 0.70))
-			wheels.append(wheel)
-	# Phares et feux arrière
-	for wz in [-width * 0.32, width * 0.32]:
-		PropFactory.box(root, Vector3(0.055, 0.13, 0.22), Vector3(length * 0.475, 0.62 if kind != 3 else 0.72, wz), Color.WHITE, Vector3.ZERO, headlight_mat)
-		PropFactory.box(root, Vector3(0.055, 0.11, 0.20), Vector3(-length * 0.475, 0.64 if kind != 3 else 0.74, wz), Color(0.9, 0.18, 0.14), Vector3.ZERO, taillight_mat)
-	PropFactory.box(root, Vector3(0.08, 0.13, width * 0.95), Vector3(length * 0.49, 0.36, 0), Color(0.16, 0.18, 0.21))
-	PropFactory.box(root, Vector3(0.08, 0.13, width * 0.95), Vector3(-length * 0.49, 0.36, 0), Color(0.16, 0.18, 0.21))
-	vehicles.append({"node": root, "dir": dir, "cruise": speed, "v": speed, "x": start_x, "length": length, "wheels": wheels})
-
-func _apk_vehicle_body(model_kind: String, sc: float = 1.0) -> Node3D:
-	## Véhicule GLB des jeux décompilés (Police Chief, Idle Police), avant vers +X comme Kenney.
-	## Renvoie null pour les types sans modèle (ambulance, livraison) : l'appelant garde Kenney.
-	var model_name := ""
-	var max_w := 4.5
-	var max_d := 1.95
-	var max_h := 1.42
-	match model_kind:
-		"sedan":
-			model_name = "chief:vehicle_car_1"
-		"taxi":
-			model_name = "chief:vehicle_car_2"
-		"luxury":
-			model_name = "chief:lawmaker_car_1"
-			max_w = 5.0
-			max_d = 2.0
-			max_h = 1.45
-		"suv":
-			model_name = "police:ps_01_obj_police_car_02_01"
-			max_w = 4.8
-			max_d = 2.0
-			max_h = 1.58
-		"van":
-			model_name = "police:ps_01_obj_police_car_01_01"
-			max_w = 4.8
-			max_d = 2.0
-			max_h = 1.88
-		"hatch":
-			model_name = "police:ps_01_car_01_01"
-			max_w = 4.1
-			max_h = 1.45
-	if model_name == "":
-		return null
-	var wrapper := APK.fitted_model(model_name, max_w * sc, max_d * sc, max_h * sc, 90.0)
-	if wrapper == null:
-		return null
-	wrapper.set_meta("model_size", APK.model_bounds(wrapper))
-	wrapper.set_meta("wheels", [])
-	return wrapper
-
-func _make_kenney_vehicle(model_kind: String, lane_z: float, dir: int, start_x: float, speed: float, fallback_kind: int = 0, fallback_color: Color = Color(0.75, 0.3, 0.28)) -> void:
-	## Véhicule : GLB APK (Police Chief, Idle Police) d'abord, sinon Kenney (Car Kit),
-	## avec phares et feux arrière émissifs ; repli procédural si les GLB manquent.
-	var body := _apk_vehicle_body(model_kind, 1.0)
-	if body == null:
-		body = KN.vehicle_model(model_kind)
-	if body == null:
-		_make_vehicle(fallback_kind, fallback_color, lane_z, dir, start_x, speed)
-		return
-	var root := Node3D.new()
-	root.position = Vector3(start_x, 0.02, lane_z)
-	root.rotation_degrees.y = 0.0 if dir > 0 else 180.0
-	traffic_root.add_child(root)
-	root.add_child(body)
-	var size: Vector3 = body.get_meta("model_size", Vector3(2.6, 1.4, 1.5))
-	var length := size.x
-	var width := size.z
-	var light_y := size.y * 0.58
-	for wz in [-width * 0.27, width * 0.27]:
-		PropFactory.box(root, Vector3(0.10, 0.11, 0.18), Vector3(length * 0.5 - 0.075, light_y, wz), Color.WHITE, Vector3.ZERO, headlight_mat)
-		PropFactory.box(root, Vector3(0.10, 0.09, 0.16), Vector3(-length * 0.5 + 0.075, light_y + 0.04, wz), Color(0.9, 0.18, 0.14), Vector3.ZERO, taillight_mat)
-	vehicles.append({"node": root, "dir": dir, "cruise": speed, "v": speed, "x": start_x, "length": length, "wheels": body.get_meta("wheels", [])})
-
-func _park_vehicle(parent: Node3D, kind: String, local_pos: Vector3, yaw_deg: float = 90.0, sc: float = 1.0) -> Node3D:
-	## Véhicule stationné (APK d'abord, sinon Kenney) : l'avant pointe vers +X avant rotation.
-	## yaw 90° = avant vers -Z (sud), yaw -90° = avant vers +Z (nord).
-	var body := _apk_vehicle_body(kind, sc)
-	if body == null:
-		body = KN.vehicle_model(kind, sc)
-	if body == null:
-		return null
-	var holder := Node3D.new()
-	holder.position = local_pos
-	holder.rotation_degrees.y = yaw_deg
-	parent.add_child(holder)
-	holder.add_child(body)
-	return holder
-
-func _build_traffic() -> void:
-	traffic_root = Node3D.new()
-	traffic_root.name = "Traffic"
-	exterior_root.add_child(traffic_root)
-	# Même vitesse pour tous les véhicules d'une voie : aucun rattrapage ni superposition.
-	_make_kenney_vehicle("sedan", -10.85, 1, -23.0, 5.2, 0, Color(0.80, 0.25, 0.22))
-	_make_kenney_vehicle("delivery", -10.85, 1, -6.0, 5.2, 2, Color(0.86, 0.88, 0.9))
-	_make_kenney_vehicle("van", -10.85, 1, 13.0, 5.2, 1, Color(0.22, 0.55, 0.82))
-	_make_kenney_vehicle("taxi", -13.75, -1, 25.0, 4.9, 3, Color(0.88, 0.66, 0.22))
-	_make_kenney_vehicle("hatch", -13.75, -1, 7.0, 4.9, 0, Color(0.25, 0.66, 0.56))
-	_make_kenney_vehicle("suv", -13.75, -1, -11.0, 4.9, 1, Color(0.65, 0.40, 0.78))
-
-func _build_pedestrians() -> void:
-	pedestrians_root = Node3D.new()
-	pedestrians_root.name = "Pedestrians"
-	exterior_root.add_child(pedestrians_root)
-	# Décalage latéral par piéton : deux piétons qui se croisent ne se superposent plus.
-	var z_offsets := [-0.35, 0.0, 0.35, -0.25, 0.25]
-	for i in 5:
-		var node := CharacterVisual.new("pedestrian", 300 + i * 37, i % 2 == 1)
-		var south := i >= 3
-		var z := (-17.55 if south else -8.2) + float(z_offsets[i])
-		var x := -20.0 + i * 10.3
-		node.position = Vector3(x, 0.04 if not south else 0.0, z)
-		var dir := 1 if i % 2 == 0 else -1
-		node.rotation.y = -dir * PI * 0.5
-		pedestrians_root.add_child(node)
-		pedestrians.append({"node": node, "dir": dir, "speed": 0.9 + i * 0.14, "z": z})
 
 # ───────────────────────────── Pièces ─────────────────────────────
 
@@ -2408,38 +1661,6 @@ func _set_floor_focus(focused_id: String) -> void:
 		if frame != null:
 			frame.visible = str(rid) == focused_id
 
-func _make_lot_sign(root: Node3D, pos: Vector3, text: String, color: Color) -> void:
-	var sign_root := Node3D.new()
-	sign_root.position = pos
-	root.add_child(sign_root)
-	PropFactory.cyl(sign_root, 0.04, 0.05, 2.15, Vector3(0, 1.075, 0), Color(0.24, 0.27, 0.32), Vector3.ZERO, null, 10)
-	PropFactory.box(sign_root, Vector3(0.72, 0.72, 0.06), Vector3(0, 2.15, -0.03), Color(0.95, 0.97, 0.99))
-	PropFactory.box(sign_root, Vector3(0.62, 0.62, 0.07), Vector3(0, 2.15, -0.035), color)
-	var lbl := PropFactory.label(sign_root, text, Vector3(0, 2.16, -0.08), Color(0.98, 0.98, 1.0), 0.0055, 52, false, false, "LotSignLabel")
-	lbl.rotation_degrees.y = 180.0
-	lbl.outline_size = 4
-
-func _make_cone(root: Node3D, pos: Vector3) -> void:
-	## Cône de chantier Kenney (City Kit Roads), repli en cylindres.
-	var model := KN.fitted("roads", "construction-cone", 0.56, 0.56, 0.62, 0.0)
-	if model != null:
-		model.position = pos
-		root.add_child(model)
-		return
-	var cone := Node3D.new()
-	cone.position = pos
-	root.add_child(cone)
-	PropFactory.box(cone, Vector3(0.36, 0.05, 0.36), Vector3(0, 0.025, 0), Color(0.16, 0.17, 0.19))
-	PropFactory.cyl(cone, 0.035, 0.15, 0.48, Vector3(0, 0.29, 0), Color(0.96, 0.44, 0.14), Vector3.ZERO, null, 12)
-	PropFactory.cyl(cone, 0.072, 0.092, 0.10, Vector3(0, 0.30, 0), Color(0.96, 0.96, 0.94), Vector3.ZERO, null, 12)
-
-func _make_lot_planter(root: Node3D, pos: Vector3, accent: Color) -> void:
-	PropFactory.box(root, Vector3(0.85, 0.40, 0.62), Vector3(pos.x, pos.y + 0.20, pos.z), Color(0.58, 0.61, 0.65))
-	PropFactory.box(root, Vector3(0.93, 0.06, 0.70), Vector3(pos.x, pos.y + 0.42, pos.z), Color(0.72, 0.75, 0.78))
-	PropFactory.box(root, Vector3(0.73, 0.04, 0.50), Vector3(pos.x, pos.y + 0.44, pos.z), Color(0.23, 0.17, 0.12))
-	for i in 3:
-		PropFactory.sphere(root, 0.24, Vector3(pos.x - 0.24 + float(i) * 0.24, pos.y + 0.56, pos.z + (float(i % 2) - 0.5) * 0.12), [Color(0.24, 0.58, 0.31), Color(0.31, 0.67, 0.35), Color(0.20, 0.52, 0.28)][i], Vector3(1.0, 0.8, 0.95))
-		PropFactory.sphere(root, 0.048, Vector3(pos.x - 0.24 + float(i) * 0.24, pos.y + 0.72, pos.z - 0.06), [accent.lightened(0.2), Color(1.0, 0.86, 0.35), Color(0.98, 0.56, 0.68)][i])
 
 func _build_lot_slab(root: Node3D, room_id: String, accent: Color, unlocked: bool) -> float:
 	## Parcelles extérieures épurées : dalle de parking ou de livraison, sans véhicule.
@@ -2470,29 +1691,6 @@ func _build_lot_slab(root: Node3D, room_id: String, accent: Color, unlocked: boo
 			_place_apk_fit(root, "police:ps_01_obj_box_big", 0.78, 0.74, 0.72, 12.0, Vector3(-1.8, 0.11, 1.6))
 	return 1.92
 
-func _add_construction_clutter(root: Node3D, room_id: String) -> void:
-	## Cartons, barrière et cônes de chantier Kenney aux angles des bâtiments verrouillés.
-	var seed_v := absi(room_id.hash())
-	var corners := [Vector3(5.85, 0.11, -2.85), Vector3(-5.85, 0.11, 2.85), Vector3(5.85, 0.11, 2.85), Vector3(-5.85, 0.11, -2.85)]
-	var c1: Vector3 = corners[seed_v % 4]
-	var c2: Vector3 = corners[(seed_v + 2) % 4]
-	var yaw := float((seed_v % 2) * 90)
-	var box := KN.fitted("furniture", "cardboardBoxClosed", 0.92, 0.86, 0.88, yaw)
-	if box != null:
-		box.position = c1
-		root.add_child(box)
-		var box2 := KN.fitted("furniture", "cardboardBoxOpen" if seed_v % 2 == 0 else "cardboardBoxClosed", 0.68, 0.64, 0.60, yaw + 24.0)
-		if box2 != null:
-			box2.position = c1 + Vector3(-0.82 if c1.x > 0.0 else 0.82, 0.0, -0.52)
-			root.add_child(box2)
-	else:
-		_place_apk_fit(root, "P06_building_brick_pallet", 0.76, 0.72, 0.72, yaw, c1)
-	var fence := KN.fitted("roads", "construction-fence", 1.60, 0.50, 0.95, 90.0 + yaw)
-	if fence != null:
-		fence.position = c2 + Vector3(0.0, 0.0, 0.30)
-		root.add_child(fence)
-	_make_cone(root, Vector3(c2.x + (0.52 if c2.x > 0.0 else -0.52), 0.11, c2.z + 0.05))
-	_make_cone(root, Vector3(c1.x + (-0.36 if c1.x > 0.0 else 0.36), 0.11, c1.z - 0.42))
 
 func _make_room_rug(root: Node3D, center: Vector3, w: float, d: float, base: Color, accent: Color) -> void:
 	## Tapis Kenney (Furniture Kit) étiré à la zone ; repli en bands plates si le GLB manque.
@@ -2574,96 +1772,6 @@ func _add_sparse_room_decor(root: Node3D, room_id: String, accent: Color) -> voi
 			if _place_apk_fit(root, "chief:props_armory_cabinet_1_1", 0.98, 0.62, 1.86, 180.0, Vector3(5.9, 0.12, 3.25)) == null:
 				_place_kenney_fit(root, "furniture", "bookcaseClosedDoors", 0.98, 0.62, 1.86, 180.0, Vector3(5.9, 0.12, 3.25))
 
-func _add_interior_room_fixed_decor(root: Node3D, room_id: String, accent: Color) -> void:
-	## Décor fixe d'appoint par pièce débloquée : GLB des jeux décompilés (Hotel Empire,
-	## Idle Police, TV Empire, Police Chief) puis Kenney (Furniture Kit) puis procédural.
-	match room_id:
-		"reception":
-			# Accueil : espace intérieur intégré au complexe, sans entrée vitrée sur le parvis.
-			_place_plant_choice(root, "hotel:hq_construction_plant_02", 0.92, 0.92, 1.45, 25.0, Vector3(-6.05, 0.12, 3.12), Color(0.25, 0.63, 0.35), 0.95, 0)
-			_place_apk_fit(root, "P08_reception_deco_fountain", 0.52, 0.52, 1.26, 180.0, Vector3(6.05, 0.12, 3.05))
-			if _place_apk_fit(root, "hotel:hq_interior_armchair_2", 2.0, 0.94, 0.96, 180.0, Vector3(-4.55, 0.12, 3.30)) == null:
-				_place_kenney_fit(root, "furniture", "loungeSofa", 2.0, 0.94, 0.96, 180.0, Vector3(-4.55, 0.12, 3.30))
-			if _place_apk_fit(root, "hotel:hq_marketing_lowtable_01", 0.82, 0.60, 0.50, 180.0, Vector3(-3.10, 0.12, 3.38)) == null:
-				_place_kenney_fit(root, "furniture", "sideTable", 0.62, 0.5, 0.56, 180.0, Vector3(-3.10, 0.12, 3.38))
-			if _place_apk_fit(root, "police:ps_01_obj_bookcase_03", 1.05, 0.58, 1.86, 180.0, Vector3(3.65, 0.12, 3.48)) == null:
-				_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(3.65, 0.12, 3.48))
-			if _place_apk_fit(root, "hotel:hq_construction_reception_keys_shelve", 0.95, 0.10, 0.55, 180.0, Vector3(-3.35, 1.12, 3.72)) == null:
-				_place_apk_fit(root, "P00_office_picture_02", 0.72, 0.06, 0.52, 180.0, Vector3(-3.35, 1.12, 3.72))
-			_make_room_rug(root, Vector3(0, 0, -1.3), 4.8, 2.1, accent.darkened(0.52), accent.lightened(0.12))
-		"office":
-			_place_plant_choice(root, "hotel:h1_plant_1", 1.0, 1.0, 1.45, 30.0, Vector3(-6.15, 0.12, 1.6), Color(0.26, 0.64, 0.36), 0.88, 1)
-			if _place_apk_fit(root, "police:ps_01_obj_labshelf_02", 1.55, 0.60, 1.86, 180.0, Vector3(-5.55, 0.12, 3.50)) == null:
-				_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(-5.55, 0.12, 3.50))
-			if _place_apk_uniform(root, "tv:tv_office_trophy_01", 0.34, 0.34, 0.44, 180.0, Vector3(-5.55, 1.98, 3.50)) == null:
-				PropFactory.box(root, Vector3(0.20, 0.05, 0.14), Vector3(-5.55, 2.01, 3.50), COL_GOLD)
-				PropFactory.cyl(root, 0.07, 0.05, 0.20, Vector3(-5.55, 2.14, 3.50), COL_GOLD, Vector3.ZERO, null, 12)
-			if _place_apk_uniform(root, "hotel:hq_management_lamp_02", 0.52, 0.52, 1.72, 0.0, Vector3(5.95, 0.12, 3.10)) == null:
-				_place_kenney_fit(root, "furniture", "lampRoundFloor", 0.42, 0.42, 1.72, 0.0, Vector3(5.95, 0.12, 3.10))
-			if _place_apk_uniform(root, "tv:tv_dressing_trashcan_01", 0.44, 0.44, 0.70, 0.0, Vector3(6.2, 0.12, 2.2)) == null:
-				_place_kenney_fit(root, "furniture", "trashcan", 0.42, 0.44, 0.72, 0.0, Vector3(6.2, 0.12, 2.2))
-			if _place_apk_fit(root, "police:ps_01_obj_bulletinboard_lvl_01", 1.15, 0.08, 0.76, 180.0, Vector3(3.75, 1.02, 3.75)) == null:
-				_place_apk_fit(root, "P08_maintenance_poster", 0.86, 0.05, 0.62, 180.0, Vector3(3.75, 1.10, 3.73))
-			if _place_apk_uniform(root, "hotel:hq_management_coat_rack", 0.5, 0.5, 1.75, 20.0, Vector3(-6.1, 0.12, -0.1)) == null:
-				var wood := Color(0.40, 0.26, 0.16)
-				PropFactory.cyl(root, 0.24, 0.24, 0.04, Vector3(-6.1, 0.14, -0.1), wood, Vector3.ZERO, null, 12)
-				PropFactory.cyl(root, 0.032, 0.032, 1.58, Vector3(-6.1, 0.94, -0.1), wood, Vector3.ZERO, null, 10)
-				PropFactory.box(root, Vector3(0.40, 0.04, 0.04), Vector3(-6.1, 1.64, -0.1), wood)
-				PropFactory.box(root, Vector3(0.04, 0.04, 0.34), Vector3(-6.1, 1.56, -0.1), wood)
-			_make_room_rug(root, Vector3(0, 0, 0.45), 3.8, 2.5, accent.darkened(0.55), accent.lightened(0.12))
-		"break_room":
-			_place_plant_choice(root, "police:ps_01_obj_plant_c_01", 0.92, 0.92, 1.35, 20.0, Vector3(-6.1, 0.12, 3.0), Color(0.27, 0.65, 0.37), 0.86, 2)
-			if _place_apk_fit(root, "tv:tv_dressing_fridge_01_01", 1.0, 0.85, 2.02, 180.0, Vector3(6.05, 0.12, 3.18)) == null:
-				_place_kenney_fit(root, "furniture", "kitchenFridgeLarge", 1.0, 0.85, 2.05, 180.0, Vector3(6.05, 0.12, 3.18))
-			if _place_apk_fit(root, "police:ps_01_obj_desk_04_01", 0.86, 0.82, 0.92, 180.0, Vector3(4.98, 0.12, 3.30)) == null:
-				_place_kenney_fit(root, "furniture", "kitchenCabinetDrawer", 0.86, 0.82, 0.92, 180.0, Vector3(4.98, 0.12, 3.30))
-			if _place_apk_uniform(root, "hotel:hq_construction_water", 0.52, 0.50, 0.52, 15.0, Vector3(5.85, 0.12, 2.30)) == null:
-				PropFactory.box(root, Vector3(0.44, 0.28, 0.36), Vector3(5.85, 0.26, 2.30), Color(0.34, 0.62, 0.88))
-				for wi in 3:
-					PropFactory.cyl(root, 0.05, 0.055, 0.26, Vector3(5.75 + float(wi) * 0.10, 0.52, 2.30), Color(0.80, 0.92, 1.0), Vector3.ZERO, null, 10)
-			_make_room_rug(root, Vector3(-0.3, 0, 1.0), 3.4, 2.4, accent.darkened(0.58), accent.lightened(0.14))
-		"showroom":
-			_place_plant_choice(root, "hotel:h1_plant_1", 1.05, 1.05, 1.5, 20.0, Vector3(-6.05, 0.12, 3.10), Color(0.25, 0.66, 0.38), 0.95, 0)
-			_place_plant_choice(root, "police:ps_01_obj_plant_c_01", 0.9, 0.9, 1.35, -15.0, Vector3(6.05, 0.12, 3.12), Color(0.28, 0.68, 0.40), 0.84, 1)
-			if _place_apk_fit(root, "police:ps_01_obj_sofa", 2.2, 0.95, 0.92, 180.0, Vector3(-4.65, 0.12, 3.34)) == null:
-				_place_kenney_fit(root, "furniture", "loungeDesignSofa", 2.2, 0.95, 0.95, 180.0, Vector3(-4.65, 0.12, 3.34))
-			if _place_apk_fit(root, "hotel:hq_management_table_01", 1.10, 0.85, 0.46, 0.0, Vector3(-4.65, 0.12, 2.38)) == null:
-				_place_kenney_fit(root, "furniture", "tableCoffeeGlass", 1.10, 0.68, 0.46, 0.0, Vector3(-4.65, 0.12, 2.38))
-			if _place_apk_uniform(root, "hotel:hq_management_lamp_02", 0.52, 0.52, 1.72, 0.0, Vector3(6.15, 0.12, 1.85)) == null:
-				_place_kenney_fit(root, "furniture", "lampRoundFloor", 0.42, 0.42, 1.72, 0.0, Vector3(6.15, 0.12, 1.85))
-			_make_room_rug(root, Vector3(0, 0, 0.55), 4.6, 3.0, accent.darkened(0.60), accent.lightened(0.16))
-		"laboratory":
-			_place_plant_choice(root, "hotel:h2_room_deco_lvl_03_plant", 0.92, 0.92, 1.35, 40.0, Vector3(-6.05, 0.12, 3.12), Color(0.24, 0.62, 0.36), 0.90, 1)
-			if _place_apk_uniform(root, "hotel:hq_management_lamp_02", 0.5, 0.5, 1.72, 0.0, Vector3(-6.15, 0.12, 0.4)) == null:
-				_place_kenney_fit(root, "furniture", "lampSquareFloor", 0.40, 0.40, 1.72, 0.0, Vector3(-6.15, 0.12, 0.4))
-			if _place_apk_fit(root, "police:ps_01_obj_labshelf_02", 1.05, 0.58, 1.86, 180.0, Vector3(6.25, 0.12, 3.35)) == null:
-				_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.05, 0.58, 1.86, 180.0, Vector3(6.25, 0.12, 3.35))
-			if _place_apk_fit(root, "police:ps_01_obj_labfridge_lvl_02_01", 0.66, 0.72, 1.82, 180.0, Vector3(6.2, 0.12, 2.2)) == null:
-				_place_kenney_fit(root, "furniture", "kitchenFridgeLarge", 0.80, 0.78, 1.82, 180.0, Vector3(6.2, 0.12, 2.2))
-		"premium_lab":
-			_place_plant_choice(root, "hotel:hq_construction_plant_02", 0.92, 0.92, 1.45, 60.0, Vector3(6.05, 0.12, 3.12), Color(0.30, 0.58, 0.48), 0.92, 2)
-			if _place_apk_fit(root, "police:ps_01_obj_labshelf_02", 1.62, 0.60, 1.86, 180.0, Vector3(4.15, 0.12, 3.46)) == null:
-				_place_kenney_fit(root, "furniture", "bookcaseClosedWide", 1.62, 0.60, 1.86, 180.0, Vector3(4.15, 0.12, 3.46))
-			if _place_apk_fit(root, "police:ps_01_obj_bookcase_03", 1.02, 0.58, 1.86, 180.0, Vector3(-6.05, 0.12, 3.44)) == null:
-				_place_kenney_fit(root, "furniture", "bookcaseClosed", 1.02, 0.58, 1.86, 180.0, Vector3(-6.05, 0.12, 3.44))
-			if _place_apk_uniform(root, "hotel:hq_laboratory_weldingmachine", 0.55, 0.55, 0.92, 25.0, Vector3(5.85, 0.12, 2.25)) == null:
-				_place_apk_fit(root, "P07_workshop_lab_science_lvl_09", 0.62, 0.55, 0.92, 25.0, Vector3(5.85, 0.12, 2.25))
-			_make_room_rug(root, Vector3(0.2, 0, 0.6), 3.2, 2.2, accent.darkened(0.58), accent.lightened(0.16))
-		"storage":
-			_place_plant_choice(root, "police:ps_01_obj_plant_c_01", 0.86, 0.86, 1.25, 10.0, Vector3(-6.15, 0.12, 3.12), Color(0.26, 0.60, 0.34), 0.84, 0)
-			if _place_apk_fit(root, "police:ps_01_obj_box_big", 0.92, 0.86, 0.88, 8.0, Vector3(-6.3, 0.12, 2.3)) == null:
-				_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.92, 0.86, 0.88, 8.0, Vector3(-6.3, 0.12, 2.3))
-			if _place_apk_fit(root, "tv:tv_maintenance_box_01_01", 0.72, 0.66, 0.62, -16.0, Vector3(-6.28, 0.12, 1.45)) == null:
-				_place_kenney_fit(root, "furniture", "cardboardBoxOpen", 0.72, 0.66, 0.62, -16.0, Vector3(-6.28, 0.12, 1.45))
-			if _place_apk_fit(root, "tv:tv_breakroom_box", 0.66, 0.62, 0.60, 30.0, Vector3(-6.3, 0.12, 0.65)) == null:
-				_place_kenney_fit(root, "furniture", "cardboardBoxClosed", 0.66, 0.62, 0.62, 30.0, Vector3(-6.3, 0.12, 0.65))
-			if _place_apk_fit(root, "police:ps_01_obj_locker_06_01", 0.82, 0.64, 1.86, 180.0, Vector3(4.85, 0.12, 3.05)) == null:
-				_place_kenney_fit(root, "furniture", "bookcaseClosed", 0.82, 0.64, 1.86, 180.0, Vector3(4.85, 0.12, 3.05))
-			if _place_apk_fit(root, "chief:props_armory_cabinet_1_1", 0.98, 0.62, 1.86, 180.0, Vector3(5.95, 0.12, 3.15)) == null:
-				_place_kenney_fit(root, "furniture", "bookcaseClosedDoors", 0.98, 0.62, 1.86, 180.0, Vector3(5.95, 0.12, 3.15))
-			if _place_apk_uniform(root, "tv:tv_maintenance_broom_01_01", 0.30, 0.60, 1.32, 28.0, Vector3(3.85, 0.12, 3.25)) == null:
-				PropFactory.cyl(root, 0.025, 0.025, 1.18, Vector3(3.86, 0.73, 3.25), Color(0.56, 0.37, 0.20), Vector3(0, 0, 16), null, 8)
-				PropFactory.box(root, Vector3(0.26, 0.12, 0.20), Vector3(3.68, 0.18, 3.25), Color(0.86, 0.69, 0.30), Vector3(0, 0, 16))
 
 func _create_shop_counter(sc: Vector3, color: Color, desk_level: int = 0) -> Node3D:
 	## Comptoir d'accueil sur mesure : caisson laqué à panneaux, plan bois, cloche et bandeau lumineux.
@@ -3572,8 +2680,6 @@ func _time_mode_params(mode: String) -> Dictionary:
 	var ambient_energy := 0.72
 	var bg_energy := 1.05
 	var lamp_emission := 0.15
-	var window_emission := 0.08
-	var head_emission := 0.2
 	var street_energy := 0.0
 	var interior_energy := 0.72
 	var interior_col := Color(1.0, 0.90, 0.76)
@@ -3591,8 +2697,6 @@ func _time_mode_params(mode: String) -> Dictionary:
 			ambient_energy = 0.60
 			bg_energy = 0.82
 			lamp_emission = 2.6
-			window_emission = 1.4
-			head_emission = 2.2
 			street_energy = 1.5
 			interior_energy = 0.9
 			interior_col = Color(1.0, 0.82, 0.62)
@@ -3609,8 +2713,6 @@ func _time_mode_params(mode: String) -> Dictionary:
 			ambient_energy = 0.58
 			bg_energy = 0.50
 			lamp_emission = 3.8
-			window_emission = 2.0
-			head_emission = 3.2
 			street_energy = 2.4
 			interior_energy = 1.25
 			interior_col = Color(1.0, 0.88, 0.70)
@@ -3630,9 +2732,6 @@ func _time_mode_params(mode: String) -> Dictionary:
 		"sun_energy": sun_energy,
 		"sun_quat": Quaternion.from_euler(Vector3(deg_to_rad(sun_rot.x), deg_to_rad(sun_rot.y), deg_to_rad(sun_rot.z))),
 		"lamp_emission": lamp_emission,
-		"window_emission": window_emission,
-		"head_emission": head_emission,
-		"tail_emission": 1.6 if mode == "night" else 0.8,
 		"street_energy": street_energy,
 		"interior_energy": interior_energy,
 		"interior_col": interior_col,
@@ -3644,7 +2743,7 @@ func _lerp_time_params(from: Dictionary, to: Dictionary, t: float) -> Dictionary
 		var c_from: Color = from[key]
 		var c_to: Color = to[key]
 		out[key] = c_from.lerp(c_to, t)
-	for key in ["bg_energy", "ambient_energy", "fog_density", "sun_energy", "lamp_emission", "window_emission", "head_emission", "tail_emission", "street_energy", "interior_energy"]:
+	for key in ["bg_energy", "ambient_energy", "fog_density", "sun_energy", "lamp_emission", "street_energy", "interior_energy"]:
 		out[key] = lerpf(float(from[key]), float(to[key]), t)
 	var q_from: Quaternion = from["sun_quat"]
 	var q_to: Quaternion = to["sun_quat"]
@@ -3672,12 +2771,6 @@ func _apply_time_params(p: Dictionary) -> void:
 	sun.quaternion = sun_q
 	if street_lamp_mat != null:
 		street_lamp_mat.emission_energy_multiplier = float(p["lamp_emission"])
-	if window_mat != null:
-		window_mat.emission_energy_multiplier = float(p["window_emission"])
-	if headlight_mat != null:
-		headlight_mat.emission_energy_multiplier = float(p["head_emission"])
-	if taillight_mat != null:
-		taillight_mat.emission_energy_multiplier = float(p["tail_emission"])
 	var street_energy := float(p["street_energy"])
 	for l in street_lights:
 		if is_instance_valid(l):
@@ -4067,14 +3160,6 @@ func begin_placement(building_id: String) -> bool:
 		return false
 	return placement_manager.begin_place(building_id)
 
-func begin_move_placement(uid: String) -> bool:
-	if placement_manager == null:
-		return false
-	return placement_manager.begin_move(uid)
-
-func cancel_placement() -> void:
-	if placement_manager != null:
-		placement_manager.cancel_active()
 
 func scan_grid() -> Dictionary:
 	if placement_manager == null:
@@ -4266,8 +3351,6 @@ func _process(delta: float) -> void:
 	_process_customers(actor_delta)
 	_process_leaving(actor_delta)
 	_process_benches()
-	_process_traffic(delta)
-	_process_pedestrians(delta)
 	_process_weather_fx(delta)
 	_process_floats(delta)
 
@@ -4446,108 +3529,6 @@ func _process_benches() -> void:
 			var present := bool(game.bench_present.get(bench_id, not game.world_attached))
 			bv.set_state(job != null and present, cjob != null)
 
-func _process_traffic(delta: float) -> void:
-	# Cycle décoratif des feux : vert 5,5 s, orange 1,2 s, rouge 5,3 s.
-	_traffic_light_clock = fmod(_traffic_light_clock + delta, 12.0)
-	var active_lens := 2
-	if _traffic_light_clock >= 6.7:
-		active_lens = 0
-	elif _traffic_light_clock >= 5.5:
-		active_lens = 1
-	for mats in traffic_lights:
-		for i in 3:
-			var lens_mat: StandardMaterial3D = mats[i]
-			lens_mat.emission_energy_multiplier = 2.2 if i == active_lens else 0.03
-	_update_vehicles(delta, active_lens)
-
-func _update_vehicles(delta: float, active_lens: int) -> void:
-	if delta <= 0.0:
-		return
-	var accel := 4.5
-	var brake := 8.0
-	var loop_len := TRAFFIC_LOOP_LENGTH
-	for lane_dir in [1, -1]:
-		# Position curviligne p dans le sens de circulation, triée sur la boucle.
-		var lane: Array = []
-		for v in vehicles:
-			if int(v.dir) != int(lane_dir) or not is_instance_valid(v.node):
-				continue
-			var raw_p := (float(v.x) - TRAFFIC_LOOP_MIN_X) if int(lane_dir) > 0 else (TRAFFIC_LOOP_MAX_X - float(v.x))
-			lane.append({"v": v, "p": fposmod(raw_p, loop_len)})
-		if lane.is_empty():
-			continue
-		lane.sort_custom(func(a, b): return float(a.p) < float(b.p))
-		var line_p := (TRAFFIC_STOP_LINE_EAST_X - TRAFFIC_LOOP_MIN_X) if int(lane_dir) > 0 else (TRAFFIC_LOOP_MAX_X - TRAFFIC_STOP_LINE_WEST_X)
-		var stop_p := line_p - 0.3
-		var count := lane.size()
-		var updates: Array = []
-		for i in count:
-			var v: Dictionary = lane[i].v
-			var p: float = float(lane[i].p)
-			var half_len := float(v.length) * 0.5
-			var p_front := p + half_len
-			var cruise := float(v.cruise)
-			var cur_v := float(v.v)
-			var d_line := fposmod(stop_p - p_front, loop_len)
-			var stop_required := false
-			if active_lens == 0:
-				stop_required = true
-			elif active_lens == 1:
-				# Orange : franchir si le véhicule est trop près pour s'arrêter en douceur.
-				stop_required = d_line > cur_v * cur_v / (2.0 * brake) + 0.35
-			var allowed := cruise
-			var advance_limit := loop_len
-			if stop_required:
-				allowed = minf(allowed, sqrt(2.0 * brake * maxf(0.0, d_line)))
-				advance_limit = d_line
-			if count > 1:
-				# Distance circulaire au véhicule de devant, avec marge de sécurité.
-				var leader: Dictionary = lane[(i + 1) % count].v
-				var diff := fposmod(float(lane[(i + 1) % count].p) - p, loop_len)
-				var gap := diff - half_len - float(leader.length) * 0.5 - TRAFFIC_FOLLOW_GAP if diff > 0.0001 else 0.0
-				var gap_avail := maxf(0.0, gap)
-				allowed = minf(allowed, sqrt(2.0 * brake * gap_avail))
-				advance_limit = minf(advance_limit, gap_avail)
-			var next_v := cur_v
-			if next_v > allowed:
-				next_v = maxf(allowed, next_v - brake * delta)
-			else:
-				next_v = minf(allowed, next_v + accel * delta)
-			var advance := next_v * delta
-			if advance > advance_limit:
-				advance = maxf(0.0, advance_limit)
-				next_v = advance / delta
-			updates.append({"v": v, "next_p": fposmod(p + advance, loop_len), "v_next": next_v, "advance": advance})
-		for u in updates:
-			var v: Dictionary = u.v
-			var node = v.node
-			var next_p: float = float(u.next_p)
-			var new_x := (next_p + TRAFFIC_LOOP_MIN_X) if int(lane_dir) > 0 else (TRAFFIC_LOOP_MAX_X - next_p)
-			v.x = new_x
-			v.v = float(u.v_next)
-			node.position.x = new_x
-			if float(u.advance) > 0.0:
-				for wheel in v.wheels:
-					if wheel is Array:
-						# Roue Kenney (Car Kit) : essieu X local, rayon final dans l'élément 1.
-						var wn: Node3D = wheel[0] as Node3D
-						if is_instance_valid(wn):
-							wn.rotate_object_local(Vector3.RIGHT, -float(u.advance) / maxf(0.08, float(wheel[1])))
-					elif is_instance_valid(wheel):
-						wheel.rotation.z -= float(u.advance) / TRAFFIC_WHEEL_RADIUS
-
-func _process_pedestrians(delta: float) -> void:
-	for p in pedestrians:
-		var node: CharacterVisual = p.node
-		if not is_instance_valid(node):
-			continue
-		var x: float = node.position.x + float(p.dir) * float(p.speed) * delta
-		if x > 36.0:
-			x = -32.0
-		elif x < -32.0:
-			x = 36.0
-		node.position.x = x
-		node.animate(delta, true, false, false, float(p.speed))
 
 func _process_weather_fx(delta: float) -> void:
 	if (_weather_target_mask & GameContent.WEATHER_STORM) != 0:

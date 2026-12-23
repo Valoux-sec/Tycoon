@@ -391,12 +391,6 @@ namespace ElectronicsRepairTycoon.Systems
             PlaceVNBPrefab(parent, "VNB/Deco/fan_small", new Vector3(3.5f, 0f, 3.2f));
         }
 
-        private void PlaceDecor(GameObject obj, Vector3 position)
-        {
-            obj.transform.SetParent(transform, true);
-            obj.transform.position = position;
-        }
-
         /// <summary>
         /// Instancie un prefab VNB depuis Resources/ et le place sous <paramref name="parent"/>.
         /// Idempotent par nom unique (prefab + position arrondie à 1 décimale) : plusieurs

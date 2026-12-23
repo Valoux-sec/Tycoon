@@ -98,12 +98,6 @@ static func raw(model_name: String) -> Node3D:
 	inst.set_meta("sculpta_source", model_name)
 	return inst
 
-## Emprise (x, y, z) du noeud dans le repere de son parent.
-static func aabb_size(root: Node3D) -> Vector3:
-	if root == null:
-		return Vector3.ZERO
-	return _aabb_in_parent(root).size
-
 ## Recolore les materiaux du GLB dont le nom figure dans palette :
 ##   "nom": Color -> albedo seul (metallic/roughness du modele conserves)
 ##   "nom": {"color": Color, "metallic": f, "roughness": f, "emission": Color, "emission_energy": f}

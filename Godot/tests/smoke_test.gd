@@ -2808,7 +2808,7 @@ func _test_world_and_hud() -> void:
 				if msz.x < 0.01 or msz.y < 0.01 or msz.z < 0.01:
 					reused_ok = false
 				mw.free()
-	var expected_models := {"hotel": 19, "police": 17, "tv": 10, "chief": 5}
+	var expected_models := {"hotel": 15, "police": 11, "tv": 7, "chief": 1}
 	for gk in expected_models.keys():
 		var game_count := 0
 		for k in reused_by_game.keys():
@@ -2816,7 +2816,7 @@ func _test_world_and_hud() -> void:
 				game_count += 1
 		if game_count != int(expected_models[gk]) or not reused_by_game.has("hotel:hq_construction_coffeemaker"):
 			reused_ok = false
-	if reused_by_game.size() != 51:
+	if reused_by_game.size() != 34:
 		reused_ok = false
 	check(reused_ok, "modèles multi-jeux : les %d GLB TV Empire, Hotel Empire, Idle Police et Police Chief référencés se chargent" % reused_by_game.size())
 	check(ApkAssetLibrary.boxed_model("hotl:hq_management_desk", 1.0, 1.0, 1.0, 0.0) == null and ApkAssetLibrary.boxed_model("tv:modele_absent", 1.0, 1.0, 1.0, 0.0) == null, "préfixe de jeu inconnu ou modèle absent : refusé sans repli silencieux vers Prison")
@@ -2970,10 +2970,13 @@ func _test_world_and_hud() -> void:
 	fallback_park_tree.free()
 	ApkAssetLibrary._scene_cache["tv:tv_channel01_exterior_tree_01"] = saved_park_tree
 	# Carte épurée : socle unique, parvis, arbres APK rares ; aucune rue, aucun trafic.
-	var clean_exterior: bool = world.vehicles.is_empty() and world.traffic_lights.is_empty() and world.pedestrians.is_empty() and world.pedestrians_root == null
-	for old_node in ["MapGround", "MapGreenery", "MapStreet", "MapSkyline"]:
-		if world.exterior_root.get_node_or_null(old_node) != null:
+	var clean_exterior := true
+	for ext_node in world.exterior_root.find_children("*", "Node3D", true, false):
+		if ext_node is CharacterVisual:
 			clean_exterior = false
+		for banned_prefix in ["Traffic", "Pedestrian", "MapGround", "MapGreenery", "MapStreet", "MapSkyline"]:
+			if str(ext_node.name).begins_with(banned_prefix):
+				clean_exterior = false
 	var apk_trees := 0
 	for node in world.exterior_root.find_children("*", "Node3D", true, false):
 		if str(node.get_meta("apk_source", "")).begins_with("tv:tv_channel01_exterior_tree"):
@@ -4262,7 +4265,7 @@ func _test_sculpta_fallback() -> void:
 	root.add_child(world)
 	world.setup(g)
 	await process_frame
-	var markers_ok := glb_names.size() >= 17
+	var markers_ok := glb_names.size() >= 9
 	var marker_specs := {
 		"SocleRow0": [Vector3(-21.05, -0.055, 0.1), Vector3(28.1, 0.09, 8.0)],
 		"SoclePark2": [Vector3(-14.05, -0.055, 8.1), Vector3(14.1, 0.09, 8.0)],

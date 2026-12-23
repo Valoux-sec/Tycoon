@@ -18,7 +18,6 @@ const DOOR_OUTSIDE := Vector3(0.0, 0.0, -4.68)
 const DOOR_INSIDE := Vector3(0.0, 0.0, -3.78)
 const SPAWN_OUTSIDE := Vector3(3.4, 0.0, -7.2)
 const EXIT_OUTSIDE := Vector3(-4.2, 0.0, -7.2)
-const COUNTER_CENTER := Vector3(0.0, 0.0, -2.35)
 const WORKER_IDLE_POINT := Vector3(-1.6, 0.0, 1.6)
 
 static func build_content() -> Dictionary:

@@ -60,16 +60,8 @@ func get_active_data() -> BuildingData:
 	return active_data
 
 
-func get_active_uid() -> String:
-	return active_uid
-
-
 func get_preview_result() -> Dictionary:
 	return preview_result
-
-
-func get_preview_anchor() -> Vector2i:
-	return preview_anchor
 
 
 func get_preview_rotation() -> int:
@@ -221,13 +213,6 @@ func _finish_active_mode() -> void:
 
 
 # ───────────────────────────── Construction ─────────────────────────────
-
-func place_object(building_id: String, anchor: Vector2i, rotation_deg: int) -> Dictionary:
-	var data := BuildingCatalog.by_id(building_id)
-	if data == null:
-		return _rejection("Type de bâtiment inconnu : %s." % building_id, "config")
-	return place_with_data(data, anchor, rotation_deg)
-
 
 func place_with_data(data: BuildingData, anchor: Vector2i, rotation_deg: int) -> Dictionary:
 	## Création atomique : validation -> visuel -> occupation grille -> paiement -> enregistrement.

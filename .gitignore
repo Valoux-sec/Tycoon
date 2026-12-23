@@ -106,8 +106,13 @@ InitTestScene*.unity*
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
 
-# Godot editor cache
+# Godot editor cache et fichiers locaux temporaires
 Godot/.godot/
+Godot/tmp/
+Godot/Godot/
+
+# Cache de prévisualisation généré par Unity
+/[Gg]eneratedAssets/
 
 # Freebuff local tooling
 /.freebuff/

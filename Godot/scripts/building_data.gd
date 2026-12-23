@@ -181,21 +181,6 @@ func _on_facade_side(local: Vector2i) -> bool:
 	return false
 
 
-func footprint_text(rotation_deg: int = 0) -> String:
-	var fp := footprint_cells(rotation_deg)
-	return "%d×%d" % [fp.x, fp.y]
-
-
-func allowed_zones_text() -> String:
-	var has_interior := allowed_zones.has("interior")
-	var has_exterior := allowed_zones.has("exterior")
-	if has_interior and has_exterior:
-		return "intérieur ou extérieur"
-	if has_exterior:
-		return "extérieur uniquement"
-	return "intérieur uniquement"
-
-
 func facade_text() -> String:
 	match facade_side:
 		"north":

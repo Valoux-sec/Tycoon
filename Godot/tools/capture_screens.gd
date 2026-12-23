@@ -393,8 +393,6 @@ func _enter_gallery_mode() -> void:
 	world.benches_root.visible = false
 	world.characters_root.visible = false
 	world.customers_root.visible = false
-	world.traffic_root.visible = false
-	world.pedestrians_root.visible = false
 
 func _exit_gallery_mode() -> void:
 	if _gallery_root != null and is_instance_valid(_gallery_root):
@@ -405,8 +403,6 @@ func _exit_gallery_mode() -> void:
 	world.benches_root.visible = true
 	world.characters_root.visible = true
 	world.customers_root.visible = true
-	world.traffic_root.visible = true
-	world.pedestrians_root.visible = true
 	hud.root.visible = true
 
 func _build_gallery_stage() -> void:

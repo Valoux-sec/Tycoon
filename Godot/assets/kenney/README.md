@@ -9,36 +9,28 @@ Zero (CC0)** : chaque sous-dossier garde son `License.txt` d'origine.
 
 | Dossier | Pack Kenney | GLB gardés | Taille GLB | Modèles |
 | --- | --- | ---: | ---: | --- |
-| `nature/` | Nature Kit | 32 | 0,31 Mo | arbres (`tree_*`), buissons (`plant_bush*`), fleurs (`flower_*`), rochers (`rock_large*`, `rock_small*`) |
-| `furniture/` | Furniture Kit | 24 | 0,29 Mo | bibliothèques (`bookcase*`), bureaux (`desk`, `table`, `tableCloth`, `sideTable`, `tableCoffeeGlass`), sièges (`loungeSofa`, `loungeDesignSofa`, `chairDesk`), cuisine (`kitchenFridgeLarge`, `kitchenCabinet`, `kitchenCabinetDrawer`, `kitchenCoffeeMachine`), informatique (`computerScreen`, `computerKeyboard`), lampes (`lampRoundFloor`, `lampSquareFloor`), rangements (`cardboardBoxClosed/Open`, `trashcan`), décor (`pottedPlant`, `rugRounded`) |
-| `commercial/` | City Kit Commercial | 14 | 2,72 Mo | immeubles et tours de la skyline (`building-b/c/f/i/j/k/l/m/n`, `building-skyscraper-a..e`) |
-| `suburban/` | City Kit Suburban | 1 | 0,14 Mo | maison `building-type-e` (conservée, plus chargée par le jeu : les pièces verrouillées ont leur coque de chantier procédurale) |
-| `roads/` | City Kit Roads | 2 | 0,02 Mo | chantier des parcelles (`construction-cone`, `construction-fence`) |
-| `cars/` | Car Kit | 8 | 1,51 Mo | circulation et parkings (`sedan`, `taxi`, `hatchback-sports`, `suv`, `suv-luxury`, `van`, `delivery`, `ambulance`) |
-| **Total** | 6 packs | **81** | **4,99 Mo** | |
+| `nature/` | Nature Kit | 18 | 0,19 Mo | arbres (`tree_blocks`, `tree_default`, `tree_detailed`, `tree_fat`, `tree_oak`, `tree_oak_dark`, `tree_plateau`, `tree_thin`), buissons (`plant_bush*`), fleurs (`flower_*`) |
+| `furniture/` | Furniture Kit | 19 | 0,26 Mo | bibliothèques (`bookcase*`), bureaux (`desk`, `table`, `tableCloth`, `tableCoffeeGlass`), sièges (`loungeSofa`, `loungeDesignSofa`, `chairDesk`), cuisine (`kitchenFridgeLarge`, `kitchenCabinet`, `kitchenCoffeeMachine`), informatique (`computerScreen`, `computerKeyboard`), rangements (`cardboardBoxClosed/Open`), décor (`pottedPlant`, `rugRounded`) |
+| **Total** | 2 packs | **37** | **0,45 Mo** | |
 
-Les kits `commercial`, `suburban`, `roads` et `cars` référencent une texture de palette
-externe `Textures/colormap.png` (conservée avec son `.import` dans chaque pack) ; les
-kits `nature` et `furniture` n'utilisent que des couleurs de matériaux.
-
-Les 144 GLB téléchargés mais non utilisés par le jeu ont été retirés du dossier (et
-de l'export) ; les packs complets restent téléchargeables sur kenney.nl.
+Les GLB non utilisés par le jeu (packs complets `commercial`, `suburban`, `roads` et
+`cars`, rochers et conifères du pack Nature, lampadaires, table d'appoint, corbeille
+et tiroir de cuisine du pack Furniture) ont été retirés du dossier et de l'export ; les
+packs complets restent téléchargeables sur kenney.nl. Les deux packs restants
+n'utilisent que des couleurs de matériaux, sans texture de palette externe.
 
 ## Utilisation dans le jeu
 
-`scripts/kenney_asset_library.gd` (`KenneyLibrary`, préchargé par `shop_world.gd`)
+`scripts/kenney_asset_library.gd` (`KenneyAssetLibrary`, préchargé par `shop_world.gd`)
 charge les GLB, remappe les matériaux par nom et les met à l'échelle :
 
 - `fitted(pack, nom, max_w, max_d, max_h, yaw)` : échelle uniforme, pieds au sol,
   centre x/z à l'origine, méta `model_size` (dimensions finales) ;
-- `boxed(pack, nom, w, d, h, yaw)` : étirement imposé sur les trois axes (tapis, caisses) ;
-- `vehicle_model(kind, height_scale, yaw = 90)` : voiture Kenney dont l'avant (+Z
-  d'origine) pointe vers +X, roues au sol ; `height_scale` règle la garde au sol.
+- `boxed(pack, nom, w, d, h, yaw)` : étirement imposé sur les trois axes (tapis, caisses).
 
-Rappels d'orientation vérifiés par rendu : les voitures regardent +Z (lacet 90° → avant
-vers +X, même convention que les véhicules du jeu) ; les canapés, chaises, bureaux,
+Rappels d'orientation vérifiés par rendu : les canapés, chaises, bureaux,
 bibliothèques et le réfrigérateur ont leur face avant côté +Z (lacet 180° → face au
-sud, côté caméra) ; les façades des bâtiments regardent aussi -Z après lacet 180°.
+sud, côté caméra).
 
 Palettes remappées par nom de matériau : nature (feuillages verts, `dirt` gris pierre,
 fleurs colorées), furniture (bois brun clair, `carpet` bleu, `plant` vert, `lamp`
@@ -46,17 +38,10 @@ fleurs colorées), furniture (bois brun clair, `carpet` bleu, `plant` vert, `lam
 
 Modèles Kenney utilisés dans `shop_world.gd` :
 
-- **Extérieur** : arbres de trottoir et d'alignement (14 essences), buissons et haies,
-  rochers, massifs de fleurs, jardinières, corbeilles, cônes et barrières de chantier.
-- **Skyline** : 8 immeubles et tours proches (z ≈ 41) et 7 tours lointaines, à la
-  place des boîtes procédurales.
-- **Véhicules** : 6 véhicules de circulation (sedan, fourgon, van, taxi, compacte, SUV),
-  parkings (van, sedan, SUV, ambulance, taxi, SUV de luxe) et fourgon de livraison, avec
-  phares et feux arrière émissifs ajoutés.
+- **Extérieur** : arbres d'alignement, buissons et haies, massifs de fleurs.
 - **Mobilier** : décor fixe et mobilier acheté des pièces (bibliothèques, bureaux,
-  écran + clavier, chaise de bureau, canapés, table basse, table de pause, meuble et
-  machine à café, réfrigérateur, lampadaires, tapis, plantes, cartons, corbeilles) ;
-  les modèles Kenney ont un repli APK puis procédural si un fichier manque.
+  écran + clavier, chaise de bureau, canapés, tables, meuble et machine à café,
+  réfrigérateur, tapis, plante, cartons) ; repli procédural si un fichier manque.
 
 Les personnages (`ch_*.glb`), les chaises d'attente, le mur d'outils, les fenêtres, les
 cadres, le distributeur, la fontaine, le présentoir de stockage, le microscope, le
@@ -66,7 +51,6 @@ Tycoon (voir `../apk/README.md`).
 ## Export
 
 L'export sélectif (`Godot/export_presets.cfg`, `export_filter="resources"`) liste les
-81 GLB Kenney et les 4 `Textures/colormap.png` utilisés. La liste des chemins réellement
-demandés au runtime s'obtient avec `KenneyLibrary.requested_paths` (dictionnaire
-chemin → nombre de chargements). Toute nouvelle utilisation d'un modèle Kenney doit
-être ajoutée à `export_files`.
+37 GLB Kenney utilisés. La liste des chemins réellement demandés au runtime s'obtient
+avec `KenneyAssetLibrary.requested_paths` (dictionnaire chemin → nombre de chargements).
+Toute nouvelle utilisation d'un modèle Kenney doit être ajoutée à `export_files`.

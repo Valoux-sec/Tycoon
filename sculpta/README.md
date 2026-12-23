@@ -55,8 +55,11 @@ coté SVG.
 
 ## Modèles générés
 
-Tous les GLB sont dans `Godot/assets/sculpta/` et déclarés dans `export_files`
-(`Godot/export_presets.cfg`). Aperçu 4 vues : `sculpta/<nom>.png`.
+Les 9 GLB utilisés par le jeu sont dans `Godot/assets/sculpta/` et déclarés dans
+`export_files` (`Godot/export_presets.cfg`). Les recettes et aperçus 4 vues
+(`sculpta/<nom>.png`) des 17 modèles historiques restent dans `sculpta/` ; les 8
+modèles retirés du jeu (râtelier à vélos, ardoise, parcelles et couches de carte)
+n'ont plus de GLB dans `assets/sculpta/`.
 
 ### Props et pièces
 
@@ -65,17 +68,21 @@ Tous les GLB sont dans `Godot/assets/sculpta/` et déclarés dans `export_files`
 | Présentoir vitré | `sculpta/showcase_pedestal.sculta` | 1,22 × 0,86 × 1,36 | 14 | Salle d'exposition : socle laqué, vitrine de verre, verrière lumineuse. |
 | Chaise d'attente | `sculpta/waiting_chair.sculta` | 0,62 × 0,55 × 0,88 | 3 | Accueil (`_make_chair`, `SC.fitted`), 12 chaises d'attente. |
 | Banc d'établi premium | `sculpta/premium_bench.sculta` | 1,72 × 0,94 × 1,83 | 18 | Pièce premium (`premium_bench`) ; palette `bench_lacquer`, `bench_mat`. |
-| Râtelier à vélos | `sculpta/bike_rack.sculta` | 1,90 × 0,95 × 1,00 | 9 | Parvis (`_scatter_map_props`). |
-| Ardoise OUVERT | `sculpta/aframe_sign.sculta` | 0,74 × 0,62 × 0,97 | 3 | Parvis, texte 3D OUVERT / REPARATION / EXPRESS. |
+| Râtelier à vélos | `sculpta/bike_rack.sculta` | 1,90 × 0,95 × 1,00 | 9 | Retiré du jeu (ancien parvis) ; recette conservée. |
+| Ardoise OUVERT | `sculpta/aframe_sign.sculta` | 0,74 × 0,62 × 0,97 | 3 | Retirée du jeu (ancien parvis) ; recette conservée. |
 | Distributeur | `sculpta/vending_machine.sculta` | 0,94 × 0,82 × 2,12 | 14 | Intérieur boutique (`_build_shop_shell_sculpted`). |
 | Fontaine à eau | `sculpta/water_cooler.sculta` | 0,44 × 0,42 × 1,54 | 8 | Intérieur boutique. |
 | Plante en pot | `sculpta/potted_plant.sculta` | 0,48 × 0,48 × 1,64 | 5 | Intérieur et parvis ; palette `leaf`, `pot`, `pot_rim`. |
 | Coque de pièce débloquée | `sculpta/room_shell.sculta` | 13,9 × 7,9 × 1,64 | 10 | Emprise stricte 14 × 8 m, jointe aux pièces voisines : sol damier, bordures, murs bas, bandeau d'accent ; palette `floor_base`, `floor_a`, `floor_b`, `accent`, `wall`, `wall_dark`, `accent_band`. |
 | Pièce verrouillée | `sculpta/room_locked.sculta` | 13,9 × 7,9 × 1,64 | 8 | Coque de chantier ouverte jointive (même emprise 14 × 8 m que `room_shell`) : dalle brute, joints en croix, murs bas, bandeau d'accent ; palette `wall_dark`, `base`, `wall`, `accent` ; cadenas, libellé et mobilier de chantier ajoutés par `shop_world.gd`. |
-| Parcelle parking | `sculpta/lot_parking.sculta` | 13,9 × 7,9 × 0,14 | 9 | Emplacement extérieur (3 places à l'est, bande jaune hachurée à l'ouest, P peint) ; palette `accent`. |
-| Parcelle livraison | `sculpta/lot_delivery.sculta` | 13,9 × 7,9 × 0,14 | 8 | Emplacement extérieur (aire jaune devant la boutique, bande hachurée au nord, guides d'entrée) ; palette `accent`. |
+| Parcelle parking | `sculpta/lot_parking.sculta` | 13,9 × 7,9 × 0,14 | 9 | Retirée du jeu (dallage d'asphalte procédural) ; recette conservée. |
+| Parcelle livraison | `sculpta/lot_delivery.sculta` | 13,9 × 7,9 × 0,14 | 8 | Retirée du jeu (dalle béton procédurale) ; recette conservée. |
 
-### Couches de carte (coordonnées monde, `SC.raw`, à l'origine)
+### Couches de carte historiques (coordonnées monde, `SC.raw`, à l'origine)
+
+Ces quatre couches ne sont plus chargées par le jeu : la carte est un diorama épuré
+construit par `_build_clean_ground`, `_build_promenade_decor` et `_build_shop_forecourt`.
+Les recettes et aperçus sont conservés dans `sculpta/`.
 
 | Couche | Source | Pièces | Poids | Contenu |
 | --- | --- | ---: | ---: | --- |
@@ -85,19 +92,10 @@ Tous les GLB sont dans `Godot/assets/sculpta/` et déclarés dans `export_files`
 | `map_greenery` | `sculpta/map_greenery.sculta` | 46 | 0,98 Mo | Arbres, haies, buissons, rochers, massifs, fosses d'arbres, bacs à fleurs du trottoir et du parvis (plus d'allée entre les modules du complexe). Régénérable avec `python sculpta/tools/gen_greenery.py` depuis la racine. |
 | `map_skyline` | `sculpta/map_skyline.sculta` | 47 | 72 Ko | Immeubles lointains en silhouette (hors zone de jeu). |
 
-Dans `shop_world.gd`, `_build_exterior` charge ces couches via `SC.raw()` et ne crée que
-les éléments dynamiques : sources `OmniLight3D` (sans ombre), labels 3D (BUS, lignes,
-POSTE), ardoise, râtelier, pots, véhicules, PNJ et effets.
-
-Le repli est **tout ou rien** : si une seule des 4 couches (`map_ground`, `map_greenery`,
-`map_street`, `map_skyline`) manque, les couches déjà chargées sont libérées et le décor
-procédural est reconstruit (`_build_ground` … `_build_skyline`), aligné sur le complexe
-Sculta : socle continu en trois blocs, parvis continu de la boutique et de l'Accueil
-(joints et allée centrale), rampe unique devant les parcelles ouest, coques de pièces
-jointives strictement dans 14 × 8 (`room_shell` et `room_locked` reproduits par
-`_build_locked_room_shell` et la branche sans coque de `_build_room_node`, sans liseré
-lumineux) et parcelles dans 13,9 × 7,9. Aucun état mixte, aucun doublon, aucun bâtiment
-Kenney décalé. Le test de fumée vérifie ces invariants sans GLB Sculta.
+Dans `shop_world.gd`, seuls `map_shop` (coque de boutique, `_build_shop_shell`),
+`room_shell` et `room_locked` (coques de pièces de repli) sont encore chargés via
+`SC.raw()`. Le test de fumée vérifie les replis sans GLB Sculta (coques de pièces,
+présentoir et mobilier).
 
 `SculptaAssetLibrary.apply_palette` alerte (`push_warning`) si une clé de palette ne
 correspond à aucun matériau du GLB : un renommage dans un `.sculta` ne passe pas

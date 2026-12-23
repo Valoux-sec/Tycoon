@@ -461,18 +461,6 @@ namespace ElectronicsRepairTycoon.Utils
             return obj;
         }
 
-        private static GameObject CreatePrimitiveCylinder(string name, Transform parent,
-            Vector3 localPos, Vector3 scale, Color color, float smoothness = CharSmooth)
-        {
-            var obj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            obj.name = name;
-            obj.transform.SetParent(parent);
-            obj.transform.localPosition = localPos;
-            obj.transform.localScale = scale;
-            obj.GetComponent<MeshRenderer>().material = NewMat(color, smoothness);
-            return obj;
-        }
-
         /// <summary>Creates a rotated cube for clothing details (collars, lapels).</summary>
         private static GameObject CreateCollarPiece(string name, Transform parent,
             Vector3 localPos, Quaternion localRot, Vector3 scale, Color color)

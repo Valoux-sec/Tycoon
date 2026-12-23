@@ -5,10 +5,6 @@ extends RefCounted
 ## Le résultat global contient la liste complète des raisons et les codes des règles échouées.
 ## Aucun affichage ici : testable sans scène 3D.
 
-const DEFAULT_RULES: Array[String] = [
-	"config", "rotation", "zone", "access", "occupancy", "obstacle", "overlap",
-	"min_distance", "required_zone", "entry_distance", "connectivity", "funds",
-]
 const CARDINAL_DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 var grid: GridManager
@@ -44,19 +40,6 @@ func add_rule(rule_id: String, rule: Callable) -> void:
 			existing["check"] = rule
 			return
 	_rules.append({"id": rule_id, "check": rule})
-
-
-func remove_rule(rule_id: String) -> void:
-	for i in range(_rules.size() - 1, -1, -1):
-		if str(_rules[i].id) == rule_id:
-			_rules.remove_at(i)
-
-
-func get_rule_ids() -> Array[String]:
-	var out: Array[String] = []
-	for entry in _rules:
-		out.append(str(entry.id))
-	return out
 
 
 func validate(context: Dictionary) -> Dictionary:

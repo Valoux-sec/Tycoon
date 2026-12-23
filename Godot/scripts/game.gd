@@ -516,14 +516,6 @@ func demand_multiplier() -> float:
 	var wom_mult: float = 1.0 + minf(0.45, float(int(ops.word_of_mouth_count)) * 0.08)
 	return event_mult * wom_mult
 
-func market_event_label() -> String:
-	match str(ops.active_market_event):
-		"event_smartphone_rush": return "Rush smartphones"
-		"event_console_tournament": return "Tournoi console"
-		"event_back_to_school": return "Retour à l'école (tablettes)"
-		"event_business_refresh": return "Renouvellement entreprises (PC)"
-		_: return ""
-
 # ───────────────────────────── Employés ─────────────────────────────
 
 func hire_technician(role_id: String) -> bool:
@@ -876,8 +868,7 @@ func customer_need_id(cust: Dictionary) -> String:
 		return need_id
 	return _default_reception_need_id(str(cust.get("id", "")))
 
-func customer_need_def(cust: Dictionary) -> Dictionary:
-	return reception_need_def(customer_need_id(cust))
+
 
 func reception_needs_active() -> bool:
 	return unlocked_rooms.has("reception") and not reception_needs().is_empty()
@@ -1904,9 +1895,6 @@ func purchase_room_item(room_id: String, item_id: String = "") -> bool:
 
 # ───────────────────────────── Formations, outils, machines, recherche ─────────────────────────────
 
-func is_training_completed(id: String) -> bool:
-	return completed_trainings.has(id)
-
 func training_prereqs_met(t: Dictionary) -> bool:
 	return _prereqs_met(t.get("req", []))
 
@@ -1993,12 +1981,6 @@ func upgrade_cash_desk() -> bool:
 	return true
 
 # ───────────────────────────── Contrats ─────────────────────────────
-
-func is_contract_active(id: String) -> bool:
-	return contracts_active.has(id)
-
-func is_contract_completed(id: String) -> bool:
-	return contracts_completed.has(id)
 
 func contract_prereqs_met(def: Dictionary) -> bool:
 	return _prereqs_met(def.get("req", []))
@@ -2630,18 +2612,6 @@ func _add_xp_no_notify(amount: int, notify_level: bool = true) -> void:
 			else:
 				_toast("Niveau %d atteint ! Bonus permanent : +%d %% vitesse de réparation." % [level, bonus_pct], "reward")
 
-func add_money(amount: float) -> void:
-	if amount <= 0.0:
-		return
-	_add_money_no_notify(amount)
-	_notify()
-
-func add_reputation(amount: float) -> void:
-	if amount == 0.0:
-		return
-	_add_rep_no_notify(amount)
-	_notify()
-
 func _start_market_event() -> void:
 	var events := [
 		{"id": "event_smartphone_rush", "category": "Smartphone", "label": "Rush smartphones"},
@@ -3114,9 +3084,6 @@ func local_mission_last() -> Dictionary:
 func local_mission_successes() -> int:
 	return int(ops.get("mission_successes", 0))
 
-func local_mission_bonus_progress() -> int:
-	return clampi(local_mission_successes(), 0, local_missions_bonus_step() - 1)
-
 func local_mission_total_completed() -> int:
 	return int(ops.get("mission_total", 0))
 
@@ -3480,9 +3447,6 @@ func _tick_operations(delta: float) -> void:
 		changed = true
 	if changed:
 		_notify()
-
-func objective_time_left() -> float:
-	return local_mission_remaining()
 
 # ───────────────────────────── Clients : places & apparition ─────────────────────────────
 

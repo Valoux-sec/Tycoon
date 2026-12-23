@@ -1358,33 +1358,6 @@ namespace ElectronicsRepairTycoon.Systems
             }
         }
 
-        private void ConfigureEmission(Renderer renderer, Color emissionColor, float intensity)
-        {
-            if (renderer == null) return;
-            var material = renderer.sharedMaterial;
-            if (material == null || !material.HasProperty("_EmissionColor")) return;
-
-            if (!Application.isPlaying)
-            {
-                material = EnsureGeneratedMaterial(renderer, material.shader);
-                material.EnableKeyword("_EMISSION");
-                material.SetColor("_EmissionColor", emissionColor);
-                if (material.HasProperty("_EmissionIntensity"))
-                    material.SetFloat("_EmissionIntensity", intensity);
-                return;
-            }
-
-            if (!generatedMaterials.TryGetValue(renderer, out var generatedMaterial) || generatedMaterial != material)
-                material = EnsureGeneratedMaterial(renderer, material.shader);
-            material.EnableKeyword("_EMISSION");
-            var propertyBlock = new MaterialPropertyBlock();
-            renderer.GetPropertyBlock(propertyBlock);
-            propertyBlock.SetColor("_EmissionColor", emissionColor);
-            if (material.HasProperty("_EmissionIntensity"))
-                propertyBlock.SetFloat("_EmissionIntensity", intensity);
-            renderer.SetPropertyBlock(propertyBlock);
-        }
-
         private void SetMaterialColor(Renderer renderer, Color color)
         {
             if (renderer == null) return;
