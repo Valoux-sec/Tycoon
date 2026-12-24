@@ -1,9 +1,7 @@
 class_name BenchVisual
 extends Node3D
-## Établi 3D : outils de Prison Empire Tycoon avec repli procédural, couleur selon le palier
+## Établi 3D : outils procéduraux originaux, couleur selon le palier
 ## réel (Basique, Pro, Expert), appareil en cours et lampe de travail.
-
-const APK := preload("res://scripts/apk_asset_library.gd")
 
 const COL_GOLD_BENCH := Color(1.0, 0.78, 0.34)
 const PRO_TIER_ID := "tier_pro"
@@ -48,21 +46,32 @@ func _build() -> void:
 	# Établi arrière (pegboard) + outils
 	PropFactory.box(self, Vector3(1.5, 0.80, 0.07), Vector3(0, 1.46, 0.37), Color(0.24, 0.30, 0.37))
 	PropFactory.box(self, Vector3(1.56, 0.07, 0.12), Vector3(0, 1.40, 0.31), Color(0.34, 0.40, 0.47))
-	# Une étagère d'outils APK habille le panneau sans occuper l'appareil ni la lampe.
-	var tools := APK.fitted_model("P07_workshop_lab_tools_lvl_05", 1.20, 0.14, 0.50, 180.0)
-	if tools != null:
-		tools.name = "BenchToolsApk"
-		tools.position = Vector3(-0.06, 1.32, 0.23)
-		add_child(tools)
-	else:
-		var fallback := Node3D.new()
-		fallback.name = "BenchToolsFallback"
-		add_child(fallback)
-		PropFactory.box(fallback, Vector3(0.10, 0.30, 0.05), Vector3(-0.46, 1.66, 0.30), Color(0.92, 0.72, 0.25))
-		PropFactory.box(fallback, Vector3(0.12, 0.24, 0.05), Vector3(-0.24, 1.68, 0.30), Color(0.82, 0.30, 0.26))
-		PropFactory.box(fallback, Vector3(0.09, 0.28, 0.05), Vector3(-0.02, 1.66, 0.30), Color(0.30, 0.72, 0.88))
-		PropFactory.box(fallback, Vector3(0.34, 0.15, 0.16), Vector3(0.38, 1.54, 0.28), Color(0.42, 0.46, 0.5))
-		PropFactory.box(fallback, Vector3(0.24, 0.035, 0.02), Vector3(0.38, 1.56, 0.195), Color(0.28, 0.9, 0.65), Vector3.ZERO, PropFactory.mat(Color(0.28, 0.9, 0.65), 0.9))
+	# Rack d'outils procédural original sur le panneau, sans gêner l'appareil ni la lampe.
+	var tools := Node3D.new()
+	tools.name = "BenchTools"
+	tools.position = Vector3(-0.06, 1.32, 0.23)
+	add_child(tools)
+	PropFactory.box(tools, Vector3(1.18, 0.055, 0.06), Vector3(0, 0.34, 0.07), Color(0.34, 0.40, 0.47), Vector3.ZERO, null, "BenchToolRailHigh")
+	PropFactory.box(tools, Vector3(1.18, 0.05, 0.10), Vector3(0, 0.02, 0.05), Color(0.30, 0.36, 0.43), Vector3.ZERO, null, "BenchToolRailLow")
+	var handle_cols: Array[Color] = [Color(0.92, 0.72, 0.25), Color(0.82, 0.30, 0.26), Color(0.30, 0.72, 0.88), Color(0.37, 0.80, 0.55)]
+	for i in 4:
+		var x := -0.48 + float(i) * 0.11
+		PropFactory.box(tools, Vector3(0.045, 0.20, 0.045), Vector3(x, 0.26, 0.07), handle_cols[i], Vector3.ZERO, null, "BenchScrewdriverHandle")
+		PropFactory.box(tools, Vector3(0.018, 0.18, 0.018), Vector3(x, 0.07, 0.07), Color(0.62, 0.67, 0.73), Vector3.ZERO, null, "BenchScrewdriverShaft")
+	# Pince plate et fer à souder.
+	for i in 2:
+		PropFactory.box(tools, Vector3(0.035, 0.30, 0.03), Vector3(-0.08 + float(i) * 0.07, 0.22, 0.07), Color(0.56, 0.62, 0.68), Vector3(0, 0, 12.0 if i == 0 else -12.0), null, "BenchPliersJaw")
+	PropFactory.box(tools, Vector3(0.06, 0.06, 0.05), Vector3(-0.045, 0.07, 0.07), Color(0.82, 0.30, 0.26), Vector3.ZERO, null, "BenchPliersGrip")
+	PropFactory.box(tools, Vector3(0.11, 0.045, 0.10), Vector3(0.22, 0.13, 0.06), Color(0.20, 0.24, 0.30), Vector3.ZERO, null, "BenchSolderStand")
+	PropFactory.cyl(tools, 0.022, 0.028, 0.24, Vector3(0.22, 0.23, 0.06), Color(0.24, 0.50, 0.80), Vector3(0, 0, 18), null, 10, "BenchSolderingIron")
+	# Multimètre avec écran et deux bornes.
+	PropFactory.box(tools, Vector3(0.28, 0.20, 0.10), Vector3(0.36, 0.20, 0.06), Color(0.42, 0.46, 0.50), Vector3.ZERO, null, "BenchMultimeter")
+	PropFactory.box(tools, Vector3(0.18, 0.085, 0.02), Vector3(0.36, 0.23, 0.005), Color(0.28, 0.9, 0.65), Vector3.ZERO, PropFactory.mat(Color(0.28, 0.9, 0.65), 0.9), "BenchMultimeterScreen")
+	PropFactory.cyl(tools, 0.028, 0.028, 0.025, Vector3(0.30, 0.13, 0.005), Color(0.14, 0.16, 0.20), Vector3(90, 0, 0), null, 10, "BenchMultimeterPortA")
+	PropFactory.cyl(tools, 0.028, 0.028, 0.025, Vector3(0.42, 0.13, 0.005), Color(0.80, 0.28, 0.24), Vector3(90, 0, 0), null, 10, "BenchMultimeterPortB")
+	# Rangs de petits bacs à vis.
+	for i in 2:
+		PropFactory.box(tools, Vector3(0.22, 0.11, 0.16), Vector3(-0.26 + float(i) * 0.25, 0.10, 0.00), Color(0.30, 0.46, 0.58) if i == 0 else Color(0.56, 0.48, 0.38), Vector3.ZERO, null, "BenchPartsBin")
 	# Bras de lampe
 	PropFactory.box(self, Vector3(0.055, 0.05, 0.72), Vector3(0.48, 2.03, 0.06), metal)
 	PropFactory.box(self, Vector3(0.055, 0.60, 0.055), Vector3(0.48, 1.76, 0.37), metal)

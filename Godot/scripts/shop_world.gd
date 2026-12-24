@@ -8,6 +8,16 @@ extends "res://scripts/world_atmosphere.gd"
 var _frame_actors: Array = []
 var _frame_actors_valid: bool = false
 var _seen_customers: Dictionary = {}
+## Obstacles des personnages (murs, mobilier, établis) recalculés quand l'état change.
+var _actor_obstacles: Array = []
+var _actor_obstacle_key: String = ""
+## Mêmes obstacles élargis du rayon des personnages (tests continus et grille de navigation).
+var _actor_bounds: Array = []
+var _nav_cells: PackedByteArray = PackedByteArray()
+var _nav_cols: int = 0
+var _nav_rows: int = 0
+var _nav_ready: bool = false
+var _nav_generation: int = 0
 ## Gestes tactiles en cours : index du doigt → position écran. Sert au glisser (pan) et au
 ## pincement à deux doigts (zoom), sans dépendre de la souris.
 var _touches: Dictionary = {}
@@ -58,6 +68,7 @@ func setup(p_game: TycoonGame) -> void:
 	game.shop_updated.connect(_on_shop_updated)
 	game.game_reset.connect(_on_game_reset)
 	game.state_changed.connect(_on_state_changed)
+	_refresh_actor_obstacles(true)
 
 func _is_portrait_layout() -> bool:
 	if is_inside_tree():
@@ -286,10 +297,12 @@ func _update_seats_visibility() -> void:
 func _on_state_changed() -> void:
 	_sync_workers()
 	_update_seats_visibility()
+	_refresh_actor_obstacles()
 
 func _on_bench_added(_bench_id: String) -> void:
 	_sync_benches()
 	_configure_connectivity_anchors()
+	_refresh_actor_obstacles()
 
 func _on_bench_updated(_bench_id: String) -> void:
 	_sync_benches()
@@ -309,6 +322,7 @@ func _on_room_updated(room_id: String) -> void:
 			room_nodes[room_id] = node
 	_sync_benches()
 	_update_seats_visibility()
+	_refresh_actor_obstacles()
 	_refresh_grid_world()
 
 func _on_cash_desk_updated(_level: int) -> void:
@@ -365,6 +379,7 @@ func _on_game_reset() -> void:
 	_update_seats_visibility()
 	_sync_all_customers(true)
 	reset_camera()
+	_refresh_actor_obstacles(true)
 	# Nouvelle partie / chargement : état appliqué immédiatement, sans fondu.
 	_reset_atmosphere_transitions()
 	if game != null:
@@ -944,6 +959,7 @@ func _process(delta: float) -> void:
 	_process_time_transition(delta)
 	var actor_delta := delta * clampf(game_speed, 0.1, 8.0)
 	_process_camera(delta)
+	_refresh_actor_obstacles()
 	_collect_frame_actors()
 	_frame_actors_valid = true
 	_process_workers(actor_delta)
@@ -965,22 +981,517 @@ func _floor_y_at(x: float, z: float) -> float:
 				return 0.11
 	return 0.0
 
-func _in_main_shop(x: float, z: float) -> bool:
-	return x > -6.95 and x < 6.95 and z > -4.0 and z < 3.95
+func _room_is_open(room_id: String) -> bool:
+	return room_id == "main_workshop" or (game != null and game.unlocked_rooms.has(room_id))
+
+func _passage_open(passage: Dictionary) -> bool:
+	return _room_is_open(str(passage.a)) and _room_is_open(str(passage.b))
+
+func _actor_obstacle_signature() -> String:
+	if game == null or game.c.is_empty():
+		return ""
+	var parts: Array = []
+	for room in game.c.rooms:
+		if bool(room.get("exterior", false)):
+			continue
+		var rid := str(room.id)
+		if not _room_is_open(rid):
+			continue
+		parts.append(rid)
+		var owned: Dictionary = game.room_items.get(rid, {})
+		for item_id in owned.keys():
+			if bool(owned[item_id]):
+				parts.append(rid + ":" + str(item_id))
+	for slot in game.c.get("bench_slots", []):
+		var sid := str(slot.get("id", ""))
+		if game.bench_levels.has(sid):
+			parts.append("bench:" + sid)
+	return "|".join(parts)
+
+func _refresh_actor_obstacles(force: bool = false) -> void:
+	## Reconstruit les obstacles des personnages et la grille de navigation quand les
+	## pièces, modules ou établis changent.
+	if game == null or game.c.is_empty():
+		_actor_obstacles.clear()
+		_actor_bounds.clear()
+		_actor_obstacle_key = ""
+		_nav_cells = PackedByteArray()
+		_nav_cols = 0
+		_nav_rows = 0
+		_nav_ready = false
+		_nav_generation += 1
+		return
+	var key := _actor_obstacle_signature()
+	if not force and key == _actor_obstacle_key:
+		return
+	_actor_obstacle_key = key
+	_actor_obstacles = _build_actor_obstacles()
+	_actor_bounds.clear()
+	for raw in _actor_obstacles:
+		_actor_bounds.append((raw as Rect2).grow(ACTOR_RADIUS))
+	_nav_rebuild()
+
+func _build_actor_obstacles() -> Array:
+	## Murs des 8 pièces intérieures (avec porte et passages logiques), comptoir,
+	## mobilier fixe et acheté des annexes, et établis annexes débloqués.
+	var out: Array = [ACTOR_COUNTER_RECT]
+	var gaps_by_room: Dictionary = {}
+	for room in game.c.rooms:
+		if bool(room.get("exterior", false)):
+			continue
+		gaps_by_room[str(room.id)] = {"south": [], "north": [], "west": [], "east": []}
+	if gaps_by_room.has("main_workshop"):
+		(gaps_by_room["main_workshop"]["south"] as Array).append([0.0, ACTOR_ENTRANCE_HALF_WIDTH])
+	for raw_passage in ACTOR_PASSAGES:
+		var passage: Dictionary = raw_passage
+		if not _passage_open(passage):
+			continue
+		var a := str(passage.a)
+		var b := str(passage.b)
+		if not gaps_by_room.has(a) or not gaps_by_room.has(b):
+			continue
+		var pt: Vector2 = passage.point
+		var d: Vector2 = passage.dir
+		if absf(d.x) > 0.5:
+			var side_a := "east" if d.x > 0.0 else "west"
+			var side_b := "west" if d.x > 0.0 else "east"
+			(gaps_by_room[a][side_a] as Array).append([pt.y, ACTOR_PASSAGE_HALF_WIDTH])
+			(gaps_by_room[b][side_b] as Array).append([pt.y, ACTOR_PASSAGE_HALF_WIDTH])
+		else:
+			var side_a2 := "north" if d.y > 0.0 else "south"
+			var side_b2 := "south" if d.y > 0.0 else "north"
+			(gaps_by_room[a][side_a2] as Array).append([pt.x, ACTOR_PASSAGE_HALF_WIDTH])
+			(gaps_by_room[b][side_b2] as Array).append([pt.x, ACTOR_PASSAGE_HALF_WIDTH])
+	var hx := ACTOR_INTERIOR_HALF.x
+	var hz := ACTOR_INTERIOR_HALF.y
+	var th := ACTOR_WALL_THICKNESS
+	for room in game.c.rooms:
+		if bool(room.get("exterior", false)):
+			continue
+		var rid := str(room.id)
+		var rp: Vector2 = room.pos
+		var gaps: Dictionary = gaps_by_room.get(rid, {})
+		var x0 := rp.x - hx - th
+		var x1 := rp.x + hx + th
+		var z0 := rp.y - hz - th
+		var z1 := rp.y + hz + th
+		# Un seul mur par boundary partagée : mur nord et est de chaque pièce, plus sud
+		# et ouest sur le pourtour du complexe (pas de double mur qui empiète).
+		var has_south := false
+		var has_west := false
+		for other in game.c.rooms:
+			if bool(other.get("exterior", false)):
+				continue
+			var op: Vector2 = other.pos
+			if absf(op.x - rp.x) < 0.5 and absf(op.y - (rp.y - GridManager.ROOM_DEPTH_M)) < 0.5:
+				has_south = true
+			if absf(op.y - rp.y) < 0.5 and absf(op.x - (rp.x - GridManager.ROOM_WIDTH_M)) < 0.5:
+				has_west = true
+		if not has_south:
+			_add_actor_wall(out, Rect2(x0, z0, x1 - x0, th), true, gaps.get("south", []))
+		_add_actor_wall(out, Rect2(x0, rp.y + hz, x1 - x0, th), true, gaps.get("north", []))
+		if not has_west:
+			_add_actor_wall(out, Rect2(x0, z0, th, z1 - z0), false, gaps.get("west", []))
+		_add_actor_wall(out, Rect2(rp.x + hx, z0, th, z1 - z0), false, gaps.get("east", []))
+		for raw_fixed in ACTOR_ROOM_FIXED_OBSTACLES.get(rid, []):
+			var fixed: Array = raw_fixed
+			var fx := float(fixed[2])
+			var fz := float(fixed[3])
+			out.append(Rect2(rp.x + float(fixed[0]) - fx, rp.y + float(fixed[1]) - fz, fx * 2.0, fz * 2.0))
+		if not _room_is_open(rid):
+			continue
+		var owned: Dictionary = game.room_items.get(rid, {})
+		for item in game.room_build_items(rid):
+			if not owned.has(item.id):
+				continue
+			var half := _actor_item_half(item)
+			if half.x <= 0.0 or half.y <= 0.0:
+				continue
+			var lp: Vector2 = item.local
+			out.append(Rect2(rp.x + lp.x - half.x, rp.y + lp.y - half.y, half.x * 2.0, half.y * 2.0))
+	for slot in game.c.get("bench_slots", []):
+		var sid := str(slot.get("id", ""))
+		if not game.bench_levels.has(sid):
+			continue
+		var gate := str(slot.get("gating_room", ""))
+		if gate == "" or not _room_is_open(gate):
+			continue
+		var sp: Vector2 = slot.pos
+		out.append(Rect2(sp.x - ACTOR_BENCH_HALF.x, sp.y - ACTOR_BENCH_HALF.y, ACTOR_BENCH_HALF.x * 2.0, ACTOR_BENCH_HALF.y * 2.0))
+	return out
+
+func _add_actor_wall(out: Array, rect: Rect2, horizontal: bool, gaps: Array) -> void:
+	## Découpe un mur autour des ouvertures (porte ou passage logique).
+	if gaps.is_empty():
+		out.append(rect)
+		return
+	var sorted: Array = gaps.duplicate()
+	sorted.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+	var start := rect.position.x if horizontal else rect.position.y
+	var end := rect.end.x if horizontal else rect.end.y
+	var cursor := start
+	for raw_gap in sorted:
+		var gap: Array = raw_gap
+		var g0 := maxf(start, float(gap[0]) - float(gap[1]))
+		var g1 := minf(end, float(gap[0]) + float(gap[1]))
+		if g0 > cursor + 0.001:
+			if horizontal:
+				out.append(Rect2(cursor, rect.position.y, g0 - cursor, rect.size.y))
+			else:
+				out.append(Rect2(rect.position.x, cursor, rect.size.x, g0 - cursor))
+		cursor = maxf(cursor, g1)
+	if end > cursor + 0.001:
+		if horizontal:
+			out.append(Rect2(cursor, rect.position.y, end - cursor, rect.size.y))
+		else:
+			out.append(Rect2(rect.position.x, cursor, rect.size.x, end - cursor))
+
+func _actor_item_half(item: Dictionary) -> Vector2:
+	var item_id := str(item.get("id", ""))
+	if ACTOR_ITEM_HALF_SIZES.has(item_id):
+		return ACTOR_ITEM_HALF_SIZES[item_id] as Vector2
+	var item_type := str(item.get("type", ""))
+	return ACTOR_ITEM_HALF_DEFAULTS.get(item_type, Vector2.ZERO) as Vector2
+
+func _room_id_at(x: float, z: float) -> String:
+	if game == null:
+		return ""
+	var edge_match := ""
+	for room in game.c.rooms:
+		if bool(room.get("exterior", false)):
+			continue
+		var rp: Vector2 = room.pos
+		var dx := absf(x - rp.x)
+		var dz := absf(z - rp.y)
+		if dx < ACTOR_ROOM_HALF.x and dz < ACTOR_ROOM_HALF.y:
+			return str(room.id)
+		if dx <= ACTOR_ROOM_HALF.x and dz <= ACTOR_ROOM_HALF.y and edge_match == "":
+			edge_match = str(room.id)
+	return edge_match
+
+func _room_path(from_room: String, to_room: String) -> Array:
+	## Chemin le plus court entre deux pièces par les passages logiques ouverts.
+	if from_room == to_room:
+		return [from_room]
+	var queue: Array = [from_room]
+	var came: Dictionary = {from_room: ""}
+	var head := 0
+	while head < queue.size():
+		var cur := str(queue[head])
+		head += 1
+		for raw in ACTOR_PASSAGES:
+			var passage: Dictionary = raw
+			if not _passage_open(passage):
+				continue
+			var a := str(passage.a)
+			var b := str(passage.b)
+			var nxt := b if a == cur else (a if b == cur else "")
+			if nxt == "" or came.has(nxt):
+				continue
+			came[nxt] = cur
+			if nxt == to_room:
+				var path: Array = [to_room]
+				var node := to_room
+				while str(came[node]) != "":
+					node = str(came[node])
+					path.push_front(node)
+				return path
+			queue.append(nxt)
+	return []
+
+func _route_steer_point(flat_pos: Vector3, flat_target: Vector3) -> Vector3:
+	## Point de visée immédiat : la cible finale dans la même pièce, sinon le passage
+	## logique vers la pièce suivante (décalé de 0,45 m dans la pièce d'arrivée).
+	var from_room := _room_id_at(flat_pos.x, flat_pos.z)
+	var to_room := _room_id_at(flat_target.x, flat_target.z)
+	if from_room == "" or to_room == "" or from_room == to_room:
+		return flat_target
+	var path := _room_path(from_room, to_room)
+	if path.size() < 2:
+		return flat_target
+	var next_room := str(path[1])
+	for raw in ACTOR_PASSAGES:
+		var passage: Dictionary = raw
+		if not _passage_open(passage):
+			continue
+		var a := str(passage.a)
+		var b := str(passage.b)
+		var pt: Vector2 = passage.point
+		var d: Vector2 = passage.dir
+		if a == from_room and b == next_room:
+			return Vector3(pt.x + d.x * ACTOR_WAYPOINT_OFFSET, 0.0, pt.y + d.y * ACTOR_WAYPOINT_OFFSET)
+		if b == from_room and a == next_room:
+			return Vector3(pt.x - d.x * ACTOR_WAYPOINT_OFFSET, 0.0, pt.y - d.y * ACTOR_WAYPOINT_OFFSET)
+	return flat_target
+
+func _nav_rebuild() -> void:
+	## Rasterise les obstacles (élargis du rayon des personnages) dans une grille de
+	## navigation : une cellule est libre si son centre n'est dans aucun obstacle.
+	_nav_generation += 1
+	_nav_cols = 0
+	_nav_rows = 0
+	_nav_cells = PackedByteArray()
+	if _actor_bounds.is_empty():
+		_nav_ready = false
+		return
+	var cell := ACTOR_NAV_CELL
+	_nav_cols = int(ceil(ACTOR_NAV_BOUNDS.size.x / cell))
+	_nav_rows = int(ceil(ACTOR_NAV_BOUNDS.size.y / cell))
+	_nav_cells.resize(_nav_cols * _nav_rows)
+	_nav_cells.fill(0)
+	var origin := ACTOR_NAV_BOUNDS.position
+	for raw in _actor_bounds:
+		var r := raw as Rect2
+		var ix0 := clampi(int(ceil((r.position.x - origin.x) / cell - 0.5)), 0, _nav_cols)
+		var ix1 := clampi(int(ceil((r.end.x - origin.x) / cell - 0.5)), 0, _nav_cols)
+		var iz0 := clampi(int(ceil((r.position.y - origin.y) / cell - 0.5)), 0, _nav_rows)
+		var iz1 := clampi(int(ceil((r.end.y - origin.y) / cell - 0.5)), 0, _nav_rows)
+		for iz in range(iz0, iz1):
+			var row := iz * _nav_cols
+			for ix in range(ix0, ix1):
+				_nav_cells[row + ix] = 1
+	_nav_ready = _nav_cols > 0 and _nav_rows > 0
+
+func _nav_cell_of(p: Vector2) -> Vector2i:
+	return Vector2i(
+		clampi(int(floor((p.x - ACTOR_NAV_BOUNDS.position.x) / ACTOR_NAV_CELL)), 0, maxi(0, _nav_cols - 1)),
+		clampi(int(floor((p.y - ACTOR_NAV_BOUNDS.position.y) / ACTOR_NAV_CELL)), 0, maxi(0, _nav_rows - 1)))
+
+func _nav_cell_center(c: Vector2i) -> Vector2:
+	return Vector2(
+		ACTOR_NAV_BOUNDS.position.x + (float(c.x) + 0.5) * ACTOR_NAV_CELL,
+		ACTOR_NAV_BOUNDS.position.y + (float(c.y) + 0.5) * ACTOR_NAV_CELL)
+
+func _nav_cell_blocked(c: Vector2i) -> bool:
+	if c.x < 0 or c.y < 0 or c.x >= _nav_cols or c.y >= _nav_rows:
+		return true
+	return _nav_cells[c.y * _nav_cols + c.x] != 0
+
+func _nav_point_blocked(p: Vector2) -> bool:
+	for raw in _actor_bounds:
+		if (raw as Rect2).has_point(p):
+			return true
+	return false
+
+func _nav_line_clear(a: Vector2, b: Vector2) -> bool:
+	## Ligne de vue échantillonnée contre les obstacles continus (élargis du rayon).
+	var delta := b - a
+	var samples := maxi(1, int(ceil(delta.length() / (ACTOR_NAV_CELL * 0.5))))
+	for i in range(samples + 1):
+		var t := float(i) / float(samples)
+		if _nav_point_blocked(a + delta * t):
+			return false
+	return true
+
+func _nav_goal_cell(goal_p: Vector2, goal_free: bool, max_ring: int = 16) -> Vector2i:
+	## Cellule libre la plus proche de la cible ; si la cible est libre, exige en plus une
+	## ligne de vue dégagée depuis le centre de la cellule pour finir le trajet au point exact.
+	var base := _nav_cell_of(goal_p)
+	var fallback := Vector2i(-1, -1)
+	var fallback_d := INF
+	for ring in range(0, max_ring + 1):
+		var best := Vector2i(-1, -1)
+		var best_d := INF
+		for dz in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dz)) != ring:
+					continue
+				var c := Vector2i(base.x + dx, base.y + dz)
+				if _nav_cell_blocked(c):
+					continue
+				var center := _nav_cell_center(c)
+				var dd := center.distance_squared_to(goal_p)
+				if dd < fallback_d:
+					fallback_d = dd
+					fallback = c
+				if goal_free and not _nav_line_clear(center, goal_p):
+					continue
+				if dd < best_d:
+					best_d = dd
+					best = c
+		if best.x >= 0:
+			return best
+		if not goal_free and fallback.x >= 0 and ring > 0:
+			return fallback
+	return fallback
+
+func _nav_heuristic(a: Vector2i, b: Vector2i) -> float:
+	var dx := absf(float(a.x - b.x))
+	var dy := absf(float(a.y - b.y))
+	return maxf(dx, dy) + 0.41421356 * minf(dx, dy)
+
+func _nav_find_cell_path(start: Vector2i, goal: Vector2i) -> PackedInt32Array:
+	## A* 8 directions sur la grille libre, sans couper les coins des obstacles.
+	var out := PackedInt32Array()
+	if _nav_cols <= 0 or _nav_rows <= 0 or _nav_cell_blocked(start) or _nav_cell_blocked(goal):
+		return out
+	var total := _nav_cols * _nav_rows
+	var start_id := start.y * _nav_cols + start.x
+	var goal_id := goal.y * _nav_cols + goal.x
+	if start_id == goal_id:
+		out.append(start_id)
+		return out
+	var g_score := PackedFloat32Array()
+	g_score.resize(total)
+	g_score.fill(INF)
+	var came := PackedInt32Array()
+	came.resize(total)
+	came.fill(-1)
+	var closed := PackedByteArray()
+	closed.resize(total)
+	closed.fill(0)
+	var heap_ids: Array = []
+	var heap_keys := PackedFloat32Array()
+	g_score[start_id] = 0.0
+	came[start_id] = -2
+	heap_ids.append(start_id)
+	heap_keys.append(_nav_heuristic(start, goal))
+	var found := false
+	while not heap_ids.is_empty():
+		var top_id: int = heap_ids[0]
+		var last_i := heap_ids.size() - 1
+		var last_id: int = heap_ids[last_i]
+		var last_key: float = heap_keys[last_i]
+		heap_ids.pop_back()
+		heap_keys.resize(last_i)
+		if not heap_ids.is_empty():
+			heap_ids[0] = last_id
+			heap_keys[0] = last_key
+			var down := 0
+			var heap_n := heap_ids.size()
+			while true:
+				var li := down * 2 + 1
+				if li >= heap_n:
+					break
+				var ri := li + 1
+				var si := li
+				if ri < heap_n and heap_keys[ri] < heap_keys[li]:
+					si = ri
+				if heap_keys[down] <= heap_keys[si]:
+					break
+				var ti: int = heap_ids[down]
+				heap_ids[down] = heap_ids[si]
+				heap_ids[si] = ti
+				var tk := heap_keys[down]
+				heap_keys[down] = heap_keys[si]
+				heap_keys[si] = tk
+				down = si
+		var cur := top_id
+		if closed[cur] != 0:
+			continue
+		closed[cur] = 1
+		if cur == goal_id:
+			found = true
+			break
+		var cx := cur % _nav_cols
+		var cz := floori(float(cur) / float(_nav_cols))
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				if dx == 0 and dz == 0:
+					continue
+				var nx := cx + dx
+				var nz := cz + dz
+				if _nav_cell_blocked(Vector2i(nx, nz)):
+					continue
+				if dx != 0 and dz != 0:
+					if _nav_cell_blocked(Vector2i(cx + dx, cz)) or _nav_cell_blocked(Vector2i(cx, cz + dz)):
+						continue
+				var nid := nz * _nav_cols + nx
+				if closed[nid] != 0:
+					continue
+				var step_cost := 1.41421356 if (dx != 0 and dz != 0) else 1.0
+				var ng := g_score[cur] + step_cost
+				if ng >= g_score[nid] - 0.00001:
+					continue
+				g_score[nid] = ng
+				came[nid] = cur
+				var nf := ng + _nav_heuristic(Vector2i(nx, nz), goal)
+				heap_ids.append(nid)
+				heap_keys.append(nf)
+				var up := heap_ids.size() - 1
+				while up > 0:
+					var hp := (up - 1) >> 1
+					if heap_keys[hp] <= heap_keys[up]:
+						break
+					var hi_id: int = heap_ids[hp]
+					heap_ids[hp] = heap_ids[up]
+					heap_ids[up] = hi_id
+					var hi_key := heap_keys[hp]
+					heap_keys[hp] = heap_keys[up]
+					heap_keys[up] = hi_key
+					up = hp
+	if not found:
+		return out
+	var cur_id := goal_id
+	while cur_id >= 0:
+		out.append(cur_id)
+		cur_id = came[cur_id]
+	out.reverse()
+	return out
+
+func _nav_find_path(from: Vector3, to: Vector3) -> PackedVector2Array:
+	## Itinéraire lissé (points de virage) vers la cible ; vide si elle est inaccessible
+	## ou si le départ est déjà dans un obstacle.
+	var out := PackedVector2Array()
+	if not _nav_ready:
+		return out
+	var from_p := Vector2(from.x, from.z)
+	var goal_p := Vector2(to.x, to.z)
+	if _nav_point_blocked(from_p):
+		return out
+	var start_cell := _nav_cell_of(from_p)
+	if _nav_cell_blocked(start_cell):
+		return out
+	var goal_free := not _nav_point_blocked(goal_p)
+	var goal_cell := _nav_goal_cell(goal_p, goal_free)
+	if goal_cell.x < 0:
+		return out
+	var cells := _nav_find_cell_path(start_cell, goal_cell)
+	if cells.is_empty():
+		return out
+	var centers := PackedVector2Array()
+	centers.append(_nav_cell_center(start_cell))
+	var prev_dir := Vector2i.ZERO
+	for i in range(1, cells.size()):
+		var a := cells[i - 1]
+		var b := cells[i]
+		var ac := Vector2i(a % _nav_cols, floori(float(a) / float(_nav_cols)))
+		var bc := Vector2i(b % _nav_cols, floori(float(b) / float(_nav_cols)))
+		var dir := bc - ac
+		if i > 1 and dir != prev_dir:
+			centers.append(_nav_cell_center(ac))
+		prev_dir = dir
+	if cells.size() > 1:
+		var lc := cells[cells.size() - 1]
+		centers.append(_nav_cell_center(Vector2i(lc % _nav_cols, floori(float(lc) / float(_nav_cols)))))
+	if goal_free and _nav_line_clear(centers[centers.size() - 1], goal_p):
+		if centers[centers.size() - 1].distance_to(goal_p) > 0.001:
+			centers.append(goal_p)
+	# Lissage glouton par ligne de vue depuis la position réelle de départ.
+	var anchor := from_p
+	var idx := 0
+	while idx < centers.size():
+		var far := idx
+		for j in range(idx + 1, centers.size()):
+			if _nav_line_clear(anchor, centers[j]):
+				far = j
+		out.append(centers[far])
+		anchor = centers[far]
+		idx = far + 1
+	return out
 
 func _actor_blocked(point: Vector3) -> bool:
 	var p := Vector2(point.x, point.z)
-	for raw in ACTOR_MAIN_OBSTACLES:
-		if (raw as Rect2).grow(ACTOR_RADIUS).has_point(p):
+	for raw in _actor_bounds:
+		if (raw as Rect2).has_point(p):
 			return true
 	return false
 
 func _blocking_obstacle(point: Vector3) -> Rect2:
 	var p := Vector2(point.x, point.z)
-	for raw in ACTOR_MAIN_OBSTACLES:
-		var r := raw as Rect2
-		if r.grow(ACTOR_RADIUS).has_point(p):
-			return r
+	for i in _actor_bounds.size():
+		if (_actor_bounds[i] as Rect2).has_point(p):
+			return _actor_obstacles[i] as Rect2
 	return Rect2()
 
 func _blocked_exit_dir(point: Vector3) -> Vector3:
@@ -988,8 +1499,8 @@ func _blocked_exit_dir(point: Vector3) -> Vector3:
 	var p := Vector2(point.x, point.z)
 	var best_dist := INF
 	var best_dir := Vector3.ZERO
-	for raw in ACTOR_MAIN_OBSTACLES:
-		var r := (raw as Rect2).grow(ACTOR_RADIUS)
+	for raw in _actor_bounds:
+		var r := raw as Rect2
 		if not r.has_point(p):
 			continue
 		var exits := [
@@ -1005,14 +1516,11 @@ func _blocked_exit_dir(point: Vector3) -> Vector3:
 				best_dir = raw_exit[1]
 	return best_dir
 
-func _resolve_actor_step(node: CharacterVisual, flat_pos: Vector3, flat_target: Vector3, dir: Vector3, step: float, check_main: bool) -> Vector3:
-	## Avance d'un pas ; si un obstacle (comptoir, mur) bloque, glisse le long de son bord
+func _resolve_actor_step(node: CharacterVisual, flat_pos: Vector3, dir: Vector3, step: float) -> Vector3:
+	## Avance d'un pas ; si un obstacle (comptoir, mur, meuble) bloque, glisse le long de son bord
 	## au lieu de le traverser. La direction de glissement est mémorisée tant que le pas
 	## direct reste bloqué : sans cela le personnage oscille devant l'obstacle.
 	var candidate := flat_pos + dir * step
-	if not check_main:
-		node.remove_meta("actor_slide")
-		return candidate
 	if _actor_blocked(flat_pos):
 		# Déjà dans un obstacle (repli défensif) : sort par le bord le plus proche
 		# au lieu de traverser le meuble en ligne droite.
@@ -1064,7 +1572,7 @@ func _collect_frame_actors() -> void:
 			if ch is CharacterVisual and is_instance_valid(ch):
 				_frame_actors.append(ch)
 
-func _separate_actor(node: CharacterVisual, next: Vector3, check_main: bool) -> Vector3:
+func _separate_actor(node: CharacterVisual, next: Vector3) -> Vector3:
 	## Garde une distance minimale entre personnages : pas de superposition ni de passage
 	## au travers d'un voisin (file d'attente, croisements à l'accueil).
 	# Les clients sortants ou encore dehors ne bloquent personne et ne sont pas poussés.
@@ -1088,7 +1596,7 @@ func _separate_actor(node: CharacterVisual, next: Vector3, check_main: bool) -> 
 		push += away * (ACTOR_MIN_DIST - d)
 	if push.length_squared() > 0.0000001:
 		var cand := next + push.limit_length(0.18)
-		if not check_main or not _actor_blocked(cand):
+		if not _actor_blocked(cand):
 			return cand
 	return next
 
@@ -1098,23 +1606,125 @@ func _move_character(node: CharacterVisual, target: Vector3, delta: float, speed
 	var pos := node.global_position
 	var flat_pos := Vector3(pos.x, 0.0, pos.z)
 	var flat_target := Vector3(target.x, 0.0, target.z)
-	var dist := flat_pos.distance_to(flat_target)
+	var target_changed := false
+	if not node.has_meta("actor_route_target"):
+		node.set_meta("actor_route_target", flat_target)
+		target_changed = true
+	elif (node.get_meta("actor_route_target") as Vector3).distance_squared_to(flat_target) > 0.0001:
+		if node.has_meta("actor_slide"):
+			node.remove_meta("actor_slide")
+		node.set_meta("actor_route_target", flat_target)
+		target_changed = true
+	var flat_2d := Vector2(flat_pos.x, flat_pos.z)
+	var need_path := target_changed or not node.has_meta("actor_nav_path") or int(node.get_meta("actor_nav_generation", -1)) != _nav_generation
+	if not need_path and node.has_meta("actor_nav_last_pos"):
+		var last_pos: Vector2 = node.get_meta("actor_nav_last_pos")
+		if last_pos.distance_to(flat_2d) > maxf(0.75, speed * delta * 1.5 + 0.35):
+			need_path = true
+	var path := PackedVector2Array()
+	if node.has_meta("actor_nav_path"):
+		path = node.get_meta("actor_nav_path")
+	if not need_path and path.is_empty() and bool(node.get_meta("actor_nav_start_blocked", false)) and not _nav_point_blocked(flat_2d):
+		need_path = true
+	if need_path:
+		path = _nav_find_path(flat_pos, flat_target)
+		node.set_meta("actor_nav_path", path)
+		node.set_meta("actor_nav_index", 0)
+		node.set_meta("actor_nav_generation", _nav_generation)
+		# Une cible inaccessible n'est pas relancée à chaque image ; seul un départ
+		# bloqué qui se libère (sortie d'obstacle) ou un changement d'état réessaie.
+		node.set_meta("actor_nav_start_blocked", _nav_point_blocked(flat_2d))
+	if path.is_empty():
+		return _move_character_legacy(node, pos, flat_pos, flat_target, delta, speed)
+	var path_idx := clampi(int(node.get_meta("actor_nav_index", 0)), 0, maxi(0, path.size() - 1))
+	var cur := flat_pos
+	var remaining := speed * delta
+	var y_k := clampf(delta * 12.0, 0.0, 1.0)
+	var last_dir := Vector3.ZERO
+	var moved := false
+	while remaining > 0.0001 and path_idx < path.size():
+		var wp := path[path_idx]
+		var to_wp := Vector3(wp.x - cur.x, 0.0, wp.y - cur.z)
+		var d := to_wp.length()
+		if d <= 0.07:
+			path_idx += 1
+			continue
+		var dir := to_wp / d
+		var allowed := minf(d, remaining)
+		var step_moved := false
+		# Sous-étapes bornées : à vitesse ×8 avec une image lente, un pas unique pourrait
+		# sauter toute la bande bloquante d'un mur ou d'un meuble.
+		while allowed > 0.0001:
+			var chunk := minf(allowed, ACTOR_MAX_STEP)
+			var before := cur
+			var next := _resolve_actor_step(node, cur, dir, chunk)
+			next = _separate_actor(node, next)
+			cur = Vector3(next.x, 0.0, next.z)
+			allowed -= chunk
+			remaining -= chunk
+			if cur.distance_squared_to(before) > 0.0000001:
+				step_moved = true
+				moved = true
+			else:
+				remaining = 0.0
+				break
+		if not step_moved:
+			break
+		last_dir = dir
+		if Vector2(cur.x, cur.z).distance_to(wp) <= 0.07:
+			path_idx += 1
+	node.set_meta("actor_nav_index", path_idx)
+	if path_idx >= path.size():
+		var final_p := path[path.size() - 1]
+		if Vector2(cur.x, cur.z).distance_to(final_p) <= 0.07:
+			# La hauteur suit le sol de la zone traversée.
+			node.global_position = Vector3(final_p.x, lerpf(pos.y, _floor_y_at(final_p.x, final_p.y), y_k), final_p.y)
+			node.set_meta("actor_nav_last_pos", final_p)
+			# Arrivée vraie uniquement si le dernier point est la cible exacte (pas la
+			# cellule libre voisine d'une cible bloquée).
+			var target_2d := Vector2(flat_target.x, flat_target.z)
+			return not _nav_point_blocked(target_2d) and final_p.distance_to(target_2d) <= 0.01
+	node.global_position = Vector3(cur.x, lerpf(pos.y, _floor_y_at(cur.x, cur.z), y_k), cur.z)
+	node.set_meta("actor_nav_last_pos", Vector2(cur.x, cur.z))
+	if moved and last_dir != Vector3.ZERO:
+		var desired_yaw := atan2(-last_dir.x, -last_dir.z)
+		node.rotation.y = lerp_angle(node.rotation.y, desired_yaw, clampf(delta * 11.0, 0.0, 1.0))
+	if not moved and path_idx < path.size():
+		# Bloqué ou dévié hors du chemin : on replanifie au prochain appel si le prochain
+		# point n'est plus visible.
+		if not _nav_line_clear(Vector2(cur.x, cur.z), path[path_idx]):
+			node.remove_meta("actor_nav_path")
+	return false
+
+func _move_character_legacy(node: CharacterVisual, pos: Vector3, flat_pos: Vector3, flat_target: Vector3, delta: float, speed: float) -> bool:
+	## Repli quand aucun chemin de grille n'existe (départ dans un obstacle, salle fermée) :
+	## visée directe et glissement, avec sortie par le bord le plus proche si nécessaire.
+	var steer := _route_steer_point(flat_pos, flat_target)
+	var at_final := steer.distance_squared_to(flat_target) < 0.0001
+	var dist := flat_pos.distance_to(steer)
 	var y_k := clampf(delta * 12.0, 0.0, 1.0)
 	if dist > 0.07:
-		var step := minf(dist, speed * delta)
-		var dir := (flat_target - flat_pos) / dist
-		# Les clients respectent toujours les obstacles de l'accueil ; les employés les
-		# respectent dans l'atelier principal (les trajets vers les annexes restent libres).
-		var check_main: bool = node.style == "customer" or (_in_main_shop(pos.x, pos.z) and _in_main_shop(target.x, target.z))
-		var next := _resolve_actor_step(node, flat_pos, flat_target, dir, step, check_main)
-		next = _separate_actor(node, next, check_main)
-		# La hauteur suit le sol de la zone traversée (annexes surélevées, atelier principal, extérieur).
-		node.global_position = Vector3(next.x, lerpf(pos.y, _floor_y_at(next.x, next.z), y_k), next.z)
-		if next.distance_squared_to(flat_pos) > 0.0000001:
+		var remaining := minf(dist, speed * delta)
+		var dir := (steer - flat_pos) / dist
+		var cur := flat_pos
+		while remaining > 0.0001:
+			var chunk := minf(remaining, ACTOR_MAX_STEP)
+			var next := _resolve_actor_step(node, cur, dir, chunk)
+			next = _separate_actor(node, next)
+			cur = Vector3(next.x, 0.0, next.z)
+			remaining -= chunk
+		node.global_position = Vector3(cur.x, lerpf(pos.y, _floor_y_at(cur.x, cur.z), y_k), cur.z)
+		node.set_meta("actor_nav_last_pos", Vector2(cur.x, cur.z))
+		if cur.distance_squared_to(flat_pos) > 0.0000001:
 			var desired_yaw := atan2(-dir.x, -dir.z)
 			node.rotation.y = lerp_angle(node.rotation.y, desired_yaw, clampf(delta * 11.0, 0.0, 1.0))
-		return next.distance_to(flat_target) <= 0.07
+		return at_final and cur.distance_to(flat_target) <= 0.07
+	if not at_final:
+		node.global_position = Vector3(steer.x, lerpf(pos.y, _floor_y_at(steer.x, steer.z), y_k), steer.z)
+		node.set_meta("actor_nav_last_pos", Vector2(steer.x, steer.z))
+		return false
 	node.global_position = Vector3(flat_target.x, lerpf(pos.y, _floor_y_at(flat_target.x, flat_target.z), y_k), flat_target.z)
+	node.set_meta("actor_nav_last_pos", Vector2(flat_target.x, flat_target.z))
 	return true
 
 func _customer_walk(node: CharacterVisual, target: Vector3, delta: float, speed: float) -> bool:

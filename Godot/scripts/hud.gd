@@ -47,28 +47,11 @@ func _bar_panel_sb(pad_y: float = 4.0) -> StyleBoxFlat:
 	sb.content_margin_bottom = pad_y
 	return sb
 
-func _pet_bar_sprite(key: String, height: float, fallback: String, fallback_color: Color) -> Control:
-	## Sprite réel de la barre PET (billet, graphique, étoile de réputation, personnes,
-	## diamant, lune, info, plus, engrenage), avec repli texte si l'asset manque.
-	var tex: Texture2D = APK.sprite_texture(key)
-	if tex != null:
-		var tr := TextureRect.new()
-		tr.name = "Icon_" + key
-		tr.texture = tex
-		var aspect := float(tex.get_width()) / maxf(1.0, float(tex.get_height()))
-		tr.custom_minimum_size = Vector2(height * aspect, height)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		return tr
-	var lbl := _mk_label(fallback, int(height * 0.85), fallback_color)
-	lbl.name = "Icon_" + key
-	lbl.custom_minimum_size = Vector2(height, height)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return lbl
+func _bar_glyph(kind: String, height: float, color: Color, node_name: String = "") -> Control:
+	## Icône vectorielle procédurale de la barre supérieure (aucune texture externe).
+	var glyph := HudGlyph.new(kind, color, height)
+	glyph.name = "Icon_" + kind if node_name == "" else node_name
+	return glyph
 
 func _bar_label(text: String, size: int, color: Color) -> Label:
 	## Chiffre de la barre supérieure : épais, contour sombre, comme les compteurs PET.
@@ -78,8 +61,8 @@ func _bar_label(text: String, size: int, color: Color) -> Label:
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return l
 
-func _build_bar_square_button(node_name: String, bg: Color, sprite_key: String, sprite_height: float, sprite_tint: Color, tip: String, action: Callable) -> Button:
-	## Petit bouton carré coloré « + », « i » ou engrenage de la barre PET, avec sprite réel centré.
+func _build_bar_square_button(node_name: String, bg: Color, glyph_kind: String, glyph_height: float, glyph_tint: Color, tip: String, action: Callable) -> Button:
+	## Petit bouton carré coloré « + », « i » ou engrenage de la barre supérieure, avec glyphe vectoriel centré.
 	var btn := Button.new()
 	btn.name = node_name
 	btn.tooltip_text = tip
@@ -97,10 +80,8 @@ func _build_bar_square_button(node_name: String, bg: Color, sprite_key: String, 
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	btn.add_child(center)
-	var fallback_txt := "i" if sprite_key == "pet_bar_info" else ("⚙" if sprite_key == "pet_bar_settings" else "+")
-	var icon := _pet_bar_sprite(sprite_key, sprite_height, fallback_txt, sprite_tint)
-	if icon is TextureRect:
-		(icon as TextureRect).modulate = sprite_tint
+	var icon := HudGlyph.new(glyph_kind, glyph_tint, glyph_height)
+	icon.name = "Icon_" + glyph_kind
 	center.add_child(icon)
 	return btn
 
@@ -151,7 +132,7 @@ func _build_top_bar() -> void:
 	mrow.add_theme_constant_override("separation", 6)
 	mrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mv.add_child(mrow)
-	mrow.add_child(_pet_bar_sprite("pet_bar_money", BAR_SPRITE_HEIGHT, "€", C_BAR_INCOME))
+	mrow.add_child(_bar_glyph("coin", BAR_SPRITE_HEIGHT, C_BAR_INCOME, "Icon_coin"))
 	money_label = _bar_label("0", 25, C_WHITE)
 	money_label.name = "MoneyLabel"
 	mrow.add_child(money_label)
@@ -159,7 +140,7 @@ func _build_top_bar() -> void:
 	irow.add_theme_constant_override("separation", 6)
 	irow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mv.add_child(irow)
-	irow.add_child(_pet_bar_sprite("pet_bar_balance", 22.0, "↗", C_BAR_INCOME))
+	irow.add_child(_bar_glyph("balance", 22.0, C_BAR_INCOME, "Icon_balance"))
 	income_label = _bar_label("+0", 19, C_BAR_INCOME)
 	income_label.name = "IncomeLabel"
 	irow.add_child(income_label)
@@ -182,26 +163,23 @@ func _build_top_bar() -> void:
 	grow1.add_theme_constant_override("separation", 6)
 	grow1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gv.add_child(grow1)
-	grow1.add_child(_pet_bar_sprite("pet_bar_reputation", 22.0, "★", C_GOLD))
+	grow1.add_child(_bar_glyph("star", 22.0, C_GOLD, "Icon_star"))
 	rep_label = _bar_label("0", 21, C_WHITE)
 	rep_label.name = "RepLabel"
 	rep_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grow1.add_child(rep_label)
-	plus_rep_btn = _build_bar_square_button("PlusRepButton", C_PLUS_ORANGE, "pet_bar_plus", 15.0, C_WHITE, "Améliorer la réputation — ouvrir CONTRATS", _open_menu_tab.bind("contracts"))
+	plus_rep_btn = _build_bar_square_button("PlusRepButton", C_PLUS_ORANGE, "plus", 15.0, C_WHITE, "Améliorer la réputation — ouvrir CONTRATS", _open_menu_tab.bind("contracts"))
 	grow1.add_child(plus_rep_btn)
 	var grow2 := HBoxContainer.new()
 	grow2.add_theme_constant_override("separation", 6)
 	grow2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gv.add_child(grow2)
-	var clients_icon := _pet_bar_sprite("prison_people", 21.0, "👥", C_PLUS_BLUE)
-	if clients_icon is TextureRect:
-		(clients_icon as TextureRect).modulate = Color(0.70, 0.86, 1.0)
-	grow2.add_child(clients_icon)
+	grow2.add_child(_bar_glyph("people", 21.0, Color(0.70, 0.86, 1.0), "Icon_people"))
 	clients_label = _bar_label("0", 21, C_WHITE)
 	clients_label.name = "ClientsLabel"
 	clients_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grow2.add_child(clients_label)
-	plus_clients_btn = _build_bar_square_button("PlusClientsButton", C_PLUS_BLUE, "pet_bar_plus", 15.0, C_WHITE, "Plus de clients — ouvrir BOUTIQUE", _open_menu_tab.bind("shop"))
+	plus_clients_btn = _build_bar_square_button("PlusClientsButton", C_PLUS_BLUE, "plus", 15.0, C_WHITE, "Plus de clients — ouvrir BOUTIQUE", _open_menu_tab.bind("shop"))
 	grow2.add_child(plus_clients_btn)
 
 	# ── Colonne droite : diamant (niveau) + « + » or, barre orange lune + horloge + « i » ──
@@ -228,12 +206,12 @@ func _build_top_bar() -> void:
 	lrow.add_theme_constant_override("separation", 6)
 	lrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	level_panel.add_child(lrow)
-	lrow.add_child(_pet_bar_sprite("pet_bar_gems", 21.0, "◆", C_PLUS_GOLD))
+	lrow.add_child(_bar_glyph("gems", 21.0, C_PLUS_GOLD, "Icon_gems"))
 	level_label = _bar_label("1", 21, C_WHITE)
 	level_label.name = "LevelLabel"
 	level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lrow.add_child(level_label)
-	plus_level_btn = _build_bar_square_button("PlusLevelButton", C_PLUS_GOLD, "pet_bar_plus", 13.0, Color(0.42, 0.16, 0.03), "Progresser — ouvrir CONTRATS", _open_menu_tab.bind("contracts"))
+	plus_level_btn = _build_bar_square_button("PlusLevelButton", C_PLUS_GOLD, "plus", 13.0, Color(0.42, 0.16, 0.03), "Progresser — ouvrir CONTRATS", _open_menu_tab.bind("contracts"))
 	lrow.add_child(plus_level_btn)
 	clock_panel = PanelContainer.new()
 	clock_panel.name = "ClockPanel"
@@ -253,14 +231,14 @@ func _build_top_bar() -> void:
 	crow.add_theme_constant_override("separation", 6)
 	crow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clock_panel.add_child(crow)
-	crow.add_child(_pet_bar_sprite("pet_bar_sleep", 22.0, "☾", C_WHITE))
+	crow.add_child(_bar_glyph("sleep", 22.0, C_WHITE, "Icon_sleep"))
 	clock_label = _bar_label("00:00", 20, C_WHITE)
 	clock_label.name = "ClockLabel"
 	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	crow.add_child(clock_label)
-	settings_button = _build_bar_square_button("SettingsButton", C_INFO_BLUE, "pet_bar_settings", 15.0, C_WHITE, "Paramètres — réinitialiser la partie", _toggle_settings_panel)
+	settings_button = _build_bar_square_button("SettingsButton", C_INFO_BLUE, "gear", 15.0, C_WHITE, "Paramètres — réinitialiser la partie", _toggle_settings_panel)
 	crow.add_child(settings_button)
-	info_button = _build_bar_square_button("InfoButton", C_INFO_BLUE, "pet_bar_info", 15.0, C_WHITE, "Aide, vitesse et cadeau du jour", _toggle_help_popup)
+	info_button = _build_bar_square_button("InfoButton", C_INFO_BLUE, "info", 15.0, C_WHITE, "Aide, vitesse et cadeau du jour", _toggle_help_popup)
 	crow.add_child(info_button)
 
 func _on_money_panel_input(event: InputEvent) -> void:
@@ -528,8 +506,6 @@ func _build_settings_panel() -> void:
 	cancel_btn.tooltip_text = "Annuler la réinitialisation"
 	cancel_btn.pressed.connect(_cancel_settings_armed)
 	_style_button(cancel_btn, C_PET_NAVY, C_PET_TEXT, C_PET_BLUE_SOFT, 12, 10, 8)
-	if APK.sprite_texture("button_dark_blue") != null:
-		_style_pet_button(cancel_btn, "owned", 8.0, 5.0)
 	chb.add_child(cancel_btn)
 	settings_confirm_ok = Button.new()
 	settings_confirm_ok.name = "SettingsResetConfirmButton"

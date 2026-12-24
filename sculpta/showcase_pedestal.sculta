@@ -2,6 +2,7 @@
 # Généré avec Sculta (Sculta-Pipe, Z-up, mètres). Base 1,215 x 0,855 x 1,355 m,
 # agrandi dans le jeu (k = 1,0 à 1,25) via scripts/sculpta_asset_library.gd.
 # Face avant (écusson éclair, appareil vedette, vitrine) côté -Y.
+# Version compacte : 7 parties / 7 matériaux (une partie par matériau, mêmes volumes et positions).
 # Commande :
 #   tools/sculpta/sculta.exe eval --strict --critique --scene \
 #     --out Godot/assets/sculpta/showcase_pedestal.glb \
@@ -9,49 +10,41 @@
 #     sculpta/showcase_pedestal.sculta
 
 # Socle laqué bleu nuit, liseré doré, caisson perle.
-plinth = box(1.20, 0.84, 0.11, z0=0) | bevel(vertical, 0.028, segs=2)
-plinth = plinth | mat("lacquer_navy", color=(0.10, 0.15, 0.29), metallic=0.15, roughness=0.32)
-
-plinth_trim = box(1.215, 0.855, 0.03, z0=0.11) | bevel(vertical, 0.010, segs=1)
-plinth_trim = plinth_trim | mat("trim_gold", color=(0.88, 0.68, 0.30), metallic=0.85, roughness=0.28)
-
-body = box(0.98, 0.62, 0.635, z0=0.14) | bevel(vertical, 0.032, segs=2)
-body = body | mat("lacquer_pearl", color=(0.90, 0.92, 0.95), metallic=0.05, roughness=0.30)
+_plinth = box(1.20, 0.84, 0.11, z0=0) | bevel(vertical, 0.028, segs=2)
+_plinth_trim = box(1.215, 0.855, 0.03, z0=0.11) | bevel(vertical, 0.010, segs=1)
+_body = box(0.98, 0.62, 0.635, z0=0.14) | bevel(vertical, 0.032, segs=2)
 
 # Écusson doré en forme d'éclair sur la face avant (-Y) du caisson.
 _bolt = [(0.045, 0.150), (-0.080, 0.000), (-0.010, 0.000), (-0.050, -0.150), (0.080, 0.010), (0.010, 0.010)]
-badge = extrude2d(_bolt, 0.0, 0.022) | rot(90, 0, 0) | move(0, -0.310, 0.4575)
-badge = badge | mat("trim_gold", color=(0.88, 0.68, 0.30), metallic=0.85, roughness=0.28)
+_badge = extrude2d(_bolt, 0.0, 0.022) | rot(90, 0, 0) | move(0, -0.310, 0.4575)
 
 # Plateau bleu nuit, liseré doré de la vitrine.
-top_slab = box(1.20, 0.84, 0.075, z0=0.775) | bevel(vertical, 0.022, segs=2)
-top_slab = top_slab | mat("lacquer_navy", color=(0.10, 0.15, 0.29), metallic=0.15, roughness=0.32)
-
-top_trim = box(1.06, 0.70, 0.018, z0=0.850) | bevel(vertical, 0.008, segs=1)
-top_trim = top_trim | mat("trim_gold", color=(0.88, 0.68, 0.30), metallic=0.85, roughness=0.28)
+_top_slab = box(1.20, 0.84, 0.075, z0=0.775) | bevel(vertical, 0.022, segs=2)
+_top_trim = box(1.06, 0.70, 0.018, z0=0.850) | bevel(vertical, 0.008, segs=1)
 
 # Vitrine de verre creuse (alpha), montants et cadre dorés, verrière lumineuse.
-glass_case = box(0.94, 0.60, 0.40, z0=0.868) | shell(0.010, open_top=true)
-glass_case = glass_case | mat("glass", color=(0.72, 0.88, 0.98), alpha=0.18, roughness=0.05, metallic=0.0, double_sided=true)
-
-posts = cyl(0.016, 0.402, segs=12, at=[(-0.487, -0.317, 0.0), (0.487, -0.317, 0.0), (-0.487, 0.317, 0.0), (0.487, 0.317, 0.0)], z0=0.868)
-posts = posts | mat("trim_gold", color=(0.88, 0.68, 0.30), metallic=0.85, roughness=0.28)
-
-canopy_frame = box(1.03, 0.69, 0.05, z0=1.270) | bevel(vertical, 0.014, segs=2)
-canopy_frame = canopy_frame | mat("trim_gold", color=(0.88, 0.68, 0.30), metallic=0.85, roughness=0.28)
-
-canopy_cap = box(0.88, 0.54, 0.035, z0=1.320) | bevel(vertical, 0.012, segs=2)
-canopy_cap = canopy_cap | mat("lacquer_navy", color=(0.10, 0.15, 0.29), metallic=0.15, roughness=0.32)
-
-lamp = box(0.80, 0.46, 0.020, z0=1.240)
-lamp = lamp | mat("lamp_warm", color=(1.00, 0.93, 0.78), emissive=(1.00, 0.86, 0.55), emissive_strength=1.5, roughness=0.40)
+_glass_case = box(0.94, 0.60, 0.40, z0=0.868) | shell(0.010, open_top=true)
+_posts = cyl(0.016, 0.402, segs=12, at=[(-0.487, -0.317, 0.0), (0.487, -0.317, 0.0), (-0.487, 0.317, 0.0), (0.487, 0.317, 0.0)], z0=0.868)
+_canopy_frame = box(1.03, 0.69, 0.05, z0=1.270) | bevel(vertical, 0.014, segs=2)
+_canopy_cap = box(0.88, 0.54, 0.035, z0=1.320) | bevel(vertical, 0.012, segs=2)
+_lamp = box(0.80, 0.46, 0.020, z0=1.240)
 
 # Appareil vedette : tablette inclinée sur son chevalet, écran lumineux.
-display_stand = box(0.30, 0.13, 0.030, z0=0.878, at=(0, 0.03, 0)) | bevel(vertical, 0.010, segs=1)
-display_stand = display_stand | mat("stand_dark", color=(0.14, 0.17, 0.22), roughness=0.50)
+_display_stand = box(0.30, 0.13, 0.030, z0=0.878, at=(0, 0.03, 0)) | bevel(vertical, 0.010, segs=1)
+_hero_device = box(0.19, 0.026, 0.32) | bevel(vertical, 0.012, segs=2) | rot(-14, 0, 0) | move(0, 0.02, 1.066392)
+_hero_screen = box(0.160, 0.008, 0.285, at=(0, -0.017, 0)) | rot(-14, 0, 0) | move(0, 0.02, 1.066392)
 
-hero_device = box(0.19, 0.026, 0.32) | bevel(vertical, 0.012, segs=2) | rot(-14, 0, 0) | move(0, 0.02, 1.066392)
-hero_device = hero_device | mat("stand_dark", color=(0.14, 0.17, 0.22), roughness=0.50)
-
-hero_screen = box(0.160, 0.008, 0.285, at=(0, -0.017, 0)) | rot(-14, 0, 0) | move(0, 0.02, 1.066392)
-hero_screen = hero_screen | mat("screen", color=(0.30, 0.78, 0.95), emissive=(0.30, 0.78, 0.95), emissive_strength=1.4, roughness=0.20)
+# Or : liserés, écusson, montants, cadre et linteau de verrière.
+trim_gold = [_plinth_trim, _badge, _posts, _top_trim, _canopy_frame] | mat("trim_gold", color=(0.88, 0.68, 0.30), metallic=0.85, roughness=0.28)
+# Bleu nuit : socle, plateau et chapeau de verrière.
+lacquer_navy = [_plinth, _top_slab, _canopy_cap] | mat("lacquer_navy", color=(0.10, 0.15, 0.29), metallic=0.15, roughness=0.32)
+# Caisson perle.
+lacquer_pearl = _body | mat("lacquer_pearl", color=(0.90, 0.92, 0.95), metallic=0.05, roughness=0.30)
+# Verre alpha.
+glass_case = _glass_case | mat("glass", color=(0.72, 0.88, 0.98), alpha=0.18, roughness=0.05, metallic=0.0, double_sided=true)
+# Chevalet et appareil vedette.
+stand_dark = [_display_stand, _hero_device] | mat("stand_dark", color=(0.14, 0.17, 0.22), roughness=0.50)
+# Verrière lumineuse chaude.
+lamp = _lamp | mat("lamp_warm", color=(1.00, 0.93, 0.78), emissive=(1.00, 0.86, 0.55), emissive_strength=1.5, roughness=0.40)
+# Écran cyan de l'appareil.
+screen = _hero_screen | mat("screen", color=(0.30, 0.78, 0.95), emissive=(0.30, 0.78, 0.95), emissive_strength=1.4, roughness=0.20)

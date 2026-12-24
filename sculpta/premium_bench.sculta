@@ -1,69 +1,74 @@
 # Etabli premium (remplace la table rose du repli "bench").
 # Face avant : -Y. Emprise 1,72 x 0,94 x 1,83 m. Plateau 0,94 m, dosseret outillage, reglette LED.
 # Structure acier, caisson laque violet, plateau bois clair, liseres dores.
-frame = [
+# Version compacte : 11 parties / 11 materiaux (regroupement par matiere et palette proche),
+# memes volumes et expressions geometriques. Les materiaux bench_lacquer et bench_mat gardent
+# leur nom pour la recoloration runtime (world_rooms.gd -> SculptaAssetLibrary.apply_palette) ;
+# le panneau de fond reste dans bench_board, non recolore.
+
+# Acier sombre : structure, appareil de mesure, corps et support du fer.
+steel = [
   box(0.09, 0.09, 0.84, at=(-0.80, -0.40, 0.42)), box(0.09, 0.09, 0.84, at=(0.80, -0.40, 0.42)),
   box(0.09, 0.09, 0.84, at=(-0.80, 0.40, 0.42)), box(0.09, 0.09, 0.84, at=(0.80, 0.40, 0.42)),
   box(1.51, 0.06, 0.06, at=(0, -0.40, 0.18)), box(1.51, 0.06, 0.06, at=(0, 0.40, 0.18)),
   box(0.06, 0.71, 0.06, at=(-0.80, 0, 0.18)), box(0.06, 0.71, 0.06, at=(0.80, 0, 0.18)),
   box(0.06, 0.08, 0.70, at=(-0.82, 0.38, 1.29)), box(0.06, 0.08, 0.70, at=(0.82, 0.38, 1.29)),
+  box(0.40, 0.26, 0.26, at=(0.56, 0.16, 1.07)),
+  tube([(0.10, -0.30, 1.002), (0.10, -0.34, 1.20)], r=0.014),
+  box(0.06, 0.18, 0.03, at=(0.10, -0.26, 1.14)),
 ] | mat("bench_steel", color=(0.17, 0.20, 0.26), metallic=0.6, roughness=0.36)
 
-top = box(1.72, 0.92, 0.10, at=(0, 0, 0.89)) | mat("bench_top", color=(0.74, 0.55, 0.34), roughness=0.45)
+# Plateau bois clair et etagere haute.
+top = [
+  box(1.72, 0.92, 0.10, at=(0, 0, 0.89)),
+  box(1.72, 0.24, 0.04, at=(0, 0.36, 1.66)),
+] | mat("bench_top", color=(0.74, 0.55, 0.34), roughness=0.45)
 
-cab = box(0.56, 0.72, 0.80, at=(-0.43, 0, 0.44)) | mat("bench_lacquer", color=(0.20, 0.16, 0.30), metallic=0.2, roughness=0.3)
-
-fronts = [
+# Caisson laque (recolore au runtime : nom bench_lacquer conserve).
+lacquer = [
+  box(0.56, 0.72, 0.80, at=(-0.43, 0, 0.44)),
   box(0.48, 0.02, 0.20, at=(-0.43, -0.37, 0.31)), box(0.48, 0.02, 0.20, at=(-0.43, -0.37, 0.55)),
   box(0.48, 0.02, 0.20, at=(-0.43, -0.37, 0.79)),
 ] | mat("bench_lacquer", color=(0.20, 0.16, 0.30), metallic=0.2, roughness=0.3)
 
-handles = [
+# Poignees dores et outils jaunes (palette proche, or legerement adouci).
+gold = [
   box(0.26, 0.02, 0.03, at=(-0.43, -0.39, 0.37)), box(0.26, 0.02, 0.03, at=(-0.43, -0.39, 0.61)),
   box(0.26, 0.02, 0.03, at=(-0.43, -0.39, 0.85)),
   box(1.72, 0.03, 0.05, at=(0, -0.475, 0.9175)),
-] | mat("bench_gold", color=(0.88, 0.68, 0.30), metallic=0.85, roughness=0.28)
+  box(0.085, 0.025, 0.14, at=(-0.60, 0.3475, 1.13)), box(0.045, 0.02, 0.10, at=(-0.42, 0.35, 1.38)),
+  box(0.045, 0.02, 0.10, at=(-0.28, 0.35, 1.38)), box(0.05, 0.02, 0.08, at=(0.12, 0.35, 1.48)),
+  box(0.22, 0.16, 0.05, at=(0.10, -0.30, 0.977)),
+] | mat("bench_gold", color=(0.90, 0.68, 0.28), metallic=0.7, roughness=0.32)
 
+# Tapis de travail (nom bench_mat conserve pour la recoloration runtime).
 mat_pad = box(0.92, 0.56, 0.012, at=(-0.10, -0.10, 0.946)) | mat("bench_mat", color=(0.13, 0.17, 0.23), roughness=0.8)
 
+# Panneau de fond statique, hors palette runtime.
 board = box(1.58, 0.04, 0.64, at=(0, 0.38, 1.26)) | mat("bench_board", color=(0.12, 0.16, 0.24), roughness=0.6)
 
-shelf = box(1.72, 0.24, 0.04, at=(0, 0.36, 1.66)) | mat("bench_top", color=(0.74, 0.55, 0.34), roughness=0.45)
-
+# Reglette lumineuse chaude.
 led = box(1.22, 0.06, 0.04, at=(0, 0.26, 1.62)) | mat("bench_led", color=(1.0, 0.94, 0.82), emissive=(1.0, 0.86, 0.6), emissive_strength=2.0, roughness=0.4)
 
-# Outils suspendus devant le panneau (face avant du panneau : y = 0.36).
-wrench = [
+# Outils metalliques suspendus (cle, tournevis, embouts).
+tools_metal = [
   box(0.032, 0.02, 0.30, at=(-0.60, 0.35, 1.27)),
   pipe(0.055, 0.028, 0.02) | rot(90, 0, 0) | move(-0.60, 0.35, 1.46),
-] | mat("bench_tool_metal", color=(0.74, 0.78, 0.84), metallic=0.85, roughness=0.3)
-
-tools_a = [
   box(0.04, 0.02, 0.22, at=(-0.42, 0.35, 1.29)), box(0.04, 0.02, 0.22, at=(-0.28, 0.35, 1.29)),
   box(0.05, 0.02, 0.14, at=(-0.42, 0.35, 1.47)), box(0.05, 0.02, 0.14, at=(-0.28, 0.35, 1.47)),
   box(0.035, 0.02, 0.26, at=(0.12, 0.35, 1.29)),
 ] | mat("bench_tool_metal", color=(0.74, 0.78, 0.84), metallic=0.85, roughness=0.3)
 
-tools_b = [
-  box(0.085, 0.025, 0.14, at=(-0.60, 0.3475, 1.13)), box(0.045, 0.02, 0.10, at=(-0.42, 0.35, 1.38)),
-  box(0.045, 0.02, 0.10, at=(-0.28, 0.35, 1.38)), box(0.05, 0.02, 0.08, at=(0.12, 0.35, 1.48)),
-] | mat("bench_tool_warm", color=(0.95, 0.68, 0.22), roughness=0.45)
-
-tools_c = [
+# Petits outils rouges (accent de couleur conserve).
+tools_red = [
   box(0.040, 0.02, 0.12, at=(-0.42, 0.35, 1.56)), box(0.040, 0.02, 0.12, at=(-0.28, 0.35, 1.56)),
   box(0.05, 0.02, 0.13, at=(0.12, 0.35, 1.36)),
 ] | mat("bench_tool_red", color=(0.84, 0.30, 0.24), roughness=0.45)
 
-# Appareil de mesure sur le plateau (ecran cyan) et station de soudure.
-meter = box(0.40, 0.26, 0.26, at=(0.56, 0.16, 1.07)) | mat("bench_steel", color=(0.17, 0.20, 0.26), metallic=0.6, roughness=0.36)
-meter_screen = box(0.28, 0.012, 0.14, at=(0.56, 0.024, 1.12)) | mat("bench_screen", color=(0.30, 0.80, 0.96), emissive=(0.30, 0.80, 0.96), emissive_strength=1.5, roughness=0.2)
+# Ecran cyan de l'appareil de mesure.
+screen = box(0.28, 0.012, 0.14, at=(0.56, 0.024, 1.12)) | mat("bench_screen", color=(0.30, 0.80, 0.96), emissive=(0.30, 0.80, 0.96), emissive_strength=1.5, roughness=0.2)
 
-iron_base = box(0.22, 0.16, 0.05, at=(0.10, -0.30, 0.977)) | mat("bench_tool_warm", color=(0.95, 0.68, 0.22), roughness=0.45)
-iron = [
-  tube([(0.10, -0.30, 1.002), (0.10, -0.34, 1.20)], r=0.014),
-  box(0.06, 0.18, 0.03, at=(0.10, -0.26, 1.14)),
-] | mat("bench_steel", color=(0.17, 0.20, 0.26), metallic=0.6, roughness=0.36)
-
+# Bacs a vis bleus sur l'etagere haute.
 bins = [
   box(0.32, 0.16, 0.15, at=(-0.46, 0.36, 1.755)),
   box(0.32, 0.16, 0.15, at=(0.0, 0.36, 1.755)),

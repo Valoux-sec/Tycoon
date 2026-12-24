@@ -38,35 +38,39 @@ Les textes de licence d'origine sont conservés dans chaque dossier.
 
 - Les 10 aperçus `assets/ui/room_previews/*.png` (720 × 300) sont générés pour ce projet
   par `tools/room_preview_gen.gd` à partir de la scène 3D du jeu.
+- Les 11 pictogrammes de sol blancs `assets/ui/room_icons/room_*.png` (128 × 128,
+  blanc sur transparent) sont générés pour ce projet par `tools/gen_room_icons.py`
+  (procédural, bibliothèque standard Python uniquement).
+- Les icônes, boutons, portraits et la main du tutoriel du HUD sont dessinés
+  procéduralement par le jeu (`HudGlyph`, `HudPortrait`, `PointingHand`, `StyleBoxFlat`
+  dans `scripts/hud_style.gd`) : aucune texture d'interface tierce n'est utilisée.
 
-## Assets issus des APK commerciaux tiers (`assets/apk_game/`) — RISQUE JURIDIQUE
+## Assets issus des APK commerciaux tiers (`assets/apk_game/`) — sources conservées, hors jeu
 
-`assets/apk_game/` contient des modèles 3D, atlas de textures et sprites d'interface
+`assets/apk_game/` contient encore sur disque des modèles 3D, atlas de textures et sprites
 extraits des jeux commerciaux suivants, sans licence ni autorisation de réutilisation
-jointe :
+jointe. **Aucun de ces fichiers n'est exporté ni chargé par le jeu** depuis le remplacement complet :
 
 | Dossier | Origine | GLB sur disque | GLB exportés | Remarque |
 | --- | --- | ---: | ---: | --- |
-| `assets/apk_game/empire_tv_tycoon/` | Empire TV Tycoon (Vivid Games / Kalypso Media, APK Aptoide) | 0 | 0 | 3 sprites UI |
-| `assets/apk_game/hotel_empire_tycoon/` | Hotel Empire Tycoon (Codigames, XAPK APKPure) | 19 | 0 | 4 sprites UI, 1 atlas |
-| `assets/apk_game/idle_police_tycoon/` | Idle Police Tycoon (Codigames, XAPK APKPure) | 17 | 0 | sprites UI, 1 atlas |
-| `assets/apk_game/police_chief/` | Police Chief (VoyagerOne IE, XAPK APKPure) | 5 | 0 | 1 atlas |
-| `assets/apk_game/prison_empire/` | Prison Empire Tycoon (APK) | 54 | 37 | 29 personnages `ch_*` + 8 props boutique/établi, sprites HUD, 2 atlas |
-| `assets/apk_game/tv_empire_tycoon/` | TV Empire Tycoon (Codigames, XAPK APKPure) | 17 | 0 | 1 atlas |
+| `assets/apk_game/empire_tv_tycoon/` | Empire TV Tycoon (Vivid Games / Kalypso Media, APK Aptoide) | 0 | 0 | 3 sprites UI, sources conservées |
+| `assets/apk_game/hotel_empire_tycoon/` | Hotel Empire Tycoon (Codigames, XAPK APKPure) | 19 | 0 | 4 sprites UI, 1 atlas, sources conservées |
+| `assets/apk_game/idle_police_tycoon/` | Idle Police Tycoon (Codigames, XAPK APKPure) | 17 | 0 | sprites UI, 1 atlas, sources conservées |
+| `assets/apk_game/police_chief/` | Police Chief (VoyagerOne IE, XAPK APKPure) | 5 | 0 | 1 atlas, sources conservées |
+| `assets/apk_game/prison_empire/` | Prison Empire Tycoon (APK) | 54 | 0 | 29 personnages `ch_*` et 8 anciens props sur disque (remplacés par `CharacterKit` et des modèles procéduraux/Sculta), sprites HUD et 2 atlas conservés |
+| `assets/apk_game/tv_empire_tycoon/` | TV Empire Tycoon (Codigames, XAPK APKPure) | 17 | 0 | 1 atlas, sources conservées |
 
-- **Refonte 3D** : les 7 salles intérieures et tout l'extérieur n'utilisent plus aucun
-  GLB APK (coque Sculta `room_shell.glb` + thèmes procéduraux, mobilier Sculta/Kenney).
-  Sur 112 GLB sur disque, **37 seulement restent exportés** (29 personnages et 8 props
-  de la boutique/établi), avec 40 sprites HUD et 6 atlas externes listés explicitement.
-  Les 75 autres GLB (dont les 7 anciennes coques de salles) sont retirés de
-  `export_presets.cfg` mais **conservés sur disque** ; aucun asset source n'a été supprimé.
-- Ces fichiers restent nécessaires au runtime actuel (personnages, props de boutique,
-  sprites HUD et atlas). **Leur retrait de l'export ou leur suppression du dépôt exige
-  d'abord des assets originaux de remplacement, la mise à jour des tests et une
+- **Remplacement complet (runtime et export)** : les 37 GLB (8 props de la boutique/établi et
+  29 personnages `ch_*`), 40 sprites HUD et 6 atlas ne sont plus utilisés. Les 8 props sont
+  remplacés par des modèles procéduraux originaux (racks d'outils muraux et d'établi, cadres,
+  fenêtres, distributeur, chaise) et le distributeur Sculta ; les personnages par
+  `CharacterKit` ; les sprites par les dessins vectoriels procéduraux du HUD et les
+  11 pictogrammes de sol originaux `assets/ui/room_icons/` ; les atlas n'étaient référencés
+  que par les GLB APK. La bibliothèque `scripts/apk_asset_library.gd` a été supprimée.
+- **Sources conservées** : `export_presets.cfg` ne contient **aucune** entrée `assets/apk_game/`
+  (129 entrées, 0 APK) ; les 112 GLB et 47 PNG restent néanmoins sur disque, non exportés.
+  Aucun fichier source n'a été supprimé. **Ne pas supprimer `assets/apk_game/` sans
   validation explicite du propriétaire du projet.**
-- Les atlas externes (`tx_prison_atlas.png`, `tx_prison_atlas_2.png`,
-  `tx_tvempire_atlas.png`, `tx_atlas_hotelempire.png`, `tx_police_atlas.png`,
-  `tex_police_nep_d.png`) sont désormais listés explicitement dans `export_files`.
 - La provenance complète des extractions figure dans `base référentielle/_extraits/LISEZ-MOI.md`
   et `apk_local/README.md` (dossier local ignoré par Git).
 

@@ -4,9 +4,10 @@ extends Node3D
 ## GridManager (bordures, remplissages d'état, limite extérieure) à partir de ses
 ## seules données `cell_size`, `origin`, `cols`, `rows` et de l'état des cellules.
 ## Ne lit jamais le décor, les maillages, les tuiles ou les textures du sol.
+## Le quadrillage de base est un quad unique rendu par shaders/build_grid.gdshader ;
+## les remplissages et les bordures d'état restent un ArrayMesh au-dessus.
 ## Masqué par défaut ; activable uniquement par F9 (aucune option dans le menu SYSTÈME).
 
-const COLOR_FREE := Color(0.35, 0.88, 1.0, 0.55)
 const COLOR_LOCKED := Color(0.48, 0.62, 0.86, 0.30)
 const COLOR_OBSTACLE := Color(1.0, 0.56, 0.12, 0.95)
 const COLOR_FORBIDDEN := Color(1.0, 0.28, 0.28, 0.85)
@@ -22,6 +23,8 @@ const LINE_WIDTH_RATIO := 0.055
 const MIN_LINE_WIDTH := 0.02
 const MAX_LINE_WIDTH := 0.16
 const FLOOR_LIFT := 0.006
+const BASE_LIFT := 0.002
+const GRID_SHADER := preload("res://shaders/build_grid.gdshader")
 
 var drawn_cell_count: int = 0
 var drawn_occupied_cells: int = 0
@@ -40,6 +43,9 @@ var drawn_y_min: float = 0.0
 var drawn_y_max: float = 0.0
 
 var _mesh_instance: MeshInstance3D
+var _base_plane: MeshInstance3D
+var _base_mesh: PlaneMesh
+var _base_material: ShaderMaterial
 var _fill_material: StandardMaterial3D
 var _line_material: StandardMaterial3D
 var _fill_verts := PackedVector3Array()
@@ -66,10 +72,12 @@ func toggle_shown() -> bool:
 
 
 func rebuild(grid: GridManager) -> void:
+	_ensure_base_plane()
 	_ensure_mesh_instance()
 	_reset_geometry()
 	if grid == null or grid.cols <= 0 or grid.rows <= 0 or grid.cells.is_empty():
 		_mesh_instance.mesh = null
+		_base_plane.visible = false
 		return
 	drawn_origin = grid.origin
 	drawn_cell_size = grid.cell_size
@@ -79,6 +87,7 @@ func rebuild(grid: GridManager) -> void:
 	var line_w := clampf(cs * LINE_WIDTH_RATIO, MIN_LINE_WIDTH, MAX_LINE_WIDTH)
 	var outer_w := line_w * 2.0
 	var first_y := true
+	var state_line: Dictionary = {}
 	for z in grid.rows:
 		for x in grid.cols:
 			var coord := Vector2i(x, z)
@@ -98,7 +107,7 @@ func rebuild(grid: GridManager) -> void:
 			var z0 := grid.origin.y + float(z) * cs
 			var z1 := z0 + cs
 			var y := cell.floor_y + FLOOR_LIFT
-			var line_col := COLOR_FREE
+			var line_col := Color(0, 0, 0, 0)
 			var fill_col := Color(0, 0, 0, 0)
 			var has_fill := false
 			if cell.state == GridManager.STATE_OCCUPIED:
@@ -131,21 +140,32 @@ func rebuild(grid: GridManager) -> void:
 					has_fill = true
 			if has_fill:
 				_add_fill_quad(x0, z0, x1, z1, y, fill_col)
-			# Chaque bord intérieur est dessiné une seule fois : bord gauche de la cellule
-			# et bord haut de la cellule ; la dernière colonne et la dernière ligne ferment
-			# la grille. Les quatre bords extérieurs forment la limite dorée.
+				state_line[coord] = line_col
+			# Une seule émission par arête : la limite extérieure est dorée, une case avec
+			# état colore son bord gauche et son bord haut, sinon l'arête reprend la couleur
+			# de la case à état voisine (gauche ou haut, déjà traitée). Les cases libres sans
+			# voisin à état laissent le quadrillage de base au shader build_grid.
 			if x == 0:
 				_add_bar(Vector2(x0, z0), Vector2(x0, z1), y, outer_w, COLOR_BOUNDARY)
-			else:
+			elif has_fill:
 				_add_bar(Vector2(x0, z0), Vector2(x0, z1), y, line_w, line_col)
+			else:
+				var left_col: Color = state_line.get(Vector2i(x - 1, z), Color(0, 0, 0, 0))
+				if left_col.a > 0.0:
+					_add_bar(Vector2(x0, z0), Vector2(x0, z1), y, line_w, left_col)
 			if z == 0:
 				_add_bar(Vector2(x0, z0), Vector2(x1, z0), y, outer_w, COLOR_BOUNDARY)
-			else:
+			elif has_fill:
 				_add_bar(Vector2(x0, z0), Vector2(x1, z0), y, line_w, line_col)
+			else:
+				var top_col: Color = state_line.get(Vector2i(x, z - 1), Color(0, 0, 0, 0))
+				if top_col.a > 0.0:
+					_add_bar(Vector2(x0, z0), Vector2(x1, z0), y, line_w, top_col)
 			if x == grid.cols - 1:
 				_add_bar(Vector2(x1, z0), Vector2(x1, z1), y, outer_w, COLOR_BOUNDARY)
 			if z == grid.rows - 1:
 				_add_bar(Vector2(x0, z1), Vector2(x1, z1), y, outer_w, COLOR_BOUNDARY)
+	_configure_base_plane(grid)
 	_apply_mesh()
 
 
@@ -176,6 +196,42 @@ func get_bounds_world() -> Rect2:
 
 func get_mesh_instance() -> MeshInstance3D:
 	return _mesh_instance
+
+
+func get_base_plane() -> MeshInstance3D:
+	return _base_plane
+
+
+func _ensure_base_plane() -> void:
+	if _base_plane != null and is_instance_valid(_base_plane):
+		return
+	_base_plane = MeshInstance3D.new()
+	_base_plane.name = "GridBasePlane"
+	_base_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_base_plane.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	_base_mesh = PlaneMesh.new()
+	_base_mesh.orientation = PlaneMesh.FACE_Y
+	_base_material = ShaderMaterial.new()
+	_base_material.shader = GRID_SHADER
+	_base_material.render_priority = -1
+	_base_plane.material_override = _base_material
+	_base_plane.mesh = _base_mesh
+	_base_plane.visible = false
+	add_child(_base_plane)
+
+
+func _configure_base_plane(grid: GridManager) -> void:
+	if _base_plane == null or _base_material == null or _base_mesh == null:
+		return
+	var cs := grid.cell_size
+	_base_mesh.size = Vector2(float(grid.cols) * cs, float(grid.rows) * cs)
+	_base_plane.position = Vector3(
+		grid.origin.x + float(grid.cols) * cs * 0.5,
+		drawn_y_min + BASE_LIFT,
+		grid.origin.y + float(grid.rows) * cs * 0.5
+	)
+	_base_material.set_shader_parameter("cells", Vector2(float(grid.cols), float(grid.rows)))
+	_base_plane.visible = true
 
 
 func _ensure_mesh_instance() -> void:

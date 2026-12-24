@@ -15,7 +15,6 @@ const COLOR_TILE_INVALID := Color(0.95, 0.24, 0.22, 0.44)
 const COLOR_TILE_MARGIN := Color(1.0, 0.72, 0.20, 0.32)
 const COLOR_ACCESS_VALID := Color(0.30, 0.72, 1.0, 0.62)
 const COLOR_ACCESS_INVALID := Color(1.0, 0.38, 0.22, 0.62)
-const GHOST_SHADER_PATH := "res://shaders/placement_ghost.gdshader"
 const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
 const ARROW_Y_LIFT := 0.085
 

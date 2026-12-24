@@ -202,6 +202,41 @@ func _new_manager(p_game: TycoonGame, p_grid: GridManager) -> PlacementManager:
 	return pm
 
 
+func _make_touch_event(index: int, pos: Vector2, pressed: bool) -> InputEventScreenTouch:
+	var ev := InputEventScreenTouch.new()
+	ev.index = index
+	ev.position = pos
+	ev.pressed = pressed
+	return ev
+
+
+func _make_drag_event(index: int, pos: Vector2, relative: Vector2) -> InputEventScreenDrag:
+	var ev := InputEventScreenDrag.new()
+	ev.index = index
+	ev.position = pos
+	ev.relative = relative
+	return ev
+
+
+func _sync_camera_pose(world: ShopWorld) -> void:
+	world.cam_target = world.cam_focus_target
+	world.cam_zoom = world.cam_zoom_target
+	world._update_camera()
+
+
+func _focus_camera_on_room(world: ShopWorld, room_id: String) -> void:
+	world.reset_camera()
+	_sync_camera_pose(world)
+	world.focus_room(room_id)
+
+
+func _camera_focus_visual(world: ShopWorld, room_id: String, active: bool) -> bool:
+	## Vérifie le focus de pièce : identifiant et cadre de sélection RoomSelectionOutline.
+	var outline: Node3D = world.get_selection_outline()
+	var expected_id := room_id if active else ""
+	return world._focus_room_id == expected_id and outline != null and outline.visible == active
+
+
 func _find_error(report: Dictionary, error_type: String) -> Dictionary:
 	for e in report.get("errors", []):
 		if typeof(e) == TYPE_DICTIONARY and str((e as Dictionary).get("type", "")) == error_type:
@@ -319,6 +354,10 @@ func _test_grid_config_and_debug_overlay() -> void:
 	var mesh_inst := overlay.get_mesh_instance()
 	var surface_mats_ok := mesh_inst != null and mesh_inst.mesh != null and mesh_inst.mesh.get_surface_count() == 2 and mesh_inst.mesh.surface_get_material(0) is StandardMaterial3D and mesh_inst.mesh.surface_get_material(1) is StandardMaterial3D
 	check(surface_mats_ok and (mesh_inst.mesh.surface_get_material(1) as StandardMaterial3D).no_depth_test, "overlay debug : deux surfaces (remplissages + bordures) sans test de profondeur, par-dessus la scène")
+	var base_plane := overlay.get_base_plane()
+	var base_plane_mat := base_plane.material_override as ShaderMaterial if base_plane != null else null
+	var base_plane_mesh := base_plane.mesh as PlaneMesh if base_plane != null else null
+	check(base_plane != null and base_plane.visible and base_plane_mat != null and base_plane_mat.shader != null and base_plane_mat.shader.resource_path == "res://shaders/build_grid.gdshader" and base_plane_mesh != null and base_plane_mesh.size == Vector2(28.0, 8.0) and base_plane_mat.get_shader_parameter("cells") == Vector2(56.0, 16.0) and is_equal_approx(base_plane.position.x, -7.0) and is_equal_approx(base_plane.position.z, 0.0), "overlay debug : fond quadrillé shader build_grid aligné sur la grille 56×16 (28×8 m)")
 	var default_grid := GridManager.new()
 	var real_content := {"rooms": [
 		{"id": "main_workshop", "pos": Vector2(0, 0), "exterior": false},
@@ -763,6 +802,144 @@ func _test_save_load_and_v1_migration() -> void:
 	await process_frame
 
 
+func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
+	print("[5b] Caméra : pan tactile, pincement et annulation du focus sur input manuel")
+	var room_id := "storage"
+	world.input_locked = false
+	world.dragging = false
+	world._clear_touch_state()
+	_focus_camera_on_room(world, room_id)
+	check(_camera_focus_visual(world, room_id, true), "caméra : focus de pièce actif avant les gestes (cadre de sélection visible)")
+	var axes: Array = world._ground_axes()
+	var fwd: Vector3 = axes[0]
+	var right: Vector3 = axes[1]
+
+	# Un appui seul ne déplace rien et n'annule pas le focus.
+	var before_tap: Vector3 = world.cam_focus_target
+	world._unhandled_input(_make_touch_event(0, Vector2(300, 500), true))
+	check(world._touches.size() == 1 and world.cam_focus_target.distance_to(before_tap) < 0.0001 and _camera_focus_visual(world, room_id, true), "caméra tactile : appui à un doigt sans glissement — vue et focus inchangés")
+	world._unhandled_input(_make_touch_event(0, Vector2(300, 500), false))
+	check(world._touches.is_empty() and _camera_focus_visual(world, room_id, true), "caméra tactile : relâcher le doigt vide l'état tactile sans casser le focus")
+
+	# Pan à un doigt : la scène suit le doigt et le focus manuel est abandonné.
+	_focus_camera_on_room(world, room_id)
+	var pan_start: Vector3 = world.cam_focus_target
+	var pan_start_zoom: float = world.cam_zoom_target
+	var pan_delta := Vector2(45.0, -30.0)
+	var pan_expected: Vector3 = world._clamp_cam_xz(pan_start - right * pan_delta.x * 0.03 * world.cam_zoom + fwd * pan_delta.y * 0.03 * world.cam_zoom)
+	pan_expected.y = world.CAM_PAN_Y
+	world._unhandled_input(_make_touch_event(0, Vector2(300, 500), true))
+	world._unhandled_input(_make_drag_event(0, Vector2(300, 500) + pan_delta, pan_delta))
+	check(world.cam_focus_target.distance_to(pan_expected) < 0.01 and is_equal_approx(world.cam_zoom_target, pan_start_zoom), "caméra tactile : glisser à un doigt déplace la cible dans le plan du sol (%.2f m), zoom inchangé" % world.cam_focus_target.distance_to(pan_start))
+	check(_camera_focus_visual(world, room_id, false), "caméra tactile : le pan à un doigt annule le focus de pièce (cadre de sélection masqué)")
+	world._unhandled_input(_make_touch_event(0, Vector2(300, 500) + pan_delta, false))
+	check(world._touches.is_empty(), "caméra tactile : fin du pan à un doigt — état tactile vide")
+
+	# Pincement à deux doigts : zoom par rapport d'écartement + pan par le milieu.
+	_focus_camera_on_room(world, room_id)
+	var pinch_start_target: Vector3 = world.cam_focus_target
+	var pinch_start_zoom: float = world.cam_zoom_target
+	var mid_delta := Vector2(-10.0, -20.0)
+	var pinch_expected_zoom := clampf(pinch_start_zoom * (120.0 / 180.0), ShopWorld.CAM_ZOOM_MIN, ShopWorld.CAM_ZOOM_MAX)
+	var pinch_expected_target: Vector3 = world._clamp_cam_xz(pinch_start_target - right * mid_delta.x * 0.03 * world.cam_zoom + fwd * mid_delta.y * 0.03 * world.cam_zoom)
+	pinch_expected_target.y = world.CAM_PAN_Y
+	world._unhandled_input(_make_touch_event(0, Vector2(300, 600), true))
+	world._unhandled_input(_make_touch_event(1, Vector2(420, 600), true))
+	check(world._touches.size() == 2 and is_equal_approx(world._touch_spread, 120.0), "caméra tactile : deux doigts posés préparent le pincement (écart 120 px)")
+	world._unhandled_input(_make_drag_event(0, Vector2(260, 580), Vector2(-40, -20)))
+	world._unhandled_input(_make_drag_event(1, Vector2(440, 580), Vector2(20, -20)))
+	check(absf(world.cam_zoom_target - pinch_expected_zoom) < 0.002 and world.cam_zoom_target < pinch_start_zoom, "caméra tactile : pincement à deux doigts — zoom selon le rapport d'écartement (%.3f → %.3f)" % [pinch_start_zoom, world.cam_zoom_target])
+	check(world.cam_focus_target.distance_to(pinch_expected_target) < 0.01, "caméra tactile : déplacement du milieu des doigts pendant le pincement (%.2f m)" % world.cam_focus_target.distance_to(pinch_start_target))
+	check(_camera_focus_visual(world, room_id, false), "caméra tactile : le pincement annule le focus de pièce (cadre de sélection masqué)")
+	world._unhandled_input(_make_touch_event(0, Vector2(260, 580), false))
+	world._unhandled_input(_make_touch_event(1, Vector2(440, 580), false))
+	check(world._touches.is_empty() and is_zero_approx(world._touch_spread), "caméra tactile : lever les deux doigts réinitialise l'état tactile")
+
+	# Molette : zoom manuel et abandon du focus.
+	_focus_camera_on_room(world, room_id)
+	var wheel_zoom_up: float = world.cam_zoom_target
+	var wheel_up := InputEventMouseButton.new()
+	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel_up.pressed = true
+	wheel_up.position = Vector2(360, 640)
+	world._unhandled_input(wheel_up)
+	check(is_equal_approx(world.cam_zoom_target, clampf(wheel_zoom_up - 0.08, ShopWorld.CAM_ZOOM_MIN, ShopWorld.CAM_ZOOM_MAX)) and _camera_focus_visual(world, room_id, false), "caméra : molette avant — zoom et annulation du focus manuel")
+	world.focus_room(room_id)
+	var wheel_zoom_down: float = world.cam_zoom_target
+	var wheel_down := InputEventMouseButton.new()
+	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel_down.pressed = true
+	wheel_down.position = Vector2(360, 640)
+	world._unhandled_input(wheel_down)
+	check(is_equal_approx(world.cam_zoom_target, clampf(wheel_zoom_down + 0.08, ShopWorld.CAM_ZOOM_MIN, ShopWorld.CAM_ZOOM_MAX)) and _camera_focus_visual(world, room_id, false), "caméra : molette arrière — zoom et annulation du focus manuel")
+	world.focus_room(room_id)
+	check(_camera_focus_visual(world, room_id, true), "caméra : redemander une pièce réactive le focus après annulation")
+
+	# Clic droit maintenu : pan souris et abandon du focus.
+	_focus_camera_on_room(world, room_id)
+	var drag_start: Vector3 = world.cam_focus_target
+	var drag_delta := Vector2(50.0, 20.0)
+	var drag_expected: Vector3 = world._clamp_cam_xz(drag_start - right * drag_delta.x * 0.03 * world.cam_zoom + fwd * drag_delta.y * 0.03 * world.cam_zoom)
+	drag_expected.y = world.CAM_PAN_Y
+	var right_press := InputEventMouseButton.new()
+	right_press.button_index = MOUSE_BUTTON_RIGHT
+	right_press.pressed = true
+	right_press.position = Vector2(400, 500)
+	world._unhandled_input(right_press)
+	var right_motion := InputEventMouseMotion.new()
+	right_motion.position = Vector2(450, 520)
+	right_motion.relative = drag_delta
+	world._unhandled_input(right_motion)
+	check(world.dragging and world.cam_focus_target.distance_to(drag_expected) < 0.01 and _camera_focus_visual(world, room_id, false), "caméra : glisser avec le clic droit déplace la vue et annule le focus manuel (%.2f m)" % world.cam_focus_target.distance_to(drag_start))
+	var right_release := InputEventMouseButton.new()
+	right_release.button_index = MOUSE_BUTTON_RIGHT
+	right_release.pressed = false
+	right_release.position = Vector2(450, 520)
+	world._unhandled_input(right_release)
+	check(not world.dragging, "caméra : relâcher le clic droit termine le glissement")
+
+	# Pan clavier (W) : _process_camera déplace la cible et abandonne le focus.
+	_focus_camera_on_room(world, room_id)
+	var key_start: Vector3 = world.cam_focus_target
+	var key_zoom: float = world.cam_zoom
+	var key_press := InputEventKey.new()
+	key_press.keycode = KEY_W
+	key_press.physical_keycode = KEY_W
+	key_press.pressed = true
+	Input.parse_input_event(key_press)
+	Input.flush_buffered_events()
+	var key_state := Input.is_physical_key_pressed(KEY_W)
+	world._process_camera(0.25)
+	var key_release := InputEventKey.new()
+	key_release.keycode = KEY_W
+	key_release.physical_keycode = KEY_W
+	key_release.pressed = false
+	Input.parse_input_event(key_release)
+	Input.flush_buffered_events()
+	var key_expected: Vector3 = world._clamp_cam_xz(key_start + fwd * 14.0 * key_zoom * 0.25)
+	key_expected.y = world.CAM_PAN_Y
+	check(key_state and world.cam_focus_target.distance_to(key_expected) < 0.01 and _camera_focus_visual(world, room_id, false), "caméra : pan clavier (W) — déplacement dans _process_camera et annulation du focus manuel (%.2f m)" % world.cam_focus_target.distance_to(key_start))
+
+	# Entrées verrouillées (panneau, modale) : aucun geste ni zoom ne s'applique, le focus reste.
+	_focus_camera_on_room(world, room_id)
+	var locked_target: Vector3 = world.cam_focus_target
+	var locked_zoom: float = world.cam_zoom_target
+	world.input_locked = true
+	world._unhandled_input(_make_touch_event(0, Vector2(300, 500), true))
+	world._unhandled_input(_make_drag_event(0, Vector2(340, 500), Vector2(40, 0)))
+	var locked_wheel := InputEventMouseButton.new()
+	locked_wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	locked_wheel.pressed = true
+	locked_wheel.position = Vector2(360, 640)
+	world._unhandled_input(locked_wheel)
+	check(world.cam_focus_target.distance_to(locked_target) < 0.0001 and is_equal_approx(world.cam_zoom_target, locked_zoom) and world._touches.is_empty() and _camera_focus_visual(world, room_id, true), "caméra : entrées verrouillées ignorées — vue et focus inchangés")
+	world.input_locked = false
+	world.dragging = false
+	world._clear_touch_state()
+	world.reset_camera()
+	_sync_camera_pose(world)
+
+
 # ───────────────────────────── 5. Monde réel + sauvegarde (grille interne, sans UI joueur) ─────────────────────────────
 
 func _test_real_world_and_hud() -> void:
@@ -815,6 +992,10 @@ func _test_real_world_and_hud() -> void:
 		and int(overlay_snap.get("line_segments", 0)) > 0 and int(overlay_snap.get("obstacle_cells", 0)) > 0,
 		"overlay debug : grille logique 56×32 et obstacles reconstruits depuis la config à l'affichage"
 	)
+	var grid_base := world.grid_debug_overlay.get_base_plane()
+	var grid_base_mat := grid_base.material_override as ShaderMaterial if grid_base != null else null
+	var grid_base_mesh := grid_base.mesh as PlaneMesh if grid_base != null else null
+	check(grid_base != null and grid_base.visible and grid_base_mat != null and grid_base_mat.shader != null and grid_base_mat.shader.resource_path == "res://shaders/build_grid.gdshader" and grid_base_mat.get_shader_parameter("cells") == Vector2(56.0, 32.0) and grid_base_mesh != null and grid_base_mesh.size == Vector2(56.0, 32.0) and is_equal_approx(grid_base.position.x, -7.0) and is_equal_approx(grid_base.position.z, 12.0), "overlay debug : fond quadrillé shader build_grid 56×32 aligné sur la grille réelle")
 	var ev_f9 := InputEventKey.new()
 	ev_f9.keycode = KEY_F9
 	ev_f9.pressed = true
@@ -952,9 +1133,33 @@ func _test_real_world_and_hud() -> void:
 	var center_px: Vector2 = world.cam.unproject_position(Vector3(main_room.pos.x, 0.5, main_room.pos.y))
 	var panel_top := vp_size.y - panel_h
 	check(center_px.y > 0.0 and center_px.y < panel_top, "caméra portrait : centre de la pièce visible au-dessus du panneau (y=%.0f < %.0f)" % [center_px.y, panel_top])
+	var sel_outline: Node3D = world.get_selection_outline()
+	var sel_mat: ShaderMaterial = null
+	var sel_rails := 0
+	if sel_outline != null:
+		for ch in sel_outline.get_children():
+			if ch is MeshInstance3D:
+				sel_rails += 1
+				if sel_mat == null:
+					sel_mat = (ch as MeshInstance3D).material_override as ShaderMaterial
+	check(sel_outline != null and sel_outline.visible and sel_rails == 4 and sel_outline.position.distance_to(Vector3(main_room.pos.x, 0.0, main_room.pos.y)) < 0.001 and sel_mat != null and sel_mat.shader != null and sel_mat.shader.resource_path == "res://shaders/selection_outline.gdshader", "sélection : cadre doré RoomSelectionOutline (shader selection_outline) autour de la pièce inspectée")
 	hud._close_room_panel()
 	await process_frame
 	check(is_zero_approx(world._panel_bottom_inset) and is_zero_approx(world._panel_inset), "caméra : fermeture du panneau réinitialise le cadrage de pièce")
+	check(sel_outline != null and not sel_outline.visible, "sélection : cadre RoomSelectionOutline masqué à la fermeture du panneau")
+	# Salle verrouillée : le cadre suit la pièce inspectée, puis s'efface au zoom manuel.
+	hud.open_room("storage")
+	await process_frame
+	var storage_room := g.room_def("storage")
+	check(sel_outline != null and sel_outline.visible and sel_outline.position.distance_to(Vector3(storage_room.pos.x, 0.0, storage_room.pos.y)) < 0.001, "sélection : cadre déplacé sur une salle verrouillée (storage)")
+	world._apply_zoom_delta(0.05)
+	check(sel_outline != null and not sel_outline.visible and world._focus_room_id == "", "sélection : cadre masqué quand le joueur zoome manuellement")
+	hud._close_room_panel()
+	await process_frame
+	world.cam_target = world.cam_focus_target
+	world.cam_zoom = world.cam_zoom_target
+	world._update_camera()
+	_test_camera_touch_and_manual_input(world)
 
 	# Cycle interne de la grille (outils/tests uniquement, sans UI joueur) : plante.
 	var plant_bd := BuildingCatalog.by_id("deco_plant")

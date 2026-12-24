@@ -43,7 +43,7 @@ Pour chaque salle : vérifier l'état verrouillé (panneau bleu nuit, aucun meub
 - [ ] `parking_part_2` : extension cohérente mais distincte de `parking_part_1` (numérotation/marquages/végétation différents).
 - [ ] Les 10 salles restent dans leur emprise 14 × 8 m, sans mur manquant, sans objet qui dépasse sur la salle voisine.
 - [ ] Au déverrouillage, la transition est lisible et non bloquante (apparition douce, aucun pop brutal, aucun élément qui reste en place).
-- [ ] Le survol d'une salle verrouillée met en évidence son contour sans scintillement ; le panneau de prix reste lisible.
+- [ ] La salle inspectée (panneau ouvert) est entourée du cadre doré `RoomSelectionOutline` lisible, sans scintillement ; le panneau de prix reste lisible.
 
 ## 4. Caméra et contrôles
 
@@ -57,7 +57,7 @@ Pour chaque salle : vérifier l'état verrouillé (panneau bleu nuit, aucun meub
 ## 5. Mode construction debug (F9 uniquement)
 
 - [ ] Aucune interface joueur de placement n'est visible hors mode debug (règle `AGENTS.md` respectée : grille logique invisible en jeu normal).
-- [ ] `F9` affiche la grille de construction avec un fondu d'entrée ; `F9` à nouveau la masque avec un fondu de sortie.
+- [ ] `F9` affiche la grille de construction (fond quadrillé anti-aliasé de `build_grid.gdshader` + cases d'état) ; `F9` à nouveau la masque.
 - [ ] Le fantôme 3D est aligné sur le pivot réel et sur les cases de la grille, avec contour Fresnel lisible et flèche d'orientation.
 - [ ] Fantôme valide : teinte positive douce ; fantôme invalide : teinte négative et refus clair (micro-secousse ou signal visuel), sans scintillement.
 - [ ] `R` fait pivoter le fantôme par crans propres ; `Échap` ou clic droit annule le placement sans déplacer le mobilier existant.
@@ -80,14 +80,16 @@ Pour chaque salle : vérifier l'état verrouillé (panneau bleu nuit, aucun meub
 - [ ] Panneau de pièce : aperçu 720×300 net et non vide pour chacune des 10 salles ; `parking_part_1` et `parking_part_2` sont visuellement différents.
 - [ ] Panneau PARAMÈTRES : sauvegarde immédiate et réinitialisation avec confirmation en deux temps.
 - [ ] Textes secondaires lisibles (≥ 12 px, contraste ≥ 4,5:1), focus clavier/manette visible sur tous les boutons.
+- [ ] Icônes, portraits et main du tutoriel dessinés procéduralement (`HudGlyph`, `HudPortrait`, `PointingHand`) ; boutons en `StyleBoxFlat` ; pictogrammes de pièce au sol issus de `assets/ui/room_icons/` (aucune texture APK).
 
 ## 8. Aperçus de salles, export et propreté
 
 - [ ] Générer les aperçus avec `godot --path Godot --rendering-driver vulkan --script res://tools/room_preview_gen.gd` : 10 images 720×300 rendues, 10 uniques, code de sortie 0.
 - [ ] Vérifier que chaque PNG de `assets/ui/room_previews/` fait 720×300, n'est pas vide et s'affiche dans le panneau CONSTRUIRE.
-- [ ] Vérifier `export_presets.cfg` : les 10 aperçus et les 6 atlas PNG référencés par les GLB sont dans `export_files` ; `ApkGallery`, `apk_gallery.gd`, `tests/*`, `tools/*`, `apk_local/*` et les GLB APK inutilisés n'y sont pas.
+- [ ] Vérifier `export_presets.cfg` : les 10 aperçus et les 11 pictogrammes de sol originaux `assets/ui/room_icons/*.png` sont dans `export_files` (129 entrées) ; aucune entrée `assets/apk_game/` ni `apk_asset_library.gd` ; aucun shader `character_pose.gdshader` ; `ApkGallery`, `apk_gallery.gd`, `tests/*`, `tools/*` et `apk_local/*` n'y sont pas.
+- [ ] Personnages : tous viennent de `CharacterKit` (rig modulaire original, aucun GLB APK de personnage) ; tenues de rôle lisibles (technicien : gilet jaune + casque blanc + badge ; gérant : polo orange + casquette + badge ; caissier : tenue crème + tablier vert + casque micro), coiffures variées, lunettes, barbes et sacs, clignement des yeux, animation de marche/assise/travail sans déformation.
 - [ ] Vérifier qu'aucun fichier de cache (`Godot/.godot/`, `Godot/tmp/`, `user://`) ni capture temporaire n'est suivi par Git.
-- [ ] Noter explicitement dans le compte rendu que `assets/apk_game/` reste présent (une partie des GLB, sprites et atlas est encore utilisée au runtime ; risque juridique documenté dans `CREDITS.md`) tant que la validation utilisateur n'a pas autorisé son remplacement complet.
+- [ ] Noter explicitement dans le compte rendu que `assets/apk_game/` reste présent sur disque (112 GLB dont 29 `ch_*`, 47 PNG sources conservés, non exportés et non chargés ; risque juridique documenté dans `CREDITS.md`) tant que la validation utilisateur n'a pas autorisé sa suppression complète.
 
 ## Critères bloquants (arrêt immédiat)
 

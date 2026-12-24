@@ -240,16 +240,6 @@ func _count_label3d(root_node: Node) -> int:
 		return 0
 	return root_node.find_children("*", "Label3D", true, false).size()
 
-func _pet_button_ok(btn: Button, texture_name: String, fallback_color: Color) -> bool:
-	## Bouton d'action PET : exige la texture 9-slice quand le sprite décompilé existe,
-	## sinon accepte le repli StyleBoxFlat de même couleur.
-	if btn == null:
-		return false
-	var sb := btn.get_theme_stylebox("normal")
-	if ApkAssetLibrary.sprite_texture("prison_" + texture_name.get_basename()) != null:
-		return sb is StyleBoxTexture and (sb as StyleBoxTexture).texture != null and str((sb as StyleBoxTexture).texture.resource_path).ends_with(texture_name)
-	return sb is StyleBoxFlat and (sb as StyleBoxFlat).bg_color.is_equal_approx(fallback_color)
-
 func _srgb_channel(c: float) -> float:
 	return c / 12.92 if c <= 0.03928 else pow((c + 0.055) / 1.055, 2.4)
 
@@ -284,6 +274,7 @@ func _run() -> void:
 	await _test_quit_and_autosave_failures()
 	await _test_world_and_hud()
 	await _test_world_p1_fixes()
+	await _test_annex_circulation()
 	_test_world_long_run()
 	await _test_upgrade_visuals()
 	await _test_sculpta_fallback()
@@ -1415,50 +1406,32 @@ func _test_p1_menus_and_balance() -> void:
 			weak_contrasts.append("%s (%.2f)" % [str(pair[0]), ratio])
 	check(weak_contrasts.is_empty(), "contrastes menus : textes secondaires et boutons >= 4,5:1%s" % ("" if weak_contrasts.is_empty() else " — faibles : " + ", ".join(weak_contrasts)))
 
-	# Contrastes réels des boutons PET : pixels des textures × modulate de chaque état.
+	# Contrastes réels des boutons PET procéduraux : fond StyleBoxFlat de chaque état × texte.
 	var pet_kinds := ["normal", "green", "red", "armed", "owned", "active", "disabled"]
 	var pet_states := ["normal", "hover", "pressed", "hover_pressed", "disabled"]
 	var pet_contrast_issues: Array = []
 	var pet_min_ratio := 99.0
 	var style_host := GameHUD.new()
 	for kind in pet_kinds:
-		var tex: Texture2D = ApkAssetLibrary.sprite_texture(GameHUD._pet_button_tex_key(kind))
-		if tex == null:
-			pet_contrast_issues.append("%s : texture absente" % kind)
-			continue
-		var img := tex.get_image()
-		if img == null:
-			pet_contrast_issues.append("%s : image illisible" % kind)
-			continue
-		if img.is_compressed():
-			img.decompress()
-		var pw := img.get_width()
-		var ph := img.get_height()
-		var margin_px := 12 if ph <= 40 else 16
 		var fg_pet := GameHUD._pet_button_fg(kind)
+		var tmp_btn := Button.new()
+		style_host._style_pet_button(tmp_btn, kind, 8.0, 4.0)
 		for state in pet_states:
-			var mod_pet := GameHUD._pet_button_state_modulate(kind, state)
-			var state_min := 99.0
-			for py in range(margin_px, ph - margin_px):
-				for px in range(margin_px, pw - margin_px):
-					var pixel := img.get_pixel(px, py)
-					if pixel.a < 0.5:
-						continue
-					var bg_pet := Color(pixel.r * mod_pet.r, pixel.g * mod_pet.g, pixel.b * mod_pet.b)
-					state_min = minf(state_min, _contrast_ratio(fg_pet, bg_pet))
+			var sb_pet = tmp_btn.get_theme_stylebox(state)
+			if not (sb_pet is StyleBoxFlat):
+				pet_contrast_issues.append("%s/%s : StyleBoxFlat absent" % [kind, state])
+				continue
+			var bg_pet: Color = (sb_pet as StyleBoxFlat).bg_color
+			var state_min := _contrast_ratio(fg_pet, bg_pet)
 			pet_min_ratio = minf(pet_min_ratio, state_min)
 			if state_min < 4.5:
 				pet_contrast_issues.append("%s/%s %.2f:1" % [kind, state, state_min])
-		var tmp_btn := Button.new()
-		style_host._style_pet_button(tmp_btn, kind, 8.0, 4.0)
-		if not tmp_btn.get_theme_color("font_color").is_equal_approx(fg_pet) or not tmp_btn.get_theme_color("font_hover_color").is_equal_approx(fg_pet) or not tmp_btn.get_theme_color("font_disabled_color").is_equal_approx(fg_pet):
-			pet_contrast_issues.append("%s : couleur de texte incohérente" % kind)
-		var sb_norm = tmp_btn.get_theme_stylebox("normal")
-		if sb_norm is StyleBoxTexture and not (sb_norm as StyleBoxTexture).modulate_color.is_equal_approx(GameHUD._pet_button_state_modulate(kind, "normal")):
-			pet_contrast_issues.append("%s : modulate normal incohérent" % kind)
+		for color_key in ["font_color", "font_hover_color", "font_disabled_color"]:
+			if not tmp_btn.get_theme_color(color_key).is_equal_approx(fg_pet):
+				pet_contrast_issues.append("%s : couleur de texte incohérente" % kind)
 		tmp_btn.free()
 	style_host.free()
-	check(pet_contrast_issues.is_empty() and pet_min_ratio >= 4.5, "contrastes réels des boutons PET : textures et états >= 4,5:1 (minimum %.2f:1)%s" % [pet_min_ratio, "" if pet_contrast_issues.is_empty() else " — " + ", ".join(pet_contrast_issues)])
+	check(pet_contrast_issues.is_empty() and pet_min_ratio >= 4.5, "contrastes réels des boutons PET : fonds procéduraux et états >= 4,5:1 (minimum %.2f:1)%s" % [pet_min_ratio, "" if pet_contrast_issues.is_empty() else " — " + ", ".join(pet_contrast_issues)])
 
 	# 2) Durées lisibles.
 	var gd := TycoonGame.new()
@@ -2751,7 +2724,7 @@ func _test_simplified_design() -> void:
 				entry = entry.substr(1, entry.length() - 2)
 			if entry.begins_with("res://"):
 				export_files[entry] = true
-	check(export_files.size() >= 190 and export_files.has("res://scripts/economy.gd"), "export : preset Windows avec liste complète (%d fichiers)" % export_files.size())
+	check(export_files.size() == 129 and export_files.has("res://scripts/economy.gd") and export_files.has("res://scripts/character_kit.gd"), "export : preset Windows avec liste complète (%d fichiers)" % export_files.size())
 	check(export_cfg.contains("export_filter=\"resources\"") and export_cfg.contains("exclude_filter=\"tests/*,tools/*\""), "export : filtre resources et exclusion des tests/tools actifs")
 	var required_export: Array = ["res://icon.svg"]
 	required_export.append_array(_res_files("res://scripts", ["gd"]))
@@ -2771,61 +2744,62 @@ func _test_simplified_design() -> void:
 			missing_on_disk.append(str(entry))
 	check(missing_on_disk.is_empty(), "export : chaque fichier listé existe sur disque (%d fichiers vérifiés)" % export_files.size())
 	check(not export_files.has("res://scripts/apk_gallery.gd") and not export_files.has("res://scenes/ApkGallery.tscn"), "export : galerie APK de développement exclue du preset du jeu")
-	var exported_apk_glbs: Array = []
+	var exported_apk_entries: Array = []
+	var exported_apk_glbs := 0
 	for entry in export_files.keys():
-		var listed_glb := str(entry)
-		if listed_glb.begins_with("res://assets/apk_game/") and listed_glb.ends_with(".glb"):
-			exported_apk_glbs.append(listed_glb)
-	check(exported_apk_glbs.size() <= 37, "export : seuls les GLB APK réellement utilisés (personnages, boutique, établi) sont exportés (%d)" % exported_apk_glbs.size())
-	# Export : les aperçus chargés par chemin dynamique et les atlas externes des GLB doivent être listés explicitement.
-	var preview_rooms: Array = ["break_room", "delivery_zone", "laboratory", "office", "parking_part_1", "parking_part_2", "premium_lab", "reception", "showroom", "storage"]
+		var listed_path := str(entry)
+		if listed_path.begins_with("res://assets/apk_game/"):
+			exported_apk_entries.append(listed_path)
+			if listed_path.ends_with(".glb"):
+				exported_apk_glbs += 1
+	var ch_on_disk := 0
+	for disk_path in _res_files("res://assets/apk_game/prison_empire/models", ["glb"]):
+		if str(disk_path).get_file().begins_with("ch_"):
+			ch_on_disk += 1
+	var apk_glbs_on_disk := _res_files("res://assets/apk_game", ["glb"]).size()
+	var apk_pngs_on_disk := _res_files("res://assets/apk_game", ["png"]).size()
+	check(exported_apk_entries.is_empty() and exported_apk_glbs == 0, "export : aucun asset apk_game (0 GLB, 0 sprite, 0 atlas) dans la liste blanche")
+	check(ch_on_disk == 29 and apk_glbs_on_disk == 112 and apk_pngs_on_disk == 47 and not export_files.has("res://shaders/character_pose.gdshader"), "apk_game : sources conservées sur disque (112 GLB dont 29 ch_* et 47 PNG), non exportées (validation utilisateur requise avant suppression)")
+	# Export : les aperçus de salle et les pictogrammes originaux de sol sont listés explicitement.
+	var preview_rooms: Array = []
+	for room_def in g.c.rooms:
+		if str(room_def.id) != "main_workshop":
+			preview_rooms.append(str(room_def.id))
 	var missing_previews: Array = []
 	for rid in preview_rooms:
 		var preview_path := "res://assets/ui/room_previews/%s.png" % str(rid)
 		if not export_files.has(preview_path) or not FileAccess.file_exists(preview_path):
 			missing_previews.append(preview_path)
-	check(missing_previews.is_empty(), "export : les 10 aperçus de salle sont inclus dans la liste blanche et sur disque%s" % ("" if missing_previews.is_empty() else " — manquants : " + ", ".join(missing_previews)))
-	var export_atlases: Array = [
-		"res://assets/apk_game/hotel_empire_tycoon/textures/tx_atlas_hotelempire.png",
-		"res://assets/apk_game/idle_police_tycoon/textures/tx_police_atlas.png",
-		"res://assets/apk_game/police_chief/textures/tex_police_nep_d.png",
-		"res://assets/apk_game/prison_empire/textures/tx_prison_atlas.png",
-		"res://assets/apk_game/prison_empire/textures/tx_prison_atlas_2.png",
-		"res://assets/apk_game/tv_empire_tycoon/textures/tx_tvempire_atlas.png",
-	]
-	var missing_atlases: Array = []
-	for atlas_path in export_atlases:
-		if not export_files.has(str(atlas_path)) or not FileAccess.file_exists(str(atlas_path)):
-			missing_atlases.append(str(atlas_path))
-	check(missing_atlases.is_empty(), "export : les 6 atlas PNG externes des GLB APK sont inclus dans la liste blanche et sur disque%s" % ("" if missing_atlases.is_empty() else " — manquants : " + ", ".join(missing_atlases)))
-	var dead_export_entries: Array = [
-		"res://assets/apk_game/hotel_empire_tycoon/models/hq_construction_reception_keys_shelve.glb",
-		"res://assets/apk_game/hotel_empire_tycoon/models/hq_management_coat_rack.glb",
-		"res://assets/apk_game/hotel_empire_tycoon/models/hq_management_lamp_02.glb",
-		"res://assets/apk_game/hotel_empire_tycoon/models/hq_management_table_01.glb",
-		"res://assets/apk_game/idle_police_tycoon/models/ps_01_car_01_01.glb",
-		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_bulletinboard_lvl_01.glb",
-		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_desk_04_01.glb",
-		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_labfridge_lvl_02_01.glb",
-		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_police_car_01_01.glb",
-		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_police_car_02_01.glb",
-		"res://assets/apk_game/police_chief/models/lawmaker_car_1.glb",
-		"res://assets/apk_game/police_chief/models/props_city_plants_2.glb",
-		"res://assets/apk_game/police_chief/models/vehicle_car_1.glb",
-		"res://assets/apk_game/police_chief/models/vehicle_car_2.glb",
-		"res://assets/apk_game/prison_empire/models/P07_workshop_bicycle_bike_lvl_09_02.glb",
-		"res://assets/apk_game/prison_empire/models/P07_workshop_bicycle_bike_lvl_10_02.glb",
-		"res://assets/apk_game/prison_empire/models/P08_reception_deco_fountain.glb",
-		"res://assets/apk_game/tv_empire_tycoon/models/tv_channel01_exterior_bussign.glb",
-		"res://assets/apk_game/tv_empire_tycoon/models/tv_dressing_trashcan_01.glb",
-		"res://assets/apk_game/tv_empire_tycoon/models/tv_maintenance_broom_01_01.glb",
-		"res://assets/apk_game/prison_empire/ui/sprites/icon_energy.png",
-	]
-	var dead_still_listed: Array = []
-	for dead_entry in dead_export_entries:
-		if export_files.has(str(dead_entry)):
-			dead_still_listed.append(str(dead_entry))
-	check(dead_still_listed.is_empty(), "export : 20 GLB APK inutilisés et icon_energy.png retirés de la liste blanche%s" % ("" if dead_still_listed.is_empty() else " — restants : " + ", ".join(dead_still_listed)))
+	check(preview_rooms.size() == 10 and missing_previews.is_empty(), "export : les 10 aperçus de salle sont inclus dans la liste blanche et sur disque%s" % ("" if missing_previews.is_empty() else " — manquants : " + ", ".join(missing_previews)))
+	var preview_hashes: Dictionary = {}
+	var previews_distinct := true
+	for rid in preview_rooms:
+		var preview_path := "res://assets/ui/room_previews/%s.png" % str(rid)
+		if not FileAccess.file_exists(preview_path):
+			previews_distinct = false
+			continue
+		var preview_hash := FileAccess.get_md5(preview_path)
+		if preview_hash == "" or preview_hashes.has(preview_hash):
+			previews_distinct = false
+		preview_hashes[preview_hash] = rid
+		var preview_tex := load(preview_path) as Texture2D
+		if preview_tex == null or preview_tex.get_width() != 720 or preview_tex.get_height() != 300:
+			previews_distinct = false
+	check(previews_distinct and preview_hashes.size() == preview_rooms.size(), "export : les 10 aperçus de salle 720×300 sont distincts deux à deux (identité visuelle par salle)")
+	var room_icon_names: Array = []
+	for raw_icon in GameContent.ROOM_ICON_KEYS.values():
+		var icon_name := str(raw_icon)
+		if not room_icon_names.has(icon_name):
+			room_icon_names.append(icon_name)
+	if not room_icon_names.has("room_default"):
+		room_icon_names.append("room_default")
+	var missing_room_icons: Array = []
+	for icon_name in room_icon_names:
+		var icon_path := "res://assets/ui/room_icons/%s.png" % str(icon_name)
+		if not export_files.has(icon_path) or not FileAccess.file_exists(icon_path):
+			missing_room_icons.append(icon_path)
+	check(room_icon_names.size() == 11 and missing_room_icons.is_empty(), "export : les 11 pictogrammes de sol originaux (assets/ui/room_icons) sont inclus et sur disque%s" % ("" if missing_room_icons.is_empty() else " — manquants : " + ", ".join(missing_room_icons)))
+	check(not export_files.has("res://scripts/apk_asset_library.gd") and not FileAccess.file_exists("res://scripts/apk_asset_library.gd"), "export : bibliothèque APK retirée du runtime et de la liste blanche (fichier absent)")
 	var leaked_entries: Array = []
 	for entry in export_files.keys():
 		var listed_path := str(entry)
@@ -3058,6 +3032,38 @@ func _test_world_and_hud() -> void:
 			print("  pièce absente du monde : ", room.id)
 	check(rooms_ok and world.room_nodes.size() == g.c.rooms.size() - 1 and not world.room_nodes.has("main_workshop"), "monde : les %d pièces (mêmes identifiants) sont construites" % (g.c.rooms.size() - 1))
 	check(world.main_props_root != null and world.bench_visuals.has("bench_1"), "monde : atelier principal (décor principal) et établi 1 présents")
+	check(world.find_child("WallToolRackPrecision", true, false) != null and world.find_child("WallToolRackPower", true, false) != null and world.find_child("VendingMachine", true, false) != null and (world.bench_visuals.get("bench_1") as Node).find_child("BenchTools", true, false) != null, "monde : racks d'outils, distributeur et outils d'établi (Sculta/procéduraux) présents dans la boutique")
+	# Alignement data/buildings/*.tres → fabrique visuelle réelle (Sculta/Kenney/procédural).
+	var catalog_visuals_ok := true
+	var catalog_markers := {"deco_plant": "PottedPlant", "display_shelf": "ShowcasePedestal", "outdoor_kiosk": "ShopCounter"}
+	for bid in ["deco_plant", "waiting_bench", "display_shelf", "outdoor_kiosk", "cash_register"]:
+		var bd: BuildingData = BuildingCatalog.by_id(bid)
+		if bd == null:
+			catalog_visuals_ok = false
+			continue
+		var visual: Node3D = world._create_placeable_visual(bd, 0, bd.footprint_cells(0))
+		if visual == null or visual.find_children("*", "MeshInstance3D", true, false).is_empty():
+			catalog_visuals_ok = false
+		elif catalog_markers.has(bid):
+			if visual.find_child(str(catalog_markers[bid]), true, false) == null:
+				catalog_visuals_ok = false
+		elif bid == "waiting_bench":
+			var has_chair := false
+			for node in visual.find_children("*", "Node3D", true, false):
+				if str(node.get_meta("sculpta_source", "")) == "waiting_chair":
+					has_chair = true
+			if not has_chair:
+				catalog_visuals_ok = false
+		elif bid == "cash_register":
+			var has_workstation := false
+			for node in visual.find_children("*", "Node3D", true, false):
+				if str(node.get_meta("kenney_source", "")) != "":
+					has_workstation = true
+			if not has_workstation:
+				catalog_visuals_ok = false
+		if visual != null:
+			visual.free()
+	check(catalog_visuals_ok, "data/buildings : les 5 .tres (plante, banc d'attente, présentoir, kiosque, caisse) pilotent un visuel réel aligné (Sculta/Kenney/procédural)")
 	world.room_clicked.connect(hud.open_room)
 	g.world_attached = true
 	# Barre supérieure : niveau, vitesse, clients, argent.
@@ -3077,8 +3083,14 @@ func _test_world_and_hud() -> void:
 	g.xp = 0
 	hud._refresh_top_bar()
 	check(hud.xp_ring.level == 1 and is_zero_approx(hud.xp_ring.progress) and not hud.xp_ring.maxed, "HUD : rond d'expérience remis à niveau 1 / 0 XP")
-	var rep_icon := hud.gauge_panel.find_child("Icon_pet_bar_reputation", true, false) as TextureRect
-	check(rep_icon != null and rep_icon.texture != null and str(rep_icon.texture.resource_path).ends_with("icon_star.png") and hud.gauge_panel.find_child("Icon_pet_bar_energy", true, false) == null, "HUD : réputation avec une étoile (plus d'éclair énergie)")
+	var rep_icon := hud.gauge_panel.find_child("Icon_star", true, false)
+	var people_icon := hud.gauge_panel.find_child("Icon_people", true, false)
+	var gauge_icons := hud.gauge_panel.find_children("Icon_*", "", true, false)
+	var gauge_icons_ok := gauge_icons.size() >= 4
+	for gi in gauge_icons:
+		if gi is TextureRect:
+			gauge_icons_ok = false
+	check(gauge_icons_ok and rep_icon != null and rep_icon is Control and not (rep_icon is TextureRect) and str(rep_icon.get("kind")) == "star" and people_icon != null and not (people_icon is TextureRect), "HUD : réputation et clients avec des icônes vectorielles procédurales (aucune texture)")
 	check(hud.rep_label.tooltip_text.contains("Réputation"), "HUD : infobulle réputation présente")
 	# Rond d'expérience en haut à gauche : niveau dans le rond, clic = page compacte style HUD.
 	g.level = 3
@@ -3638,7 +3650,7 @@ func _test_world_p1_fixes() -> void:
 	var walker := CharacterVisual.new("customer", 12, false)
 	world.customers_root.add_child(walker)
 	walker.global_position = GameContent.DOOR_INSIDE
-	var north_target := Vector3(0.4, 0.0, 3.62)
+	var north_target := Vector3(0.4, 0.0, 3.50)
 	var path_clean := true
 	var arrived_c := false
 	for step in 1200:
@@ -3718,8 +3730,8 @@ func _test_world_p1_fixes() -> void:
 	leaver.global_position = Vector3(5.65, 0.0, 2.5)
 	leaver.set_meta("leaving", true)
 	var stay_next := Vector3(5.5, 0.0, 2.5)
-	var block_free := world._separate_actor(stayer, stay_next, true) == stay_next
-	var leave_free := world._separate_actor(leaver, stay_next, true) == stay_next
+	var block_free := world._separate_actor(stayer, stay_next) == stay_next
+	var leave_free := world._separate_actor(leaver, stay_next) == stay_next
 	stayer.queue_free()
 	leaver.queue_free()
 	check(block_free and leave_free, "collisions : un client sortant ne bloque personne et n'est pas poussé")
@@ -3733,8 +3745,8 @@ func _test_world_p1_fixes() -> void:
 	entrant.set_meta("entering", true)
 	var entrant_next := Vector3(0.05, 0.0, -5.35)
 	var inside_next := Vector3(0.0, 0.0, -5.1)
-	var entrant_free := world._separate_actor(entrant, entrant_next, true) == entrant_next
-	var inside_free := world._separate_actor(inside_node, inside_next, true) == inside_next
+	var entrant_free := world._separate_actor(entrant, entrant_next) == entrant_next
+	var inside_free := world._separate_actor(inside_node, inside_next) == inside_next
 	entrant.queue_free()
 	inside_node.queue_free()
 	check(entrant_free and inside_free, "collisions : un client encore dehors n'est ni poussé ni bloquant")
@@ -3787,16 +3799,12 @@ func _test_world_p1_fixes() -> void:
 	world._apply_time_of_day("day", true)
 	var day_tint: Color = world._character_tint
 	var worker: CharacterVisual = world.workers.values()[0] if not world.workers.is_empty() else null
-	var day_param := Vector3.ONE
-	if worker != null and worker.apk_pose_mat != null:
-		day_param = worker.apk_pose_mat.get_shader_parameter("light_tint")
+	var day_actor_tint: Color = worker.get_light_tint() if worker != null else Color.WHITE
 	gw.set_time_of_day("night")
 	world._apply_time_of_day("night", true)
 	var night_tint: Color = world._character_tint
-	var night_param := Vector3.ZERO
-	if worker != null and worker.apk_pose_mat != null:
-		night_param = worker.apk_pose_mat.get_shader_parameter("light_tint")
-	check(worker != null and worker.apk_pose_mat != null and day_tint.get_luminance() > night_tint.get_luminance() + 0.08 and day_param.distance_to(Vector3.ONE) < 0.1 and night_param.distance_to(Vector3(night_tint.r, night_tint.g, night_tint.b)) < 0.02, "nuit : personnages GLB assombris par le shader (jour %.2f → nuit %.2f)" % [day_param.x, night_param.x])
+	var night_actor_tint: Color = worker.get_light_tint() if worker != null else Color.WHITE
+	check(worker != null and day_tint.get_luminance() > night_tint.get_luminance() + 0.08 and day_actor_tint.is_equal_approx(day_tint) and night_actor_tint.is_equal_approx(night_tint), "nuit : teinte d'ambiance de la scène transmise aux personnages (jour %.2f → nuit %.2f)" % [day_actor_tint.get_luminance(), night_actor_tint.get_luminance()])
 	# La couleur de la brume suit l'heure du jour, même quand la nappe est masquée.
 	var night_fog_raw = wx.fog_layer_mat.get_shader_parameter("fog_color")
 	var night_fog: Color = night_fog_raw if night_fog_raw is Color else Color.BLACK
@@ -3806,116 +3814,127 @@ func _test_world_p1_fixes() -> void:
 	var tinted: CharacterVisual = null
 	if world.customer_vis.has("cust_p1_tint"):
 		tinted = world.customer_vis["cust_p1_tint"].get("node", null) as CharacterVisual
-	var new_param := Vector3.ZERO
-	if tinted != null and tinted.apk_pose_mat != null:
-		new_param = tinted.apk_pose_mat.get_shader_parameter("light_tint")
-	check(tinted != null and new_param.distance_to(Vector3(night_tint.r, night_tint.g, night_tint.b)) < 0.02, "nuit : un client créé de nuit reçoit la teinte nocturne")
-	# Visages des personnages GLB.
-	var face_calibrated := true
-	var face_masked_ok := true
-	for role_key in ["manager", "tech", "tech_f", "cashier", "cashier_f", "customer", "customer_f"]:
-		for raw_source in CharacterVisual.APK.CHARACTERS.get(role_key, []):
-			var src_name := str(raw_source)
-			var is_masked: bool = CharacterVisual.APK_FACE_MASKED.has(src_name)
-			if is_masked:
-				if CharacterVisual.APK_FACE_ANCHORS.has(src_name):
-					face_masked_ok = false
-			elif not CharacterVisual.APK_FACE_ANCHORS.has(src_name):
-				face_calibrated = false
-	var anchors_sane := true
-	for raw_anchor in CharacterVisual.APK_FACE_ANCHORS.values():
-		var anchor_value: Vector2 = raw_anchor
-		if anchor_value.x < 0.82 or anchor_value.x > 0.93 or anchor_value.y > -0.10 or anchor_value.y < -0.28:
-			anchors_sane = false
-	check(face_calibrated and face_masked_ok and anchors_sane and CharacterVisual.APK_FACE_ANCHORS.size() == 26 and CharacterVisual.APK_FACE_MASKED.size() == 3, "visages : 26 modèles GLB calibrés (ancrages valides), 3 masques de soudure sans visage rapporté (%d/%d)" % [CharacterVisual.APK_FACE_ANCHORS.size(), CharacterVisual.APK_FACE_MASKED.size()])
-	var masked_seed := -1
-	for s in 300:
-		if CharacterVisual.APK.character_variant("tech", s, false) == "ch_worker_strong":
-			masked_seed = s
-			break
-	var masked_cv: CharacterVisual = CharacterVisual.new("tech", masked_seed, false) if masked_seed >= 0 else null
-	check(masked_cv != null and masked_cv.uses_apk_model() and masked_cv.apk_face_root == null, "visages : un technicien au masque de soudure garde le visage peint du GLB")
-	if masked_cv != null:
-		masked_cv.free()
-	var fc := CharacterVisual.new("customer", 4, false)
-	var face_meshes := 0
-	if fc.apk_face_root != null:
-		face_meshes = fc.apk_face_root.find_children("*", "MeshInstance3D", true, false).size()
-	var body_hidden := true
-	for node in fc.rig.find_children("*", "MeshInstance3D", true, false):
-		var mi2 := node as MeshInstance3D
-		if not mi2.visible:
-			continue
-		if fc.apk_model != null and (mi2 == fc.apk_model or fc.apk_model.is_ancestor_of(mi2)):
-			continue
-		if fc.apk_face_root != null and (mi2 == fc.apk_face_root or fc.apk_face_root.is_ancestor_of(mi2)):
-			continue
-		body_hidden = false
-	var rig_meshes := fc.rig.find_children("*", "MeshInstance3D", true, false).size() if fc.rig != null else 0
-	var face_source := str(fc.apk_model.get_meta("apk_source", "")) if fc.apk_model != null else ""
-	var face_anchor: Vector2 = CharacterVisual.APK_FACE_ANCHORS.get(face_source, CharacterVisual.APK_FACE_DEFAULT_ANCHOR)
-	var face_pos: Vector3 = fc.apk_face_root.position if fc.apk_face_root != null else Vector3.ZERO
-	var eye_frac_ok: bool = fc.apk_face_root != null and absf(face_pos.y - 1.8 * face_anchor.x) < 0.02 and absf(face_pos.z - face_anchor.y) < 0.02 and face_pos.y > 1.50
-	var face_mesh_ok := false
-	if fc.apk_face_mesh != null and fc.apk_face_mesh.mesh is ArrayMesh:
-		var face_am := fc.apk_face_mesh.mesh as ArrayMesh
-		var face_mat := face_am.surface_get_material(0) as StandardMaterial3D
-		var face_size := face_am.get_aabb().size
-		var face_arrays := face_am.surface_get_arrays(0)
-		var face_colors_ok := false
-		if not face_arrays.is_empty() and face_arrays[Mesh.ARRAY_VERTEX] != null and face_arrays[Mesh.ARRAY_NORMAL] != null and face_arrays[Mesh.ARRAY_COLOR] != null:
-			var face_verts := face_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
-			var face_norms := face_arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array
-			var face_cols := face_arrays[Mesh.ARRAY_COLOR] as PackedColorArray
-			face_colors_ok = face_verts.size() > 0 and face_norms.size() == face_verts.size() and face_cols.size() == face_verts.size()
-		face_mesh_ok = face_am.get_surface_count() == 1 and face_mat != null and face_mat.vertex_color_use_as_albedo and face_mat.vertex_color_is_srgb and absf(face_mat.roughness - 0.78) < 0.01 and face_colors_ok and face_size.x > 0.17 and face_size.x < 0.23 and face_size.y > 0.10 and face_size.y < 0.20
-	check(fc.uses_apk_model() and fc.apk_face_root != null and face_meshes == 1 and rig_meshes == 2 and body_hidden and eye_frac_ok and fc._eye_roots.is_empty() and face_mesh_ok, "visages : yeux, sourcils et bouche fusionnés sur la tête GLB (y=%.2f, z=%.2f, 1 draw call visage, %d maillages dans le rig)" % [face_pos.y, face_pos.z, rig_meshes])
-	var face_blink_ok := false
-	if fc.apk_face_mesh != null:
-		var open_face: Mesh = fc.apk_face_mesh.mesh
-		var blink_offset := float(fc._seed % 7) * 0.41
-		fc._blink_time = -blink_offset
-		fc._process(0.0)
-		var closed_face: Mesh = fc.apk_face_mesh.mesh
-		fc._blink_time = 1.0 - blink_offset
-		fc._process(0.0)
-		face_blink_ok = open_face != null and closed_face != null and closed_face != open_face and fc.apk_face_mesh.mesh == open_face and fc._apk_face_open_mesh != null and fc._apk_face_closed_mesh != null and fc._apk_face_closed_mesh.get_aabb().size.y < fc._apk_face_open_mesh.get_aabb().size.y
-	check(face_blink_ok, "visages : clignement par échange du maillage fusionné, sans nœud d'yeux séparé")
-	if fc.apk_face_root != null:
-		fc._pose["head_yaw"] = 0.5
-		fc._push_pose()
-	check(fc.apk_face_root != null and absf(fc.apk_face_root.rotation.y - 0.5) < 0.05, "visages : le visage rapporté suit la rotation de la tête GLB")
-	var face_parent_ok := fc.apk_face_root != null and fc.apk_face_root.get_parent() == fc.apk_model
-	var face_follow := 0.0
-	if face_parent_ok:
-		var before_rig: Vector3 = (fc.apk_model.transform * fc.apk_face_root.transform).origin
-		fc.apk_model.rotation = Vector3(-0.11, 0.09, 0.0)
-		var after_rig: Vector3 = (fc.apk_model.transform * fc.apk_face_root.transform).origin
-		face_follow = after_rig.distance_to(before_rig)
-	check(face_parent_ok and face_follow > 0.1, "visages : le visage rapporté est enfant du GLB et suit son inclinaison (%.2f m)" % face_follow)
-	fc.free()
-	# Repli sans GLB : le rig procédural complet reste construit et animé.
-	var fb_variant := CharacterVisual.APK.character_variant("customer", 4, false)
-	var fb_saved_cache: Dictionary = CharacterVisual.APK._scene_cache.duplicate()
-	var fb_saved_missing: Dictionary = CharacterVisual.APK._missing.duplicate()
-	CharacterVisual.APK._scene_cache[fb_variant] = null
-	CharacterVisual.APK._missing["model:" + fb_variant] = true
-	var pc := CharacterVisual.new("customer", 4, false)
-	CharacterVisual.APK._scene_cache = fb_saved_cache
-	CharacterVisual.APK._missing = fb_saved_missing
-	var proc_meshes := pc.rig.find_children("*", "MeshInstance3D", true, false).size() if pc.rig != null else 0
+	var new_tint := Color.WHITE
+	if tinted != null:
+		new_tint = tinted.get_light_tint()
+	check(tinted != null and new_tint.is_equal_approx(night_tint), "nuit : un client créé de nuit reçoit la teinte nocturne")
+	# Personnages originaux modulaires (CharacterKit) : aucun GLB APK au runtime.
+	var kit_core_ok := true
+	var kit_layout_ok := true
+	var kit_anim_ok := true
+	var kit_lit_ok := true
+	for role_key in CharacterKit.ROLES:
+		for is_f in [false, true]:
+			var actor := CharacterVisual.new(str(role_key), 4, bool(is_f))
+			var tags: Array = actor.kit_modules
+			if tags.size() < 7 or str(tags[0]) != "body" or str(tags[1]) != "legs" or str(tags[2]) != "torso" or str(tags[3]) != "arms" or str(tags[4]) != "head" or str(tags[5]) != "face":
+				kit_core_ok = false
+			if actor.rig == null or str(actor.rig.name) != "Rig":
+				kit_core_ok = false
+			for node_name in ["Torso", "Outfit", "Head", "Face", "EyeL", "EyeR", "Hair", "LegL", "LegR", "ArmL", "ArmR"]:
+				if actor.rig == null or actor.rig.find_child(node_name, true, false) == null:
+					kit_core_ok = false
+			var has_hair_tag := false
+			for tag in tags:
+				if str(tag).begins_with("hair:"):
+					has_hair_tag = true
+			if not has_hair_tag:
+				kit_core_ok = false
+			var expected_outfit := "outfit:" + str(role_key) if str(role_key) in ["tech", "manager", "cashier"] else "outfit:%s:4" % str(role_key)
+			if not tags.has(expected_outfit) or actor.rig == null or actor.rig.find_children("*", "MeshInstance3D", true, false).size() < 20:
+				kit_core_ok = false
+			if actor._eye_roots.size() != 2 or actor.arm_pivots.size() != 2 or actor.leg_pivots.size() != 2 or actor.head_root == null or actor.donut == null or actor.rig.find_children("Apk*", "Node3D", true, false).size() > 0:
+				kit_layout_ok = false
+			for mesh_node in actor.rig.find_children("*", "MeshInstance3D", true, false):
+				var mat := (mesh_node as MeshInstance3D).material_override as StandardMaterial3D
+				if mat == null or mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+					kit_lit_ok = false
+			if str(role_key) == "tech" and (actor.rig.find_child("HardHat", true, false) == null or actor.rig.find_child("Badge", true, false) == null):
+				kit_layout_ok = false
+			if str(role_key) == "manager" and (actor.rig.find_child("Cap", true, false) == null or actor.rig.find_child("ManagerBadge", true, false) == null):
+				kit_layout_ok = false
+			if str(role_key) == "cashier" and (actor.rig.find_child("Apron", true, false) == null or actor.rig.find_child("Headset", true, false) == null):
+				kit_layout_ok = false
+			var arm_before: float = actor.arm_pivots[0].rotation.x
+			actor.animate(0.2, true, false, false, 3.0)
+			var arm_moved: bool = absf(actor.arm_pivots[0].rotation.x - arm_before) > 0.01
+			actor.animate(0.2, false, false, true)
+			var seated_ok: bool = actor.leg_pivots[0].rotation.x > 1.0 and actor.rig.position.y < -0.05
+			actor.animate(0.2, false, true, false)
+			var work_ok: bool = actor.arm_pivots[0].rotation.x > 0.4
+			if not arm_moved or not seated_ok or not work_ok:
+				kit_anim_ok = false
+			actor.free()
+	check(kit_core_ok, "personnages : base originale modulaire construite pour les 5 rôles (homme/femme) — modules nommés Torso/Outfit/Head/Face/Hair/LegL/LegR/ArmL/ArmR")
+	check(kit_layout_ok and kit_lit_ok, "personnages : 2 yeux, 2 bras, 2 jambes, tête et donut ; tenues de rôle nommées (HardHat/Badge, Cap/ManagerBadge, Apron/Headset) ; matériaux StandardMaterial3D éclairés par la scène ; aucun nœud APK")
+	check(kit_anim_ok, "personnages : animation par pivots (marche, position assise, travail) sur le rig original")
+	var apk_api_clean := not FileAccess.file_exists("res://scripts/apk_asset_library.gd") and not FileAccess.file_exists("res://shaders/character_pose.gdshader")
+	for method_info in load("res://scripts/character_visual.gd").get_script_method_list():
+		var mname := str(method_info.name)
+		if mname.contains("apk") or mname.contains("pose") or mname.contains("face"):
+			apk_api_clean = false
+	check(apk_api_clean, "personnages : API GLB/shader APK et ApkAssetLibrary retirées (aucune dépendance APK runtime)")
+	var seen_tags := {}
+	var deterministic := true
+	var hair_m_seen := {}
+	var hair_f_seen := {}
+	for s in 40:
+		for is_f in [false, true]:
+			var a1 := CharacterVisual.new("customer", s, bool(is_f))
+			var a2 := CharacterVisual.new("customer", s, bool(is_f))
+			var a1_count := a1.rig.find_children("*", "MeshInstance3D", true, false).size()
+			var a2_count := a2.rig.find_children("*", "MeshInstance3D", true, false).size()
+			if a1.kit_modules != a2.kit_modules or a1_count != a2_count:
+				deterministic = false
+			for tag in a1.kit_modules:
+				seen_tags[str(tag)] = true
+				if str(tag).begins_with("hair:"):
+					if bool(is_f):
+						hair_f_seen[str(tag)] = true
+					else:
+						hair_m_seen[str(tag)] = true
+			a1.free()
+			a2.free()
+	for s in 4:
+		for is_f in [false, true]:
+			for role_key in ["tech", "manager", "cashier", "pedestrian"]:
+				var rv := CharacterVisual.new(str(role_key), s, bool(is_f))
+				for tag in rv.kit_modules:
+					seen_tags[str(tag)] = true
+				rv.free()
+	check(deterministic, "personnages : même graine et même rôle donnent le même kit (modules et maillages identiques)")
+	var required_tags := ["outfit:tech", "outfit:manager", "outfit:cashier", "outfit:customer:0", "outfit:customer:1", "outfit:customer:2", "outfit:customer:3", "outfit:customer:4", "apron", "hi_vis", "badge", "hat:hardhat", "hat:cap", "hat:beanie", "headset", "headphones", "glasses:1", "glasses:2", "beard:1", "beard:2", "backpack", "bag", "skirt", "bow"]
+	var missing_tags: Array = []
+	for tag in required_tags:
+		if not seen_tags.has(tag):
+			missing_tags.append(tag)
+	var all_hair_seen := true
+	for hs in CharacterKit.HAIR_STYLES_M:
+		if not hair_m_seen.has("hair:" + str(hs)):
+			all_hair_seen = false
+	for hs in CharacterKit.HAIR_STYLES_F:
+		if not hair_f_seen.has("hair:" + str(hs)):
+			all_hair_seen = false
+	check(missing_tags.is_empty() and all_hair_seen and CharacterKit.ROLES.size() == 5, "personnages : variantes modulaires couvertes (tenues, casques, lunettes, barbes, sacs, jupes, nœuds, 6 coiffures homme et 6 femme)%s" % ("" if missing_tags.is_empty() else " — manquants : " + ", ".join(missing_tags)))
+	var fc2 := CharacterVisual.new("customer", 4, false)
 	var proc_blink_ok := false
-	if pc._eye_roots.size() == 2:
-		var pe := pc._eye_roots[0] as Node3D
-		var poff := float(pc._seed % 7) * 0.41
-		pc._blink_time = -poff
-		pc._process(0.0)
+	if fc2._eye_roots.size() == 2:
+		var pe := fc2._eye_roots[0] as Node3D
+		var poff := float(fc2._seed % 7) * 0.41
+		fc2._blink_time = -poff
+		fc2._process(0.0)
 		var closed_scale: float = pe.scale.y if pe != null and is_instance_valid(pe) else -1.0
-		pc._blink_time = 1.0 - poff
-		pc._process(0.0)
+		fc2._blink_time = 1.0 - poff
+		fc2._process(0.0)
 		proc_blink_ok = pe != null and is_instance_valid(pe) and absf(closed_scale - 0.14) < 0.001 and absf(pe.scale.y - 1.0) < 0.001
-	check(not pc.uses_apk_model() and pc.apk_model == null and pc.apk_face_root == null and pc.apk_face_mesh == null and proc_meshes > 20 and pc.donut != null and pc._eye_roots.size() == 2 and proc_blink_ok, "repli sans GLB : rig procédural complet, yeux séparés et clignement conservés (%d maillages)" % proc_meshes)
-	pc.free()
+	check(proc_blink_ok, "personnages : clignement des yeux du visage (échelle écrasée puis rouverte)")
+	fc2.set_donut(0.5, Color(0.2, 0.8, 0.4), true)
+	var donut_shown: bool = fc2.donut != null and fc2.donut.visible and is_equal_approx(float(fc2.donut_mat.get_shader_parameter("progress")), 0.5)
+	fc2.set_donut(0.0, Color.WHITE, false)
+	check(donut_shown and not fc2.donut.visible, "personnages : donut de progression piloté par set_donut")
+	fc2.set_light_tint(Color(0.55, 0.62, 0.75))
+	check(fc2.get_light_tint().is_equal_approx(Color(0.55, 0.62, 0.75)), "personnages : teinte d'ambiance mémorisée (get_light_tint)")
+	fc2.free()
 	# Mobilier : aucun chevauchement au sol avec tous les modules et établis.
 	var gf := TycoonGame.new()
 	gf.setup(883)
@@ -3989,6 +4008,264 @@ func _test_world_p1_fixes() -> void:
 	gf.free()
 	world.free()
 	gw.free()
+	_clean_saves()
+
+func _test_annex_circulation() -> void:
+	print("[4a] Circulation dans les salles annexes : murs, mobilier et passages")
+	_clean_saves()
+	# Réserve verrouillée : le passage logique reste fermé et les murs bloquent.
+	var gl := TycoonGame.new()
+	gl.name = "AnnexLockedGame"
+	root.add_child(gl)
+	gl.setup(884)
+	gl.start_fresh(false)
+	var wl := ShopWorld.new()
+	wl.name = "AnnexLockedWorld"
+	root.add_child(wl)
+	wl.setup(gl)
+	await process_frame
+	await process_frame
+	check(wl._actor_blocked(Vector3(0.0, 0.0, 4.0)) and wl._actor_blocked(Vector3(2.0, 0.0, 12.0)), "annexes verrouillées : murs et passage fermé bloquent les personnages")
+	check(wl._nav_ready and wl._nav_find_path(GameContent.WORKER_IDLE_POINT, Vector3(0.0, 0.0, 10.0)).is_empty(), "annexes verrouillées : la navigation ne trouve aucun chemin vers la Réserve")
+	# Reconstruction dynamique : débloquer la Réserve ouvre le passage et la grille A*.
+	var nav_generation_before: int = wl._nav_generation
+	gl.unlocked_rooms["storage"] = true
+	wl._refresh_actor_obstacles()
+	var unlocked_nav := wl._nav_find_path(GameContent.WORKER_IDLE_POINT, Vector3(0.0, 0.0, 10.0))
+	check(wl._nav_generation > nav_generation_before and not wl._actor_blocked(Vector3(0.0, 0.0, 4.0)) and not unlocked_nav.is_empty() and not wl._nav_point_blocked(unlocked_nav[unlocked_nav.size() - 1]), "navigation : débloquer une pièce reconstruit la grille et ouvre le passage")
+	if not gl.room_items.has("storage"):
+		gl.room_items["storage"] = {}
+	gl.room_items["storage"]["storage_shelves"] = true
+	wl._refresh_actor_obstacles()
+	check(wl._actor_blocked(Vector3(0.8, 0.0, 6.4)), "navigation : un meuble acheté après coup entre dans les obstacles et la grille")
+	wl.free()
+	gl.free()
+	await process_frame
+	# Partie complète : toutes les pièces, tous les modules et les 12 établis.
+	var gc := _make_long_run_game(884, 0, 0, true)
+	for slot in gc.c.bench_slots:
+		if not gc.bench_levels.has(str(slot.id)):
+			gc.bench_levels[str(slot.id)] = 0
+	# Mobilier de l'Atelier principal acheté lui aussi : collisions et navigation complètes.
+	for i in 20:
+		gc.add_full_money()
+		if not gc.can_purchase_room_item("main_workshop"):
+			break
+		gc.purchase_room_item("main_workshop")
+	var wc := ShopWorld.new()
+	wc.name = "AnnexCirculationWorld"
+	root.add_child(wc)
+	wc.setup(gc)
+	await process_frame
+	await process_frame
+	var blocked_ok := true
+	var obstacle_checks := [
+		[Vector3(0.8, 0.0, 6.4), "étagères de la Réserve"],
+		[Vector3(3.4, 0.0, 11.52), "rayonnage fixe de la Réserve"],
+		[Vector3(14.0, 0.0, 7.8), "table de la zone propre du Laboratoire"],
+		[Vector3(16.2, 0.0, 8.7), "établi 7 du Laboratoire"],
+		[Vector3(13.0, 0.0, 15.4), "établi premium de la Salle premium"],
+		[Vector3(2.0, 0.0, 12.0), "mur Réserve / Salle d'exposition"],
+		[Vector3(12.0, 0.0, 12.0), "mur Laboratoire / Salle premium hors ouverture"],
+		[Vector3(0.55, 0.0, 2.45), "étagère de l'Atelier principal"],
+		[Vector3(3.5, 0.0, 0.8), "établi 1 de l'Atelier principal"],
+		[Vector3(-4.2, 0.0, 0.8), "établi 3 de l'Atelier principal"],
+	]
+	for raw_obs in obstacle_checks:
+		var obs: Array = raw_obs
+		if not wc._actor_blocked(obs[0] as Vector3):
+			blocked_ok = false
+			print("  obstacle non bloquant : %s" % str(obs[1]))
+	check(blocked_ok, "annexes : murs et mobilier (fixe, acheté, établis) bloquent les personnages")
+	check(not wc._actor_blocked(Vector3(0.0, 0.0, 3.9)) and not wc._actor_blocked(Vector3(7.2, 0.0, 8.0)) and not wc._actor_blocked(Vector3(14.0, 0.0, 12.1)), "annexes : les 3 passages logiques entre pièces débloquées restent franchissables")
+	# Un personnage ne traverse pas un mur sans ouverture.
+	var walker := CharacterVisual.new("tech", 9, false)
+	wc.characters_root.add_child(walker)
+	walker.global_position = Vector3(0.0, 0.0, 10.2)
+	var wall_blocked := true
+	for step in 120:
+		wc._move_character(walker, Vector3(0.0, 0.0, 13.5), 1.0 / 30.0, 4.0)
+		if wc._actor_blocked(walker.global_position):
+			wall_blocked = false
+	# Mur Réserve / Salle d'exposition : face interne visible à z = 11,80, rayon 0,24 → arrêt à 11,56.
+	wall_blocked = wall_blocked and walker.global_position.z < 11.61 and walker.global_position.z > 11.45
+	walker.global_position = Vector3(10.0, 0.0, 13.2)
+	walker.remove_meta("actor_route_target")
+	walker.remove_meta("actor_slide")
+	for step in 120:
+		wc._move_character(walker, Vector3(0.0, 0.0, 16.0), 1.0 / 30.0, 4.0)
+		if wc._actor_blocked(walker.global_position):
+			wall_blocked = false
+	# Mur Salle d'exposition / Salle premium : face visible à x = 7,20 → arrêt à 7,44 (plus le
+	# pas résiduel du glissement, au plus 0,13 m avant le contact).
+	wall_blocked = wall_blocked and walker.global_position.x > 7.43 and walker.global_position.x < 7.64
+	check(wall_blocked, "annexes : un personnage ne traverse pas un mur hors passage (s'arrête sur la face interne visible)")
+	# Grand pas (vitesse ×8, image lente) : les sous-étapes empêchent de sauter le mur.
+	walker.global_position = Vector3(0.0, 0.0, 11.4)
+	walker.remove_meta("actor_route_target")
+	walker.remove_meta("actor_slide")
+	var fast_ok := true
+	for step in 8:
+		wc._move_character(walker, Vector3(0.0, 0.0, 13.5), 0.3, 4.0)
+		if wc._actor_blocked(walker.global_position):
+			fast_ok = false
+	fast_ok = fast_ok and walker.global_position.z < 11.61 and walker.global_position.z > 11.45
+	check(fast_ok, "annexes : pas de traversée de mur à grand pas (vitesse ×8, image lente)")
+	# Mobilier acheté : le personnage contourne les étagères sans les traverser.
+	walker.global_position = Vector3(0.8, 0.0, 5.2)
+	walker.remove_meta("actor_route_target")
+	walker.remove_meta("actor_slide")
+	var furniture_ok := true
+	var furniture_arrived := false
+	for step in 400:
+		furniture_arrived = wc._move_character(walker, Vector3(0.8, 0.0, 7.6), 1.0 / 30.0, 4.0)
+		if wc._actor_blocked(walker.global_position):
+			furniture_ok = false
+			break
+		if furniture_arrived:
+			break
+	var shelf_remain := Vector2(walker.global_position.x - 0.8, walker.global_position.z - 7.6).length()
+	check(furniture_ok and furniture_arrived and shelf_remain < 0.09, "annexes : un personnage contourne le mobilier acheté sans le traverser")
+	# Grille de navigation : itinéraire libre vers chacun des 12 établis depuis l'Atelier.
+	var nav_paths_ok := true
+	var nav_paths_count := 0
+	for slot in gc.c.bench_slots:
+		var nav_sid := str(slot.id)
+		if not gc.bench_levels.has(nav_sid):
+			continue
+		var nav_target: Vector3 = GameContent.bench_work_point(slot.pos)
+		var nav_path := wc._nav_find_path(GameContent.WORKER_IDLE_POINT, nav_target)
+		if nav_path.is_empty():
+			nav_paths_ok = false
+			print("  aucun chemin vers %s" % nav_sid)
+			continue
+		for nav_point in nav_path:
+			if wc._nav_point_blocked(nav_point):
+				nav_paths_ok = false
+				print("  point de chemin bloqué vers %s : %s" % [nav_sid, str(nav_point)])
+				break
+		for seg_i in range(1, nav_path.size()):
+			var seg_a := nav_path[seg_i - 1]
+			var seg_b := nav_path[seg_i]
+			var seg_steps := maxi(1, int(ceil(seg_a.distance_to(seg_b) / 0.125)))
+			for s in range(1, seg_steps):
+				if wc._nav_point_blocked(seg_a.lerp(seg_b, float(s) / float(seg_steps))):
+					nav_paths_ok = false
+					print("  segment de chemin bloqué vers %s" % nav_sid)
+					break
+		if nav_path[nav_path.size() - 1].distance_to(Vector2(nav_target.x, nav_target.z)) > 0.01:
+			nav_paths_ok = false
+			print("  chemin vers %s ne vise pas la cible : %s" % [nav_sid, str(nav_path[nav_path.size() - 1])])
+		nav_paths_count += 1
+	check(wc._nav_ready and nav_paths_count >= 12 and nav_paths_ok, "navigation : un itinéraire A* libre existe vers les 12 établis (%d chemins)" % nav_paths_count)
+	# Circulation complète : Atelier principal → établi de chaque annexe, sans jamais entrer dans un obstacle.
+	var annex_rooms := {"bench_4": "storage", "bench_5": "storage", "bench_6": "storage", "bench_7": "laboratory", "bench_8": "laboratory", "bench_9": "laboratory", "bench_10": "laboratory", "bench_11": "premium_lab", "bench_12": "premium_lab"}
+	var path_expected := {
+		"storage": ["main_workshop", "storage"],
+		"laboratory": ["main_workshop", "storage", "laboratory"],
+		"premium_lab": ["main_workshop", "storage", "laboratory", "premium_lab"],
+	}
+	var circulation_ok := true
+	var visited_ok := true
+	for raw_bid in annex_rooms.keys():
+		var bid := str(raw_bid)
+		var slot := gc.slot_def(bid)
+		var target := GameContent.bench_work_point(slot.pos)
+		walker.global_position = GameContent.WORKER_IDLE_POINT
+		walker.remove_meta("actor_route_target")
+		walker.remove_meta("actor_slide")
+		var rooms_seen: Array = []
+		var arrived := false
+		for step in 1500:
+			arrived = wc._move_character(walker, target, 1.0 / 30.0, 4.0)
+			if wc._actor_blocked(walker.global_position):
+				circulation_ok = false
+				print("  bloqué vers %s : %s" % [bid, str(walker.global_position)])
+				break
+			var rid_now := wc._room_id_at(walker.global_position.x, walker.global_position.z)
+			if rid_now != "" and (rooms_seen.is_empty() or str(rooms_seen[-1]) != rid_now):
+				rooms_seen.append(rid_now)
+			if arrived:
+				break
+		var remain := Vector2(walker.global_position.x - target.x, walker.global_position.z - target.z).length()
+		if not arrived or remain > 0.09:
+			circulation_ok = false
+			print("  %s non atteint : reste %.2f m" % [bid, remain])
+		if rooms_seen != (path_expected[annex_rooms[bid]] as Array):
+			visited_ok = false
+			print("  trajet %s inattendu : %s" % [bid, str(rooms_seen)])
+	check(circulation_ok, "circulation : les 9 établis des annexes sont atteints sans traverser mur ni mobilier")
+	check(visited_ok, "circulation : chaque trajet suit les passages logiques (Atelier → Réserve → Laboratoire → Salle premium)")
+	# Retour d'un établi de chaque annexe vers le comptoir de l'Atelier principal.
+	var return_ok := true
+	for raw_bid in ["bench_6", "bench_10", "bench_12"]:
+		var bid := str(raw_bid)
+		var slot := gc.slot_def(bid)
+		walker.global_position = GameContent.bench_work_point(slot.pos)
+		walker.remove_meta("actor_route_target")
+		walker.remove_meta("actor_slide")
+		var counter_target := GameContent.tech_counter_point(0)
+		var arrived := false
+		for step in 1500:
+			arrived = wc._move_character(walker, counter_target, 1.0 / 30.0, 4.0)
+			if wc._actor_blocked(walker.global_position):
+				return_ok = false
+				print("  retour bloqué depuis %s : %s" % [bid, str(walker.global_position)])
+				break
+			if arrived:
+				break
+		var remain_back := Vector2(walker.global_position.x - counter_target.x, walker.global_position.z - counter_target.z).length()
+		if not arrived or remain_back > 0.09:
+			return_ok = false
+			print("  retour %s non atteint : reste %.2f m" % [bid, remain_back])
+	check(return_ok, "circulation : retour des établis des annexes vers le comptoir de l'Atelier principal")
+	# Trajets entre établis d'une même annexe : contournement du mobilier dense.
+	var same_room_ok := true
+	var same_room_legs := [["bench_4", "bench_6"], ["bench_7", "bench_10"], ["bench_11", "bench_12"]]
+	for raw_leg in same_room_legs:
+		var leg: Array = raw_leg
+		var from_slot := gc.slot_def(str(leg[0]))
+		var to_slot := gc.slot_def(str(leg[1]))
+		var leg_from: Vector3 = GameContent.bench_work_point(from_slot.pos)
+		var leg_to: Vector3 = GameContent.bench_work_point(to_slot.pos)
+		walker.global_position = leg_from
+		walker.remove_meta("actor_route_target")
+		walker.remove_meta("actor_slide")
+		var leg_arrived := false
+		for step in 900:
+			leg_arrived = wc._move_character(walker, leg_to, 1.0 / 30.0, 4.0)
+			if wc._actor_blocked(walker.global_position):
+				same_room_ok = false
+				print("  trajet %s→%s bloqué : %s" % [str(leg[0]), str(leg[1]), str(walker.global_position)])
+				break
+			if leg_arrived:
+				break
+		var leg_remain := Vector2(walker.global_position.x - leg_to.x, walker.global_position.z - leg_to.z).length()
+		if not leg_arrived or leg_remain > 0.09:
+			same_room_ok = false
+			print("  trajet %s→%s non atteint : reste %.2f m" % [str(leg[0]), str(leg[1]), leg_remain])
+	check(same_room_ok, "navigation : trajets entre établis d'une même annexe autour du mobilier dense")
+	# Grand pas : traversée complète jusqu'à l'établi 12 (vitesse ×8, image lente).
+	var fast_slot := gc.slot_def("bench_12")
+	var nav_fast_target: Vector3 = GameContent.bench_work_point(fast_slot.pos)
+	walker.global_position = GameContent.WORKER_IDLE_POINT
+	walker.remove_meta("actor_route_target")
+	walker.remove_meta("actor_slide")
+	var nav_fast_ok := true
+	var nav_fast_arrived := false
+	for step in 400:
+		nav_fast_arrived = wc._move_character(walker, nav_fast_target, 0.3, 4.0)
+		if wc._actor_blocked(walker.global_position):
+			nav_fast_ok = false
+			print("  grand pas bloqué : %s" % str(walker.global_position))
+			break
+		if nav_fast_arrived:
+			break
+	var nav_fast_remain := Vector2(walker.global_position.x - nav_fast_target.x, walker.global_position.z - nav_fast_target.z).length()
+	check(nav_fast_ok and nav_fast_arrived and nav_fast_remain <= 0.09, "navigation : grand pas (vitesse ×8, image lente) jusqu'à l'établi 12 sans traverser mur ni mobilier")
+	wc.free()
+	gc.free()
+	await process_frame
 	_clean_saves()
 
 func _make_long_run_game(seed_value: int, techs: int, cashiers: int, maxed: bool = true) -> TycoonGame:
@@ -4485,12 +4762,28 @@ func _test_sculpta_fallback() -> void:
 		if node.has_meta("kenney_source"):
 			kenney_nodes += 1
 	check(apk_nodes == 0 and themed_ok and kenney_nodes >= 8, "décor pièces et extérieur : 0 GLB APK, thèmes des 7 salles présents, %d Kenney (Sculta désactivé dans ce test)" % kenney_nodes)
+	# Remplacements procéduraux originaux de la boutique et des établis (aucun GLB APK).
+	var original_props_ok := world.find_child("WallToolRackPrecision", true, false) != null and world.find_child("WallToolRackPower", true, false) != null and world.find_child("WallArt_Skyline", true, false) != null and world.find_child("WallArt_Blueprint", true, false) != null and world.find_child("WallArt_Maintenance", true, false) != null and world.find_child("WallWindow_North", true, false) != null and world.find_child("WallWindow_South", true, false) != null and world.find_child("VendingMachine", true, false) != null
+	for bench_node in world.bench_visuals.values():
+		if (bench_node as Node).find_child("BenchTools", true, false) == null:
+			original_props_ok = false
+	check(original_props_ok, "repli : décor de boutique et outils d'établi remplacés par des modèles procéduraux originaux (racks, cadres, fenêtres, distributeur)")
+	# Marquages au sol : pictogrammes blancs originaux chargés depuis assets/ui/room_icons.
+	var floor_icons_ok := true
+	for room in g.c.rooms:
+		if str(room.id) == "main_workshop" or bool(room.exterior):
+			continue
+		var room_root: Node3D = world.room_nodes.get(room.id)
+		var picto := room_root.find_child("FloorPicto", true, false) as MeshInstance3D if room_root != null else null
+		if picto == null or not (picto.material_override is StandardMaterial3D):
+			floor_icons_ok = false
+			continue
+		var icon_mat := picto.material_override as StandardMaterial3D
+		if icon_mat.albedo_texture == null or not str(icon_mat.albedo_texture.resource_path).begins_with("res://assets/ui/room_icons/"):
+			floor_icons_ok = false
+	check(floor_icons_ok, "marquages au sol : pictogrammes originaux assets/ui/room_icons pour chaque pièce intérieure")
 	# Repli du mobilier de pause quand Sculta manque : table et 2 chaises basculent sur Kenney, sans APK.
-	var apk_saved_scene_cache: Dictionary = ApkAssetLibrary._scene_cache.duplicate()
-	var apk_saved_missing: Dictionary = ApkAssetLibrary._missing.duplicate()
 	var item_def := {"id": "break_table", "type": "table", "color": Color(0.45, 0.38, 0.28), "scale": Vector3(1, 1, 1)}
-	ApkAssetLibrary._scene_cache.erase("hotel:h1_rte_chair")
-	ApkAssetLibrary._missing["model:hotel:h1_rte_chair"] = true
 	var fallback_table: Node3D = world._create_room_item_prop(item_def)
 	var fallback_apk := 0
 	var fallback_kenney := 0
@@ -4501,8 +4794,6 @@ func _test_sculpta_fallback() -> void:
 			fallback_kenney += 1
 	var table_fallback_ok: bool = fallback_table.get_child_count() >= 1 and fallback_apk == 0 and fallback_kenney >= 3
 	fallback_table.free()
-	ApkAssetLibrary._scene_cache = apk_saved_scene_cache
-	ApkAssetLibrary._missing = apk_saved_missing
 	check(table_fallback_ok, "repli mobilier de pause : table et 2 chaises Kenney sans aucun modèle APK")
 	world.queue_free()
 	g.queue_free()

@@ -58,8 +58,7 @@ const C_PET_PORTRAIT_CASHIER := Color(0.13, 0.32, 0.24)
 const MENU_REFRESH_INTERVAL := 0.25
 const LEVEL_TIP_TEXT_WIDTH := 330.0
 const MENU_TOP_OFFSET := 100.0
-const APK := preload("res://scripts/apk_asset_library.gd")
-# Barre supérieure façon Prison Empire Tycoon : seul HUD permanent.
+# Barre supérieure compacte : seul HUD permanent.
 const C_BAR_PANEL := Color(0.070, 0.095, 0.160, 0.94)
 const C_BAR_INCOME := Color(0.29, 0.86, 0.44)
 const C_BAR_ORANGE := Color(0.937, 0.463, 0.137)
@@ -89,10 +88,8 @@ const TAB_ICONS := {
 	"system": ["gear", C_MUTED],
 }
 
-## Pictogrammes du HUD : sprites extraits de Prison Empire Tycoon (pièce, étoile, clients,
-## niveau, éclair, engrenage, cadeau, coche), avec repli vectoriel si l'asset manque.
+## Pictogrammes du HUD : dessins vectoriels originaux (procéduraux), sans texture externe.
 class HudGlyph extends Control:
-	const APK := preload("res://scripts/apk_asset_library.gd")
 	var kind: String = "coin"
 	var color: Color = Color.WHITE
 
@@ -104,16 +101,6 @@ class HudGlyph extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var apk_tex := APK.icon_texture(kind)
-		if apk_tex != null:
-			var side := minf(size.x, size.y)
-			if side > 0.5:
-				var tex_size := apk_tex.get_size()
-				var draw_size := tex_size * (side / maxf(tex_size.x, tex_size.y))
-				var rect := Rect2((size - draw_size) * 0.5, draw_size)
-				var modulate_col := color if APK.icon_uses_tint(kind) else Color.WHITE
-				draw_texture_rect(apk_tex, rect, false, modulate_col)
-				return
 		var c := size * 0.5
 		var r := minf(size.x, size.y) * 0.5
 		match kind:
@@ -324,6 +311,40 @@ class HudGlyph extends Control:
 				var th := maxf(3.2, r * 0.34)
 				draw_rect(Rect2(c.x - th * 0.5, c.y - r * 0.82, th, r * 1.64), color)
 				draw_rect(Rect2(c.x - r * 0.82, c.y - th * 0.5, r * 1.64, th), color)
+			"balance":
+				## Graphique en hausses (compteur de bénéfice de la barre supérieure).
+				var base_y := c.y + r * 0.72
+				var bars := [[-0.66, 0.22], [-0.18, -0.08], [0.30, -0.38]]
+				for raw_bar in bars:
+					var bx: float = float(raw_bar[0])
+					var top: float = float(raw_bar[1])
+					draw_rect(Rect2(c.x + bx * r, c.y + top * r, r * 0.30, base_y - (c.y + top * r)), color.darkened(0.18))
+				var trend := PackedVector2Array([c + Vector2(-r * 0.72, r * 0.06), c + Vector2(-r * 0.20, -r * 0.34), c + Vector2(r * 0.10, -r * 0.12), c + Vector2(r * 0.66, -r * 0.68)])
+				draw_polyline(trend, color, maxf(2.0, r * 0.18), true)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.72, -r * 0.76), c + Vector2(r * 0.34, -r * 0.66), c + Vector2(r * 0.62, -r * 0.38)]), color)
+			"gems":
+				## Diamant taillé (compteur de niveau).
+				var outer := PackedVector2Array([c + Vector2(0.0, -r * 0.78), c + Vector2(r * 0.76, -r * 0.20), c + Vector2(0.0, r * 0.84), c + Vector2(-r * 0.76, -r * 0.20)])
+				draw_colored_polygon(outer, color.darkened(0.28))
+				var inner := PackedVector2Array([c + Vector2(0.0, -r * 0.58), c + Vector2(r * 0.56, -r * 0.16), c + Vector2(0.0, r * 0.62), c + Vector2(-r * 0.56, -r * 0.16)])
+				draw_colored_polygon(inner, color)
+				draw_line(c + Vector2(-r * 0.56, -r * 0.16), c + Vector2(r * 0.56, -r * 0.16), color.lightened(0.35), maxf(1.2, r * 0.10), true)
+				draw_line(c + Vector2(0.0, -r * 0.58), c + Vector2(0.0, r * 0.62), color.lightened(0.25), maxf(1.0, r * 0.08), true)
+			"sleep":
+				## Croissant de lune (mode nuit / horloge).
+				draw_arc(c + Vector2(-r * 0.08, 0.0), r * 0.68, 0.42, PI * 1.58, 24, color, maxf(2.2, r * 0.34), true)
+				draw_circle(c + Vector2(r * 0.42, -r * 0.22), r * 0.13, color)
+				draw_circle(c + Vector2(r * 0.62, r * 0.24), r * 0.08, color.lightened(0.25))
+			"info":
+				## Pastille d'information « i ».
+				draw_arc(c, r * 0.74, 0.0, TAU, 32, color, maxf(2.0, r * 0.18), true)
+				draw_circle(c + Vector2(0.0, -r * 0.36), maxf(1.6, r * 0.13), color)
+				draw_rect(Rect2(c.x - r * 0.10, c.y - r * 0.08, r * 0.20, r * 0.56), color)
+			"plus":
+				## Signe plus des boutons d'amélioration.
+				var pw := maxf(3.2, r * 0.36)
+				draw_line(c + Vector2(-r * 0.62, 0.0), c + Vector2(r * 0.62, 0.0), color, pw, true)
+				draw_line(c + Vector2(0.0, -r * 0.62), c + Vector2(0.0, r * 0.62), color, pw, true)
 			_:
 				draw_circle(c, r, color)
 
@@ -446,39 +467,23 @@ class XpRingBadge extends Control:
 		if has_focus():
 			draw_arc(c, radius - 1.5, 0.0, TAU, 64, COL_CYAN_SOFT, 2.0, true)
 
-## Main pointeuse bleue à contour blanc du tutoriel (référence Prison Empire Tycoon 06/08/12).
+## Main pointeuse bleue à contour blanc du tutoriel (dessin vectoriel original).
 class PointingHand extends Control:
-	const APK := preload("res://scripts/apk_asset_library.gd")
 	var _t: float = 0.0
-	var _tex: Texture2D = null
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(92, 92)
 		size = Vector2(92, 92)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_tex = APK.sprite_texture("prison_hand")
 		set_process(true)
 
 	func _process(delta: float) -> void:
 		_t += delta
 		queue_redraw()
 
-	func pet_texture() -> Texture2D:
-		## Sprite réel de la main PET (null si absent, repli vectoriel).
-		return _tex
-
 	func _draw() -> void:
 		var bob := sin(_t * 4.8) * 5.0
 		var pulse := 1.0 + sin(_t * 4.8) * 0.035
-		if _tex != null:
-			# Sprite réel de la main pointeuse de Prison Empire Tycoon (APK décompilé).
-			var tex_size := _tex.get_size()
-			var scale_f := 84.0 / maxf(1.0, tex_size.y)
-			# Rotation positive : l'index pointe vers le haut-gauche comme dans les captures PET.
-			draw_set_transform(Vector2(size.x * 0.5, size.y * 0.5 + 6.0 + bob), 0.38 + sin(_t * 4.8) * 0.05, Vector2(pulse * scale_f, pulse * scale_f))
-			draw_texture_rect(_tex, Rect2(-tex_size * 0.5, tex_size), false)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			return
 		var rot := -0.30 + sin(_t * 4.8) * 0.07
 		draw_set_transform(Vector2(size.x * 0.5, size.y * 0.5 + 6.0 + bob), rot, Vector2(pulse, pulse))
 		var outline := PackedVector2Array([
@@ -504,6 +509,74 @@ class PointingHand extends Control:
 		# Reflet sur l'index.
 		draw_line(Vector2(-3.0, -34.0), Vector2(-3.0, -10.0), Color(0.62, 0.86, 1.0), 3.2, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Portrait vectoriel original (procédural) d'un employé : technicien ou caissier.
+class HudPortrait extends Control:
+	var role_type: String = "technician"
+
+	func _init(p_role_type: String = "technician") -> void:
+		role_type = p_role_type
+		custom_minimum_size = Vector2(46, 46)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 4.0 or h < 4.0:
+			return
+		var cx := w * 0.5
+		var r := minf(w, h) * 0.5
+		var is_tech := role_type == "technician"
+		var skin := Color(0.96, 0.79, 0.64)
+		var skin_shadow := Color(0.82, 0.61, 0.46)
+		var eye := Color(0.10, 0.13, 0.19)
+		# Épaules et tenue (dôme coupé par le bas du portrait).
+		var outfit := Color(0.88, 0.90, 0.94) if is_tech else Color(0.94, 0.90, 0.80)
+		draw_circle(Vector2(cx, h + r * 0.26), r * 1.16, outfit)
+		if is_tech:
+			# Gilet haute visibilité jaune à bandes réfléchissantes.
+			draw_rect(Rect2(cx - r * 0.64, h - r * 0.52, r * 0.34, r * 0.54), Color(0.96, 0.78, 0.20))
+			draw_rect(Rect2(cx + r * 0.30, h - r * 0.52, r * 0.34, r * 0.54), Color(0.96, 0.78, 0.20))
+			draw_rect(Rect2(cx - r * 0.60, h - r * 0.32, r * 0.26, r * 0.08), Color(0.92, 0.96, 1.0))
+			draw_rect(Rect2(cx + r * 0.34, h - r * 0.32, r * 0.26, r * 0.08), Color(0.92, 0.96, 1.0))
+		else:
+			# Tablier vert et col crème.
+			draw_rect(Rect2(cx - r * 0.40, h - r * 0.54, r * 0.80, r * 0.58), Color(0.16, 0.50, 0.32))
+			draw_rect(Rect2(cx - r * 0.36, h - r * 0.12, r * 0.72, r * 0.10), Color(0.10, 0.36, 0.24))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(cx - r * 0.20, h - r * 0.56), Vector2(cx, h - r * 0.40), Vector2(cx + r * 0.20, h - r * 0.56),
+			]), Color(0.98, 0.94, 0.84))
+		# Cou, oreilles et visage.
+		var head := Vector2(cx, h * 0.45)
+		draw_rect(Rect2(cx - r * 0.16, head.y + r * 0.26, r * 0.32, r * 0.32), skin_shadow)
+		draw_circle(head + Vector2(-r * 0.50, r * 0.04), r * 0.11, skin_shadow)
+		draw_circle(head + Vector2(r * 0.50, r * 0.04), r * 0.11, skin_shadow)
+		draw_circle(head, r * 0.56, skin)
+		# Yeux et sourire.
+		draw_circle(head + Vector2(-r * 0.20, -r * 0.02), r * 0.070, eye)
+		draw_circle(head + Vector2(r * 0.20, -r * 0.02), r * 0.070, eye)
+		draw_circle(head + Vector2(-r * 0.18, -r * 0.045), r * 0.022, Color.WHITE)
+		draw_circle(head + Vector2(r * 0.22, -r * 0.045), r * 0.022, Color.WHITE)
+		draw_arc(head + Vector2(0, r * 0.12), r * 0.18, 0.25, PI - 0.25, 10, Color(0.55, 0.28, 0.22), maxf(1.4, r * 0.055), true)
+		if is_tech:
+			# Casque de chantier blanc et badge.
+			var hat := Color(0.95, 0.97, 0.99)
+			draw_arc(head + Vector2(0, -r * 0.04), r * 0.60, PI, TAU, 20, hat, r * 0.20, true)
+			draw_rect(Rect2(cx - r * 0.66, head.y - r * 0.27, r * 1.32, r * 0.12), hat)
+			draw_rect(Rect2(cx - r * 0.05, head.y - r * 0.72, r * 0.10, r * 0.50), Color(0.86, 0.90, 0.94))
+			draw_rect(Rect2(cx - r * 0.12, h - r * 0.30, r * 0.24, r * 0.16), Color(0.22, 0.56, 0.86))
+		else:
+			# Casquette verte, oreillette et micro de caisse.
+			var cap := Color(0.18, 0.54, 0.34)
+			draw_arc(head + Vector2(0, -r * 0.06), r * 0.58, PI, TAU, 20, cap, r * 0.22, true)
+			draw_rect(Rect2(cx - r * 0.68, head.y - r * 0.28, r * 1.36, r * 0.12), cap.darkened(0.18))
+			draw_circle(head + Vector2(r * 0.54, r * 0.06), r * 0.13, Color(0.14, 0.18, 0.24))
+			draw_arc(head, r * 0.62, -PI * 0.25, PI * 0.42, 12, Color(0.14, 0.18, 0.24), maxf(1.4, r * 0.07), true)
+			draw_line(head + Vector2(r * 0.48, r * 0.34), head + Vector2(r * 0.20, r * 0.42), Color(0.14, 0.18, 0.24), maxf(1.4, r * 0.065), true)
+			draw_circle(head + Vector2(r * 0.18, r * 0.42), r * 0.07, Color(0.14, 0.18, 0.24))
 
 class RoomPreviewCanvas extends Control:
 	## Aperçu d'une pièce verrouillée : fond bleu quadrillé (plan) + rendu 3D isolé de la pièce.
@@ -734,46 +807,12 @@ func _btn_sb(bg: Color, border: Color, has_border: bool, pad_x: float, pad_y: fl
 	sb.content_margin_bottom = pad_y
 	return sb
 
-func _pet_icon_rect(key: String, fallback_kind: String, fallback_color: Color, height: float = 15.0, tint: Color = Color.WHITE) -> Control:
-	## Icône réelle d'un sprite de Prison Empire Tycoon, avec repli HudGlyph si absente.
-	var tex: Texture2D = APK.sprite_texture(key)
-	if tex != null:
-		var tr := TextureRect.new()
-		tr.texture = tex
-		var aspect := float(tex.get_width()) / maxf(1.0, float(tex.get_height()))
-		tr.custom_minimum_size = Vector2(height * aspect, height)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tr.modulate = tint
-		return tr
-	return HudGlyph.new(fallback_kind, fallback_color, height)
-
-static func _pet_button_tex_key(kind: String) -> String:
-	match kind:
-		"red":
-			return "prison_button_red"
-		"armed":
-			return "prison_button_gold"
-		"disabled":
-			return "prison_button_grey"
-		"owned", "active":
-			return "button_dark_blue"
-	return "prison_button_green"
-
-static func _pet_button_tex_tint(kind: String) -> float:
-	## Facteur d'assombrissement de la texture PET : rouge et gris sont éclaircis
-	## pour que le texte clair garde >= 4,5:1 sur toutes leurs zones.
-	match kind:
-		"red":
-			return 0.80
-		"disabled":
-			return 0.72
-	return 1.0
+func _pet_icon_rect(glyph_kind: String, color: Color, height: float = 15.0) -> Control:
+	## Icône vectorielle procédurale HudGlyph (aucune texture externe).
+	return HudGlyph.new(glyph_kind, color, height)
 
 static func _pet_button_fg(kind: String) -> Color:
-	## Contrat unique fond/texture PET → couleur de texte lisible (>= 4,5:1).
+	## Contrat unique fond procédural → couleur de texte lisible (>= 4,5:1).
 	## Vert et or sont clairs : texte sombre. Rouge, gris et bleu foncé : texte clair.
 	match kind:
 		"armed":
@@ -782,60 +821,12 @@ static func _pet_button_fg(kind: String) -> Color:
 			return C_PET_DARK
 	return C_PET_TEXT
 
-static func _pet_button_state_modulate(kind: String, state: String) -> Color:
-	var factor := _pet_button_tex_tint(kind)
-	match state:
-		"hover":
-			factor *= 1.07
-		"pressed", "hover_pressed":
-			# L'or armé porte du texte sombre : un léger assombrissement préserve le contraste.
-			factor *= 0.95 if kind == "armed" else 0.86
-		"disabled":
-			if kind == "armed":
-				factor *= 0.95
-			elif kind != "disabled":
-				factor *= 0.86
-	var alpha := 0.97 if state == "disabled" and kind != "disabled" else 1.0
-	return Color(factor, factor, factor, alpha)
-
 func _style_pet_button(btn: Button, kind: String, pad_x: float = 12.0, pad_y: float = 6.0) -> void:
-	## Bouton d'action aux textures 9-slice réelles de Prison Empire Tycoon
-	## (vert RECRUTER/CONSTRUIRE, rouge LICENCIER, or CONFIRMER, gris bloqué).
-	# Le texte et son fond sont choisis par le même contrat pour tenir >= 4,5:1.
+	## Bouton d'action procédural original (StyleBoxFlat) : vert, rouge, or, gris ou bleu nuit.
+	## Le texte et son fond sont choisis par le même contrat pour tenir >= 4,5:1.
 	var fg := _pet_button_fg(kind)
 	for color_key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		btn.add_theme_color_override(color_key, fg)
-	var tex: Texture2D = APK.sprite_texture(_pet_button_tex_key(kind))
-	if tex != null:
-		var margin := 12.0 if tex.get_height() <= 40 else 16.0
-		for state in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
-			if state == "focus":
-				# Contour clair net par-dessus la texture pour le focus clavier.
-				var ring := StyleBoxFlat.new()
-				ring.bg_color = Color(0, 0, 0, 0)
-				ring.border_color = C_PET_TEXT
-				ring.set_border_width_all(3)
-				ring.set_corner_radius_all(10)
-				ring.expand_margin_left = 2.0
-				ring.expand_margin_right = 2.0
-				ring.expand_margin_top = 2.0
-				ring.expand_margin_bottom = 2.0
-				btn.add_theme_stylebox_override(state, ring)
-				continue
-			var sb := StyleBoxTexture.new()
-			sb.texture = tex
-			sb.texture_margin_left = margin
-			sb.texture_margin_right = margin
-			sb.texture_margin_top = margin
-			sb.texture_margin_bottom = margin
-			sb.content_margin_left = pad_x
-			sb.content_margin_right = pad_x
-			sb.content_margin_top = pad_y
-			sb.content_margin_bottom = pad_y
-			sb.modulate_color = _pet_button_state_modulate(kind, state)
-			btn.add_theme_stylebox_override(state, sb)
-		return
-	# Repli StyleBoxFlat si les sprites PET manquent.
 	var bg := C_PET_GREEN
 	var border := Color(0.49, 0.91, 0.52)
 	match kind:
@@ -852,7 +843,7 @@ func _style_pet_button(btn: Button, kind: String, pad_x: float = 12.0, pad_y: fl
 			bg = Color(0.11, 0.40, 0.20)
 			border = C_PET_GREEN_LIGHT
 		"active":
-			bg = Color(0.11, 0.46, 0.25)
+			bg = Color(0.09, 0.39, 0.21)
 			border = C_PET_GREEN_LIGHT
 	btn.add_theme_stylebox_override("normal", _btn_sb(bg, border, true, pad_x, pad_y, 10))
 	btn.add_theme_stylebox_override("hover", _btn_sb(bg.lightened(0.10), border, true, pad_x, pad_y, 10))

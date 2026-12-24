@@ -36,7 +36,7 @@ func _build_menu() -> void:
 	mhb.add_theme_constant_override("separation", 6)
 	mhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	money_chip.add_child(mhb)
-	mhb.add_child(_pet_icon_rect("prison_money", "coin", C_PET_GOLD, 15.0))
+	mhb.add_child(_pet_icon_rect("coin", C_PET_GOLD, 15.0))
 	menu_money_label = _mk_label("0 €", 13, C_PET_GOLD)
 	mhb.add_child(menu_money_label)
 	var close_b := Button.new()
@@ -103,8 +103,6 @@ func _build_menu() -> void:
 	cancel_btn.tooltip_text = "Annuler l'action sélectionnée"
 	cancel_btn.pressed.connect(_cancel_armed)
 	_style_button(cancel_btn, C_PET_NAVY, C_PET_TEXT, C_PET_BLUE_SOFT, 12, 10, 8)
-	if APK.sprite_texture("button_dark_blue") != null:
-		_style_pet_button(cancel_btn, "owned", 8.0, 5.0)
 	chb.add_child(cancel_btn)
 	confirm_ok = Button.new()
 	confirm_ok.text = "CONFIRMER"
@@ -276,7 +274,7 @@ func _employee_button(node_name: String, action_key: String, act: Callable, no_a
 		prow.add_theme_constant_override("separation", 4)
 		prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bvb.add_child(prow)
-		prow.add_child(_pet_icon_rect("prison_money", "coin", _pet_button_fg(btn_kind), 13.0))
+		prow.add_child(_pet_icon_rect("coin", _pet_button_fg(btn_kind), 13.0))
 		var pl := _mk_label(price, 12, _pet_button_fg(btn_kind))
 		pl.name = "PriceLabel"
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -335,29 +333,16 @@ func _build_employee_card(row: Dictionary) -> void:
 	card.add_child(hb)
 	var avatar := PanelContainer.new()
 	avatar.name = "Avatar"
-	# Portrait 3D réel de Prison Empire Tycoon : gardien pour technicien, agent en vert pour caissier.
-	var portrait_key := "prison_guard" if role_type == "technician" else "prison_janitor"
-	var portrait_tex: Texture2D = APK.sprite_texture(portrait_key)
-	avatar.custom_minimum_size = Vector2(52, 58) if portrait_tex != null else Vector2(46, 46)
+	# Portrait vectoriel original : technicien (casque + gilet) ou caissier (casquette + micro).
+	avatar.custom_minimum_size = Vector2(46, 46)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var avatar_bg := C_PET_PORTRAIT_TECH if role_type == "technician" else C_PET_PORTRAIT_CASHIER
 	avatar.add_theme_stylebox_override("panel", _sb(avatar_bg, C_PET_BLUE, 2, 10, 2.0, false))
 	hb.add_child(avatar)
-	if portrait_tex != null:
-		var portrait := TextureRect.new()
-		portrait.name = "Portrait"
-		portrait.texture = portrait_tex
-		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		avatar.add_child(portrait)
-	else:
-		var avatar_glyph := HudGlyph.new("people", C_PET_TEXT, 32.0)
-		avatar_glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		avatar.add_child(avatar_glyph)
+	var portrait := HudPortrait.new(role_type)
+	portrait.name = "Portrait"
+	avatar.add_child(portrait)
 	var center := VBoxContainer.new()
 	center.add_theme_constant_override("separation", 2)
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -387,12 +372,12 @@ func _build_employee_card(row: Dictionary) -> void:
 	info_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(info_row)
 	if is_hire:
-		info_row.add_child(_pet_icon_rect("prison_people", "people", C_PET_GOLD, 14.0, C_PET_GOLD))
+		info_row.add_child(_pet_icon_rect("people", C_PET_GOLD, 14.0))
 		var eff_lbl := _mk_label("%d/%d" % [hired, cap], 12, C_PET_GOLD)
 		eff_lbl.name = "EffectifLabel"
 		info_row.add_child(eff_lbl)
 	if wage_txt != "":
-		info_row.add_child(_pet_icon_rect("prison_money", "coin", C_PET_GOLD, 14.0, C_PET_GOLD))
+		info_row.add_child(_pet_icon_rect("coin", C_PET_GOLD, 14.0))
 		var wage_lbl := _mk_label("-%s/min" % wage_txt, 12, C_PET_GOLD)
 		wage_lbl.name = "WageLabel"
 		info_row.add_child(wage_lbl)
@@ -446,25 +431,10 @@ func _row_icon_tile(dim: bool = false, glyph_override: String = "", color_overri
 	p.custom_minimum_size = Vector2(32, 32)
 	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tile_tex: Texture2D = APK.sprite_texture("button_dark_blue")
-	if tile_tex != null:
-		# Fond de bouton bleu nuit arrondi extrait de Prison Empire Tycoon.
-		var sb := StyleBoxTexture.new()
-		sb.texture = tile_tex
-		sb.texture_margin_left = 12.0
-		sb.texture_margin_right = 12.0
-		sb.texture_margin_top = 12.0
-		sb.texture_margin_bottom = 12.0
-		sb.content_margin_left = 2.0
-		sb.content_margin_right = 2.0
-		sb.content_margin_top = 2.0
-		sb.content_margin_bottom = 2.0
-		sb.modulate_color = Color(0.62, 0.68, 0.78, 0.9) if dim else Color.WHITE
-		p.add_theme_stylebox_override("panel", sb)
-	else:
-		var bg := Color(0.09, 0.13, 0.22, 0.95) if dim else Color(accent.r * 0.28, accent.g * 0.28, accent.b * 0.34, 0.96)
-		var border := Color(0.17, 0.27, 0.40, 0.95) if dim else Color(accent.r, accent.g, accent.b, 0.65)
-		p.add_theme_stylebox_override("panel", _sb(bg, border, 2, 8, 5.0, false))
+	# Tuile sombre arrondie procédurale derrière le pictogramme vectoriel.
+	var bg := Color(0.09, 0.13, 0.22, 0.95) if dim else Color(accent.r * 0.28, accent.g * 0.28, accent.b * 0.34, 0.96)
+	var border := Color(0.17, 0.27, 0.40, 0.95) if dim else Color(accent.r, accent.g, accent.b, 0.65)
+	p.add_theme_stylebox_override("panel", _sb(bg, border, 2, 8, 5.0, false))
 	p.add_child(HudGlyph.new(glyph_kind, C_MUTED.darkened(0.1) if dim else accent, 18.0))
 	return p
 

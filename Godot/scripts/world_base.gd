@@ -4,19 +4,13 @@ extends Node3D
 
 signal room_clicked(room_id: String)
 
-const APK := preload("res://scripts/apk_asset_library.gd")
 const KN := preload("res://scripts/kenney_asset_library.gd")
 const SC := preload("res://scripts/sculpta_asset_library.gd")
 ## Configuration propre de la grille logique (cell_size, grid_origin), indépendante du sol.
 const GRID_CONFIG: GridConfig = preload("res://data/grid/grid_config.tres")
+const SELECTION_SHADER := preload("res://shaders/selection_outline.gdshader")
 ## Demi-largeur (m) de l'ouverture logique de façade devant la porte d'entrée.
 const GRID_ENTRANCE_OPENING_HALF_M := 3.0
-## Marquage verrouillé : gabarit aligné sur la grille invisible de 1 m (nœuds aux angles de
-## pièce, une case par mètre) — panneau 6 × 4 cases centré sur le nœud de la pièce, plaque
-## 2 × 2 cases, nom sur la ligne z = -1 case. La coque APK de l'Accueil (tv_cleaners_zone_01)
-## porte un muret de comptoir dont le bord est à x = -0,69 m : le marquage y décale de 3 cases.
-const RECEPTION_COUNTER_WALL_EDGE_X := -0.69
-const RECEPTION_MARKING_OFFSET_CELLS := -3
 
 ## Vue isométrique stricte de tycoon : projection orthographique, lacet 45°,
 ## plongée 35,264° (angle isométrique classique, comme Lumber Inc).
@@ -57,13 +51,64 @@ const MAP_BOUNDS_RECT := Rect2(-48.5, -26.0, 92.0, 64.0)
 ## Déplacements des personnages : rayon, distance minimale et emprise du comptoir.
 const ACTOR_RADIUS := 0.24
 const ACTOR_MIN_DIST := 0.44
+## Pas maximal par sous-étape : empêche de sauter un mur ou un meuble à grande vitesse.
+const ACTOR_MAX_STEP := 0.18
 const ACTOR_COUNTER_RECT := Rect2(-1.64, -2.72, 3.28, 0.70)
-const ACTOR_MAIN_OBSTACLES: Array = [
-	ACTOR_COUNTER_RECT,
-	Rect2(-7.3, -4.3, 5.75, 0.35), Rect2(1.55, -4.3, 5.75, 0.35),
-	Rect2(-7.3, -4.3, 0.35, 8.6), Rect2(6.95, -4.3, 0.35, 8.6),
-	Rect2(-7.3, 3.95, 14.6, 0.35),
+## Navigation : grille de pas (m) et emprise couverte (8 pièces intérieures + extérieur sud).
+const ACTOR_NAV_CELL := 0.25
+const ACTOR_NAV_BOUNDS := Rect2(-9.0, -8.0, 32.0, 37.0)
+## Pièces intérieures : demi-emprise 14 × 8 m ; la collision commence sur la face interne
+## visible des murs (coque Sculta room_shell : ±6,80 / ±3,80) et fait 0,40 m entre deux
+## pièces voisines (double paroi visuelle).
+const ACTOR_ROOM_HALF := Vector2(7.0, 4.0)
+const ACTOR_INTERIOR_HALF := Vector2(6.80, 3.80)
+const ACTOR_WALL_THICKNESS := 0.40
+## Ouverture de façade devant la porte d'entrée de l'Atelier principal.
+const ACTOR_ENTRANCE_HALF_WIDTH := 1.55
+## Passages logiques entre pièces intérieures (aucune porte percée dans la carte) :
+## point = milieu du mur partagé, dir = de la pièce a vers la pièce b.
+const ACTOR_PASSAGE_HALF_WIDTH := 0.9
+const ACTOR_WAYPOINT_OFFSET := 0.45
+const ACTOR_PASSAGES: Array = [
+	{"a": "main_workshop", "b": "storage", "point": Vector2(0.0, 4.0), "dir": Vector2(0.0, 1.0)},
+	{"a": "storage", "b": "laboratory", "point": Vector2(7.0, 8.0), "dir": Vector2(1.0, 0.0)},
+	{"a": "laboratory", "b": "premium_lab", "point": Vector2(14.0, 12.0), "dir": Vector2(0.0, 1.0)},
 ]
+## Emprise au sol (demi-largeurs) des établis, du mobilier fixe et du mobilier acheté.
+const ACTOR_BENCH_HALF := Vector2(0.80, 0.42)
+const ACTOR_ITEM_HALF_SIZES := {
+	"workbench": Vector2(0.80, 0.42),
+	"storage_shelves": Vector2(0.95, 0.30), "storage_boxes": Vector2(0.85, 0.85),
+	"storage_worktable": Vector2(0.87, 0.45), "storage_inventory": Vector2(0.51, 0.30),
+	"lab_diagnostic": Vector2(0.48, 0.42), "lab_oscilloscope": Vector2(0.68, 0.43),
+	"lab_cleanroom": Vector2(0.87, 0.45),
+	"premium_bench": Vector2(0.92, 0.45), "premium_microscope": Vector2(0.38, 0.34),
+	"premium_decor": Vector2(0.34, 0.34),
+	"reception_counter": Vector2(1.25, 0.36), "reception_seats": Vector2(0.42, 0.42),
+	"reception_register": Vector2(0.68, 0.43), "reception_decor": Vector2(0.34, 0.34),
+	"office_desk": Vector2(0.94, 0.46), "office_computer": Vector2(0.68, 0.43),
+	"office_decor": Vector2(0.34, 0.34),
+	"break_sofa": Vector2(1.03, 0.49), "break_table": Vector2(1.20, 0.50),
+	"break_coffee": Vector2(0.52, 0.44), "break_plant": Vector2(0.34, 0.34),
+	"showcase_pedestal": Vector2(0.80, 0.56), "showcase_lighting": Vector2.ZERO,
+	"showcase_plants": Vector2(0.34, 0.34),
+}
+const ACTOR_ITEM_HALF_DEFAULTS := {
+	"bench": Vector2(0.90, 0.44), "shelf": Vector2(0.85, 0.32), "cabinet": Vector2(0.52, 0.32),
+	"table": Vector2(0.90, 0.48), "box": Vector2(0.65, 0.60), "monitor": Vector2(0.70, 0.45),
+	"machine": Vector2(0.55, 0.48), "chair": Vector2(0.38, 0.38), "plant": Vector2(0.34, 0.34),
+	"counter": Vector2(1.20, 0.36), "light": Vector2.ZERO,
+}
+## Mobilier fixe des annexes : [x local, z local, demi-largeur x, demi-profondeur z].
+const ACTOR_ROOM_FIXED_OBSTACLES := {
+	"storage": [[3.40, 3.52, 0.87, 0.30], [5.30, 3.52, 0.87, 0.30]],
+	"laboratory": [],
+	"premium_lab": [[4.00, 3.30, 2.12, 0.32]],
+	"reception": [[1.80, 3.34, 1.77, 0.28], [-4.00, 3.05, 0.98, 0.48], [-4.00, 1.95, 0.50, 0.33], [-5.95, 2.65, 0.27, 0.27]],
+	"showroom": [[-5.30, 0.60, 0.36, 0.36]],
+	"office": [[0.80, 3.36, 1.32, 0.28], [6.10, 2.95, 0.54, 0.31], [-6.00, 2.80, 0.27, 0.27]],
+	"break_room": [[2.45, 3.36, 1.47, 0.31], [5.85, 3.12, 0.48, 0.46], [4.62, 3.15, 0.25, 0.27], [-6.00, 2.75, 0.27, 0.27]],
+}
 
 var game: TycoonGame
 var cam: Camera3D
@@ -126,28 +171,10 @@ var grid_debug_overlay: GridDebugOverlay
 var placement_manager: PlacementManager
 var grid_obstacle_root: Node3D
 var last_scan_report: Dictionary = {}
+var selection_outline: Node3D
+var _selection_outline_mat: ShaderMaterial
 
 # ───────────────────────────── Primitives de décor ─────────────────────────────
-
-func _place_apk_fit(parent: Node3D, model_name: String, w: float, d: float, h: float, yaw_deg: float, bottom_center: Vector3) -> Node3D:
-	## Place un GLB APK à emprise imposée : bottom_center = centre au sol (y = bas du modèle).
-	var model := APK.boxed_model(model_name, w, d, h, yaw_deg)
-	if model == null:
-		return null
-	model.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
-	model.position = bottom_center
-	parent.add_child(model)
-	return model
-
-func _place_apk_uniform(parent: Node3D, model_name: String, max_w: float, max_d: float, max_h: float, yaw_deg: float, bottom_center: Vector3) -> Node3D:
-	## Place un GLB APK à l'échelle uniforme (0 = dimension non bornée), bas au sol.
-	var model := APK.fitted_model(model_name, max_w, max_d, max_h, yaw_deg)
-	if model == null:
-		return null
-	model.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
-	model.position = bottom_center
-	parent.add_child(model)
-	return model
 
 func _place_kenney_fit(parent: Node3D, pack: String, model_name: String, max_w: float, max_d: float, max_h: float, yaw_deg: float, bottom_center: Vector3) -> Node3D:
 	## Place un modèle Kenney agrandi uniformément (0 = dimension non bornée), bas au sol.
@@ -158,39 +185,6 @@ func _place_kenney_fit(parent: Node3D, pack: String, model_name: String, max_w: 
 	model.position = bottom_center
 	parent.add_child(model)
 	return model
-
-func _place_apk_screen(root: Node3D, sprite_key: String, w: float, h: float, center_pos: Vector3) -> Node3D:
-	## Écran mural encadré utilisant une image de chaîne TV Empire Tycoon (sonde : null si absente).
-	var tex := APK.sprite_texture(sprite_key)
-	if tex == null:
-		return null
-	var holder := Node3D.new()
-	holder.name = "ApkScreen_" + sprite_key
-	holder.position = center_pos
-	holder.rotation_degrees.y = 180.0
-	root.add_child(holder)
-	PropFactory.box(holder, Vector3(w + 0.16, h + 0.16, 0.07), Vector3(0, 0, 0), Color(0.06, 0.08, 0.12))
-	PropFactory.box(holder, Vector3(w + 0.06, h + 0.06, 0.08), Vector3(0, 0, 0.004), Color(0.22, 0.27, 0.36))
-	var quad := QuadMesh.new()
-	quad.size = Vector2(w, h)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	var mi := MeshInstance3D.new()
-	mi.mesh = quad
-	mi.material_override = mat
-	mi.position = Vector3(0, 0, 0.047)
-	holder.add_child(mi)
-	return holder
-
-func _place_plant_choice(root: Node3D, model_name: String, max_w: float, max_d: float, max_h: float, yaw_deg: float, pos: Vector3, fallback_color: Color, fallback_sc: float, fallback_variant: int) -> void:
-	## Plante d'appoint : GLB APK (Hotel, Idle Police) d'abord, sinon plante Sculta / Kenney / procédurale.
-	if model_name != "" and _place_apk_uniform(root, model_name, max_w, max_d, max_h, yaw_deg, pos) != null:
-		return
-	var plant := _make_potted_plant(fallback_color, fallback_sc, fallback_variant)
-	plant.position = pos
-	root.add_child(plant)
 
 func _make_chair(pos: Vector3, facing: String) -> Node3D:
 	var root := Node3D.new()
@@ -203,12 +197,7 @@ func _make_chair(pos: Vector3, facing: String) -> Node3D:
 		sculpted.position = Vector3(-0.15, 0.0, 0.0) if facing == "east" else Vector3(0.0, 0.0, 0.0)
 		root.add_child(sculpted)
 		return root
-	var chair := APK.boxed_model("P08_visitroom_chair_lvl_01", 0.62, 0.58, 0.92, yaw)
-	if chair != null:
-		# Assise décalée vers le mur : le client assis (point de siège) reste au bord du coussin.
-		chair.position = Vector3(-0.15, 0.0, 0.0) if facing == "east" else Vector3(0.0, 0.0, 0.13)
-		root.add_child(chair)
-		return root
+	# Repli procédural original si le GLB Sculta manque.
 	var col := Color(0.22, 0.31, 0.42)
 	var cushion := Color(0.29, 0.42, 0.56)
 	if facing == "east":
@@ -339,7 +328,7 @@ func _make_floor_rounded_rect(parent: Node3D, width: float, depth: float, radius
 	return mi
 
 func _make_floor_picto(parent: Node3D, tex: Texture2D, pos: Vector3, size: float, rot: Vector3, priority: int, node_name: String) -> Node3D:
-	## Pictogramme de pièce posé au sol : texture d'icône APK en quad.
+	## Pictogramme de pièce posé au sol : texture d'icône originale en quad.
 	## Sans texture, aucun repli 3D n'est créé (pas de texte flottant ni de Label3D).
 	if tex == null:
 		return null

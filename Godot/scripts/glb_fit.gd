@@ -1,6 +1,6 @@
 class_name GlbFit
 extends RefCounted
-## Utilitaires partagés des bibliothèques de GLB (APK, Kenney, Sculta) :
+## Utilitaires partagés des bibliothèques de GLB (Kenney, Sculta) :
 ## mesure de l'emprise des maillages et mise à l'échelle au sol.
 
 ## Emprise des maillages dans le repère du parent de root (racine GLB incluse).

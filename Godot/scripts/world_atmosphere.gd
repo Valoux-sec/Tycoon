@@ -193,7 +193,8 @@ func _apply_time_params(p: Dictionary) -> void:
 		weather.set_fog_color(p.get("fog_col", Color(0.72, 0.80, 0.88)))
 
 func _apply_character_lighting(tint: Color) -> void:
-	## Les GLB non éclairés reçoivent la teinte d'ambiance de l'heure (nuit plus sombre).
+	## Les personnages mémorisent la teinte d'ambiance de l'heure (nuit plus sombre) ;
+	## ils sont éclairés par la scène, la couleur d'ambiance vient de l'environnement.
 	_character_tint = tint
 	for root_node in [characters_root, customers_root]:
 		if root_node == null:

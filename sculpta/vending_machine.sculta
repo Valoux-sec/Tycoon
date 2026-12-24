@@ -1,27 +1,35 @@
 # DISTRIBUTEUR AUTOMATIQUE (prop dynamique, face avant -Y, pose au sol).
 # Remplace le modele APK "chapeau de sorcier". Vitrine a produits, colonne de paiement, casier.
+# Version compacte : 8 parties / 8 materiaux (palettes proches regroupees, memes volumes et positions).
 body = [
   box(0.90, 0.78, 1.86, at=(0, 0, 0.99)),
   box(0.94, 0.82, 0.06, at=(0, 0, 0.03)),
 ] | mat("vm_body", color=(0.16, 0.20, 0.28), metallic=0.25, roughness=0.45)
 
 header = box(0.94, 0.82, 0.20, at=(0, 0, 2.02)) | mat("vm_header", color=(0.20, 0.26, 0.36), metallic=0.25, roughness=0.45)
-sign_glow = box(0.70, 0.02, 0.10, at=(0, -0.42, 2.02)) | mat("vm_sign", color=(0.35, 0.82, 0.96), emissive=(0.30, 0.78, 0.96), emissive_strength=1.5, roughness=0.3)
 
-display = box(0.56, 0.03, 1.02, at=(-0.12, -0.405, 1.22)) | mat("vm_display", color=(0.08, 0.11, 0.16), roughness=0.6)
-shelves = [
+# Enseigne lumineuse et ecran de paiement (meme famille cyan emissive).
+vm_screen = [
+  box(0.70, 0.02, 0.10, at=(0, -0.42, 2.02)),
+  box(0.18, 0.02, 0.10, at=(0.31, -0.43, 1.62)),
+] | mat("vm_screen", color=(0.38, 0.84, 0.97), emissive=(0.33, 0.80, 0.96), emissive_strength=1.45, roughness=0.3)
+
+# Vitrine, panneau de paiement et casier de recuperation (famille panneau sombre mat).
+vm_panel = [
+  box(0.56, 0.03, 1.02, at=(-0.12, -0.405, 1.22)),
+  box(0.22, 0.03, 0.60, at=(0.31, -0.405, 1.40)),
+  box(0.46, 0.03, 0.16, at=(-0.12, -0.405, 0.36)),
+] | mat("vm_panel", color=(0.10, 0.13, 0.18), roughness=0.55)
+
+# Etageres, touches, fente et volet du casier (famille metal clair).
+vm_metal = [
   box(0.52, 0.02, 0.04, at=(-0.12, -0.43, 0.86)), box(0.52, 0.02, 0.04, at=(-0.12, -0.43, 1.12)),
   box(0.52, 0.02, 0.04, at=(-0.12, -0.43, 1.38)), box(0.52, 0.02, 0.04, at=(-0.12, -0.43, 1.64)),
-] | mat("vm_shelf", color=(0.60, 0.64, 0.70), metallic=0.4, roughness=0.4)
+  box(0.05, 0.02, 0.05, at=[(0.25, -0.43, 1.44 - r * 0.09) for r in range(3)] + [(0.37, -0.43, 1.44 - r * 0.09) for r in range(3)]),
+  box(0.10, 0.02, 0.04, at=(0.31, -0.43, 1.14)),
+  box(0.40, 0.02, 0.03, at=(-0.12, -0.43, 0.42)),
+] | mat("vm_metal", color=(0.64, 0.68, 0.74), metallic=0.45, roughness=0.39)
 
 row_a = box(0.10, 0.04, 0.14, at=[(-0.33 + k * 0.14, -0.46, 0.95) for k in range(4)]) | mat("vm_product_a", color=(0.20, 0.62, 0.80), roughness=0.5)
 row_b = box(0.10, 0.04, 0.14, at=[(-0.33 + k * 0.14, -0.46, 1.21) for k in range(4)]) | mat("vm_product_b", color=(0.92, 0.52, 0.20), roughness=0.5)
 row_c = box(0.10, 0.04, 0.14, at=[(-0.33 + k * 0.14, -0.46, 1.47) for k in range(4)]) | mat("vm_product_c", color=(0.90, 0.78, 0.32), roughness=0.5)
-
-pay_panel = box(0.22, 0.03, 0.60, at=(0.31, -0.405, 1.40)) | mat("vm_panel", color=(0.11, 0.14, 0.19), roughness=0.5)
-pay_screen = box(0.18, 0.02, 0.10, at=(0.31, -0.43, 1.62)) | mat("vm_screen", color=(0.40, 0.86, 0.98), emissive=(0.36, 0.82, 0.96), emissive_strength=1.4, roughness=0.3)
-pay_keys = box(0.05, 0.02, 0.05, at=[(0.25, -0.43, 1.44 - r * 0.09) for r in range(3)] + [(0.37, -0.43, 1.44 - r * 0.09) for r in range(3)]) | mat("vm_keys", color=(0.70, 0.74, 0.80), metallic=0.3, roughness=0.4)
-pay_slot = box(0.10, 0.02, 0.04, at=(0.31, -0.43, 1.14)) | mat("vm_slot", color=(0.62, 0.66, 0.72), metallic=0.6, roughness=0.35)
-
-hatch = box(0.46, 0.03, 0.16, at=(-0.12, -0.405, 0.36)) | mat("vm_panel", color=(0.11, 0.14, 0.19), roughness=0.5)
-hatch_flap = box(0.40, 0.02, 0.03, at=(-0.12, -0.43, 0.42)) | mat("vm_slot", color=(0.62, 0.66, 0.72), metallic=0.6, roughness=0.35)

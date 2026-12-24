@@ -16,7 +16,7 @@ Rendu **propre, sobre, lisible et minimaliste-stylisé** : un tycoon d'atelier h
 - **Palettes maîtrisées** : neutres sobres pour le bâti, un accent par salle, le doré et le bois comme seules matières chaudes.
 - **Une seule teinte interactive** dans le monde 3D : le cyan-bleu de `COL_ACCENT` (`world_base.gd`), réservé au survol, à la sélection, au fantôme valide et aux repères d'action. Ne pas introduire de deuxième couleur d'interaction.
 - **Sobriété lumineuse** : pas de bloom agressif, pas de saturation forcée, pas de néons multipliés, pas de texture criarde.
-- **Hiérarchie de lecture** : axe route/parking → trottoir → entrée → accueil → showroom → zones techniques. Les murs ne doivent jamais masquer l'action (coupe/abaissement ou transparence douce côté caméra, à traiter en Phase 4).
+- **Hiérarchie de lecture** : axe route/parking → trottoir → entrée → accueil → showroom → zones techniques. Les murs ne doivent jamais masquer l'action (coupe/abaissement ou transparence douce côté caméra).
 
 ---
 
@@ -84,7 +84,7 @@ La couleur ne porte jamais seule l'information : un état invalide associe toujo
 
 ## 3. Matériaux PBR — règles de standardisation
 
-Toutes les surfaces 3D utilisent des `StandardMaterial3D` (ou `ShaderMaterial` pour les effets listés en Phase 4) avec des **paramètres par famille**. Les matériaux de même famille sont partagés ou mis en cache ; aucun matériau n'est dupliqué par instance sans nécessité (uniforms d'instance exceptés).
+Toutes les surfaces 3D utilisent des `StandardMaterial3D` (ou `ShaderMaterial` pour les effets dédiés de `shaders/`) avec des **paramètres par famille**. Les matériaux de même famille sont partagés ou mis en cache ; aucun matériau n'est dupliqué par instance sans nécessité (uniforms d'instance exceptés).
 
 | Famille | `roughness` cible | `metallic` cible | Notes |
 |---|---|---|---|
@@ -113,23 +113,23 @@ Règles complémentaires :
 ## 4. Échelle, pivots, orientation et grille
 
 - **Unité : 1 unité Godot = 1 mètre.** Aucun modèle n'est exporté à une autre échelle.
-- **Grille logique :** `data/grid/grid_config.tres` fixe `cell_size = 1.0` et `grid_origin = Vector2(-35, -4)`. Toute nouvelle dimension de grille se lit depuis cette ressource ; les constantes 14 × 8 m encore répétées dans `world_rooms.gd`, `world_base.gd` et `weather_system.gd` sont un héritage à résorber (Phase 3).
+- **Grille logique :** `data/grid/grid_config.tres` fixe `cell_size = 1.0` et `grid_origin = Vector2(-35, -4)`. Toute nouvelle dimension de grille se lit depuis cette ressource ; les constantes 14 × 8 m encore répétées dans `world_rooms.gd`, `world_base.gd` et `weather_system.gd` sont un héritage à résorber.
 - **Emprise d'une salle :** 14,0 m (X) × 8,0 m (Z), soit 14 × 8 cases de 1 m. Le sol `room_shell.glb` mesure 14,0 × 8,0 m (hauteur 1,739 m, bas à `y = −0,10 m` pour la plinthe volontairement enterrée) ; son damier est composé de 8 × 4 carreaux (1,56 × 1,76 m espacés de 1,70 × 1,90 m) dans le repli procédural de `world_rooms.gd`.
 - **Pivot des objets posés :** bas du maillage à `y = 0` et empreinte centrée en X/Z (tolérance mesurée ≤ 0,035 m sur les 6 props Sculta). Les coques de carte (`map_shop`, `room_shell`, `room_locked`) gardent leur plinthe sous `y = 0` ; ne pas les « corriger » sans mettre à jour leur placage.
 - **Coque boutique `map_shop.glb` :** 14,6 × 4,035 × 9,5839 m, centre Z = −0,592 m, bas `y = −0,105 m` ; c'est une couche de carte brute (`SC.raw`), pas un prop à recentrer.
-- **Orientation :** dans `BuildingData`, la façade et les cellules d'accès sont au **sud (`+Z`)** à rotation 0°. Pour tout nouveau modèle, la convention Godot est **avant = −Z**. Les GLB existants qui regardent `+Z` (personnages APK, plusieurs props) sont retournés par un lacet de 180° dans le code d'assemblage (`fitted`/`boxed`/`_create_room_item_base`). Ne jamais corriger cette orientation dans les données `.tres` sans mettre à jour les appels correspondants et sans contrôle visuel.
+- **Orientation :** dans `BuildingData`, la façade et les cellules d'accès sont au **sud (`+Z`)** à rotation 0°. Pour tout nouveau modèle, la convention Godot est **avant = −Z**. Les modèles existants qui regardent `+Z` sont retournés par un lacet de 180° dans le code d'assemblage (`fitted`/`boxed`/`_create_room_item_base`). Les personnages originaux (`CharacterKit`) regardent directement vers −Z. Ne jamais corriger cette orientation dans les données `.tres` sans mettre à jour les appels correspondants et sans contrôle visuel.
 - **Collision :** primitives simples (`BoxShape3D`, `CylinderShape3D`) ou convexe simple uniquement ; jamais de collision trimesh sur un objet dynamique ou répété.
 
 ### 4.1 Dimensions mesurées des GLB Sculta (référence)
 
 | GLB | Taille X × Y × Z (m) | Bas | Centre XZ | Triangles | Primitives / matériaux |
 |---|---|---|---|---|---|
-| `map_shop.glb` | 14,6 × 4,035 × 9,5839 | −0,105 | (0 ; −0,592) | 4 534 | 51 / 36 |
+| `map_shop.glb` | 14,6 × 4,035 × 9,5839 | −0,105 | (0 ; −0,592) | 4 556 | 20 / 20 |
 | `room_shell.glb` | 14,0 × 1,739 × 8,0 | −0,10 | (0 ; 0) | 548 | 10 / 7 |
 | `room_locked.glb` | 14,0 × 1,739 × 8,0 | −0,10 | (0 ; 0) | 180 | 8 / 4 |
-| `premium_bench.glb` | 1,72 × 1,83 × 0,97 | 0 | (0 ; 0,005) | 936 | 18 / 12 |
-| `showcase_pedestal.glb` | 1,215 × 1,355 × 0,855 | 0 | (0 ; 0) | 612 | 14 / 7 |
-| `vending_machine.glb` | 0,94 × 2,12 × 0,89 | 0 | (0 ; 0,035) | 388 | 14 / 12 |
+| `premium_bench.glb` | 1,72 × 1,83 × 0,97 | 0 | (0 ; 0,005) | 952 | 11 / 11 |
+| `showcase_pedestal.glb` | 1,215 × 1,355 × 0,855 | 0 | (0 ; 0) | 656 | 7 / 7 |
+| `vending_machine.glb` | 0,94 × 2,12 × 0,89 | 0 | (0 ; 0,035) | 388 | 8 / 8 |
 | `waiting_chair.glb` | 0,62 × 0,88 × 0,55 | 0 | (0 ; −0,025) | 196 | 3 / 3 |
 | `water_cooler.glb` | 0,44 × 1,54 × 0,49 | 0 | (0 ; 0,035) | 160 | 8 / 6 |
 | `potted_plant.glb` | 0,79 × 1,66 × 0,68 | 0 | (0,005 ; 0) | 546 | 5 / 5 |
@@ -140,15 +140,16 @@ Mesure globale de départ : 158 GLB, 46 032 triangles, 70 298 sommets (Phase 0).
 
 - Prop simple (chaise, petite déco) : **≤ 300 triangles**, **≤ 4 primitives**, **≤ 4 matériaux**.
 - Mobilier principal (établi, présentoir, machine) : **≤ 1 000 triangles**, **≤ 4 primitives**, **≤ 4 matériaux** ; plafond toléré 8 primitives / 8 matériaux après justification mesurée.
-- Coque de salle / boutique : privilégier un petit nombre de matériaux partagés par palette ; cas signalé : `premium_bench.glb` (18 primitives / 12 matériaux pour 936 triangles), `showcase_pedestal.glb` (14 / 7), `vending_machine.glb` (14 / 12), `map_shop.glb` (51 / 36) — à fusionner par palette lors d'une régénération Sculta ou d'une reprise Blender.
+- Coque de salle / boutique : privilégier un petit nombre de matériaux partagés par palette. Les quatre GLB Sculta les plus fragmentés ont été compactés par famille de matériau : `map_shop.glb` (20 primitives / 20 matériaux, 4 556 triangles), `premium_bench.glb` (11 / 11, 952 triangles), `showcase_pedestal.glb` (7 / 7, 656 triangles), `vending_machine.glb` (8 / 8, 388 triangles). `premium_bench.glb` reste à 11 / 11, au-dessus du plafond 8 / 8 : exception documentée, chaque matériau porte une finition ou un rôle distinct (laque et tapis recolorés au runtime, panneau de fond statique hors palette, acier, bois, or et outils chauds, outils métal, accent rouge, bacs bleus, LED chaude, écran cyan) dont la fusion dégraderait le rendu ou la recoloration.
 - Ne pas ajouter un GLB sans avoir mesuré tri/sommets/primitives/matériaux et vérifié les budgets ci-dessus.
 - Toute scène avec objets répétés (végétation, plots, marquages) utilise `MultiMeshInstance3D` ou un pool de maillages/matériaux partagés.
+- **État après refonte :** les 112 GLB `apk_game` (dont les gros `P006_building_brick_pallet.glb` 81 Ko et `lawmaker_car_1.glb` 66 Ko) et leurs 6 atlas ne sont ni chargés ni exportés. Les budgets actuels ne portent que sur les 9 GLB Sculta, les 37 GLB Kenney et la géométrie procédurale. Les cas Sculta de fragmentation des matériaux (`map_shop.glb`, `premium_bench.glb`, `showcase_pedestal.glb`, `vending_machine.glb`) ont été compactés par famille de matériau (89 → 46 primitives et 67 → 46 matériaux pour ces quatre modèles) ; leur géométrie reste légère (≤ 4 556 triangles, une instance chacun ou par salle).
 
 ---
 
 ## 5. Pipeline par famille d'objets
 
-Principe : **un seul pipeline visuel par famille**. Ordre de priorité cible : **Sculta** (actifs maison) → **Kenney CC0** remappé via `KenneyAssetLibrary` → **procédural partagé** (`PropFactory`, matériaux en cache). Les **assets APK** (`assets/apk_game/`) sont une dépendance de transition à isoler juridiquement : aucun nouvel usage APK, et remplacement progressif sans suppression avant validation utilisateur (`AGENTS.md`).
+Principe : **un seul pipeline visuel par famille**. Ordre de priorité cible : **Sculta** (actifs maison) → **Kenney CC0** remappé via `KenneyAssetLibrary` → **procédural partagé** (`PropFactory`, matériaux en cache, dessins vectoriels du HUD). Les **assets APK** (`assets/apk_game/`) ne sont plus chargés ni exportés ; leurs fichiers sources restent sur disque, sans suppression avant validation utilisateur (`AGENTS.md`, `CREDITS.md`).
 
 | Famille | Pipeline cible (principal → repli) | État mesuré / transition |
 |---|---|---|
@@ -156,25 +157,32 @@ Principe : **un seul pipeline visuel par famille**. Ordre de priorité cible : *
 | Coques de salle | Sculta `room_shell.glb` (`SC.raw`, palette `accent`/`floor_*`/`wall*`) teintée par salle + architecture procédurale thématique (`_build_room_architecture`) → procédural | **Conforme après refonte** : les 7 coques APK de salles ne sont plus utilisées ni exportées ; l'état verrouillé est une dalle bornée diégétique |
 | Murs, plinthes, sols, marquages | Procédural `PropFactory` + matériaux partagés | Conforme ; retirer les ombres des surfaces planes |
 | Comptoir d'accueil / kiosque extérieur | Procédural `_create_shop_counter` (caisson laqué, plan bois, cloche, bandeau) | Conforme ; aucun GLB dédié |
-| Établi premium | Sculta `premium_bench.glb`, palette `bench_lacquer` / `bench_mat` | Conforme ; GLB à alléger (18 prim / 12 mat) |
-| Établis basique / pro / expert | Procédural `bench_visual.gd` (3 paliers, extras au-delà du palier 0) | Outil APK `P07_workshop_lab_tools_lvl_05` en transition ; le remplacer par un outil Sculta ou procédural |
-| Présentoir / vitrine | Sculta `showcase_pedestal.glb` (`_create_showcase_pedestal`) → procédural | `data/buildings/display_shelf.tres` pointe désormais vers cette famille ; `storage_shelves` reste sur l'étagère de stockage |
+| Établi premium | Sculta `premium_bench.glb`, palette `bench_lacquer` / `bench_mat` | Conforme ; GLB compacté (11 prim / 11 mat, 952 triangles) |
+| Établis basique / pro / expert | Procédural `bench_visual.gd` (3 paliers, extras au-delà du palier 0) | **Conforme après refonte** : rack d'outils procédural original `BenchTools`, aucun APK |
+| Présentoir / vitrine | Sculta `showcase_pedestal.glb` (`_create_showcase_pedestal`) → procédural | `data/buildings/display_shelf.tres` pointe désormais vers cette famille ; `storage_shelves` reste sur l'étagère de stockage ; GLB compacté (7 prim / 7 mat) |
 | Étagère de stockage | Kenney `bookcaseClosedWide` / `bookcaseClosed` remappé + rayonnages procéduraux → procédural | **Conforme après refonte** : aucun APK dans les pièces |
 | Assise d'attente / sièges clients | Sculta `waiting_chair.glb` (`world_base._make_chair`, `_create_room_item_base`) → Kenney `chairDesk` → procédural | **Conforme après refonte** : `data/buildings/waiting_bench.tres` utilise la famille `chair` / `waiting_chair`, aucun APK |
 | Plantes | Sculta `potted_plant.glb` (palette `leaf`, `pot`, `pot_rim`) → Kenney `pottedPlant` remappé → procédural `_make_potted_plant` | **Conforme après refonte** : `_create_room_item_base("plant")` et les décors utilisent `_make_potted_plant`, aucun APK |
-| Distributeur / fontaine | Sculta `vending_machine.glb` / `water_cooler.glb` | **Conforme après refonte** : utilisés dans `world_shell.gd` et `world_rooms.gd` (pause) ; aucun APK |
+| Distributeur / fontaine | Sculta `vending_machine.glb` / `water_cooler.glb` → procédural original `_add_wall_vending` | **Conforme après refonte** : utilisés dans `world_shell.gd` et `world_rooms.gd` (pause) ; `vending_machine.glb` compacté (8 prim / 8 mat) ; aucun APK |
+| Racks d'outils, cadres, affiches, fenêtres | Procédural original (`_add_tool_wall_rack`, `_add_wall_picture`, `_add_wall_window` dans `world_shell.gd`) | **Conforme après refonte** : remplacent les 7 props APK de la boutique ; aucun GLB externe |
 | Canapés, tables, bureaux, rangements | Kenney Furniture Kit remappé (`loungeSofa`, `loungeDesignSofa`, `tableCloth`, `table`, `desk`, `kitchenCabinet`, `bookcaseClosed*`, `chairDesk`, `cardboardBox*`) → procédural | **Conforme après refonte** : Kenney prioritaire dans `_create_room_item_base`, aucun APK |
 | Postes informatiques / caisse | Kenney `desk` + `computerScreen` + `computerKeyboard` → procédural | **Conforme après refonte** : `_make_kenney_workstation` / postes procéduraux, aucun APK ; la caisse garde son pipeline dédié `monitor` / `reception_register` |
 | Machines de laboratoire | Procédural lisible (`_make_lab_machine`, `_make_microscope`) | **Conforme après refonte** : aucun APK |
-| Personnages | Originaux modulaires stylisés (palette vêtements partagée, squelette/pose procédurale sobre, faible polycount) — à créer | 29 GLB APK `ch_*` utilisés en transition, risque juridique majeur ; ne pas ajouter de nouveaux usages |
+| Personnages | Base originale modulaire `CharacterKit` (primitives `PropFactory`, palettes partagées, modules nommés, squelette à pivots animé par `CharacterVisual`) | **Conforme** : 5 rôles (gérant, technicien, caissier, client, piéton), variantes homme/femme, coiffures et accessoires ; les 29 GLB APK `ch_*` ne sont plus chargés ni exportés (conservés sur disque) |
 | Végétation extérieure | Kenney Nature Kit remappé, regroupé en `MultiMeshInstance3D` | **Conforme après refonte** : lots MultiMesh, aucun arbre APK |
 | Extérieur (route, trottoirs, socle) | Procédural `world_shell.gd` + accessoires sobres | Conforme ; limiter le bruit visuel |
-| HUD / icônes | Sprites actuels (40 sprites APK en transition) | Ne pas ajouter de nouvelle icône APK ; prévoir le remplacement avant tout retrait d'`apk_game/` |
+| HUD / icônes | Dessins vectoriels procéduraux (`HudGlyph`, `HudPortrait`, `PointingHand`), boutons `StyleBoxFlat` ; pictogrammes de sol blancs originaux `assets/ui/room_icons/*.png` | **Conforme après refonte** : 40 sprites et 6 atlas APK remplacés, aucune texture d'interface APK chargée |
 
-### 5.1 Exceptions de style tolérées
+### 5.1 Structure de la map, des salles et des scènes
 
-- Les **personnages APK** restent visuellement en décalage avec Sculta/Kenney : ne pas mixer davantage d'éléments de leur kit dans le décor tant que la refonte des personnages n'est pas faite.
-- **État après refonte** : les salles n'utilisent plus de coque APK ; leur identité vient du thème `look` de `content.gd` et de `_build_room_architecture` (boiseries accueil/bureau/pause, niches et podium showroom, panneaux et vitrines labo/premium, rayonnages réserve, quai livraison, marquages/numérotation/ombrière parkings). L'extérieur n'utilise plus de props APK ; la végétation Kenney est regroupée en `MultiMeshInstance3D`. Les GLB APK restants concernent les personnages, la boutique (`map_shop`) et l'établi, en transition.
+- **Salles différenciées :** les 10 salles annexes (hors Atelier principal, construit par `world_shell.gd`) possèdent chacune leur module dédié dans `scripts/rooms/` (architecture, décor, lumière d'appoint, marquages et, pour les extérieurs, dalle et mobilier propres) et leur thème `look` dans `content.gd`. Les 10 aperçus `assets/ui/room_previews/*.png` (720 × 300) sont générés depuis ces salles et sont distincts deux à deux (vérifié par le smoke test).
+- **Map boutique :** la coque reste un `map_shop.glb` unique (216 Ko, 4 556 triangles, 20 primitives / 20 matériaux, une seule instance), complété par les scripts `world_shell.gd` et `world_base.gd` ; ce choix garde une seule source de vérité pour la coque et évite une scène de niveau lourde. Les modifications de la boutique se font dans `world_shell.gd` (décor, comptoir, enseigne, extérieur).
+- **Scènes :** `Main.tscn` reste une racine mince ; le monde est construit par script (`main.gd` → `shop_world.gd` → `world_*.gd`), sans scène `.tscn` de niveau, conformément à `AGENTS.md`. Les points d'édition sont `world_atmosphere.gd` (rendu et lumière), `scripts/rooms/<id>.gd` (salles), `content.gd` (données et palettes) et `scripts/rooms/room_module.gd` (socle commun).
+
+### 5.2 Exceptions de style tolérées
+
+- Les **personnages** viennent tous de `CharacterKit` (style chibi stylisé, primitives et palettes partagées) : ne pas réintroduire de GLB `ch_*` ni mélanger leurs anciens accessoires.
+- **État après refonte** : les salles n'utilisent plus de coque APK ; leur identité vient du thème `look` de `content.gd` et de `_build_room_architecture` (boiseries accueil/bureau/pause, niches et podium showroom, panneaux et vitrines labo/premium, rayonnages réserve, quai livraison, marquages/numérotation/ombrière parkings). L'extérieur n'utilise plus de props APK ; la végétation Kenney est regroupée en `MultiMeshInstance3D`. Tous les anciens props APK (boutique, cadres, fenêtres, distributeur, outils d'établi) sont remplacés par des modèles procéduraux originaux ou Sculta ; aucun asset APK n'est chargé ni exporté.
 - Les **sources `.sculta`** et les GLB exportés vivent dans `sculpta/` et `Godot/assets/sculpta/`. La double graphie `sculta` (outil, skill, binaire) / `sculpta` (dossier, classe `SculptaAssetLibrary`) est volontaire et documentée dans `AGENTS.md` : ne pas renommer les dossiers.
 
 ---
@@ -200,17 +208,17 @@ Principe : **un seul pipeline visuel par famille**. Ordre de priorité cible : *
 
 ## 7. Correspondance `Godot/data/buildings/*.tres`
 
-**État après refonte :** les branches APK décrites dans la colonne « Pipeline réel visé » ci-dessous ont été retirées de `_create_room_item_base` ; le code utilise désormais Sculta → Kenney → procédural, sans aucun GLB APK dans les pièces.
+**État après refonte :** toutes les branches APK ont été retirées de `_create_room_item_base`. Les 5 ressources pilotent un visuel réel sans aucun GLB APK : Sculta quand un modèle existe (plante, présentoir, assise), sinon Kenney et/ou procédural (caisse, kiosque). Le smoke test construit les 5 visuels par `world._create_placeable_visual` et vérifie leur alignement.
 
 Rôle de ces ressources (rappel `AGENTS.md`) : elles décrivent la **grille logique héritée** (empreinte, zones, rotations, cellules d'accès, contraintes, coût) et les champs `prop_type`, `prop_id`, `prop_color`, `prop_scale`, `prop_yaw` alimentent uniquement la fabrique visuelle des objets plaçables (`shop_world.gd:_create_placeable_visual` → `world_rooms.gd:_create_room_item_base`). Elles ne pilotent pas le mobilier de jeu de `content.gd` ni les aperçus. Les identifiants, empreintes, zones, accès et contraintes ci-dessous restent inchangés pour ne casser ni `BuildingCatalog` ni les tests de grille.
 
-| Ressource | Avant (`prop_type` / `prop_id` / couleur / hauteur) | Après | Pipeline réel visé | Remarque |
+| Ressource | Avant (`prop_type` / `prop_id` / couleur / hauteur) | Après | Pipeline actuel | Remarque |
 |---|---|---|---|---|
-| `cash_register.tres` | `monitor` / `reception_register` / `(0.15, 0.70, 0.65)` / `1.1` | **Inchangé** (description précisée : poste de caisse et d'accueil) | `_create_room_item_base("monitor", "reception_register")` → `_make_apk_workstation` (comptoir + écran) → Kenney `desk`/`computerScreen` → console APK | 2×1, zones `main_workshop`/`reception`, ≤ 4 cases de l'entrée, 2 cellules d'accès : inchangés |
-| `deco_plant.tres` | `plant` / `deco_plant` / `(0.24, 0.62, 0.34)` | `plant` / **`potted_plant`** / **`(0.27, 0.62, 0.35)`** | Cible : Sculta `potted_plant.glb` (`_make_potted_plant`, palette `leaf`/`pot`/`pot_rim`) → Kenney `pottedPlant` → procédural | 1×1, intérieur/extérieur, sans cellule d'accès. Dans le code actuel, `_create_room_item_base("plant")` essaie encore l'APK avant le repli Sculta : à inverser (hors périmètre `data/`) |
-| `display_shelf.tres` | `shelf` / `display_shelf` / `(0.72, 0.48, 0.22)` / hauteur `1.86` | **`table`** / **`showcase_pedestal`** / **`(0.75, 0.55, 0.18)`** / hauteur **`1.36`** / `prop_yaw = 90.0` conservé | `_create_room_item_base("table", "showcase_pedestal")` → `_create_showcase_pedestal` → Sculta `showcase_pedestal.glb` (`SC.fitted` borné par 1,24 × 0,84 × 1,68 m puis recadrage d'empreinte ; hauteur effective ≈ 1,36 m) | 1×2 (rotation 90° → 2×1), intérieur, 1 cellule d'accès (0,2), distance min 1 : inchangés. Un seul pipeline « présentoir » (Sculta) ; les étagères de stockage restent dans la branche `shelf` |
+| `cash_register.tres` | `monitor` / `reception_register` / `(0.15, 0.70, 0.65)` / `1.1` | **Inchangé** (description précisée : poste de caisse et d'accueil) | `_create_room_item_base("monitor", "reception_register")` → `_make_kenney_workstation` (Kenney `desk`, `computerScreen`, `computerKeyboard`) → `PropFactory.create_room_prop("monitor")` | 2×1, zones `main_workshop`/`reception`, ≤ 4 cases de l'entrée, 2 cellules d'accès : inchangés |
+| `deco_plant.tres` | `plant` / `deco_plant` / `(0.24, 0.62, 0.34)` | `plant` / **`potted_plant`** / **`(0.27, 0.62, 0.35)`** | `_create_room_item_base("plant", "potted_plant")` → `_make_potted_plant` : Sculta `potted_plant.glb` recoloré (`leaf`/`pot`/`pot_rim`) → Kenney `pottedPlant` → procédural | 1×1, intérieur/extérieur, sans cellule d'accès. Aligné avec la famille « Plantes » du §5 |
+| `display_shelf.tres` | `shelf` / `display_shelf` / `(0.72, 0.48, 0.22)` / hauteur `1.86` | **`table`** / **`showcase_pedestal`** / **`(0.75, 0.55, 0.18)`** / hauteur **`1.36`** / `prop_yaw = 90.0` conservé | `_create_room_item_base("table", "showcase_pedestal")` → `_create_showcase_pedestal` → Sculta `showcase_pedestal.glb` (`SC.fitted` borné par 1,24 × 0,84 × 1,68 m puis recadrage d'empreinte ; hauteur effective ≈ 1,36 m), repli procédural si le GLB manque | 1×2 (rotation 90° → 2×1), intérieur, 1 cellule d'accès (0,2), distance min 1 : inchangés. Un seul pipeline « présentoir » (Sculta) ; les étagères de stockage restent dans la branche `shelf` |
 | `outdoor_kiosk.tres` | `counter` / `outdoor_kiosk` / `(0.18, 0.42, 0.58)` / échelle `(1.2, 1, 1)` | **Inchangé** (description précisée : comptoir extérieur de même famille que le comptoir d'accueil) | `_create_room_item_base("counter", "outdoor_kiosk")` → `_create_shop_counter` (100 % procédural) | Extérieur uniquement, rotations 0°/180°, 2×1, 2 cellules d'accès : inchangés. Aucun GLB dédié |
-| `waiting_bench.tres` | `table` / `break_sofa` / `(0.5, 0.32, 0.2)` / hauteur `1.0` | **`chair`** / **`waiting_chair`** / **`(0.46, 0.34, 0.26)`** / hauteur **`0.92`** | Cible : Sculta `waiting_chair.glb` (hauteur posée 0,92 m dans `world_base._make_chair`) → procédural | Supprime le renvoi erroné vers le canapé de pause. 2×1, 4 rotations, façade sud, 2 cellules d'accès, distance min 1 : inchangés. **Limite actuelle :** `_create_room_item_base("chair")` utilise encore l'APK `h2_office_armchair` puis Kenney `chairDesk` ; la Sculta `waiting_chair` est utilisée à l'exécution par `_make_chair`. Un branchement `prop_id == "waiting_chair"` → `SC.fitted("waiting_chair", …)` est à ajouter dans `world_rooms.gd` (hors périmètre de ce lot) |
+| `waiting_bench.tres` | `table` / `break_sofa` / `(0.5, 0.32, 0.2)` / hauteur `1.0` | **`chair`** / **`waiting_chair`** / **`(0.46, 0.34, 0.26)`** / hauteur **`0.92`** | `_create_room_item_base("chair", "waiting_chair")` → Sculta `waiting_chair.glb` (hauteur posée ≈ 0,92 m) → Kenney `chairDesk` → procédural | Supprime le renvoi erroné vers le canapé de pause. 2×1, 4 rotations, façade sud, 2 cellules d'accès, distance min 1 : inchangés. |
 
 ### 7.1 Champs visuels et rotation
 
@@ -225,10 +233,10 @@ Rôle de ces ressources (rappel `AGENTS.md`) : elles décrivent la **grille logi
 
 - Identifiants de pièces, d'emplacements d'établis et de bâtiments : `snake_case` stable, jamais renommés (`main_workshop`, `reception`, `waiting_bench`, `cash_register`, …).
 - Scripts et ressources : `snake_case.gd` / `snake_case.tres` / `snake_case.tscn` ; classes globales `PascalCase` (`SculptaAssetLibrary`, `KenneyAssetLibrary`, `BuildingData`).
-- Shaders : `snake_case.gdshader` dans `Godot/shaders/` ; matériaux partagés dans `Godot/materials/` (à créer en Phase 4) ; pas de matériaux anonymes dupliqués par instance.
-- GLB : conserver les noms de fichiers existants des APK et de Sculta (`premium_bench.glb`, `waiting_chair.glb`, …) ; ne pas renommer un APK sans mettre à jour `ApkAssetLibrary` et les tables `world_*`.
+- Shaders : `snake_case.gdshader` dans `Godot/shaders/` ; matériaux partagés via le cache `PropFactory.mat()` / `SculptaAssetLibrary` et les palettes ; pas de matériaux anonymes dupliqués par instance sans nécessité.
+- GLB : conserver les noms de fichiers existants des assets Sculta (`premium_bench.glb`, `waiting_chair.glb`, …) ; ne pas réintroduire de GLB APK ni dépendre de `assets/apk_game/` (sources conservées hors runtime et hors export).
 - Toute nouvelle ressource `data/**`, tout nouveau script de jeu, shader ou scène principale doit être ajouté à `export_files` dans `Godot/export_presets.cfg` et vérifié par le smoke test (`AGENTS.md`).
-- La double graphie `sculta` / `sculpta` est documentée dans `AGENTS.md` : outil `sculta`, skill `.agents/skills/sculta/SKILL.md`, binaire `tools/sculpta/sculta.exe` ; dossiers `sculpta/` et `Godot/assets/sculpta/`, classe `SculptaAssetLibrary`. À rappeler dans `CREDITS.md` (Phase 1) sans renommer.
+- La double graphie `sculta` / `sculpta` est documentée dans `AGENTS.md` et `CREDITS.md` : outil `sculta`, skill `.agents/skills/sculta/SKILL.md`, binaire `tools/sculpta/sculta.exe` ; dossiers `sculpta/` et `Godot/assets/sculpta/`, classe `SculptaAssetLibrary`. Ne pas renommer ces dossiers.
 
 ---
 

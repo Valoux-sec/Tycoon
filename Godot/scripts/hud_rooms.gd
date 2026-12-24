@@ -160,7 +160,7 @@ func _refresh_room_panel(keep_scroll: bool = false) -> void:
 	_room_panel_sig = _room_panel_signature()
 	var unlocked: bool = game.unlocked_rooms.has(rid)
 	if room_icon != null:
-		room_icon.kind = APK.room_icon_key(rid) if unlocked else "tab_tools"
+		room_icon.kind = GameContent.room_icon_key(rid) if unlocked else "tab_tools"
 		room_icon.queue_redraw()
 	room_title.text = str(room.get("name", "Pièce")) if unlocked else "CONSTRUIRE"
 	var max_items := game.get_room_max_progress(rid)
@@ -175,7 +175,7 @@ func _refresh_room_panel(keep_scroll: bool = false) -> void:
 			room_count_label.add_theme_color_override("font_color", C_PET_GOLD)
 		else:
 			room_count_label.text = "0 / 1"
-			room_count_glyph.kind = APK.room_icon_key(rid)
+			room_count_glyph.kind = GameContent.room_icon_key(rid)
 			room_count_glyph.color = C_PET_TEXT
 			room_count_label.add_theme_color_override("font_color", C_PET_TEXT)
 		room_count_glyph.queue_redraw()
@@ -236,7 +236,7 @@ func _room_benefit_style(kind: String, rid: String) -> Array:
 			return ["level", C_PET_GOLD]
 		"slots":
 			return ["tab_workbenches", C_PET_TEXT]
-	return [APK.room_icon_key(rid), C_PET_TEXT]
+	return [GameContent.room_icon_key(rid), C_PET_TEXT]
 
 func _room_requirement_style(req: Dictionary) -> Array:
 	match str(req.get("kind", "")):
@@ -247,7 +247,7 @@ func _room_requirement_style(req: Dictionary) -> Array:
 		"shop":
 			return ["tab_shop", C_PET_TEXT]
 		"room":
-			return [APK.room_icon_key(str(req.get("room_id", ""))), C_PET_TEXT]
+			return [GameContent.room_icon_key(str(req.get("room_id", ""))), C_PET_TEXT]
 	return ["check", C_PET_TEXT]
 
 func _build_locked_room_content(room: Dictionary) -> void:
@@ -264,7 +264,7 @@ func _build_locked_room_content(room: Dictionary) -> void:
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bh.add_theme_constant_override("separation", 8)
 	banner.add_child(bh)
-	bh.add_child(HudGlyph.new(APK.room_icon_key(rid), C_PET_TEXT, 24.0))
+	bh.add_child(HudGlyph.new(GameContent.room_icon_key(rid), C_PET_TEXT, 24.0))
 	var name_lbl := _mk_label(str(room.get("name", "Pièce")).to_upper(), 16, C_PET_TEXT)
 	name_lbl.name = "RoomLockedName"
 	bh.add_child(name_lbl)
@@ -390,7 +390,7 @@ func _big_pet_button(node_name: String, action_text: String, price_text: String,
 		if kind == "owned":
 			prow.add_child(HudGlyph.new("check", fg, 13.0))
 		else:
-			prow.add_child(_pet_icon_rect("prison_money", "coin", C_PET_GOLD if kind != "disabled" else fg, 13.0))
+			prow.add_child(_pet_icon_rect("coin", C_PET_GOLD if kind != "disabled" else fg, 13.0))
 		var price_lbl := _mk_label(price_text, 12, fg)
 		price_lbl.name = "PriceLabel"
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
