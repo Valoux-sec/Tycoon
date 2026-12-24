@@ -35,24 +35,6 @@ const CAM_BOUNDS_MIN := Vector3(-44.0, 0.0, -24.0)
 const CAM_BOUNDS_MAX := Vector3(39.0, 3.5, 38.0)
 const CAM_PAN_Y := 0.5
 
-## Coques de salles TV Empire Tycoon (APK) adaptées à la trame 14 × 8 m du complexe.
-const APK_ROOM_SHELLS := {
-	"reception": "tv_cleaners_zone_01",
-	"storage": "tv_powerroom_zone_01",
-	"laboratory": "tv_control_zone_01",
-	"office": "tv_office_zone_01",
-	"premium_lab": "tv_makeup_zone_01",
-	"showroom": "tv_dialynew_zone_01_part_01",
-	"break_room": "tv_breakroom_zone_01",
-}
-## Coques TV Empire sans murs complets : les GLB tv_office_zone_01 et tv_breakroom_zone_01
-## ne portent que les murs sud et ouest. Les côtés nord et est reçoivent un mur
-## procédural de même hauteur (2 m), couleur et finitions, dans l'emprise 14 × 8 m.
-const APK_ROOM_SHELL_WALL_FILL := {
-	"office": Color(0.96, 0.78, 0.55),
-	"break_room": Color(0.98, 0.86, 0.64),
-}
-
 const COL_WALL := Color(0.68, 0.76, 0.84)
 const COL_WALL_DARK := Color(0.40, 0.48, 0.58)
 const COL_TRIM := Color(0.92, 0.96, 0.99)
@@ -128,6 +110,8 @@ var _time_transitioning: bool = false
 # Contenus dynamiques
 var room_nodes: Dictionary = {}
 var floor_markings: Dictionary = {}
+## Dernier état verrouillé/déverrouillé observé par pièce (détecte un déblocage réel).
+var _room_lock_state: Dictionary = {}
 var main_props_root: Node3D
 var seat_nodes: Array = []
 var bench_visuals: Dictionary = {}

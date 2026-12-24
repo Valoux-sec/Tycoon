@@ -4,6 +4,55 @@ extends RefCounted
 ## Remplace ModelGenerator.cs / VehicleBuilder.cs du projet Unity.
 
 static var _mat_cache: Dictionary = {}
+## Maillages primitifs partagés : une boîte, un cylindre, une sphère ou une capsule de
+## mêmes dimensions réutilise le même Mesh au lieu d'en allouer un par primitive.
+static var _mesh_cache: Dictionary = {}
+
+static func _box_mesh(size: Vector3) -> BoxMesh:
+	var key := "box|%.4f|%.4f|%.4f" % [size.x, size.y, size.z]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as BoxMesh
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	_mesh_cache[key] = mesh
+	return mesh
+
+static func _cyl_mesh(radius_top: float, radius_bottom: float, height: float, segments: int) -> CylinderMesh:
+	var key := "cyl|%.4f|%.4f|%.4f|%d" % [radius_top, radius_bottom, height, segments]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as CylinderMesh
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius_top
+	mesh.bottom_radius = radius_bottom
+	mesh.height = height
+	mesh.radial_segments = segments
+	mesh.rings = 1
+	_mesh_cache[key] = mesh
+	return mesh
+
+static func _sphere_mesh(radius: float, segments: int, rings: int) -> SphereMesh:
+	var key := "sphere|%.4f|%d|%d" % [radius, segments, rings]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as SphereMesh
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = segments
+	mesh.rings = rings
+	_mesh_cache[key] = mesh
+	return mesh
+
+static func _capsule_mesh(radius: float, height: float, segments: int, rings: int) -> CapsuleMesh:
+	var key := "capsule|%.4f|%.4f|%d|%d" % [radius, height, segments, rings]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as CapsuleMesh
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = segments
+	mesh.rings = rings
+	_mesh_cache[key] = mesh
+	return mesh
 
 static func mat(color: Color, emission: float = 0.0, roughness: float = 0.78, metallic: float = 0.0, unshaded: bool = false) -> StandardMaterial3D:
 	var key := "%s|%.2f|%.2f|%.2f|%s" % [color.to_html(true), emission, roughness, metallic, str(unshaded)]
@@ -50,36 +99,18 @@ static func add_mesh(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color, rot
 	return mi
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, mat_override: Material = null, name: String = "") -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return add_mesh(parent, mesh, pos, color, rot_deg, mat_override, name)
+	return add_mesh(parent, _box_mesh(size), pos, color, rot_deg, mat_override, name)
 
 static func cyl(parent: Node3D, radius_top: float, radius_bottom: float, height: float, pos: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, mat_override: Material = null, segments: int = 12, name: String = "") -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius_top
-	mesh.bottom_radius = radius_bottom
-	mesh.height = height
-	mesh.radial_segments = segments
-	mesh.rings = 1
-	return add_mesh(parent, mesh, pos, color, rot_deg, mat_override, name)
+	return add_mesh(parent, _cyl_mesh(radius_top, radius_bottom, height, segments), pos, color, rot_deg, mat_override, name)
 
-static func sphere(parent: Node3D, radius: float, pos: Vector3, color: Color, scale: Vector3 = Vector3.ONE, mat_override: Material = null, name: String = "") -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 16
-	mesh.rings = 8
-	var mi := add_mesh(parent, mesh, pos, color, Vector3.ZERO, mat_override, name)
+static func sphere(parent: Node3D, radius: float, pos: Vector3, color: Color, scale: Vector3 = Vector3.ONE, mat_override: Material = null, name: String = "", radial_segments: int = 16, rings: int = 8) -> MeshInstance3D:
+	var mi := add_mesh(parent, _sphere_mesh(radius, radial_segments, rings), pos, color, Vector3.ZERO, mat_override, name)
 	mi.scale = scale
 	return mi
 
-static func capsule(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, mat_override: Material = null, name: String = "") -> MeshInstance3D:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	mesh.rings = 4
-	return add_mesh(parent, mesh, pos, color, rot_deg, mat_override, name)
+static func capsule(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, mat_override: Material = null, name: String = "", radial_segments: int = 12, rings: int = 4) -> MeshInstance3D:
+	return add_mesh(parent, _capsule_mesh(radius, height, radial_segments, rings), pos, color, rot_deg, mat_override, name)
 
 # ───────────────────────────── Appareils ─────────────────────────────
 

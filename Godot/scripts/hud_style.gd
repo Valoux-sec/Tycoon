@@ -327,6 +327,125 @@ class HudGlyph extends Control:
 			_:
 				draw_circle(c, r, color)
 
+## Rond d'expérience du HUD : disque plein bleu nuit, liseré or et anneau de progression
+## dans le niveau (cyan, or au niveau maximum). Clic ou Entrée/Espace = page de niveau.
+class XpRingBadge extends Control:
+	signal pressed
+	const COL_RING_DARK := Color(0.045, 0.075, 0.125, 0.98)
+	const COL_TRACK := Color(0.145, 0.235, 0.38, 1.0)
+	const COL_DISC := Color(0.070, 0.095, 0.160, 0.98)
+	const COL_CYAN := Color(0.25, 0.75, 0.99)
+	const COL_GOLD := Color(1.0, 0.80, 0.30)
+	const COL_INNER_GOLD := Color(0.906, 0.796, 0.353)
+	const COL_CYAN_SOFT := Color(0.56, 0.87, 1.0)
+	const COL_TEXT_SHADOW := Color(0.02, 0.03, 0.07, 0.9)
+	var level: int = 1
+	var progress: float = 0.0
+	var maxed: bool = false
+	var interactive: bool = true
+	var _hover: bool = false
+	var _down: bool = false
+
+	func _init(p_size: float = 54.0) -> void:
+		custom_minimum_size = Vector2(p_size, p_size)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		focus_mode = Control.FOCUS_ALL
+		mouse_entered.connect(_on_mouse_entered)
+		mouse_exited.connect(_on_mouse_exited)
+		focus_entered.connect(queue_redraw)
+		focus_exited.connect(queue_redraw)
+
+	func set_state(p_level: int, p_progress: float, p_maxed: bool) -> void:
+		var clamped := clampf(p_progress, 0.0, 1.0)
+		if level == p_level and is_equal_approx(progress, clamped) and maxed == p_maxed:
+			return
+		level = p_level
+		progress = clamped
+		maxed = p_maxed
+		queue_redraw()
+
+	func set_interactive(enabled: bool) -> void:
+		interactive = enabled
+		mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
+		focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+
+	func _on_mouse_entered() -> void:
+		if not interactive:
+			return
+		_hover = true
+		queue_redraw()
+
+	func _on_mouse_exited() -> void:
+		_hover = false
+		_down = false
+		queue_redraw()
+
+	func _gui_input(event: InputEvent) -> void:
+		if not interactive:
+			return
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_down = true
+					queue_redraw()
+					accept_event()
+				elif _down:
+					_down = false
+					queue_redraw()
+					accept_event()
+					pressed.emit()
+		elif event.is_action_pressed("ui_accept") or (event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_A):
+			## Entrée, Espace (action ui_accept remappable) ou bouton A de la manette.
+			accept_event()
+			pressed.emit()
+
+	func _shift_color(col: Color, amount: float) -> Color:
+		if amount > 0.0:
+			return col.lightened(amount)
+		if amount < 0.0:
+			return col.darkened(-amount)
+		return col
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var radius := minf(size.x, size.y) * 0.5
+		if radius < 6.0:
+			return
+		var lift := 0.0
+		if _down:
+			lift = -0.12
+		elif _hover:
+			lift = 0.08
+		# Ombre douce, fond sombre circulaire puis piste de progression.
+		draw_circle(c + Vector2(0.0, 1.5), radius - 1.0, Color(0.0, 0.0, 0.0, 0.30))
+		draw_circle(c, radius - 1.0, COL_RING_DARK)
+		var ring_r := radius - 5.2
+		var ring_w := maxf(3.6, radius * 0.16)
+		draw_arc(c, ring_r, 0.0, TAU, 64, COL_TRACK, ring_w, true)
+		if progress > 0.002:
+			var arc_col := _shift_color(COL_GOLD if maxed else COL_CYAN, lift)
+			draw_arc(c, ring_r, -PI * 0.5, -PI * 0.5 + TAU * progress, 64, arc_col, ring_w, true)
+		# Disque intérieur plein et liseré or, comme sur l'image mais en plus simple.
+		var disc_r := radius - 9.2
+		draw_circle(c, disc_r, _shift_color(COL_DISC, lift))
+		var inner_col := COL_GOLD if (maxed or _hover) else COL_INNER_GOLD
+		draw_arc(c, disc_r - 1.2, 0.0, TAU, 48, _shift_color(inner_col, lift), 1.8, true)
+		# Numéro de niveau centré.
+		var font := ThemeDB.fallback_font
+		if font != null:
+			var txt := str(level)
+			var fs := clampi(int(round(disc_r * 1.35)), 12, 32)
+			var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var pos := Vector2(c.x - ts.x * 0.5, c.y + ts.y * 0.32)
+			draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, COL_TEXT_SHADOW)
+			draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, _shift_color(COL_GOLD, lift))
+		if has_focus():
+			draw_arc(c, radius - 1.5, 0.0, TAU, 64, COL_CYAN_SOFT, 2.0, true)
+
 ## Main pointeuse bleue à contour blanc du tutoriel (référence Prison Empire Tycoon 06/08/12).
 class PointingHand extends Control:
 	const APK := preload("res://scripts/apk_asset_library.gd")
@@ -448,6 +567,23 @@ var plus_rep_btn: Button
 var plus_clients_btn: Button
 var plus_level_btn: Button
 var info_button: Button
+var settings_button: Button
+var settings_panel: PanelContainer
+var settings_save_button: Button
+var settings_reset_card: PanelContainer
+var settings_reset_button: Button
+var settings_confirm_panel: PanelContainer
+var settings_confirm_ok: Button
+var xp_ring: XpRingBadge
+var level_page: PanelContainer
+var xp_page_ring: XpRingBadge
+var level_page_level_label: Label
+var level_page_total_label: Label
+var level_page_bar: ProgressBar
+var level_page_xp_label: Label
+var level_page_next_label: Label
+var level_page_bonus_label: Label
+var level_page_close_button: Button
 var level_chip: PanelContainer
 var level_tip: PanelContainer
 var level_tip_label: Label
@@ -507,6 +643,9 @@ var tutorial_target: Control
 var toast_box: VBoxContainer
 
 var menu_open: bool = false
+var settings_open: bool = false
+var settings_armed: bool = false
+var level_page_open: bool = false
 var active_tab: String = "shop"
 var confirm_key: String = ""
 var _armed_action: Callable = Callable()
@@ -540,6 +679,15 @@ func _close_room_panel() -> void:
 	pass
 
 func _close_menu() -> void:
+	pass
+
+func _close_help_popup() -> void:
+	pass
+
+func _close_settings_panel() -> void:
+	pass
+
+func _close_level_page() -> void:
 	pass
 
 func _refresh_all(_include_menu_rows: bool = true) -> void:

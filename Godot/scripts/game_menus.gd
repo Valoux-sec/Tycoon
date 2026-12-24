@@ -278,7 +278,4 @@ func _rows_system() -> Array:
 	for def in game.c.weathers:
 		var wid := str(def.id)
 		rows.append(_action_row("sys_" + wid, str(def.label), str(def.description), "", Callable(game, "set_weather").bind(wid), true, "", {"button": str(def.button), "active": game.weather == wid}))
-	rows.append(_section("SAUVEGARDE & PARTIE"))
-	rows.append(_action_row("system_save", "Sauvegarder la partie", "Écriture immédiate", "", Callable(game, "manual_save"), true, "", {"button": "SAUVEGARDER", "no_autosave": true}))
-	rows.append(_action_row("system_new_game", "Nouvelle partie", "La sauvegarde actuelle sera supprimée", "", Callable(game, "new_game"), true, "", {"button": "RECOMMENCER", "danger": true, "no_autosave": true}))
 	return rows

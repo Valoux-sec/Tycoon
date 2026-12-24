@@ -7,7 +7,9 @@ extends Node3D
 
 const APK := preload("res://scripts/apk_asset_library.gd")
 const DONUT_SHADER := preload("res://shaders/donut.gdshader")
+const POSE_SHADER := preload("res://shaders/character_pose.gdshader")
 const POSE_SHADER_PATH := "res://shaders/character_pose.gdshader"
+static var _donut_quad: QuadMesh
 const DONUT_HEIGHT := 2.5
 const POSE_KEYS: Array = ["hip_left", "hip_right", "knee_left", "knee_right", "arm_left", "arm_right", "elbow_left", "elbow_right", "spread_left", "spread_right", "head_pitch", "head_yaw"]
 const LEG_LENGTH := 0.52
@@ -131,24 +133,15 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot_deg: Ve
 	return _shake(PropFactory.box(parent, size, pos, color, rot_deg), cast)
 
 func _sph(parent: Node3D, radius: float, pos: Vector3, color: Color, scale: Vector3 = Vector3.ONE, cast: bool = true, smooth: bool = false) -> MeshInstance3D:
-	var mi := PropFactory.sphere(parent, radius, pos, color, scale)
-	if smooth:
-		var sm := mi.mesh as SphereMesh
-		if sm != null:
-			sm.radial_segments = 24
-			sm.rings = 12
+	# Segments passés à la fabrique : les maillages mis en cache ne sont jamais mutés ici.
+	var mi := PropFactory.sphere(parent, radius, pos, color, scale, null, "", 24 if smooth else 16, 12 if smooth else 8)
 	return _shake(mi, cast)
 
 func _cyl(parent: Node3D, r_top: float, r_bottom: float, height: float, pos: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, cast: bool = true, segments: int = 16) -> MeshInstance3D:
 	return _shake(PropFactory.cyl(parent, r_top, r_bottom, height, pos, color, rot_deg, null, segments), cast)
 
 func _cap(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, cast: bool = true) -> MeshInstance3D:
-	var mi := PropFactory.capsule(parent, radius, height, pos, color, rot_deg)
-	var cm := mi.mesh as CapsuleMesh
-	if cm != null:
-		cm.radial_segments = 16
-		cm.rings = 6
-	return _shake(mi, cast)
+	return _shake(PropFactory.capsule(parent, radius, height, pos, color, rot_deg, null, "", 16, 6), cast)
 
 func _rod(parent: Node3D, a: Vector3, b: Vector3, radius: float, color: Color, cast: bool = false) -> MeshInstance3D:
 	var d := b - a
@@ -488,9 +481,12 @@ func _build(seed_value: int) -> void:
 
 func _build_donut() -> void:
 	donut = MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.78, 0.78)
-	donut.mesh = quad
+	if _donut_quad == null:
+		_donut_quad = QuadMesh.new()
+		_donut_quad.size = Vector2(0.78, 0.78)
+	donut.mesh = _donut_quad
+	# Le matériau reste propre à l'acteur (progression, couleur de remplissage),
+	# mais le shader et le quad sont partagés : aucune ressource rechargée par acteur.
 	donut_mat = ShaderMaterial.new()
 	donut_mat.shader = DONUT_SHADER
 	donut_mat.render_priority = 20
@@ -528,11 +524,12 @@ func _setup_apk_pose() -> void:
 	var base := mesh_inst.mesh.surface_get_material(0) as StandardMaterial3D
 	if base == null or base.albedo_texture == null:
 		return
-	var shader := load(POSE_SHADER_PATH) as Shader
-	if shader == null:
+	if POSE_SHADER == null:
 		return
+	# Shader préchargé une seule fois ; le matériau reste par acteur car chaque pose et
+	# chaque teinte d'ambiance sont des uniforms propres à l'acteur.
 	var mat := ShaderMaterial.new()
-	mat.shader = shader
+	mat.shader = POSE_SHADER
 	mat.set_shader_parameter("albedo_tex", base.albedo_texture)
 	# Hauteurs de pivots proportionnelles au maillage (les 29 GLB utilisés mesurent 1,67 à 1,85 m).
 	mat.set_shader_parameter("body_scale", mesh_inst.get_aabb().size.y / 1.70)

@@ -2,6 +2,12 @@ extends "res://scripts/world_rooms.gd"
 ## Ambiance du monde : environnement, heure du jour ; la météo (pluie, brouillard,
 ## orage) est déléguée au nœud Godot dédié WeatherSystem.
 
+# Calibrage sobre : ACES sans sur-saturation, bloom discret, brume légère en
+# profondeur et ombres douces calibrées (pas d'acné ni de détourage excessif).
+const FOG_DENSITY_DAY := 0.0024
+const FOG_DENSITY_DUSK := 0.0040
+const FOG_DENSITY_NIGHT := 0.0034
+
 func _build_environment() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -14,27 +20,39 @@ func _build_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
+	env.tonemap_white = 1.15
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.08
-	env.glow_hdr_threshold = 1.05
+	env.glow_intensity = 0.30
+	env.glow_bloom = 0.035
+	env.glow_hdr_threshold = 1.12
 	env.ssao_enabled = true
-	env.ssao_radius = 1.1
-	env.ssao_intensity = 1.15
+	env.ssao_radius = 1.0
+	env.ssao_intensity = 1.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.05
-	env.adjustment_saturation = 1.28
-	env.fog_enabled = false
-	env.fog_sky_affect = 0.35
+	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.10
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.72, 0.80, 0.88)
+	env.fog_light_energy = 0.80
+	env.fog_sun_scatter = 0.12
+	env.fog_density = FOG_DENSITY_DAY
+	env.fog_aerial_perspective = 0.25
+	env.fog_sky_affect = 0.28
 	world_env = WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.90
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 85.0
 	sun.directional_shadow_blend_splits = true
-	sun.shadow_blur = 1.4
+	sun.directional_shadow_fade_start = 0.85
+	sun.shadow_blur = 1.8
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	sun.light_specular = 0.65
 	add_child(sun)
 	# Météo déléguée au module dédié (pluie GPUParticles3D, nappe de brume, éclair Tween).
 	weather = WeatherSystem.new()
@@ -70,6 +88,7 @@ func _time_mode_params(mode: String) -> Dictionary:
 	var interior_col := Color(1.0, 0.90, 0.76)
 	var character_tint := Color(1.0, 0.99, 0.97)
 	var fog_col := Color(0.72, 0.80, 0.88)
+	var fog_density := FOG_DENSITY_DAY
 	match mode:
 		"dusk":
 			sky_top = Color(0.15, 0.15, 0.40)
@@ -87,6 +106,7 @@ func _time_mode_params(mode: String) -> Dictionary:
 			interior_col = Color(1.0, 0.82, 0.62)
 			character_tint = Color(0.90, 0.83, 0.80)
 			fog_col = Color(0.78, 0.58, 0.52)
+			fog_density = FOG_DENSITY_DUSK
 		"night":
 			sky_top = Color(0.012, 0.022, 0.075)
 			sky_horizon = Color(0.05, 0.10, 0.22)
@@ -103,6 +123,7 @@ func _time_mode_params(mode: String) -> Dictionary:
 			interior_col = Color(1.0, 0.88, 0.70)
 			character_tint = Color(0.62, 0.68, 0.88)
 			fog_col = Color(0.28, 0.36, 0.54)
+			fog_density = FOG_DENSITY_NIGHT
 	return {
 		"sky_top": sky_top,
 		"sky_horizon": sky_horizon,
@@ -112,6 +133,7 @@ func _time_mode_params(mode: String) -> Dictionary:
 		"ambient_col": ambient_col,
 		"ambient_energy": ambient_energy,
 		"fog_col": fog_col,
+		"fog_density": fog_density,
 		"sun_color": sun_color,
 		"sun_energy": sun_energy,
 		"sun_quat": Quaternion.from_euler(Vector3(deg_to_rad(sun_rot.x), deg_to_rad(sun_rot.y), deg_to_rad(sun_rot.z))),
@@ -128,8 +150,8 @@ func _lerp_time_params(from: Dictionary, to: Dictionary, t: float) -> Dictionary
 		var c_from: Color = from[key]
 		var c_to: Color = to[key]
 		out[key] = c_from.lerp(c_to, t)
-	for key in ["bg_energy", "ambient_energy", "sun_energy", "lamp_emission", "street_energy", "interior_energy"]:
-		out[key] = lerpf(float(from[key]), float(to[key]), t)
+	for key in ["bg_energy", "ambient_energy", "sun_energy", "lamp_emission", "street_energy", "interior_energy", "fog_density"]:
+		out[key] = lerpf(float(from.get(key, 0.0)), float(to.get(key, 0.0)), t)
 	var q_from: Quaternion = from["sun_quat"]
 	var q_to: Quaternion = to["sun_quat"]
 	out["sun_quat"] = q_from.slerp(q_to, t)
@@ -149,6 +171,8 @@ func _apply_time_params(p: Dictionary) -> void:
 	var ambient_col: Color = p["ambient_col"]
 	env.ambient_light_color = ambient_col
 	env.ambient_light_energy = float(p["ambient_energy"])
+	env.fog_light_color = p.get("fog_col", Color(0.72, 0.80, 0.88))
+	env.fog_density = float(p.get("fog_density", FOG_DENSITY_DAY))
 	var sun_color: Color = p["sun_color"]
 	sun.light_color = sun_color
 	sun.light_energy = float(p["sun_energy"])

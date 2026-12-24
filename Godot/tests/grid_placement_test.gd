@@ -898,7 +898,7 @@ func _test_real_world_and_hud() -> void:
 
 	# UI : aucune grille côté joueur ; les équipements passent par le panneau de pièce.
 	check(not hud.tab_buttons.has("placement") and GameHUD.TABS.size() == 6, "HUD : aucun onglet PLACER (6 onglets, pas de grille joueur)")
-	check(hud.get("dock_buttons") == null and hud.find_child("BottomDock", true, false) == null and not hud.tab_buttons.has("place") and not hud.tab_buttons.has("grid") and hud.money_panel != null and hud.gauge_panel != null and hud.level_panel != null and hud.clock_panel != null and hud.money_panel.visible and hud.top_bar.visible, "HUD : barre supérieure seule (3 colonnes, sans dock ni tuile PLACER/GRILLE)")
+	check(hud.get("dock_buttons") == null and hud.find_child("BottomDock", true, false) == null and not hud.tab_buttons.has("place") and not hud.tab_buttons.has("grid") and hud.xp_ring != null and hud.level_page != null and hud.money_panel != null and hud.gauge_panel != null and hud.level_panel != null and hud.clock_panel != null and hud.money_panel.visible and hud.top_bar.visible, "HUD : barre supérieure seule (rond d'expérience + 3 colonnes, sans dock ni tuile PLACER/GRILLE)")
 	check(hud.find_child("PlacementBar", true, false) == null and g.get_menu_rows("placement").is_empty(), "HUD : aucune barre de placement ni catalogue grille côté joueur")
 	var grid_tab_before := hud.active_tab
 	hud._switch_tab("placement")
@@ -909,6 +909,30 @@ func _test_real_world_and_hud() -> void:
 	var menu_rect := hud.menu_panel.get_global_rect()
 	check(menu_rect.position.x >= 0.0 and menu_rect.end.x <= vp_size.x + 0.5 and menu_rect.position.y >= 0.0 and menu_rect.end.y <= vp_size.y + 0.5 and menu_rect.size.x >= vp_size.x * 0.9, "HUD vertical : menu pleine largeur contenu dans l'écran (%s)" % str(menu_rect))
 	hud._set_menu_open(false)
+	await process_frame
+	hud._open_settings_panel()
+	await process_frame
+	var settings_rect := hud.settings_panel.get_global_rect()
+	check(hud.settings_open and settings_rect.position.x >= 0.0 and settings_rect.end.x <= vp_size.x + 0.5 and settings_rect.position.y >= 0.0 and settings_rect.end.y <= vp_size.y + 0.5 and settings_rect.size.x >= vp_size.x * 0.9 and settings_rect.size.y < vp_size.y * 0.6, "HUD vertical : panneau Paramètres compact contenu dans l'écran (%s)" % str(settings_rect))
+	hud._close_settings_panel()
+	await process_frame
+	# Rond d'expérience en haut à gauche + page de niveau compacte.
+	var ring_rect := hud.xp_ring.get_global_rect()
+	var money_rect := hud.money_panel.get_global_rect()
+	var right_rect := hud.clock_panel.get_global_rect()
+	check(hud.xp_ring.visible and ring_rect.position.x >= 0.0 and ring_rect.position.x < money_rect.position.x and ring_rect.end.x <= money_rect.position.x + 0.5 and ring_rect.position.y >= 0.0 and ring_rect.end.y <= 100.0 and is_equal_approx(ring_rect.size.x, ring_rect.size.y) and ring_rect.size.x >= 48.0, "HUD vertical : rond d'expérience carré en haut à gauche, avant le panneau argent (%s)" % str(ring_rect))
+	check(right_rect.end.x <= vp_size.x + 0.5 and hud.money_label.get_global_rect().end.x <= money_rect.end.x + 0.5 and hud.level_label.get_global_rect().end.x <= hud.level_panel.get_global_rect().end.x + 0.5 and hud.clock_label.get_global_rect().end.x <= right_rect.end.x + 0.5, "HUD vertical : barre supérieure avec rond XP sans débordement des compteurs")
+	g.level = 3
+	g.xp = TycoonGame.XP_PER_LEVEL * 2 + 40
+	hud._refresh_top_bar()
+	hud._open_level_page()
+	await process_frame
+	var level_rect := hud.level_page.get_global_rect()
+	check(hud.level_page_open and level_rect.position.x >= 0.0 and level_rect.end.x <= vp_size.x + 0.5 and level_rect.position.y >= 0.0 and level_rect.end.y <= vp_size.y + 0.5 and level_rect.size.x >= vp_size.x * 0.9 and level_rect.size.y < vp_size.y * 0.4, "HUD vertical : page de niveau compacte contenue dans l'écran (%s)" % str(level_rect))
+	hud._close_level_page()
+	g.level = 1
+	g.xp = 0
+	hud._refresh_top_bar()
 	await process_frame
 	# Panneau de pièce en portrait : feuille basse, la pièce est remontée au-dessus du panneau.
 	hud.open_room("main_workshop")

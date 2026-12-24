@@ -6,7 +6,7 @@
 script = ExtResource("1_bd")
 id = "cash_register"
 display_name = "Caisse"
-description = "Une caisse enregistreuse à installer près de l'entrée de l'atelier ou de l'accueil."
+description = "Un poste de caisse et d'accueil (comptoir et écran) à installer près de l'entrée de l'atelier ou de l'accueil."
 width_cells = 2
 length_cells = 1
 height = 1.1

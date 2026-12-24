@@ -63,14 +63,15 @@ const SPRITES := {
 	"prison_button_red": ["prison", "ui/sprites/button_red.png"],
 	"prison_button_gold": ["prison", "ui/sprites/button_gold.png"],
 	"prison_button_grey": ["prison", "ui/sprites/button_grey.png"],
-	# Icônes réelles de la barre supérieure Prison Empire Tycoon (billet, graphique, éclair,
-	# diamant, lune, info, plus ; le compteur de clients réutilise prison_people).
+	# Icônes réelles de la barre supérieure (billet, graphique, étoile de réputation,
+	# diamant, lune, info, plus, engrenage ; le compteur de clients réutilise prison_people).
 	"pet_bar_money": ["prison", "ui/sprites/icon_money.png"],
 	"pet_bar_balance": ["prison", "ui/sprites/icon_balance.png"],
-	"pet_bar_energy": ["prison", "ui/sprites/icon_energy.png"],
+	"pet_bar_reputation": ["tv", "ui/sprites/icon_star.png"],
 	"pet_bar_gems": ["prison", "ui/sprites/icon_gems.png"],
 	"pet_bar_sleep": ["prison", "ui/sprites/icon_sleep.png"],
 	"pet_bar_info": ["prison", "ui/sprites/icon_information.png"],
+	"pet_bar_settings": ["tv", "ui/sprites/icon_settings.png"],
 	"pet_bar_plus": ["prison", "ui/sprites/icon_plus__s1206.png"],
 	"empire_show_news": ["empire", "ui/sprites/news4.png"],
 	"empire_show_award": ["empire", "ui/sprites/award1.png"],

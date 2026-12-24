@@ -9,9 +9,11 @@ référence (Prison Empire Tycoon, Idle Lumber Empire, Hotel Empire Tycoon, Idle
 Tycoon, Police Chief, Empire TV Tycoon et TV Empire Tycoon) sont aussi copiés dans `apk_local/` à la racine du dépôt (dossier local ignoré par Git)**
 (interfaces et images 2D en PNG, textes et hiérarchies UI, modèles 3D en GLB,
 manifestes et galerie `Godot/scenes/ApkGallery.tscn`). Le jeu principal `Main.tscn` utilise
-une partie des assets de Prison Empire Tycoon (personnages GLB, bâtiments des pièces
-intérieures verrouillées, icônes et fond de bouton du HUD, avec repli procédural) ; la
-galerie montre tout le catalogue copié.
+une partie des assets de plusieurs jeux (Prison Empire Tycoon, TV Empire Tycoon, Hotel
+Empire Tycoon, Idle Police Tycoon, Police Chief et Empire TV Tycoon : personnages GLB,
+coques de pièces, props, icônes et fonds de bouton du HUD, avec repli procédural) ; voir
+`Godot/CREDITS.md` pour la provenance et le risque juridique. La galerie montre tout le
+catalogue copié.
 
 ## Contenu
 
@@ -26,7 +28,7 @@ galerie montre tout le catalogue copié.
 | `lumber_inc/icone.png` | Icône d'application (style isométrique cyan/bleu, machine orange). |
 | `electro_fix/avant/` | Captures Godot 1280×720 **avant** les améliorations inspirées des assets (6 vues, historique). |
 | `electro_fix/apres/` | Captures Godot 1280×720 **après** ces améliorations (6 vues, historique). |
-| `electro_fix/isometrique/` | **71 captures Godot portrait 720×1280** de la version actuelle : HUD portrait 720×1280 et vue isométrique orthographique, ambiances et météo (brouillard jour, crépuscule et nuit), **les 3 paliers d'établi (Basique, Pro, Expert)**, panneaux de pièce (dont verrouillé et module sélectionné), 6 onglets du menu (BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS, SYSTÈME), aide/vitesse et confirmations armées (météo, licenciement), galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), les 11 panneaux de pièce, notifications, **popups cadeau du jour (disponible puis récupéré) et bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet (boutique, établis, employés, équipements, contrats, bas de SYSTÈME), plus plusieurs vues sans HUD (gros plans, galerie, boutique complète). |
+| `electro_fix/isometrique/` | **74 captures Godot portrait 720×1280** de la version actuelle : HUD portrait 720×1280 (rond d'expérience, étoile de réputation, page NIVEAU) et vue isométrique orthographique, ambiances et météo (brouillard jour, crépuscule et nuit), **les 3 paliers d'établi (Basique, Pro, Expert)**, panneaux de pièce (dont verrouillé et module sélectionné), 6 onglets du menu (BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS, SYSTÈME), aide/vitesse et confirmations armées (météo, licenciement), galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), les 11 panneaux de pièce, notifications, **popups cadeau du jour (disponible puis récupéré) et bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet (boutique, établis, employés, équipements, contrats, bas de SYSTÈME), **page NIVEAU**, plus plusieurs vues sans HUD (gros plans, galerie, boutique complète). |
 | `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste) et `extract_apk_assets.py` (extraction complète vers PNG + GLB + manifeste), `decompiler_apks_reference.py` ; binaires tiers `il2cppdumper/` (suivi) et `ilspycmd/` (non suivi, voir ci-dessous). |
 | `../../apk_local/` (local, ignoré par Git) | **Assets copiés** : `prison_empire/` (1 920 sprites UI, 302 textures, 532 textes, 10 118 modèles GLB, 132 matériaux), `lumber_inc/` (47 sprites, 68 textures, 7 textes, 13 modèles), `hotel_empire_tycoon/` (785 sprites, 128 textures, 523 textes, 7 670 modèles GLB, 48 matériaux), `idle_police_tycoon/` (516 sprites, 340 textures, 395 textes, 3 406 modèles GLB, 60 matériaux), `police_chief/` (2 669 sprites, 1 427 textures, 2 309 textes, 1 494 modèles GLB, 273 matériaux), `empire_tv_tycoon/` (1 285 sprites, 302 textures, 13 textes, 13 modèles GLB, 4 matériaux) et `tv_empire_tycoon/` (473 sprites, 199 textures, 342 textes, 3 540 modèles GLB, 49 matériaux), avec 772 clips audio, 20 polices TTF/OTF, 2 538 animations brutes et 7 icônes d'application `icone.png`, leurs hiérarchies UI, `manifest.json` et `README.md`. |
 | `../_decompilation/` | **Décompilation complète** de tous les APK/XAPK : `apktool/` (manifeste, ressources, smali, assets bruts), `jadx/sources/` (Java/Kotlin), `il2cpp/` (dump.cs, il2cpp.h, script.json, DummyDll), `mono/` (DLL + C# ILSpy pour Empire TV Tycoon) ; 521 571 fichiers, 8,24 Go (583 038 fichiers, 8,90 Go avec `empire-tv-tycoon_1.3_APTOIDE.apk/` et `faux-aptoide-games_1.23.4/`, absents de `_decompilation/` au 2026-12-22). Détail dans `../_decompilation/LISEZ-MOI.md`. |
@@ -49,20 +51,20 @@ galerie montre tout le catalogue copié.
   sacs, casques audio) ; enseigne compacte bleu nuit à cadre blanc, liseré orange et
   ampoules dorées ; plaques de pièces vissées aux murs ; cadenas dorés et libellés
   compacts pour les pièces verrouillées ; pictogrammes vectoriels dans la barre
-  supérieure (pièce €, étoile, clients, chevrons de niveau) ; tapis d'entrée bleu
+  supérieure (rond d'expérience, étoile de réputation, diamant de niveau) ; tapis d'entrée bleu
   nuit/cyan/orange, fontaine à eau, corbeille et bandes de sécurité des parkings.
-- **Passe interface et gameplay tycoon** (mêmes références) : barre supérieure en
-  pastilles de ressources teintées avec logo éclair, icônes vectorielles sur chaque
-  ligne du menu, récompense d'objectif affichée, boutons `BOOST ×2` et `CADEAU`
-  (pastille rouge), popups « CADEAU DU JOUR » (7 tuiles, série, `RÉCUPÉRER`) et
-  « BON RETOUR ! » (butin, détails, bonus, ligne « Commandes et contrats »).
-  Gameplay : cadeau quotidien 7 jours sauvegardé immédiatement, boost ×2 (60 s,
-  recharge 180 s) sur les réparations et l'accueil, bonus de retour hors ligne offrant
-  le boost et affichant les gains réellement crédités ; décor non focusable au
-  clavier pendant un popup.
+- **Passe interface et gameplay tycoon** (mêmes références) : barre supérieure avec
+  **rond d'expérience** (page NIVEAU au clic), **étoile de réputation**, diamant de
+  niveau et engrenage **PARAMÈTRES**, icônes vectorielles sur chaque ligne du menu,
+  popups « CADEAU DU JOUR » (7 tuiles, série, `RÉCUPÉRER`) et « BON RETOUR ! »
+  (butin, détails, bonus, ligne « Commandes et contrats »). Gameplay actuel : cadeau
+  quotidien 7 jours sauvegardé immédiatement, bonus de retour hors ligne affichant les
+  gains réellement crédités, sauvegarde immédiate des paramètres ; le boost ×2 et
+  l'ancien onglet FORMATION ont été retirés (3 ressources, 6 onglets, pas de boost).
+  Un décor non focusable au clavier reste attendu pendant un popup.
 - **Transitions d'ambiance** : les changements d'heure (ciel, soleil, lampes,
   lumière intérieure) et de météo (clair, pluie, brouillard ou orage, un seul état à la
-  fois) se font par un fondu de 0,6 s ; les 71 captures de référence montrent les états
+  fois) se font par un fondu de 0,6 s ; les 74 captures de référence montrent les états
   finaux.
 
 ## Copie des assets dans Godot
@@ -293,12 +295,12 @@ dans un APK de configuration séparé).
 
 ## Captures d'écran du jeu Godot
 
-Outil : `Godot/tools/capture_screens.gd` (Vulkan réel, portrait 720×1280, **71 vues** :
+Outil : `Godot/tools/capture_screens.gd` (Vulkan réel, portrait 720×1280, **74 vues** :
 HUD portrait et vue isométrique, jour, crépuscule, nuit, pluie, brouillard (jour,
 crépuscule, nuit), orage, gros plans de jeu, **les 3 paliers d'établi (Basique, Pro,
 Expert)**, panneaux de pièce dont le panneau verrouillé et un module
 sélectionné, 6 onglets du menu (BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS,
-SYSTÈME), aide/vitesse et états armés (barre `CONFIRMER` météo et licenciement),
+SYSTÈME), page NIVEAU, aide/vitesse et états armés (barre `CONFIRMER` météo et licenciement),
 galerie studio des 20 personnages (équipe, clients, piétons, tous ensemble), 5 gros
 plans de personnages, boutique complète aménagée (jour, grande vue, équipe, caisse,
 clients en attente, parkings), **les 11 panneaux de pièce**, notifications (toasts),
@@ -309,9 +311,9 @@ vues sans HUD (gros plans, galerie, boutique complète). Il fonctionne seul, san
 temporaire : `Main.tscn` tourne dans un `SubViewport` 720×1280 et chaque vue est lue
 depuis ce rendu. Il écrit dans un fichier dédié `user://capture_save.json` supprimé au
 début et à la fin (la vraie sauvegarde n'est jamais touchée ; `APPDATA` peut aussi être
-isolé), prépare les 71 PNG dans un sous-dossier temporaire puis remplace les anciennes
+isolé), prépare les 74 PNG dans un sous-dossier temporaire puis remplace les anciennes
 captures numérotées du dossier de sortie seulement si tout a réussi, et s'arrête en
-sortie 1 si une étape de préparation ou une capture échoue. Les 71 captures de la
+sortie 1 si une étape de préparation ou une capture échoue. Les 74 captures de la
 version actuelle sont dans `electro_fix/isometrique/`.
 
 ```bash

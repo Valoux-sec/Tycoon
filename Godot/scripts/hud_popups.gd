@@ -313,10 +313,11 @@ func _open_save_warning_popup(kind: String = "") -> void:
 		_close_offline_popup()
 	if room_panel != null and room_panel.visible:
 		_close_room_panel()
+	_close_settings_panel()
+	_close_level_page()
 	_hide_level_tip()
 	hide_tutorial_pointer()
-	if help_popup != null:
-		help_popup.visible = false
+	_close_help_popup()
 	_configure_save_warning(mode)
 	save_warning_popup.visible = true
 	_sync_modal_focus()
@@ -366,7 +367,7 @@ func is_modal_open() -> bool:
 	return (daily_popup != null and daily_popup.visible) or (offline_popup != null and offline_popup.visible) or (save_warning_popup != null and save_warning_popup.visible) or (quit_save_popup != null and quit_save_popup.visible)
 
 func blocks_world_input() -> bool:
-	return menu_open or is_modal_open()
+	return menu_open or settings_open or level_page_open or is_modal_open()
 
 func _modal_popups() -> Array[Control]:
 	var out: Array[Control] = []
@@ -466,10 +467,11 @@ func _open_daily_popup() -> void:
 		_set_menu_open(false)
 	if room_panel != null and room_panel.visible:
 		_close_room_panel()
+	_close_settings_panel()
+	_close_level_page()
 	_hide_level_tip()
 	hide_tutorial_pointer()
-	if help_popup != null:
-		help_popup.visible = false
+	_close_help_popup()
 	_refresh_daily_popup()
 	daily_popup.visible = true
 	_sync_modal_focus()
@@ -604,10 +606,11 @@ func _open_offline_popup() -> void:
 		_close_daily_popup()
 	if room_panel != null and room_panel.visible:
 		_close_room_panel()
+	_close_settings_panel()
+	_close_level_page()
 	_hide_level_tip()
 	hide_tutorial_pointer()
-	if help_popup != null:
-		help_popup.visible = false
+	_close_help_popup()
 	_refresh_offline_popup()
 	offline_popup.visible = true
 	_sync_modal_focus()

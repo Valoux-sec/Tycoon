@@ -47,7 +47,7 @@ Sans employé, le gérant gratuit (`free_agent`) tient l'accueil, la réparation
 
 ## Interface
 
-Format portrait 720 × 1280. Une seule barre supérieure (argent + revenu du jour, réputation, clients, niveau, horloge, aide « i »). Le revenu du jour suit le jour calendaire local et il est conservé dans la sauvegarde.
+Format portrait 720 × 1280. La barre supérieure regroupe le **rond d'expérience** (en haut à gauche : numéro de niveau et anneau de progression ; un clic, Entrée/Espace ou le bouton A de la manette ouvre une **page NIVEAU** compacte avec l'XP du niveau, l'XP totale, l'XP restante et le bonus de vitesse), l'**étoile de réputation**, le diamant de niveau, l'argent et son revenu du jour, les clients, l'horloge, l'aide « i » et l'engrenage **PARAMÈTRES** (sauvegarde immédiate, réinitialisation avec confirmation en deux temps). Le revenu du jour suit le jour calendaire local et il est conservé dans la sauvegarde.
 
 Le menu AMÉLIORATIONS comporte **6 onglets** : **BOUTIQUE**, **ÉTABLIS**, **EMPLOYÉS**, **ÉQUIPEMENTS**, **CONTRATS**, **SYSTÈME**. L'onglet ÉQUIPEMENTS réunit formations et outils. Les cartes employés regroupent promotion et licenciement sur une seule carte ; le total des salaires est affiché une fois par catégorie et les alertes rouges sont réservées aux vrais blocages. Les boutons gardent un contraste >= 4,5:1 : texte sombre sur vert/or, texte clair sur rouge/gris/bleu assombris (vérifié sur les pixels des textures). Les durées sont affichées en minutes/secondes lisibles (`45 s`, `10 min`, `13 min 54 s`). Au Petit Atelier, les 3 établis et 3 techniciens sont accessibles (les établis 1 à 3 sont dans l'Atelier principal ; la Réserve débloque les établis 4 à 6).
 
@@ -59,6 +59,8 @@ Chaque action se fait en deux temps : un premier clic arme l'action, le second c
 | Déplacer la caméra | Clic droit glissé, flèches ou ZQSD |
 | Zoomer | Molette |
 | Fermer les panneaux / recentrer | `Échap` ou `VUE ATELIER` |
+| Ouvrir la page NIVEAU | Clic sur le rond d'expérience, Entrée/Espace ou bouton A (manette) |
+| Ouvrir les paramètres | Engrenage dans la barre supérieure |
 | Ouvrir les améliorations | Clic sur le panneau argent ou sur un « + » |
 | Vitesse de simulation | Boutons ×1, ×2, ×4 dans l'aide (« i ») |
 | Acheter un module de pièce | Pièce → tuile du module → `CONSTRUIRE` |
@@ -85,6 +87,7 @@ Fichier : `user://savegame.json` (Windows : `%APPDATA%\Godot\app_userdata\Electr
 - `scripts/shop_world.gd` et scripts de visuels — monde 3D et synchronisation ; `world_base.gd` (état, primitives), `world_shell.gd` (boutique/extérieur), `world_rooms.gd` (pièces/mobilier), `world_atmosphere.gd` (heure et ambiance), `weather_system.gd` (météo : pluie GPUParticles3D, nappe de brume shader masquée hors des pièces, éclairs Tween).
 - `scripts/grid_*.gd`, `placement_*.gd`, `building_*.gd` — grille logique et placement.
 - `assets/` — modèles GLB et sprites ; `data/` — ressources de grille et de bâtiments.
+- `CREDITS.md` — provenance et licences des assets (Kenney CC0, Sculta, risque juridique des assets APK tiers) ; `ART_DIRECTION.md` — bible artistique de la refonte ; `AUDIT_REFONTE_3D.md` — audit chiffré initial.
 
 ## Tests
 
@@ -106,4 +109,8 @@ Mesure de performance reproductible de la partie complète chargée, en rendu r�
 
 Chaque mesure est ajoutée à `user://perf_benchmark_history.json` et l'outil affiche les écarts de FPS et de draw calls par rapport à la mesure précédente et à la première mesure de l'historique. Options : `--label <nom>`, `--duration <s>` (8 s par vue par défaut), `--history <chemin>` et `--help`. Le rendu headless est refusé.
 
-Le scan éditeur vérifie le parsing et les classes globales. Le smoke test couvre la simulation, la sauvegarde (migration v1/v2 réelle, échecs d'écriture, atomicité, validation `ops`, corruption), les menus, le monde 3D, le HUD et le preset d'export Windows complet (`export_presets.cfg`). Il inclut un test longue durée qui fait tourner deux parties complètes de 10 min simulées avec le monde 3D headless (5 techniciens sans caissier, 12 techniciens + 2 caissiers) et vérifie le service, l'absence de gel (entrée, sorties, comptoir, murs) et les 4 postes de service distincts. Le test de grille vérifie le placement, la migration v1 et nettoie toutes ses copies `.bak`, `.tmp`, `.migration-*` et `.unreadable-*`. Les tests écrivent dans des fichiers dédiés (`user://savegame_test.json`, etc.) et vérifient que la vraie sauvegarde du joueur reste inchangée.
+Après un clone ou une archive sans binaires matérialisés, exécuter `git lfs pull` : les PNG, GLB et autres médias sont suivis par Git LFS (`.gitattributes`).
+
+Les captures de référence de la version actuelle (74 vues, dont la page NIVEAU) sont dans `base référentielle/_extraits/electro_fix/isometrique/`.
+
+Le scan éditeur vérifie le parsing et les classes globales. Le smoke test couvre la simulation, la sauvegarde (migration v1/v2 réelle, échecs d'écriture, atomicité, validation `ops`, corruption), les menus, le monde 3D, le HUD et le preset d'export Windows complet (`export_presets.cfg`), y compris les 10 aperçus de salle, les 6 atlas PNG externes des GLB APK et l'absence des entrées inutilisées. Il inclut un test longue durée qui fait tourner deux parties complètes de 10 min simulées avec le monde 3D headless (5 techniciens sans caissier, 12 techniciens + 2 caissiers) et vérifie le service, l'absence de gel (entrée, sorties, comptoir, murs) et les 4 postes de service distincts. Le test de grille vérifie le placement, la migration v1 et nettoie toutes ses copies `.bak`, `.tmp`, `.migration-*` et `.unreadable-*`. Les tests écrivent dans des fichiers dédiés (`user://savegame_test.json`, etc.) et vérifient que la vraie sauvegarde du joueur reste inchangée.

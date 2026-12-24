@@ -9,10 +9,12 @@ extends SceneTree
 ## Les sauvegardes sont isolées : fichier dédié user://capture_save.json, supprimé au début
 ## et à la fin (la vraie sauvegarde user://savegame.json n'est jamais touchée). APPDATA peut
 ## aussi être redirigé pour un isolement complet.
-## Produit 71 vues : ambiances et météo (brouillard jour, crépuscule et nuit), gros plans,
+## Produit 74 vues : ambiances et météo (brouillard jour, crépuscule et nuit), gros plans,
 ## paliers d'établi (Basique, Pro, Expert), panneaux de pièce (dont verrouillé et module
 ## sélectionné), HUD portrait (6 onglets : BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS,
-## CONTRATS, SYSTÈME), aide/vitesse, confirmations armées (météo et licenciement), galerie
+## CONTRATS, SYSTÈME), aide/vitesse, paramètres (normal et confirmation de réinitialisation),
+## page de niveau du rond d'expérience,
+## confirmations armées (météo et licenciement), galerie
 ## studio des personnages, boutique complète aménagée, Laboratoire et Salle premium,
 ## notifications, popups cadeau du jour et bonus de retour.
 ## Les attentes après un changement d'heure ou de météo laissent le fondu de 0,6 s finir;
@@ -21,7 +23,7 @@ extends SceneTree
 
 const CAPTURE_WIDTH := 720
 const CAPTURE_HEIGHT := 1280
-const EXPECTED_SHOTS := 71
+const EXPECTED_SHOTS := 74
 const GALLERY_CENTER := Vector3(14.0, 0.07, 12.0)
 const ISO_RIGHT := Vector3(-0.70710678, 0.0, -0.70710678)
 const ISO_BACK := Vector3(-0.70710678, 0.0, 0.70710678)
@@ -181,6 +183,30 @@ func _run() -> void:
 	await _wait(0.3)
 	await _shot("52_aide_vitesse")
 	hud._toggle_help_popup()
+	await _wait(0.3)
+	hud._open_settings_panel()
+	await _wait(0.3)
+	await _shot("72_parametres")
+	hud.settings_reset_button.pressed.emit()
+	await _wait(0.3)
+	await _shot("73_parametres_confirmation")
+	hud._cancel_settings_armed()
+	hud._close_settings_panel()
+	await _wait(0.3)
+	# Page de niveau du rond d'expérience : état représentatif en cours de niveau
+	# (240 XP = niveau 3, 40 / 100 XP) puis restauration exacte de la progression.
+	var saved_level := game.level
+	var saved_xp := game.xp
+	game.xp = TycoonGame.XP_PER_LEVEL * 2 + 40
+	game.level = game.level_from_xp(game.xp)
+	hud._refresh_top_bar()
+	hud._open_level_page()
+	await _wait(0.3)
+	await _shot("74_page_niveau")
+	hud._close_level_page()
+	game.level = saved_level
+	game.xp = saved_xp
+	hud._refresh_top_bar()
 	await _wait(0.3)
 	world.reset_camera()
 	await _wait(0.4)

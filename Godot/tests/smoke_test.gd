@@ -2751,7 +2751,7 @@ func _test_simplified_design() -> void:
 				entry = entry.substr(1, entry.length() - 2)
 			if entry.begins_with("res://"):
 				export_files[entry] = true
-	check(export_files.size() >= 240 and export_files.has("res://scripts/economy.gd"), "export : preset Windows avec liste complète (%d fichiers)" % export_files.size())
+	check(export_files.size() >= 190 and export_files.has("res://scripts/economy.gd"), "export : preset Windows avec liste complète (%d fichiers)" % export_files.size())
 	check(export_cfg.contains("export_filter=\"resources\"") and export_cfg.contains("exclude_filter=\"tests/*,tools/*\""), "export : filtre resources et exclusion des tests/tools actifs")
 	var required_export: Array = ["res://icon.svg"]
 	required_export.append_array(_res_files("res://scripts", ["gd"]))
@@ -2771,6 +2771,67 @@ func _test_simplified_design() -> void:
 			missing_on_disk.append(str(entry))
 	check(missing_on_disk.is_empty(), "export : chaque fichier listé existe sur disque (%d fichiers vérifiés)" % export_files.size())
 	check(not export_files.has("res://scripts/apk_gallery.gd") and not export_files.has("res://scenes/ApkGallery.tscn"), "export : galerie APK de développement exclue du preset du jeu")
+	var exported_apk_glbs: Array = []
+	for entry in export_files.keys():
+		var listed_glb := str(entry)
+		if listed_glb.begins_with("res://assets/apk_game/") and listed_glb.ends_with(".glb"):
+			exported_apk_glbs.append(listed_glb)
+	check(exported_apk_glbs.size() <= 37, "export : seuls les GLB APK réellement utilisés (personnages, boutique, établi) sont exportés (%d)" % exported_apk_glbs.size())
+	# Export : les aperçus chargés par chemin dynamique et les atlas externes des GLB doivent être listés explicitement.
+	var preview_rooms: Array = ["break_room", "delivery_zone", "laboratory", "office", "parking_part_1", "parking_part_2", "premium_lab", "reception", "showroom", "storage"]
+	var missing_previews: Array = []
+	for rid in preview_rooms:
+		var preview_path := "res://assets/ui/room_previews/%s.png" % str(rid)
+		if not export_files.has(preview_path) or not FileAccess.file_exists(preview_path):
+			missing_previews.append(preview_path)
+	check(missing_previews.is_empty(), "export : les 10 aperçus de salle sont inclus dans la liste blanche et sur disque%s" % ("" if missing_previews.is_empty() else " — manquants : " + ", ".join(missing_previews)))
+	var export_atlases: Array = [
+		"res://assets/apk_game/hotel_empire_tycoon/textures/tx_atlas_hotelempire.png",
+		"res://assets/apk_game/idle_police_tycoon/textures/tx_police_atlas.png",
+		"res://assets/apk_game/police_chief/textures/tex_police_nep_d.png",
+		"res://assets/apk_game/prison_empire/textures/tx_prison_atlas.png",
+		"res://assets/apk_game/prison_empire/textures/tx_prison_atlas_2.png",
+		"res://assets/apk_game/tv_empire_tycoon/textures/tx_tvempire_atlas.png",
+	]
+	var missing_atlases: Array = []
+	for atlas_path in export_atlases:
+		if not export_files.has(str(atlas_path)) or not FileAccess.file_exists(str(atlas_path)):
+			missing_atlases.append(str(atlas_path))
+	check(missing_atlases.is_empty(), "export : les 6 atlas PNG externes des GLB APK sont inclus dans la liste blanche et sur disque%s" % ("" if missing_atlases.is_empty() else " — manquants : " + ", ".join(missing_atlases)))
+	var dead_export_entries: Array = [
+		"res://assets/apk_game/hotel_empire_tycoon/models/hq_construction_reception_keys_shelve.glb",
+		"res://assets/apk_game/hotel_empire_tycoon/models/hq_management_coat_rack.glb",
+		"res://assets/apk_game/hotel_empire_tycoon/models/hq_management_lamp_02.glb",
+		"res://assets/apk_game/hotel_empire_tycoon/models/hq_management_table_01.glb",
+		"res://assets/apk_game/idle_police_tycoon/models/ps_01_car_01_01.glb",
+		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_bulletinboard_lvl_01.glb",
+		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_desk_04_01.glb",
+		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_labfridge_lvl_02_01.glb",
+		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_police_car_01_01.glb",
+		"res://assets/apk_game/idle_police_tycoon/models/ps_01_obj_police_car_02_01.glb",
+		"res://assets/apk_game/police_chief/models/lawmaker_car_1.glb",
+		"res://assets/apk_game/police_chief/models/props_city_plants_2.glb",
+		"res://assets/apk_game/police_chief/models/vehicle_car_1.glb",
+		"res://assets/apk_game/police_chief/models/vehicle_car_2.glb",
+		"res://assets/apk_game/prison_empire/models/P07_workshop_bicycle_bike_lvl_09_02.glb",
+		"res://assets/apk_game/prison_empire/models/P07_workshop_bicycle_bike_lvl_10_02.glb",
+		"res://assets/apk_game/prison_empire/models/P08_reception_deco_fountain.glb",
+		"res://assets/apk_game/tv_empire_tycoon/models/tv_channel01_exterior_bussign.glb",
+		"res://assets/apk_game/tv_empire_tycoon/models/tv_dressing_trashcan_01.glb",
+		"res://assets/apk_game/tv_empire_tycoon/models/tv_maintenance_broom_01_01.glb",
+		"res://assets/apk_game/prison_empire/ui/sprites/icon_energy.png",
+	]
+	var dead_still_listed: Array = []
+	for dead_entry in dead_export_entries:
+		if export_files.has(str(dead_entry)):
+			dead_still_listed.append(str(dead_entry))
+	check(dead_still_listed.is_empty(), "export : 20 GLB APK inutilisés et icon_energy.png retirés de la liste blanche%s" % ("" if dead_still_listed.is_empty() else " — restants : " + ", ".join(dead_still_listed)))
+	var leaked_entries: Array = []
+	for entry in export_files.keys():
+		var listed_path := str(entry)
+		if listed_path.begins_with("res://tests/") or listed_path.begins_with("res://tools/") or listed_path.begins_with("res://apk_local/"):
+			leaked_entries.append(listed_path)
+	check(leaked_entries.is_empty(), "export : aucun fichier tests/, tools/ ou apk_local/ dans la liste blanche")
 	# Niveau joueur : déblocage de pièce testé.
 	g.shop_level_index = 2
 	g.money = 100000.0
@@ -3006,10 +3067,157 @@ func _test_world_and_hud() -> void:
 	g.xp = TycoonGame.XP_PER_LEVEL
 	hud._refresh_top_bar()
 	check(hud.level_label.text == "2" and hud.level_label.tooltip_text.contains("Niveau 2") and hud.level_label.tooltip_text.contains("+%d %%" % hud_step_pct) and hud.level_label.tooltip_text.contains("XP"), "HUD : niveau 2 et bonus de vitesse +%d %% affichés" % hud_step_pct)
+	check(hud.xp_ring != null and hud.xp_ring.level == 2 and is_zero_approx(hud.xp_ring.progress) and not hud.xp_ring.maxed and hud.xp_ring.tooltip_text.contains("Niveau 2") and hud.xp_ring.tooltip_text.contains("0 / 100 XP"), "HUD : rond d'expérience au niveau 2 (0 / 100 XP)")
 	g.level = TycoonGame.PLAYER_LEVEL_MAX
 	g.xp = TycoonGame.XP_FOR_MAX_LEVEL
 	hud._refresh_top_bar()
 	check(hud.level_label.text == str(TycoonGame.PLAYER_LEVEL_MAX) and hud.level_label.tooltip_text.contains("Niveau maximum") and hud.level_label.tooltip_text.contains("+%d %%" % hud_max_pct), "HUD : niveau maximum %d et bonus +%d %%" % [TycoonGame.PLAYER_LEVEL_MAX, hud_max_pct])
+	check(hud.xp_ring.level == TycoonGame.PLAYER_LEVEL_MAX and hud.xp_ring.maxed and is_equal_approx(hud.xp_ring.progress, 1.0) and hud.xp_ring.tooltip_text.contains("Niveau maximum"), "HUD : rond d'expérience plein (or) au niveau maximum")
+	g.level = 1
+	g.xp = 0
+	hud._refresh_top_bar()
+	check(hud.xp_ring.level == 1 and is_zero_approx(hud.xp_ring.progress) and not hud.xp_ring.maxed, "HUD : rond d'expérience remis à niveau 1 / 0 XP")
+	var rep_icon := hud.gauge_panel.find_child("Icon_pet_bar_reputation", true, false) as TextureRect
+	check(rep_icon != null and rep_icon.texture != null and str(rep_icon.texture.resource_path).ends_with("icon_star.png") and hud.gauge_panel.find_child("Icon_pet_bar_energy", true, false) == null, "HUD : réputation avec une étoile (plus d'éclair énergie)")
+	check(hud.rep_label.tooltip_text.contains("Réputation"), "HUD : infobulle réputation présente")
+	# Rond d'expérience en haut à gauche : niveau dans le rond, clic = page compacte style HUD.
+	g.level = 3
+	g.xp = TycoonGame.XP_PER_LEVEL * 2 + 40
+	hud._refresh_top_bar()
+	check(hud.xp_ring.level == 3 and is_equal_approx(hud.xp_ring.progress, 0.4) and not hud.xp_ring.maxed and hud.xp_ring.mouse_filter == Control.MOUSE_FILTER_STOP and hud.xp_ring.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "HUD : rond d'expérience niveau 3 et progression 40 / 100 XP")
+	check(hud.xp_ring.tooltip_text.contains("Niveau 3") and hud.xp_ring.tooltip_text.contains("40 / 100 XP"), "HUD : infobulle du rond d'expérience avec le niveau et l'XP")
+	var ring_rect := hud.xp_ring.get_global_rect()
+	var money_rect_v := hud.money_panel.get_global_rect()
+	check(ring_rect.position.x <= money_rect_v.position.x and ring_rect.position.y < 100.0 and is_equal_approx(ring_rect.size.x, ring_rect.size.y), "HUD : rond d'expérience carré en haut à gauche avant l'argent")
+	check(hud.level_page != null and not hud.level_page.visible and not hud.level_page_open, "HUD : page de niveau présente, fermée au repos")
+	var ring_press := InputEventMouseButton.new()
+	ring_press.button_index = MOUSE_BUTTON_LEFT
+	ring_press.pressed = true
+	var ring_release := InputEventMouseButton.new()
+	ring_release.button_index = MOUSE_BUTTON_LEFT
+	ring_release.pressed = false
+	hud.xp_ring._gui_input(ring_press)
+	check(not hud.level_page_open, "HUD : rond d'expérience : appui seul n'ouvre pas la page")
+	hud.xp_ring._gui_input(ring_release)
+	await process_frame
+	var level_texts: Array = []
+	for lbl in hud.level_page.find_children("*", "Label", true, false):
+		level_texts.append((lbl as Label).text)
+	var level_flat := " | ".join(level_texts)
+	check(hud.level_page_open and hud.level_page.visible and hud.blocks_world_input() and world.input_locked and hud.level_page.mouse_filter == Control.MOUSE_FILTER_STOP, "HUD : clic sur le rond d'expérience ouvre la page de niveau et verrouille le monde")
+	check(level_flat.contains("NIVEAU") and level_flat.contains("Niveau 3 sur 8") and level_flat.contains("40 / 100 XP dans ce niveau") and level_flat.contains("60 XP avant le niveau 4") and level_flat.contains("XP totale : 240 / 700") and level_flat.contains("+4 %"), "HUD : page de niveau affiche niveau 3, XP dans le niveau, XP totale et bonus +4 %")
+	check(hud.xp_page_ring != null and hud.xp_page_ring.level == 3 and is_equal_approx(hud.xp_page_ring.progress, 0.4) and hud.xp_page_ring.mouse_filter == Control.MOUSE_FILTER_IGNORE and is_equal_approx(hud.level_page_bar.value, 0.4) and is_equal_approx(hud.level_page_bar.max_value, 1.0), "HUD : page de niveau : anneau et barre à 40 % (non cliquables)")
+	var level_close_b := hud.level_page.find_child("LevelPageCloseButton", true, false) as Button
+	check(level_close_b != null and level_close_b.focus_mode == Control.FOCUS_ALL and level_close_b.has_focus(), "HUD : page de niveau avec croix de fermeture et focus clavier sur la croix")
+	if level_close_b != null:
+		level_close_b.pressed.emit()
+		await process_frame
+	check(not hud.level_page_open and not hud.level_page.visible and not hud.blocks_world_input() and not world.input_locked and hud.xp_ring.has_focus(), "HUD : la croix referme la page de niveau et rend le focus au rond")
+	# Mise à jour en direct : un gain d'XP réel pendant que la page est ouverte.
+	hud.xp_ring.pressed.emit()
+	await process_frame
+	g._add_xp_no_notify(10, false)
+	g._notify()
+	await process_frame
+	await process_frame
+	check(g.level == 3 and g.xp == 250 and is_equal_approx(hud.xp_ring.progress, 0.5) and is_equal_approx(hud.xp_page_ring.progress, 0.5) and is_equal_approx(hud.level_page_bar.value, 0.5) and hud.level_page_xp_label.text == "50 / 100 XP dans ce niveau" and hud.level_page_next_label.text == "50 XP avant le niveau 4" and hud.level_page_total_label.text == "XP totale : 250 / 700", "HUD : page de niveau et rond mis à jour en direct quand l'XP change")
+	hud._close_level_page()
+	g.xp = 240
+	hud._refresh_top_bar()
+	await process_frame
+	# Clavier / manette : action ui_accept sur le rond focalisé.
+	var ring_enter := InputEventKey.new()
+	ring_enter.keycode = KEY_ENTER
+	ring_enter.physical_keycode = KEY_ENTER
+	ring_enter.pressed = true
+	hud.xp_ring._gui_input(ring_enter)
+	await process_frame
+	check(hud.level_page_open and hud.level_page.visible, "HUD : touche Entrée sur le rond ouvre la page de niveau")
+	hud._close_level_page()
+	var ring_space := InputEventKey.new()
+	ring_space.keycode = KEY_SPACE
+	ring_space.pressed = true
+	hud.xp_ring._gui_input(ring_space)
+	await process_frame
+	check(hud.level_page_open and hud.level_page.visible, "HUD : touche Espace sur le rond ouvre la page de niveau")
+	hud._close_level_page()
+	var ring_pad := InputEventJoypadButton.new()
+	ring_pad.button_index = JOY_BUTTON_A
+	ring_pad.pressed = true
+	hud.xp_ring._gui_input(ring_pad)
+	await process_frame
+	check(hud.level_page_open and hud.level_page.visible, "HUD : bouton manette A sur le rond ouvre la page de niveau")
+	hud._close_level_page()
+	# Le panneau diamant de niveau (en haut à droite) ouvre la même page.
+	var page_right_click := InputEventMouseButton.new()
+	page_right_click.button_index = MOUSE_BUTTON_RIGHT
+	page_right_click.pressed = true
+	var page_left_click := InputEventMouseButton.new()
+	page_left_click.button_index = MOUSE_BUTTON_LEFT
+	page_left_click.pressed = true
+	check(hud.level_panel.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "HUD : panneau diamant de niveau cliquable")
+	hud._on_level_chip_input(page_left_click)
+	await process_frame
+	check(hud.level_page_open and hud.level_page.visible, "HUD : clic sur le panneau diamant de niveau ouvre la même page")
+	hud._close_level_page()
+	# Fermeture croix / clic hors panneau / Échap et exclusions mutuelles.
+	hud.xp_ring.pressed.emit()
+	await process_frame
+	hud._unhandled_input(page_right_click)
+	check(hud.level_page_open and hud.level_page.visible, "HUD : clic droit hors de la page de niveau la laisse ouverte")
+	hud._unhandled_input(page_left_click)
+	check(not hud.level_page_open and not hud.level_page.visible and not hud.blocks_world_input(), "HUD : clic gauche hors de la page de niveau la ferme")
+	hud.xp_ring.pressed.emit()
+	await process_frame
+	check(hud.level_page_open and hud.level_page.visible, "HUD : le rond d'expérience rouvre la page de niveau")
+	var esc_level := InputEventKey.new()
+	esc_level.keycode = KEY_ESCAPE
+	esc_level.pressed = true
+	hud._unhandled_input(esc_level)
+	check(not hud.level_page_open and not hud.level_page.visible and not hud.blocks_world_input(), "HUD : Échap referme la page de niveau")
+	hud._set_menu_open(true)
+	await process_frame
+	hud.xp_ring.pressed.emit()
+	await process_frame
+	check(hud.level_page_open and not hud.menu_open and not hud.menu_panel.visible, "HUD : ouvrir la page de niveau depuis le menu referme le menu")
+	hud._toggle_settings_panel()
+	await process_frame
+	check(hud.settings_open and not hud.level_page_open and not hud.level_page.visible, "HUD : ouvrir les Paramètres referme la page de niveau")
+	hud._close_settings_panel()
+	await process_frame
+	hud._toggle_level_page()
+	await process_frame
+	hud._open_daily_popup()
+	await process_frame
+	check(hud.daily_popup.visible and not hud.level_page_open and not hud.level_page.visible, "HUD : ouvrir le cadeau du jour referme la page de niveau")
+	hud._close_daily_popup()
+	await process_frame
+	hud._toggle_level_page()
+	await process_frame
+	hud._open_help_popup()
+	await process_frame
+	check(hud.help_popup.visible and not hud.level_page_open and not hud.level_page.visible and not world.input_locked, "HUD : ouvrir l'aide referme la page de niveau et débloque le monde")
+	hud._close_help_popup()
+	await process_frame
+	hud.open_room("main_workshop")
+	await process_frame
+	hud.xp_ring.pressed.emit()
+	await process_frame
+	check(hud.level_page_open and not hud.room_panel.visible and world.input_locked, "HUD : ouvrir la page de niveau referme la fiche pièce et verrouille le monde")
+	hud._close_level_page()
+	await process_frame
+	hud._set_menu_open(true)
+	await process_frame
+	check(not hud.level_page_open and hud.menu_open, "HUD : ouvrir le menu referme la page de niveau")
+	hud._set_menu_open(false)
+	await process_frame
+	g.level = TycoonGame.PLAYER_LEVEL_MAX
+	g.xp = TycoonGame.XP_FOR_MAX_LEVEL
+	hud._refresh_top_bar()
+	hud._open_level_page()
+	await process_frame
+	check(hud.level_page_level_label.text == "Niveau maximum 8 sur 8" and hud.level_page_xp_label.text == "100 / 100 XP dans ce niveau" and hud.level_page_next_label.text == "Niveau maximum atteint" and hud.level_page_total_label.text == "XP totale : 700 / 700" and hud.level_page_bonus_label.text.contains("+%d %%" % hud_max_pct) and hud.xp_page_ring.maxed and is_equal_approx(hud.level_page_bar.value, 1.0), "HUD : page de niveau maximum (XP complète, bonus +%d %%)" % hud_max_pct)
+	hud._close_level_page()
 	g.level = 1
 	g.xp = 0
 	hud._refresh_top_bar()
@@ -3030,8 +3238,85 @@ func _test_world_and_hud() -> void:
 	var help_txt := " ".join(help_labels)
 	check(hud.help_popup.visible and hud.speed_buttons.size() == 3 and hud.help_popup.is_ancestor_of(hud.speed_buttons[1]), "HUD : aide avec les 3 vitesses ×1, ×2, ×4")
 	check(not help_txt.to_lower().contains("boost") and not help_txt.contains("FORMATION"), "HUD : aide sans boost ni onglet Formation (%s)" % help_txt.left(120))
+	var help_close_b := hud.help_popup.find_child("HelpCloseButton", true, false) as Button
+	check(help_close_b != null and hud.help_popup.mouse_filter == Control.MOUSE_FILTER_STOP, "HUD : aide avec croix de fermeture, panneau qui intercepte les clics intérieurs")
+	if help_close_b != null:
+		help_close_b.pressed.emit()
+		await process_frame
+	check(not hud.help_popup.visible, "HUD : la croix referme l'aide")
+	hud._toggle_help_popup()
+	await process_frame
+	var outside_click := InputEventMouseButton.new()
+	outside_click.button_index = MOUSE_BUTTON_LEFT
+	outside_click.pressed = true
+	var outside_right_click := InputEventMouseButton.new()
+	outside_right_click.button_index = MOUSE_BUTTON_RIGHT
+	outside_right_click.pressed = true
+	check(hud.help_popup.visible, "HUD : le bouton « i » rouvre l'aide")
+	hud._unhandled_input(outside_right_click)
+	check(hud.help_popup.visible, "HUD : le clic droit hors de l'aide la laisse ouverte (caméra)")
+	hud._unhandled_input(outside_click)
+	check(not hud.help_popup.visible, "HUD : clic gauche hors de l'aide ferme l'aide")
+	hud._toggle_help_popup()
+	await process_frame
 	hud._toggle_help_popup()
 	check(not hud.help_popup.visible, "HUD : le bouton « i » referme le panneau d'aide")
+	# Paramètres : panneau minimaliste, croix, clic hors panneau, Échap et confirmation.
+	check(hud.settings_button != null and hud.settings_panel != null and not hud.settings_panel.visible and not hud.settings_open, "HUD : bouton et panneau Paramètres présents, fermés au repos")
+	hud.settings_button.pressed.emit()
+	await process_frame
+	var settings_texts: Array = []
+	for lbl in hud.settings_panel.find_children("*", "Label", true, false):
+		settings_texts.append((lbl as Label).text)
+	var settings_flat := " | ".join(settings_texts)
+	check(hud.settings_open and hud.settings_panel.visible and hud.blocks_world_input(), "HUD : le bouton engrenage ouvre les Paramètres et verrouille le monde")
+	check(settings_flat.contains("PARAMÈTRES") and settings_flat.contains("Sauvegarder la partie") and settings_flat.contains("Réinitialiser la partie"), "HUD : Paramètres minimalistes avec sauvegarde et réinitialisation")
+	check(hud.settings_panel.mouse_filter == Control.MOUSE_FILTER_STOP and hud.settings_reset_button.text == "RÉINITIALISER" and not hud.settings_confirm_panel.visible, "HUD : Paramètres et réinitialisation non armée au repos")
+	check(hud.settings_save_button != null and hud.settings_reset_card.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "HUD : lignes Paramètres cliquables comme les lignes de menu")
+	var settings_close_b := hud.settings_panel.find_child("SettingsCloseButton", true, false) as Button
+	check(settings_close_b != null, "HUD : Paramètres avec croix de fermeture")
+	if settings_close_b != null:
+		settings_close_b.pressed.emit()
+		await process_frame
+	check(not hud.settings_open and not hud.settings_panel.visible and not hud.blocks_world_input(), "HUD : la croix referme les Paramètres")
+	hud._toggle_settings_panel()
+	await process_frame
+	hud._unhandled_input(outside_click)
+	check(not hud.settings_open and not hud.settings_panel.visible and not hud.blocks_world_input(), "HUD : clic gauche hors des Paramètres ferme le panneau")
+	hud._toggle_settings_panel()
+	await process_frame
+	hud._unhandled_input(outside_right_click)
+	check(hud.settings_open and hud.settings_panel.visible, "HUD : clic droit hors des Paramètres laisse le panneau ouvert")
+	hud.settings_reset_button.pressed.emit()
+	check(hud.settings_armed and hud.settings_confirm_panel.visible and hud.settings_reset_button.text == "CONFIRMER", "HUD : réinitialisation armée avec confirmation visible")
+	var reset_cancel_b := hud.settings_panel.find_child("SettingsResetCancelButton", true, false) as Button
+	if reset_cancel_b != null:
+		reset_cancel_b.pressed.emit()
+	check(not hud.settings_armed and not hud.settings_confirm_panel.visible and hud.settings_reset_button.text == "RÉINITIALISER", "HUD : annulation désarme la réinitialisation")
+	hud.settings_reset_button.pressed.emit()
+	var esc_ev := InputEventKey.new()
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+	hud._unhandled_input(esc_ev)
+	check(hud.settings_open and not hud.settings_armed and not hud.settings_confirm_panel.visible, "HUD : Échap désarme d'abord la réinitialisation")
+	hud._unhandled_input(esc_ev)
+	check(not hud.settings_open and not hud.settings_panel.visible and not hud.blocks_world_input(), "HUD : Échap referme les Paramètres")
+	hud._set_menu_open(true)
+	await process_frame
+	hud.settings_button.pressed.emit()
+	await process_frame
+	check(hud.settings_open and not hud.menu_open and not hud.menu_panel.visible, "HUD : ouvrir les Paramètres depuis le menu referme le menu")
+	hud._open_help_popup()
+	await process_frame
+	check(hud.help_popup.visible and not hud.settings_open and not hud.settings_panel.visible, "HUD : ouvrir l'aide referme les Paramètres")
+	hud._close_help_popup()
+	hud._open_settings_panel()
+	await process_frame
+	hud._open_daily_popup()
+	await process_frame
+	check(hud.daily_popup.visible and not hud.settings_open and not hud.settings_panel.visible, "HUD : ouvrir le cadeau du jour referme les Paramètres")
+	hud._close_daily_popup()
+	await process_frame
 	# Menu : 6 onglets, plus de Formation séparée.
 	check(GameHUD.TABS.size() == 6 and hud.tab_buttons.size() == 6, "HUD : menu à 6 onglets")
 	var tab_ids: Array = []
@@ -3125,12 +3410,22 @@ func _test_world_and_hud() -> void:
 	check(not sys_flat.contains("OUTILS DE TEST") and not sys_flat.contains("Plein d'argent") and not sys_flat.contains("Pleine réputation"), "HUD : menu Système sans outils de test")
 	hud._set_menu_open(false)
 	await process_frame
+	check(hud.menu_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "HUD : le menu intercepte les clics intérieurs")
+	hud._set_menu_open(true)
+	await process_frame
+	hud._unhandled_input(outside_click)
+	check(not hud.menu_open and not hud.menu_panel.visible and not hud.blocks_world_input(), "HUD : clic hors du menu ferme le menu et déverrouille le monde")
+	await process_frame
 	# Panneau de pièce : module à achat unique, sans amélioration de niveau.
 	g.add_full_money()
 	g.add_full_reputation()
 	hud.open_room("main_workshop")
 	await process_frame
 	check(hud.room_panel.visible and hud.room_body.find_child("RoomBuyButton", true, false) != null, "HUD : panneau de l'Atelier principal avec bouton d'achat de module")
+	check(hud.room_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "HUD : la fiche pièce intercepte les clics intérieurs")
+	hud._unhandled_input(outside_click)
+	await process_frame
+	check(not hud.room_panel.visible and hud.current_room_id == "", "HUD : clic hors de la fiche pièce ferme la fiche")
 	hud._close_room_panel()
 	await process_frame
 	check(g.upgrade_shop(), "HUD : boutique améliorée pour le test")
@@ -3220,6 +3515,19 @@ func _test_world_and_hud() -> void:
 	g.unlock_room("storage")
 	await process_frame
 	check(world.room_nodes.size() == before_rooms and world.room_nodes.has("storage"), "monde : déblocage de la Réserve reconstruit le nœud du même identifiant")
+	# Paramètres : sauvegarde immédiate puis réinitialisation confirmée (sauvegarde de test dédiée).
+	hud._open_settings_panel()
+	await process_frame
+	var before_reset_rooms: int = g.unlocked_rooms.size()
+	hud.settings_save_button.pressed.emit()
+	await process_frame
+	check(FileAccess.file_exists(TycoonGame.save_path) and _toast_count_containing(hud, "Partie sauvegardée") > 0, "Paramètres : sauvegarde immédiate écrite")
+	hud.settings_reset_button.pressed.emit()
+	check(hud.settings_armed and hud.settings_confirm_panel.visible and hud.settings_confirm_ok != null and hud.settings_confirm_ok.text == "CONFIRMER", "Paramètres : premier clic arme la réinitialisation")
+	hud.settings_reset_button.pressed.emit()
+	await process_frame
+	check(not hud.settings_open and not hud.settings_panel.visible and not hud.settings_armed and g.repairs_completed == 0 and g.shop_level_index == 0 and g.unlocked_rooms.size() == 1 and before_reset_rooms > 1, "Paramètres : réinitialisation confirmée relance la partie et ferme le panneau")
+	check(not FileAccess.file_exists(TycoonGame.save_path), "Paramètres : réinitialisation efface la sauvegarde de test")
 	hud.queue_free()
 	world.queue_free()
 	g.queue_free()
@@ -4122,52 +4430,80 @@ func _test_sculpta_fallback() -> void:
 		var bb := _room_mesh_aabb(room_root)
 		if bb.size.x > 14.05 or bb.size.z > 8.05 or absf(bb.position.x + 7.0) > 0.05 or absf(bb.position.z + 4.0) > 0.05:
 			unlocked_ok = false
-	check(unlocked_ok, "repli : 8 coques TV Empire débloquées strictement dans 14 × 8 m (jointives, sans liseré)")
-	# Décor des pièces et extérieur : GLB des jeux décompilés et écrans Empire TV présents.
-	var decor_games := {}
-	var empire_screens := 0
+	check(unlocked_ok, "repli : 8 coques Sculta débloquées strictement dans 14 × 8 m (jointives, sans liseré)")
+	var multimesh_lots := 0
+	for mm_node in world.exterior_root.find_children("*", "MultiMeshInstance3D", true, false):
+		var mmi := mm_node as MultiMeshInstance3D
+		if mmi.multimesh != null and mmi.multimesh.instance_count > 0:
+			multimesh_lots += 1
+	check(multimesh_lots >= 1, "extérieur : végétation regroupée en MultiMeshInstance3D (%d lots instanciés)" % multimesh_lots)
+	var unlock_fx_ok := false
+	for room in g.c.rooms:
+		if str(room.id) == "main_workshop" or bool(room.exterior):
+			continue
+		var unlocked_root: Node3D = world.room_nodes.get(room.id)
+		if unlocked_root != null and unlocked_root.find_child("UnlockDust", true, false) != null:
+			unlock_fx_ok = true
+			break
+	check(unlock_fx_ok, "déblocage : transition animée et poussière déclenchées sur les salles nouvellement débloquées")
+	# Décor des pièces et extérieur : aucun GLB APK chargé, thèmes et mobilier Sculta/Kenney présents.
+	var apk_nodes := 0
+	var sculpta_nodes := 0
+	var kenney_nodes := 0
+	var themed_ok := true
+	var expected_markers := {
+		"reception": "ReceptionSlatWall",
+		"showroom": "ShowroomBackdrop",
+		"office": "OfficeWainscot",
+		"laboratory": "LabWallPanel_0",
+		"premium_lab": "PremiumBackPanel",
+		"break_room": "BreakKitchenette_Body",
+		"storage": "StorageSafetyBand",
+	}
 	for room in g.c.rooms:
 		if str(room.id) == "main_workshop" or bool(room.exterior):
 			continue
 		var room_root: Node3D = world.room_nodes.get(room.id)
 		if room_root == null:
+			themed_ok = false
 			continue
 		for node in room_root.find_children("*", "Node3D", true, false):
-			var src := str(node.get_meta("apk_source", ""))
-			if src.contains(":"):
-				decor_games[src.get_slice(":", 0)] = true
-			if str(node.name).begins_with("ApkScreen_"):
-				empire_screens += 1
+			if node.has_meta("apk_source") or node.has_meta("apk_height") or str(node.name).begins_with("ApkScreen_"):
+				apk_nodes += 1
+			if node.has_meta("sculpta_source"):
+				sculpta_nodes += 1
+			if node.has_meta("kenney_source"):
+				kenney_nodes += 1
+		var marker := str(expected_markers.get(str(room.id), ""))
+		if marker != "" and room_root.find_child(marker, true, false) == null:
+			themed_ok = false
 	for node in world.exterior_root.find_children("*", "Node3D", true, false):
-		var src_ext := str(node.get_meta("apk_source", ""))
-		if src_ext.contains(":"):
-			decor_games[src_ext.get_slice(":", 0)] = true
-	check(decor_games.has("hotel") and decor_games.has("police") and decor_games.has("tv") and decor_games.has("chief") and empire_screens >= 3, "décor pièces et extérieur : GLB Hotel, Idle Police, TV Empire, Police Chief et %d écrans Empire TV" % empire_screens)
-	# Repli d'un GLB APK manquant : la table de pause reste construite en Kenney,
-	# et les deux chaises basculent sur les chaises Kenney.
+		if node.has_meta("apk_source") or node.has_meta("apk_height") or str(node.name).begins_with("ApkScreen_"):
+			apk_nodes += 1
+		if node.has_meta("sculpta_source"):
+			sculpta_nodes += 1
+		if node.has_meta("kenney_source"):
+			kenney_nodes += 1
+	check(apk_nodes == 0 and themed_ok and kenney_nodes >= 8, "décor pièces et extérieur : 0 GLB APK, thèmes des 7 salles présents, %d Kenney (Sculta désactivé dans ce test)" % kenney_nodes)
+	# Repli du mobilier de pause quand Sculta manque : table et 2 chaises basculent sur Kenney, sans APK.
 	var apk_saved_scene_cache: Dictionary = ApkAssetLibrary._scene_cache.duplicate()
 	var apk_saved_missing: Dictionary = ApkAssetLibrary._missing.duplicate()
 	var item_def := {"id": "break_table", "type": "table", "color": Color(0.45, 0.38, 0.28), "scale": Vector3(1, 1, 1)}
-	for absent in ["hotel:h1_rte_chair", "hotel:h1_rte_table"]:
-		ApkAssetLibrary._scene_cache.erase(absent)
-		ApkAssetLibrary._missing["model:" + absent] = true
-	var fallback_table: Node3D = world._create_room_item_prop(item_def)
-	var fallback_apk := 0
-	for node in fallback_table.find_children("*", "Node3D", true, false):
-		if node.has_meta("apk_height"):
-			fallback_apk += 1
-	var table_fallback_ok: bool = fallback_table.get_child_count() >= 1 and fallback_apk == 0
-	fallback_table.free()
-	ApkAssetLibrary._scene_cache = apk_saved_scene_cache.duplicate()
-	ApkAssetLibrary._missing = apk_saved_missing.duplicate()
 	ApkAssetLibrary._scene_cache.erase("hotel:h1_rte_chair")
 	ApkAssetLibrary._missing["model:hotel:h1_rte_chair"] = true
-	var fallback_chairs: Node3D = world._create_room_item_prop(item_def)
-	var chairs_fallback_ok: bool = fallback_chairs.get_child_count() == 3 and fallback_chairs.get_child(0).name == "ApkBoxed"
-	fallback_chairs.free()
+	var fallback_table: Node3D = world._create_room_item_prop(item_def)
+	var fallback_apk := 0
+	var fallback_kenney := 0
+	for node in fallback_table.find_children("*", "Node3D", true, false):
+		if node.has_meta("apk_height") or node.has_meta("apk_source"):
+			fallback_apk += 1
+		if node.has_meta("kenney_source"):
+			fallback_kenney += 1
+	var table_fallback_ok: bool = fallback_table.get_child_count() >= 1 and fallback_apk == 0 and fallback_kenney >= 3
+	fallback_table.free()
 	ApkAssetLibrary._scene_cache = apk_saved_scene_cache
 	ApkAssetLibrary._missing = apk_saved_missing
-	check(table_fallback_ok and chairs_fallback_ok, "repli mobilier APK manquant : table de pause et 2 chaises remplacées par Kenney (glb absent)")
+	check(table_fallback_ok, "repli mobilier de pause : table et 2 chaises Kenney sans aucun modèle APK")
 	world.queue_free()
 	g.queue_free()
 	await process_frame

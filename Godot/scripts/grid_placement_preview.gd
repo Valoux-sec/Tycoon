@@ -15,6 +15,9 @@ const COLOR_TILE_INVALID := Color(0.95, 0.24, 0.22, 0.44)
 const COLOR_TILE_MARGIN := Color(1.0, 0.72, 0.20, 0.32)
 const COLOR_ACCESS_VALID := Color(0.30, 0.72, 1.0, 0.62)
 const COLOR_ACCESS_INVALID := Color(1.0, 0.38, 0.22, 0.62)
+const GHOST_SHADER_PATH := "res://shaders/placement_ghost.gdshader"
+const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
+const ARROW_Y_LIFT := 0.085
 
 var grid: GridManager
 var _visual_factory: Callable
@@ -26,7 +29,10 @@ var _anchor: Vector2i = Vector2i.ZERO
 var _result: Dictionary = {}
 var _ghost: Node3D
 var _tiles_root: Node3D
-var _ghost_mat: StandardMaterial3D
+var _ghost_mat: Material
+var _ghost_color: Color = COLOR_VALID
+var _arrow: Node3D
+var _arrow_mat: StandardMaterial3D
 var _tile_mesh: BoxMesh
 var _mat_valid: StandardMaterial3D
 var _mat_invalid: StandardMaterial3D
@@ -53,11 +59,9 @@ func setup(p_grid: GridManager, p_visual_factory: Callable) -> void:
 		_tiles_root = Node3D.new()
 		_tiles_root.name = "FootprintTiles"
 		add_child(_tiles_root)
-	_ghost_mat = StandardMaterial3D.new()
-	_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ghost_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_ghost_mat.albedo_color = COLOR_VALID
+	_ghost_mat = _make_ghost_material()
+	_set_ghost_style(COLOR_VALID)
+	_build_orientation_arrow()
 	_mat_valid = _tile_material(COLOR_TILE_VALID)
 	_mat_invalid = _tile_material(COLOR_TILE_INVALID)
 	_mat_margin = _tile_material(COLOR_TILE_MARGIN)
@@ -65,6 +69,59 @@ func setup(p_grid: GridManager, p_visual_factory: Callable) -> void:
 	_mat_access_invalid = _tile_material(COLOR_ACCESS_INVALID)
 	_tile_mesh = BoxMesh.new()
 	_tile_mesh.size = Vector3(0.92, 0.03, 0.92)
+
+
+func _make_ghost_material() -> Material:
+	# Shader dédié (teinte + contour Fresnel) préchargé ; repli StandardMaterial s'il manque.
+	var shader := GHOST_SHADER as Shader
+	if shader != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = shader
+		sm.render_priority = 1
+		return sm
+	var fallback := StandardMaterial3D.new()
+	fallback.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fallback.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fallback.albedo_color = COLOR_VALID
+	return fallback
+
+
+func _set_ghost_style(color: Color) -> void:
+	_ghost_color = color
+	if _ghost_mat is ShaderMaterial:
+		var sm := _ghost_mat as ShaderMaterial
+		# Base translucide douce + contour plus affirmé, même teinte pour rester lisible.
+		sm.set_shader_parameter("base_color", Color(color.r, color.g, color.b, 0.34))
+		sm.set_shader_parameter("outline_color", Color(color.r, color.g, color.b, 0.95))
+	elif _ghost_mat is StandardMaterial3D:
+		(_ghost_mat as StandardMaterial3D).albedo_color = color
+	if _arrow_mat != null:
+		_arrow_mat.albedo_color = Color(color.r, color.g, color.b, 0.90)
+
+
+func _build_orientation_arrow() -> void:
+	# Flèche d'orientation au sol, devant l'empreinte, alignée sur la rotation du modèle.
+	if _arrow != null and is_instance_valid(_arrow):
+		_arrow.queue_free()
+	_arrow = Node3D.new()
+	_arrow.name = "OrientationArrow"
+	_arrow.visible = false
+	add_child(_arrow)
+	_arrow_mat = StandardMaterial3D.new()
+	_arrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_arrow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_arrow_mat.disable_receive_shadows = true
+	_arrow_mat.albedo_color = Color(COLOR_VALID.r, COLOR_VALID.g, COLOR_VALID.b, 0.90)
+	# Pointe de chevron (deux barres) + hampe, orientée vers -Z local (avant du modèle).
+	# Passe par PropFactory : maillages primitifs mutualisés et matériau partagé.
+	var arrow_color := Color(COLOR_VALID.r, COLOR_VALID.g, COLOR_VALID.b, 0.90)
+	var shaft := PropFactory.box(_arrow, Vector3(0.10, 0.024, 0.34), Vector3(0.0, 0.0, 0.06), arrow_color, Vector3.ZERO, _arrow_mat, "Shaft")
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for side in [-1.0, 1.0]:
+		var arm := PropFactory.box(_arrow, Vector3(0.34, 0.024, 0.085), Vector3(side * 0.115, 0.0, -0.235), arrow_color, Vector3(0.0, side * 40.0, 0.0), _arrow_mat, "ArmLeft" if side < 0.0 else "ArmRight")
+		arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _tile_material(color: Color) -> StandardMaterial3D:
@@ -100,10 +157,18 @@ func show_for(data: BuildingData, rotation_deg: int, anchor: Vector2i, result: D
 	var anchor_cell := grid.get_cell(anchor)
 	if anchor_cell != null:
 		floor_y = anchor_cell.floor_y
-	_ghost_mat.albedo_color = COLOR_VALID if _valid else COLOR_INVALID
+	_set_ghost_style(COLOR_VALID if _valid else COLOR_INVALID)
 	if _ghost != null and is_instance_valid(_ghost):
 		_ghost.position = Vector3(center.x, floor_y, center.z)
 		_ghost.visible = true
+	if _arrow != null and is_instance_valid(_arrow):
+		var yaw := Basis(Vector3.UP, deg_to_rad(float(normalized)))
+		var forward: Vector3 = yaw * Vector3(0.0, 0.0, -1.0)
+		var base_fp := data.footprint_cells(0)
+		var half_depth := float(base_fp.y) * grid.cell_size * 0.5
+		_arrow.position = Vector3(center.x, floor_y + ARROW_Y_LIFT, center.z) + forward * (half_depth + 0.42)
+		_arrow.rotation_degrees = Vector3(0.0, float(normalized), 0.0)
+		_arrow.visible = true
 	_update_tiles(data, normalized, anchor, floor_y)
 	visible = true
 
@@ -224,6 +289,8 @@ func clear() -> void:
 		if is_instance_valid(_ghost):
 			_ghost.queue_free()
 		_ghost = null
+	if _arrow != null and is_instance_valid(_arrow):
+		_arrow.visible = false
 	if _tiles_root != null:
 		for ch in _tiles_root.get_children():
 			_tiles_root.remove_child(ch)
@@ -243,7 +310,7 @@ func get_ghost_node() -> Node3D:
 
 
 func get_ghost_color() -> Color:
-	return _ghost_mat.albedo_color if _ghost_mat != null else Color.WHITE
+	return _ghost_color if _ghost_mat != null else Color.WHITE
 
 
 func get_tile_count() -> int:

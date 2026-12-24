@@ -8,6 +8,11 @@ extends "res://scripts/world_atmosphere.gd"
 var _frame_actors: Array = []
 var _frame_actors_valid: bool = false
 var _seen_customers: Dictionary = {}
+## Gestes tactiles en cours : index du doigt → position écran. Sert au glisser (pan) et au
+## pincement à deux doigts (zoom), sans dépendre de la souris.
+var _touches: Dictionary = {}
+var _touch_mid: Vector2 = Vector2.ZERO
+var _touch_spread: float = 0.0
 
 func setup(p_game: TycoonGame) -> void:
 	game = p_game
@@ -736,8 +741,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if placement_manager != null and placement_manager.is_active():
 		if _handle_placement_input(event):
 			return
-		if event is InputEventMouseButton or event is InputEventMouseMotion:
+		if event is InputEventMouseButton or event is InputEventMouseMotion or event is InputEventScreenTouch or event is InputEventScreenDrag:
 			return
+	if event is InputEventScreenTouch:
+		_handle_touch_event(event as InputEventScreenTouch)
+		return
+	if event is InputEventScreenDrag:
+		_handle_touch_drag(event as InputEventScreenDrag)
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -745,10 +756,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			if not input_locked:
-				cam_zoom_target = clampf(cam_zoom_target - 0.08, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+				_apply_zoom_delta(-0.08)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			if not input_locked:
-				cam_zoom_target = clampf(cam_zoom_target + 0.08, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+				_apply_zoom_delta(0.08)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			if not input_locked:
 				_try_pick_room(mb.position)
@@ -756,10 +767,109 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		if input_locked:
 			return
-		var axes := _ground_axes()
-		cam_focus_target -= axes[1] * mm.relative.x * 0.03 * cam_zoom
-		cam_focus_target += axes[0] * mm.relative.y * 0.03 * cam_zoom
-		_clamp_cam_target()
+		_apply_camera_pan(mm.relative)
+
+func _clear_touch_state() -> void:
+	_touches.clear()
+	_touch_mid = Vector2.ZERO
+	_touch_spread = 0.0
+
+func _cancel_camera_focus() -> void:
+	## Tout déplacement ou zoom manuel rend la main au joueur : la cible automatique d'une
+	## pièce ou d'un gros plan n'est plus réappliquée tant qu'aucun focus n'est redemandé.
+	if _focus_room_id == "":
+		return
+	_focus_room_id = ""
+	_set_floor_focus("")
+
+func _apply_camera_pan(screen_delta: Vector2) -> void:
+	## Pan écran (souris, doigt ou pincement) converti dans le plan du sol isométrique.
+	if cam == null or screen_delta.length_squared() < 0.000001:
+		return
+	var axes := _ground_axes()
+	cam_focus_target -= axes[1] * screen_delta.x * 0.03 * cam_zoom
+	cam_focus_target += axes[0] * screen_delta.y * 0.03 * cam_zoom
+	_clamp_cam_target()
+	_cancel_camera_focus()
+
+func _apply_zoom_delta(delta_zoom: float) -> void:
+	var next_zoom := clampf(cam_zoom_target + delta_zoom, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+	if is_equal_approx(next_zoom, cam_zoom_target):
+		return
+	cam_zoom_target = next_zoom
+	_cancel_camera_focus()
+
+func _apply_zoom_factor(factor: float) -> void:
+	## Pincement : le rapport des distances des deux doigts multiplie le zoom cible.
+	if factor <= 0.0 or is_equal_approx(factor, 1.0):
+		return
+	var next_zoom := clampf(cam_zoom_target * factor, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+	if is_equal_approx(next_zoom, cam_zoom_target):
+		return
+	cam_zoom_target = next_zoom
+	_cancel_camera_focus()
+
+func _touch_metrics() -> Dictionary:
+	## Milieu et écartement des deux premiers doigts actifs (index trié pour rester stable).
+	var indices := _touches.keys()
+	if indices.size() < 2:
+		return {}
+	indices.sort()
+	var a: Vector2 = _touches[indices[0]]
+	var b: Vector2 = _touches[indices[1]]
+	return {"mid": (a + b) * 0.5, "spread": a.distance_to(b)}
+
+func _reset_touch_baseline() -> void:
+	var metrics := _touch_metrics()
+	if metrics.is_empty():
+		if _touches.size() == 1:
+			_touch_mid = _touches.values()[0]
+		else:
+			_touch_mid = Vector2.ZERO
+		_touch_spread = 0.0
+		return
+	_touch_mid = metrics.mid
+	_touch_spread = float(metrics.spread)
+
+func _handle_touch_event(event: InputEventScreenTouch) -> void:
+	if input_locked:
+		_clear_touch_state()
+		return
+	if event.pressed:
+		_touches[event.index] = event.position
+	else:
+		_touches.erase(event.index)
+	_reset_touch_baseline()
+
+func _handle_touch_drag(event: InputEventScreenDrag) -> void:
+	if input_locked:
+		_clear_touch_state()
+		return
+	if not _touches.has(event.index):
+		_touches[event.index] = event.position - event.relative
+	_touches[event.index] = event.position
+	var metrics := _touch_metrics()
+	if metrics.is_empty():
+		# Glisser à un doigt : la scène suit le doigt.
+		var one_mid: Vector2 = event.position
+		var delta: Vector2 = (one_mid - _touch_mid) if _touch_mid != Vector2.ZERO else event.relative
+		_touch_mid = one_mid
+		_touch_spread = 0.0
+		if delta.length_squared() > 0.000001:
+			_apply_camera_pan(delta)
+			get_viewport().set_input_as_handled()
+		return
+	# Deux doigts ou plus : pincement pour le zoom et déplacement du milieu pour le pan.
+	var mid: Vector2 = metrics.mid
+	var spread: float = metrics.spread
+	if _touch_spread > 0.001 and spread > 0.001:
+		_apply_zoom_factor(_touch_spread / spread)
+		var mid_delta := mid - _touch_mid
+		if mid_delta.length_squared() > 0.000001:
+			_apply_camera_pan(mid_delta)
+	_touch_mid = mid
+	_touch_spread = spread
+	get_viewport().set_input_as_handled()
 
 func _ground_axes() -> Array:
 	var fwd := -cam.global_transform.basis.z
@@ -794,8 +904,11 @@ func _try_pick_room(screen_pos: Vector2) -> void:
 		room_clicked.emit(str(collider.get_meta("room_id")))
 
 func _process_camera(delta: float) -> void:
-	if dragging and input_locked:
-		dragging = false
+	if input_locked:
+		if dragging:
+			dragging = false
+		if not _touches.is_empty():
+			_clear_touch_state()
 	if not input_locked and cam != null:
 		var axes := _ground_axes()
 		var fwd: Vector3 = axes[0]
@@ -813,6 +926,7 @@ func _process_camera(delta: float) -> void:
 		if pan.length_squared() > 0.001:
 			cam_focus_target += pan.normalized() * 14.0 * cam_zoom * delta
 			_clamp_cam_target()
+			_cancel_camera_focus()
 	var k := 1.0 - exp(-6.5 * delta)
 	cam_target = cam_target.lerp(cam_focus_target, k)
 	cam_zoom = lerpf(cam_zoom, cam_zoom_target, k)

@@ -438,10 +438,10 @@ func _status_color(status: String) -> Color:
 func _tab_icon() -> Array:
 	return TAB_ICONS.get(active_tab, ["gear", C_MUTED])
 
-func _row_icon_tile(dim: bool = false) -> PanelContainer:
+func _row_icon_tile(dim: bool = false, glyph_override: String = "", color_override: Color = Color(0, 0, 0, 0)) -> PanelContainer:
 	var def := _tab_icon()
-	var accent: Color = def[1]
-	var glyph_kind := str(def[0])
+	var accent: Color = color_override if color_override.a > 0.0 else def[1]
+	var glyph_kind := glyph_override if glyph_override != "" else str(def[0])
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(32, 32)
 	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

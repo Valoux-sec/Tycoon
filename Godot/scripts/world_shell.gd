@@ -1,6 +1,10 @@
 extends "res://scripts/world_base.gd"
 ## Coque de la boutique, enseigne, caisse, extérieur, place et décor de devanture.
 
+## Végétation extérieure : un MultiMeshInstance3D par modèle Kenney et par politique d'ombre.
+var _nature_cache: Dictionary = {}
+var _nature_groups: Dictionary = {}
+
 func _build_shop_shell() -> void:
 	var shell := SC.raw("map_shop")
 	if shell != null:
@@ -289,26 +293,170 @@ func _build_room_colliders() -> void:
 
 # ───────────────────────────── Extérieur ─────────────────────────────
 
+func _first_mesh_instance(root: Node) -> MeshInstance3D:
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is MeshInstance3D:
+			return node as MeshInstance3D
+		for child in node.get_children():
+			stack.append(child)
+	return null
+
+func _relative_xf(root: Node3D, target: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var node: Node = target
+	while node != null and node != root:
+		if node is Node3D:
+			xf = (node as Node3D).transform * xf
+		node = node.get_parent()
+	return xf
+
+func _nature_record(pack: String, model_name: String) -> Dictionary:
+	## Extrait un maillage Kenney normalisé (1 m de haut, centré au sol) avec ses matériaux
+	## remappés par KenneyAssetLibrary : un seul mesh partagé pour tous les MultiMesh.
+	var key := pack + ":" + model_name
+	if _nature_cache.has(key):
+		var cached: Dictionary = _nature_cache[key]
+		return cached
+	var wrapper := KN.fitted(pack, model_name, 0.0, 0.0, 1.0, 0.0)
+	if wrapper == null:
+		_nature_cache[key] = {}
+		return {}
+	var mi := _first_mesh_instance(wrapper)
+	if mi == null or mi.mesh == null:
+		wrapper.free()
+		_nature_cache[key] = {}
+		return {}
+	var mesh: Mesh = mi.mesh
+	var dup := mesh.duplicate() as Mesh
+	if dup != null:
+		if dup is ArrayMesh and mesh is ArrayMesh:
+			# Les surcharges de matériaux sont portées par le MeshInstance dans KenneyAssetLibrary :
+			# on les recopie sur une copie du mesh pour que le MultiMesh garde la palette du jeu.
+			var am := dup as ArrayMesh
+			for si in mesh.get_surface_count():
+				var mat: Material = mi.get_active_material(si)
+				if mat != null:
+					am.surface_set_material(si, mat)
+		mesh = dup
+	var xf := _relative_xf(wrapper, mi)
+	var bb := GlbFit.aabb_in_parent(wrapper)
+	var rec := {
+		"mesh": mesh,
+		"xf": xf,
+		"foot_w": maxf(bb.size.x, 0.001),
+		"foot_d": maxf(bb.size.z, 0.001),
+		"height": maxf(bb.size.y, 0.001),
+	}
+	wrapper.free()
+	_nature_cache[key] = rec
+	return rec
+
+func _queue_nature(model_name: String, pos: Vector3, max_w: float, max_d: float, max_h: float, yaw_deg: float, cast_shadow: bool = true, pack: String = "nature") -> bool:
+	## Place une instance de végétation dans le lot MultiMesh correspondant (modèle + ombre).
+	## L'emprise est ajustée comme KenneyAssetLibrary.fitted (échelle uniforme, bas au sol).
+	var rec := _nature_record(pack, model_name)
+	if rec.is_empty():
+		return false
+	var fw := float(rec["foot_w"])
+	var fd := float(rec["foot_d"])
+	var rad := deg_to_rad(yaw_deg)
+	var cw := absf(cos(rad)) * fw + absf(sin(rad)) * fd
+	var cd := absf(sin(rad)) * fw + absf(cos(rad)) * fd
+	var h := max_h
+	if max_w > 0.0:
+		h = minf(h, max_w / maxf(cw, 0.001))
+	if max_d > 0.0:
+		h = minf(h, max_d / maxf(cd, 0.001))
+	h /= float(rec["height"])
+	var basis := Basis(Vector3.UP, rad).scaled(Vector3.ONE * h)
+	var base_xf: Transform3D = rec["xf"]
+	var xf := Transform3D(basis, pos) * base_xf
+	var key := pack + ":" + model_name + ("|shadow" if cast_shadow else "|flat")
+	if not _nature_groups.has(key):
+		var transforms: Array = []
+		_nature_groups[key] = {
+			"pack": pack,
+			"model": model_name,
+			"cast_shadow": cast_shadow,
+			"transforms": transforms,
+		}
+	var group_transforms: Array = _nature_groups[key]["transforms"]
+	group_transforms.append(xf)
+	return true
+
+func _flush_nature_multimeshes() -> void:
+	## Crée un MultiMeshInstance3D par modèle : arbres et buissons projettent une ombre,
+	## les fleurs (petites surfaces plates) n'en projettent pas.
+	var ordered_keys := _nature_groups.keys()
+	ordered_keys.sort()
+	for key in ordered_keys:
+		var group: Dictionary = _nature_groups[key]
+		var rec := _nature_record(str(group["pack"]), str(group["model"]))
+		if rec.is_empty():
+			continue
+		var transforms: Array = group["transforms"]
+		if transforms.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var mesh_res: Mesh = rec["mesh"]
+		mm.mesh = mesh_res
+		mm.instance_count = transforms.size()
+		for i in transforms.size():
+			var xf: Transform3D = transforms[i]
+			mm.set_instance_transform(i, xf)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "NatureMultiMesh_" + str(group["model"]) + ("_Shadow" if bool(group["cast_shadow"]) else "_Flat")
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(group["cast_shadow"]) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		exterior_root.add_child(mmi)
+	_nature_groups.clear()
+
+func _apply_flat_shadow_policy(root: Node) -> void:
+	## Désactive la projection d'ombre des surfaces plates et marquages au sol
+	## (boîtes de moins de 18 cm d'épaisseur, disques de moins de 3,5 cm).
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is MeshInstance3D and not (node is MultiMeshInstance3D):
+			var mi := node as MeshInstance3D
+			var mesh: Mesh = mi.mesh
+			if mesh is BoxMesh and (mesh as BoxMesh).size.y <= 0.18:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif mesh is CylinderMesh and (mesh as CylinderMesh).height <= 0.035:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for child in node.get_children():
+			stack.append(child)
+
 func _build_exterior() -> void:
 	street_lamp_mat = PropFactory.unique_mat(Color(1.0, 0.84, 0.58), 0.1)
-	# Carte épurée façon tycoon : un socle, un parvis, quelques arbres APK.
+	# Carte épurée façon tycoon : un socle, un parvis, une placette et une végétation
+	# Kenney (CC0) regroupée en MultiMesh (un seul appel de dessin par modèle).
 	# Plus de rue, de trafic, de piétons, de skyline ni de décor dense.
+	_nature_groups.clear()
 	_build_clean_ground()
 	_build_shop_forecourt()
 	_build_promenade_decor()
-	_scatter_apk_greenery()
+	_scatter_border_greenery()
+	_flush_nature_multimeshes()
+	_apply_flat_shadow_policy(self)
 
 func _build_clean_ground() -> void:
 	## Socle diorama unique : tranche sombre, pelouse verte et plaque de béton du complexe.
 	var board := PropFactory.box(exterior_root, Vector3(92.0, 0.62, 64.0), Vector3(-2.5, -0.43, 6.0), Color(0.06, 0.10, 0.17))
 	board.name = "MapBoard"
+	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var lawn := PropFactory.box(exterior_root, Vector3(91.2, 0.46, 63.2), Vector3(-2.5, -0.33, 6.0), Color(0.17, 0.47, 0.25))
 	lawn.name = "MapLawn"
+	lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Bandes de tonte ton sur ton : rythment la pelouse sans bruit visuel.
 	for i in 11:
 		var bx := -44.0 + float(i) * 8.0
 		var band_col := Color(0.21, 0.53, 0.29) if i % 2 == 0 else Color(0.14, 0.43, 0.22)
-		PropFactory.box(exterior_root, Vector3(8.0, 0.02, 62.6), Vector3(bx, -0.095, 6.0), band_col)
+		var band := PropFactory.box(exterior_root, Vector3(8.0, 0.02, 62.6), Vector3(bx, -0.095, 6.0), band_col)
+		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_promenade_decor() -> void:
 	## Esplanade, allée, placette à fontaine et coin détente devant le complexe.
@@ -405,25 +553,21 @@ func _make_parasol_table(pos: Vector3, canopy: Color, yaw_deg: float = 0.0) -> v
 		PropFactory.cyl(root, 0.23, 0.25, 0.07, Vector3(sx, 0.48, sz), canopy if i == 0 else Color(0.98, 0.84, 0.42), Vector3.ZERO, null, 12)
 		PropFactory.cyl(root, 0.045, 0.05, 0.44, Vector3(sx, 0.24, sz), metal, Vector3.ZERO, null, 8)
 
-func _scatter_apk_greenery() -> void:
-	## Arbres TV Empire rares, uniquement sur les bordures de la pelouse.
+func _scatter_border_greenery() -> void:
+	## Arbres Kenney CC0 rares, uniquement sur les bordures de la pelouse, en MultiMesh.
 	var trees := [
-		[-38.0, -7.5, "tv_channel01_exterior_tree_01", 3.6, 20.0],
-		[-38.0, 10.0, "tv_channel01_exterior_tree_02", 3.2, 140.0],
-		[-38.0, 27.5, "tv_channel01_exterior_tree_01", 3.9, 250.0],
-		[24.2, -7.0, "tv_channel01_exterior_tree_02", 3.3, 60.0],
-		[24.2, 10.0, "tv_channel01_exterior_tree_01", 3.8, 170.0],
-		[24.2, 27.0, "tv_channel01_exterior_tree_02", 3.4, 300.0],
-		[-20.0, 31.2, "tv_channel01_exterior_tree_02", 3.2, 90.0],
-		[-4.0, 31.2, "tv_channel01_exterior_tree_01", 3.7, 210.0],
-		[12.0, 31.2, "tv_channel01_exterior_tree_02", 3.3, 0.0],
+		[-38.0, -7.5, "tree_oak_dark", 3.6, 20.0],
+		[-38.0, 10.0, "tree_detailed", 3.2, 140.0],
+		[-38.0, 27.5, "tree_oak_dark", 3.9, 250.0],
+		[24.2, -7.0, "tree_detailed", 3.3, 60.0],
+		[24.2, 10.0, "tree_oak_dark", 3.8, 170.0],
+		[24.2, 27.0, "tree_detailed", 3.4, 300.0],
+		[-20.0, 31.2, "tree_fat", 3.2, 90.0],
+		[-4.0, 31.2, "tree_oak_dark", 3.7, 210.0],
+		[12.0, 31.2, "tree_detailed", 3.3, 0.0],
 	]
 	for t in trees:
-		var tree := APK.fitted_model("tv:" + str(t[2]), 0.0, 0.0, float(t[3]), float(t[4]))
-		if tree == null:
-			continue
-		tree.position = Vector3(float(t[0]), -0.10, float(t[1]))
-		exterior_root.add_child(tree)
+		_queue_nature(str(t[2]), Vector3(float(t[0]), -0.10, float(t[1])), 2.8, 2.8, float(t[3]), float(t[4]), true)
 
 func _build_shop_forecourt() -> void:
 	# Repli procédural aligné sur map_ground.sculta : socle continu en trois blocs, parvis
@@ -464,9 +608,20 @@ func _build_shop_forecourt() -> void:
 	PropFactory.box(exterior_root, Vector3(2.2, 0.006, 0.64), Vector3(0, 0.069, -5.15), COL_NAVY.lightened(0.14))
 	PropFactory.box(exterior_root, Vector3(2.2, 0.004, 0.07), Vector3(0, 0.068, -5.51), COL_ORANGE)
 	PropFactory.box(exterior_root, Vector3(2.2, 0.004, 0.07), Vector3(0, 0.068, -4.79), COL_ACCENT)
-	# Deux plantes en pot APK de part et d'autre de la porte, rien de plus sur le parvis.
+	# Deux plantes en pot Kenney (CC0) de part et d'autre de la porte, rien de plus sur le parvis.
 	for sx in [-1.92, 1.92]:
-		_place_apk_fit(exterior_root, "P00_flowerpot_02", 0.34, 0.34, 0.94, 0.0, Vector3(float(sx), 0.045, -4.70))
+		var pot_pos := Vector3(float(sx), 0.045, -4.70)
+		var pot := KN.fitted("furniture", "pottedPlant", 0.38, 0.38, 0.94, 34.0 * float(sx))
+		if pot != null:
+			pot.position = pot_pos
+			exterior_root.add_child(pot)
+		else:
+			var fb := Node3D.new()
+			fb.name = "DoorPlantFallback"
+			fb.position = pot_pos
+			exterior_root.add_child(fb)
+			PropFactory.cyl(fb, 0.16, 0.13, 0.36, Vector3(0, 0.18, 0), Color(0.80, 0.82, 0.85), Vector3.ZERO, null, 12)
+			PropFactory.sphere(fb, 0.24, Vector3(0, 0.56, 0), Color(0.24, 0.62, 0.34), Vector3(1.0, 1.2, 1.0))
 	# Rampe unique en enrobé devant les parkings et la livraison (x -35,2..-6,9), collée au complexe
 	var ramp := PropFactory.box(exterior_root, Vector3(28.3, 0.145, 1.95), Vector3(-21.05, -0.0275, -4.875), Color(0.25, 0.29, 0.36))
 	ramp.name = "FallbackRamp"
@@ -479,9 +634,11 @@ func _make_planter_bed(pos: Vector3, w: float, d: float, h: float, flowers: bool
 	var root := Node3D.new()
 	root.position = pos
 	exterior_root.add_child(root)
-	PropFactory.box(root, Vector3(w, h, d), Vector3(0, h * 0.5, 0), Color(0.58, 0.61, 0.65))
-	PropFactory.box(root, Vector3(w + 0.08, 0.07, d + 0.08), Vector3(0, h + 0.005, 0), Color(0.72, 0.75, 0.78))
-	PropFactory.box(root, Vector3(w - 0.14, 0.05, d - 0.14), Vector3(0, h + 0.025, 0), Color(0.24, 0.17, 0.12))
+	var bed_body := PropFactory.box(root, Vector3(w, h, d), Vector3(0, h * 0.5, 0), Color(0.58, 0.61, 0.65))
+	var bed_rim := PropFactory.box(root, Vector3(w + 0.08, 0.07, d + 0.08), Vector3(0, h + 0.005, 0), Color(0.72, 0.75, 0.78))
+	var bed_soil := PropFactory.box(root, Vector3(w - 0.14, 0.05, d - 0.14), Vector3(0, h + 0.025, 0), Color(0.24, 0.17, 0.12))
+	for bed_part in [bed_body, bed_rim, bed_soil]:
+		(bed_part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var rng_p := RandomNumberGenerator.new()
 	rng_p.seed = int(pos.x * 173.0 + pos.z * 91.0) + 7
 	var count := maxi(2, int(w / 0.42))
@@ -490,18 +647,16 @@ func _make_planter_bed(pos: Vector3, w: float, d: float, h: float, flowers: bool
 	for i in count:
 		var bx := -w * 0.5 + 0.28 + float(i) * (w - 0.56) / float(maxi(1, count - 1))
 		var bz := rng_p.randf_range(-d * 0.14, d * 0.14)
-		var bush := KN.fitted("nature", str(bush_names[i % bush_names.size()]), w * 0.42, d * 0.95, 0.74, rng_p.randf_range(0.0, 360.0))
-		if bush != null:
-			bush.position = Vector3(bx, h - 0.02, bz)
-			root.add_child(bush)
+		if _queue_nature(str(bush_names[i % bush_names.size()]), pos + Vector3(bx, h - 0.02, bz), w * 0.42, d * 0.95, 0.74, rng_p.randf_range(0.0, 360.0), true):
 			used_any = true
 		if flowers:
 			for j in 2:
 				var fname := str(["flower_yellowB", "flower_redB", "flower_purpleB", "flower_redA"][(i + j) % 4])
-				var fl := KN.fitted("nature", fname, 0.0, 0.0, rng_p.randf_range(0.34, 0.46), rng_p.randf_range(0.0, 360.0))
-				if fl != null:
-					fl.position = Vector3(bx + rng_p.randf_range(-0.18, 0.18), h + 0.02, bz + rng_p.randf_range(-d * 0.16, d * 0.16))
-					root.add_child(fl)
+				var fl_h := rng_p.randf_range(0.34, 0.46)
+				var fl_yaw := rng_p.randf_range(0.0, 360.0)
+				var fx := bx + rng_p.randf_range(-0.18, 0.18)
+				var fz := bz + rng_p.randf_range(-d * 0.16, d * 0.16)
+				if _queue_nature(fname, pos + Vector3(fx, h + 0.02, fz), 0.0, 0.0, fl_h, fl_yaw, false):
 					used_any = true
 	if used_any:
 		return
@@ -526,17 +681,16 @@ func _make_bush_cluster(x: float, z: float, sc: float, flowers: bool = false) ->
 	for i in 3:
 		var ox := rng_b.randf_range(-0.42, 0.42) * sc
 		var oz := rng_b.randf_range(-0.42, 0.42) * sc
-		var bush := KN.fitted("nature", str(names[i % names.size()]), 0.0, 0.0, rng_b.randf_range(0.58, 0.84) * sc, rng_b.randf_range(0.0, 360.0))
-		if bush != null:
-			bush.position = Vector3(x + ox, -0.08, z + oz)
-			exterior_root.add_child(bush)
+		var bush_h := rng_b.randf_range(0.58, 0.84) * sc
+		var bush_yaw := rng_b.randf_range(0.0, 360.0)
+		if _queue_nature(str(names[i % names.size()]), Vector3(x + ox, -0.08, z + oz), 0.0, 0.0, bush_h, bush_yaw, true):
 			placed = true
 		if flowers and i == 0:
 			for j in 3:
-				var fl := KN.fitted("nature", str(["flower_redB", "flower_yellowB", "flower_purpleB"][j]), 0.0, 0.0, 0.36 * sc, rng_b.randf_range(0.0, 360.0))
-				if fl != null:
-					fl.position = Vector3(x + rng_b.randf_range(-0.40, 0.40) * sc, -0.07, z + rng_b.randf_range(-0.40, 0.40) * sc)
-					exterior_root.add_child(fl)
+				var fl_yaw := rng_b.randf_range(0.0, 360.0)
+				var fx := x + rng_b.randf_range(-0.40, 0.40) * sc
+				var fz := z + rng_b.randf_range(-0.40, 0.40) * sc
+				if _queue_nature(str(["flower_redB", "flower_yellowB", "flower_purpleB"][j]), Vector3(fx, -0.07, fz), 0.0, 0.0, 0.36 * sc, fl_yaw, false):
 					placed = true
 	if placed:
 		return
@@ -553,8 +707,8 @@ func _make_bush_cluster(x: float, z: float, sc: float, flowers: bool = false) ->
 				PropFactory.sphere(exterior_root, 0.055 * sc, Vector3(x + rng_b.randf_range(-0.4, 0.4) * sc, 0.06 + rng_b.randf_range(0.0, 0.25) * sc, z + rng_b.randf_range(-0.4, 0.4) * sc), fc)
 
 func _make_rounded_tree(pos: Vector3, sc: float = 1.0, variant: int = 0) -> Node3D:
-	## Arbres TV Empire sur la promenade ; échelle uniforme et emprise limitée.
-	## Les arbres restent purement visuels, sans collision ni obstacle de grille.
+	## Arbres Kenney (CC0) sur la promenade, regroupés en MultiMesh ; échelle uniforme et
+	## emprise limitée. Les arbres restent purement visuels, sans collision ni obstacle de grille.
 	var root := Node3D.new()
 	root.name = "RoundTree"
 	root.position = pos
@@ -563,13 +717,9 @@ func _make_rounded_tree(pos: Vector3, sc: float = 1.0, variant: int = 0) -> Node
 	var species := ["tree_oak", "tree_detailed", "tree_default", "tree_fat", "tree_oak_dark", "tree_thin", "tree_blocks", "tree_plateau"]
 	var tree_name := str(species[v % species.size()])
 	var tree_h := (3.55 + 0.28 * float(v % 3)) * sc
-	var apk_tree_name := "tv:tv_channel01_exterior_tree_01" if v % 2 == 0 else "tv:tv_channel01_exterior_tree_02"
-	var tree := APK.fitted_model(apk_tree_name, 2.8 * sc, 2.8 * sc, tree_h, float((v * 53) % 360))
-	if tree == null:
-		tree = KN.fitted("nature", tree_name, 0.0, 0.0, tree_h, float((v * 53) % 360))
-	if tree != null:
-		root.add_child(tree)
+	if _queue_nature(tree_name, pos, 2.8 * sc, 2.8 * sc, tree_h, float((v * 53) % 360), true):
 		return root
+	# Repli procédural si les GLB Kenney manquent.
 	PropFactory.cyl(root, 0.14 * sc, 0.20 * sc, 1.4 * sc, Vector3(0, 0.7 * sc, 0), Color(0.40, 0.27, 0.16), Vector3.ZERO, null, 9)
 	PropFactory.sphere(root, 0.86 * sc, Vector3(0, 2.0 * sc, 0), Color(0.27, 0.62, 0.33), Vector3(1.0, 0.85, 1.0))
 	PropFactory.sphere(root, 0.64 * sc, Vector3(0.42 * sc, 2.45 * sc, 0.1 * sc), Color(0.33, 0.70, 0.37), Vector3(1.0, 0.85, 1.0))
@@ -606,17 +756,13 @@ func _make_street_lamp(x: float, z: float, south: bool = false, base_y: float = 
 	street_lights.append(l)
 
 func _make_bench(pos: Vector3, yaw_deg: float = 0.0) -> void:
-	## Banc de promenade Hotel Empire, avec repli en lattes de bois si le modèle manque.
+	## Banc de promenade en lattes de bois, 100 % procédural sobre (sans asset APK).
 	## Décor sans collision, hors de la grille logique et du trajet d'entrée.
 	var root := Node3D.new()
 	root.name = "PlazaBench"
 	root.position = pos
 	root.rotation_degrees.y = yaw_deg
 	exterior_root.add_child(root)
-	var apk_bench := APK.fitted_model("hotel:h1_exterior_bench", 1.85, 0.65, 1.00, 180.0)
-	if apk_bench != null:
-		root.add_child(apk_bench)
-		return
 	var wood := Color(0.62, 0.40, 0.22)
 	var wood_l := Color(0.72, 0.50, 0.30)
 	var iron := Color(0.16, 0.19, 0.24)
@@ -641,18 +787,12 @@ func _make_flower_patch(x: float, z: float, w: float, d: float) -> void:
 	for i in 14:
 		var fx := x + rng_f.randf_range(-w * 0.42, w * 0.42)
 		var fz := z + rng_f.randf_range(-d * 0.42, d * 0.42)
-		var fl := KN.fitted("nature", str(flower_names[i % flower_names.size()]), 0.0, 0.0, rng_f.randf_range(0.30, 0.46), rng_f.randf_range(0.0, 360.0))
-		if fl != null:
-			fl.position = Vector3(fx, -0.066, fz)
-			exterior_root.add_child(fl)
+		if _queue_nature(str(flower_names[i % flower_names.size()]), Vector3(fx, -0.066, fz), 0.0, 0.0, rng_f.randf_range(0.30, 0.46), rng_f.randf_range(0.0, 360.0), false):
 			placed = true
 	for i in 4:
 		var bx := x + rng_f.randf_range(-w * 0.34, w * 0.34)
 		var bz := z + rng_f.randf_range(-d * 0.34, d * 0.34)
-		var bush := KN.fitted("nature", "plant_bushTriangle" if i % 2 == 0 else "plant_bushLargeTriangle", 0.0, 0.0, rng_f.randf_range(0.32, 0.46), rng_f.randf_range(0.0, 360.0))
-		if bush != null:
-			bush.position = Vector3(bx, -0.066, bz)
-			exterior_root.add_child(bush)
+		if _queue_nature("plant_bushTriangle" if i % 2 == 0 else "plant_bushLargeTriangle", Vector3(bx, -0.066, bz), 0.0, 0.0, rng_f.randf_range(0.32, 0.46), rng_f.randf_range(0.0, 360.0), true):
 			placed = true
 	if placed:
 		return

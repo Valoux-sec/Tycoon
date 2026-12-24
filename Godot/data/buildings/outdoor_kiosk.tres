@@ -6,7 +6,7 @@
 script = ExtResource("1_bd")
 id = "outdoor_kiosk"
 display_name = "Kiosque extérieur"
-description = "Un comptoir d'appoint sur les parcelles extérieures. Orientation limitée à 0° et 180°."
+description = "Un comptoir d'appoint extérieur de la même famille que le comptoir d'accueil. Orientation limitée à 0° et 180°."
 width_cells = 2
 length_cells = 1
 height = 1.1

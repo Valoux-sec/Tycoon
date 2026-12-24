@@ -1,7 +1,7 @@
 class_name GameHUD
 extends "res://scripts/hud_menu.gd"
 ## Interface du jeu en format vertical (base 720 × 1280) : barre supérieure unique,
-## aide, notifications, tutoriel et rafraîchissements.
+## aide, paramètres, notifications, tutoriel et rafraîchissements.
 ## Les styles et l'état partagé sont dans hud_style.gd, les popups dans hud_popups.gd,
 ## le panneau de pièce dans hud_rooms.gd et le menu (lignes et cartes) dans hud_menu.gd.
 
@@ -18,6 +18,8 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	_build_help_popup()
 	_build_room_panel()
 	_build_menu()
+	_build_settings_panel()
+	_build_level_page()
 	_build_modals()
 	_build_level_tip()
 	_build_tutorial_overlay()
@@ -46,8 +48,8 @@ func _bar_panel_sb(pad_y: float = 4.0) -> StyleBoxFlat:
 	return sb
 
 func _pet_bar_sprite(key: String, height: float, fallback: String, fallback_color: Color) -> Control:
-	## Sprite réel de la barre PET (billet, graphique, éclair, personnes, diamant, lune, info, plus),
-	## avec repli texte si l'asset manque.
+	## Sprite réel de la barre PET (billet, graphique, étoile de réputation, personnes,
+	## diamant, lune, info, plus, engrenage), avec repli texte si l'asset manque.
 	var tex: Texture2D = APK.sprite_texture(key)
 	if tex != null:
 		var tr := TextureRect.new()
@@ -61,6 +63,7 @@ func _pet_bar_sprite(key: String, height: float, fallback: String, fallback_colo
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return tr
 	var lbl := _mk_label(fallback, int(height * 0.85), fallback_color)
+	lbl.name = "Icon_" + key
 	lbl.custom_minimum_size = Vector2(height, height)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -76,7 +79,7 @@ func _bar_label(text: String, size: int, color: Color) -> Label:
 	return l
 
 func _build_bar_square_button(node_name: String, bg: Color, sprite_key: String, sprite_height: float, sprite_tint: Color, tip: String, action: Callable) -> Button:
-	## Petit bouton carré coloré « + » ou « i » de la barre PET, avec sprite réel centré.
+	## Petit bouton carré coloré « + », « i » ou engrenage de la barre PET, avec sprite réel centré.
 	var btn := Button.new()
 	btn.name = node_name
 	btn.tooltip_text = tip
@@ -94,7 +97,7 @@ func _build_bar_square_button(node_name: String, bg: Color, sprite_key: String, 
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	btn.add_child(center)
-	var fallback_txt := "i" if sprite_key == "pet_bar_info" else "+"
+	var fallback_txt := "i" if sprite_key == "pet_bar_info" else ("⚙" if sprite_key == "pet_bar_settings" else "+")
 	var icon := _pet_bar_sprite(sprite_key, sprite_height, fallback_txt, sprite_tint)
 	if icon is TextureRect:
 		(icon as TextureRect).modulate = sprite_tint
@@ -102,11 +105,13 @@ func _build_bar_square_button(node_name: String, bg: Color, sprite_key: String, 
 	return btn
 
 func _build_top_bar() -> void:
-	## Barre supérieure unique et seul HUD permanent (référence PET) : panneau billet +
-	## argent et graphique + revenu du jour ; panneau éclair (réputation) et clients
+	## Barre supérieure unique et seul HUD permanent (référence PET) : rond d'expérience
+	## (niveau + progression, clic = page de niveau) tout à gauche, panneau billet +
+	## argent et graphique + revenu du jour ; panneau étoile (réputation) et clients
 	## (nombre de clients) avec « + » ; panneau diamant (niveau) avec « + » ; barre orange
-	## lune + horloge + « i ». Le menu, l'aide, la vitesse et le cadeau
-	## s'ouvrent depuis cette barre, rien d'autre ne reste affiché en permanence.
+	## lune + horloge + engrenage + « i ». Le menu, l'aide, les paramètres (sauvegarde et
+	## réinitialisation), la vitesse et le cadeau s'ouvrent depuis cette barre, rien d'autre
+	## ne reste affiché en permanence.
 	top_bar = PanelContainer.new()
 	top_bar.name = "TopBar"
 	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -115,9 +120,16 @@ func _build_top_bar() -> void:
 	_place(top_bar, Control.PRESET_TOP_WIDE, 8, 8, -8, 94)
 	var bar := HBoxContainer.new()
 	bar.name = "PetTopBar"
-	bar.add_theme_constant_override("separation", 8)
+	bar.add_theme_constant_override("separation", 6)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(bar)
+
+	# ── Rond d'expérience : niveau et progression, tout en haut à gauche ──
+	xp_ring = XpRingBadge.new()
+	xp_ring.name = "XpRing"
+	xp_ring.tooltip_text = "Niveau 1 — progression d'expérience"
+	xp_ring.pressed.connect(_toggle_level_page)
+	bar.add_child(xp_ring)
 
 	# ── Panneau gauche : billet + argent, graphique + revenu du jour ──
 	money_panel = PanelContainer.new()
@@ -126,7 +138,7 @@ func _build_top_bar() -> void:
 	money_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	money_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	money_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	money_panel.size_flags_stretch_ratio = 1.05
+	money_panel.size_flags_stretch_ratio = 1.12
 	money_panel.gui_input.connect(_on_money_panel_input)
 	bar.add_child(money_panel)
 	var mv := VBoxContainer.new()
@@ -152,13 +164,13 @@ func _build_top_bar() -> void:
 	income_label.name = "IncomeLabel"
 	irow.add_child(income_label)
 
-	# ── Panneau central : éclair (réputation) et clients (personnes) + « + » ──
+	# ── Panneau central : étoile (réputation) et clients (personnes) + « + » ──
 	gauge_panel = PanelContainer.new()
 	gauge_panel.name = "GaugePanel"
 	gauge_panel.add_theme_stylebox_override("panel", _bar_panel_sb(4.0))
 	gauge_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	gauge_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gauge_panel.size_flags_stretch_ratio = 1.18
+	gauge_panel.size_flags_stretch_ratio = 1.05
 	bar.add_child(gauge_panel)
 	var gv := VBoxContainer.new()
 	gv.name = "GaugeRows"
@@ -170,7 +182,7 @@ func _build_top_bar() -> void:
 	grow1.add_theme_constant_override("separation", 6)
 	grow1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gv.add_child(grow1)
-	grow1.add_child(_pet_bar_sprite("pet_bar_energy", 23.0, "⚡", C_PLUS_ORANGE))
+	grow1.add_child(_pet_bar_sprite("pet_bar_reputation", 22.0, "★", C_GOLD))
 	rep_label = _bar_label("0", 21, C_WHITE)
 	rep_label.name = "RepLabel"
 	rep_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -205,6 +217,7 @@ func _build_top_bar() -> void:
 	level_panel.add_theme_stylebox_override("panel", _bar_panel_sb(3.0))
 	level_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	level_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	level_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	level_panel.custom_minimum_size.x = 186.0
 	level_panel.mouse_entered.connect(_on_level_chip_entered)
 	level_panel.mouse_exited.connect(_hide_level_tip)
@@ -245,6 +258,8 @@ func _build_top_bar() -> void:
 	clock_label.name = "ClockLabel"
 	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	crow.add_child(clock_label)
+	settings_button = _build_bar_square_button("SettingsButton", C_INFO_BLUE, "pet_bar_settings", 15.0, C_WHITE, "Paramètres — réinitialiser la partie", _toggle_settings_panel)
+	crow.add_child(settings_button)
 	info_button = _build_bar_square_button("InfoButton", C_INFO_BLUE, "pet_bar_info", 15.0, C_WHITE, "Aide, vitesse et cadeau du jour", _toggle_help_popup)
 	crow.add_child(info_button)
 
@@ -307,8 +322,23 @@ func _on_level_chip_entered() -> void:
 func _on_level_chip_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_show_level_tip("level")
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		level_panel.accept_event()
+		_toggle_level_page()
 
 # ───────────────────────────── Aide / infos (bouton « i ») ─────────────────────────────
+
+func _set_help_popup_open(open: bool) -> void:
+	## Ouvre ou ferme l'aide ; un clic hors du panneau la referme aussi (voir _unhandled_input).
+	if help_popup == null:
+		return
+	if open:
+		_hide_level_tip()
+		hide_tutorial_pointer()
+	help_popup.visible = open
+
+func _close_help_popup() -> void:
+	_set_help_popup_open(false)
 
 func _build_help_popup() -> void:
 	## Panneau ouvert par le bouton « i » de la barre du haut : commandes, vitesse
@@ -324,7 +354,24 @@ func _build_help_popup() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	help_popup.add_child(vb)
-	vb.add_child(_mk_label("AIDE", 15, C_PET_GOLD))
+	var head := HBoxContainer.new()
+	head.name = "HelpHeader"
+	head.add_theme_constant_override("separation", 8)
+	vb.add_child(head)
+	var help_title := _mk_label("AIDE", 15, C_PET_GOLD)
+	help_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(help_title)
+	var close_b := Button.new()
+	close_b.name = "HelpCloseButton"
+	close_b.text = "X"
+	close_b.custom_minimum_size = Vector2(32, 28)
+	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_b.focus_mode = Control.FOCUS_NONE
+	close_b.tooltip_text = "Fermer l'aide (Échap)"
+	_style_button(close_b, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color(0.72, 0.88, 1.0, 0.9), 12, 7, 1)
+	close_b.pressed.connect(_close_help_popup)
+	head.add_child(close_b)
 	var help_lbl := _mk_label("CLIC GAUCHE   Inspecter une pièce\nCLIC DROIT / ZQSD / FLÈCHES   Déplacer la caméra\nMOLETTE   Zoomer\nÉCHAP   Fermer", 12, C_MUTED, true)
 	help_lbl.add_theme_constant_override("line_spacing", 3)
 	vb.add_child(help_lbl)
@@ -386,26 +433,393 @@ func _open_help_popup() -> void:
 		_set_menu_open(false)
 	if current_room_id != "" or (room_panel != null and room_panel.visible):
 		_close_room_panel()
-	_hide_level_tip()
-	hide_tutorial_pointer()
-	help_popup.visible = true
+	_close_settings_panel()
+	_close_level_page()
+	_set_help_popup_open(true)
 	_refresh_top_bar()
 
 func _toggle_help_popup() -> void:
 	if help_popup == null:
 		return
 	if help_popup.visible:
-		help_popup.visible = false
+		_close_help_popup()
 		return
 	_open_help_popup()
+
+# ───────────────────────────── Paramètres ─────────────────────────────
+
+func _build_settings_panel() -> void:
+	## Panneau PARAMÈTRES minimaliste, dans le même style que les autres menus :
+	## sauvegarde immédiate et réinitialisation de la partie avec confirmation.
+	settings_panel = PanelContainer.new()
+	settings_panel.name = "SettingsPanel"
+	settings_panel.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_PET_BLUE, 3, 18, 8.0, true))
+	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(settings_panel)
+	_place(settings_panel, Control.PRESET_TOP_WIDE, 12, 142, -12, 142)
+	settings_panel.visible = false
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	settings_panel.add_child(vb)
+	var header_panel := PanelContainer.new()
+	header_panel.name = "SettingsHeader"
+	header_panel.add_theme_stylebox_override("panel", _sb(C_PET_BLUE_DARK, C_PET_BLUE, 2, 12, 6.0, false))
+	vb.add_child(header_panel)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 7)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_panel.add_child(header)
+	header.add_child(HudGlyph.new("gear", C_PET_TEXT, 20.0))
+	var title := _mk_label("PARAMÈTRES", 17, C_PET_TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(title)
+	var close_b := Button.new()
+	close_b.name = "SettingsCloseButton"
+	close_b.text = "X"
+	close_b.custom_minimum_size = Vector2(30, 28)
+	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_b.focus_mode = Control.FOCUS_NONE
+	close_b.tooltip_text = "Fermer les paramètres (Échap)"
+	_style_button(close_b, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color(0.72, 0.88, 1.0, 0.9), 12, 7, 1)
+	close_b.pressed.connect(_close_settings_panel)
+	header.add_child(close_b)
+	var sec := _mk_label("PARTIE", 12, C_GOLD)
+	vb.add_child(sec)
+	var settings_body := VBoxContainer.new()
+	settings_body.name = "SettingsBody"
+	settings_body.add_theme_constant_override("separation", 6)
+	vb.add_child(settings_body)
+	var save_row := _build_settings_action_row("SettingsSaveButton", "check", C_MINT, "Sauvegarder la partie", "Écriture immédiate", "SAUVEGARDER", false, _on_settings_save_pressed)
+	settings_body.add_child(save_row[0] as Control)
+	settings_save_button = save_row[1] as Button
+	var reset_row := _build_settings_action_row("SettingsResetButton", "warning", C_DANGER, "Réinitialiser la partie", "Efface la sauvegarde et démarre une nouvelle partie.", "RÉINITIALISER", true, _on_settings_reset_pressed)
+	settings_reset_card = reset_row[0] as PanelContainer
+	settings_reset_button = reset_row[1] as Button
+	settings_body.add_child(settings_reset_card)
+	settings_confirm_panel = PanelContainer.new()
+	settings_confirm_panel.name = "SettingsConfirmPanel"
+	settings_confirm_panel.add_theme_stylebox_override("panel", _sb(C_PET_CARD, C_PET_BLUE, 2, 12, 8.0, true))
+	settings_confirm_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	settings_confirm_panel.visible = false
+	vb.add_child(settings_confirm_panel)
+	var chb := HBoxContainer.new()
+	chb.add_theme_constant_override("separation", 8)
+	settings_confirm_panel.add_child(chb)
+	var ctv := VBoxContainer.new()
+	ctv.add_theme_constant_override("separation", 1)
+	ctv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ctv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ctv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chb.add_child(ctv)
+	var confirm_title := _mk_label("Confirmer : Réinitialiser la partie", 13, C_PET_TEXT)
+	confirm_title.clip_text = true
+	confirm_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ctv.add_child(confirm_title)
+	var confirm_subtitle := _mk_label("La sauvegarde actuelle sera supprimée.", 12, C_PET_GOLD)
+	confirm_subtitle.clip_text = true
+	confirm_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ctv.add_child(confirm_subtitle)
+	var cancel_btn := Button.new()
+	cancel_btn.name = "SettingsResetCancelButton"
+	cancel_btn.text = "ANNULER"
+	cancel_btn.custom_minimum_size = Vector2(96, 36)
+	cancel_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cancel_btn.tooltip_text = "Annuler la réinitialisation"
+	cancel_btn.pressed.connect(_cancel_settings_armed)
+	_style_button(cancel_btn, C_PET_NAVY, C_PET_TEXT, C_PET_BLUE_SOFT, 12, 10, 8)
+	if APK.sprite_texture("button_dark_blue") != null:
+		_style_pet_button(cancel_btn, "owned", 8.0, 5.0)
+	chb.add_child(cancel_btn)
+	settings_confirm_ok = Button.new()
+	settings_confirm_ok.name = "SettingsResetConfirmButton"
+	settings_confirm_ok.text = "CONFIRMER"
+	settings_confirm_ok.custom_minimum_size = Vector2(112, 36)
+	settings_confirm_ok.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	settings_confirm_ok.tooltip_text = "Effacer la sauvegarde et recommencer"
+	settings_confirm_ok.pressed.connect(_confirm_settings_reset)
+	_style_button(settings_confirm_ok, Color(0.62, 0.11, 0.12), _pet_button_fg("red"), Color(1.0, 0.45, 0.47), 12, 8, 7)
+	_style_pet_button(settings_confirm_ok, "red", 8.0, 7.0)
+	chb.add_child(settings_confirm_ok)
+	_refresh_settings_armed()
+
+func _build_settings_action_row(node_name: String, glyph_kind: String, glyph_color: Color, title: String, subtitle: String, button_text: String, danger: bool, action: Callable) -> Array:
+	## Ligne de paramètre au style des lignes de menu : tuile d'icône, titre + sous-titre, bouton à droite.
+	var card := PanelContainer.new()
+	card.name = node_name + "Row"
+	card.add_theme_stylebox_override("panel", _sb(C_PANEL_2, C_BORDER, 1, 10, 6.0, false))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.gui_input.connect(_on_settings_row_body_input.bind(action))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 7)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(hb)
+	hb.add_child(_row_icon_tile(false, glyph_kind, glyph_color))
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 1)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(left)
+	left.add_child(_mk_label(title, 13, C_TEXT, true))
+	left.add_child(_mk_label(subtitle, 12, C_PET_SUBTEXT, true))
+	var btn := Button.new()
+	btn.name = node_name
+	btn.text = button_text
+	btn.custom_minimum_size = Vector2(112, 34)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.tooltip_text = title
+	if danger:
+		_style_button(btn, Color(0.42, 0.12, 0.14), C_WHITE_WARM, Color(0.85, 0.32, 0.32), 12, 7, 5)
+	else:
+		_style_button(btn, C_BLUE, C_WHITE, C_BORDER_BLUE, 12, 7, 5)
+	btn.pressed.connect(action)
+	hb.add_child(btn)
+	return [card, btn]
+
+func _on_settings_row_body_input(event: InputEvent, action: Callable) -> void:
+	## Toute la ligne réagit au toucher, comme les lignes du menu AMÉLIORATIONS.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if is_inside_tree():
+			get_viewport().set_input_as_handled()
+		if action.is_valid():
+			action.call()
+
+func _toggle_settings_panel() -> void:
+	if settings_open:
+		_close_settings_panel()
+	else:
+		_open_settings_panel()
+
+func _open_settings_panel() -> void:
+	if settings_panel == null or is_modal_open():
+		return
+	_hide_level_tip()
+	hide_tutorial_pointer()
+	_close_help_popup()
+	if menu_open or (menu_panel != null and menu_panel.visible):
+		_set_menu_open(false)
+	if current_room_id != "" or (room_panel != null and room_panel.visible):
+		_close_room_panel()
+	_close_level_page()
+	_cancel_settings_armed()
+	settings_open = true
+	settings_panel.visible = true
+	if world != null:
+		world.input_locked = blocks_world_input()
+	if settings_save_button != null and is_inside_tree():
+		settings_save_button.grab_focus()
+
+func _close_settings_panel() -> void:
+	_cancel_settings_armed()
+	var was_open: bool = settings_open or (settings_panel != null and settings_panel.visible)
+	settings_open = false
+	if settings_panel != null:
+		settings_panel.visible = false
+	if was_open and world != null:
+		world.input_locked = blocks_world_input()
+
+func _refresh_settings_armed() -> void:
+	if settings_reset_card != null:
+		settings_reset_card.add_theme_stylebox_override("panel", _sb(C_PANEL_2, C_GOLD if settings_armed else C_BORDER, 2 if settings_armed else 1, 10, 6.0, false))
+	if settings_reset_button != null:
+		settings_reset_button.text = "CONFIRMER" if settings_armed else "RÉINITIALISER"
+		settings_reset_button.tooltip_text = "Confirmer la réinitialisation" if settings_armed else "Réinitialiser la partie"
+		if settings_armed:
+			_style_button(settings_reset_button, Color(0.82, 0.22, 0.22), C_WHITE, C_WHITE_WARM, 12, 7, 5)
+		else:
+			_style_button(settings_reset_button, Color(0.42, 0.12, 0.14), C_WHITE_WARM, Color(0.85, 0.32, 0.32), 12, 7, 5)
+	if settings_confirm_panel != null:
+		settings_confirm_panel.visible = settings_armed
+
+func _cancel_settings_armed() -> void:
+	if not settings_armed:
+		return
+	settings_armed = false
+	_refresh_settings_armed()
+
+func _on_settings_save_pressed() -> void:
+	if game != null:
+		game.manual_save()
+
+func _on_settings_reset_pressed() -> void:
+	if not settings_armed:
+		settings_armed = true
+		_refresh_settings_armed()
+		return
+	_confirm_settings_reset()
+
+func _confirm_settings_reset() -> void:
+	if not settings_armed or game == null:
+		return
+	settings_armed = false
+	_refresh_settings_armed()
+	game.new_game()
+
+# ───────────────────────────── Page de niveau (rond d'expérience) ─────────────────────────────
+
+func _build_level_page() -> void:
+	## Petite page du rond d'expérience : niveau courant, XP dans le niveau et bonus.
+	level_page = PanelContainer.new()
+	level_page.name = "LevelPage"
+	level_page.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_PET_BLUE, 3, 18, 8.0, true))
+	level_page.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(level_page)
+	_place(level_page, Control.PRESET_TOP_WIDE, 12, 142, -12, 142)
+	level_page.visible = false
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	level_page.add_child(vb)
+	var header_panel := PanelContainer.new()
+	header_panel.name = "LevelPageHeader"
+	header_panel.add_theme_stylebox_override("panel", _sb(C_PET_BLUE_DARK, C_PET_BLUE, 2, 12, 6.0, false))
+	vb.add_child(header_panel)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 7)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_panel.add_child(header)
+	header.add_child(HudGlyph.new("level", C_PET_GOLD, 20.0))
+	var title := _mk_label("NIVEAU", 17, C_PET_TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(title)
+	level_page_close_button = Button.new()
+	level_page_close_button.name = "LevelPageCloseButton"
+	level_page_close_button.text = "X"
+	level_page_close_button.custom_minimum_size = Vector2(30, 28)
+	level_page_close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	level_page_close_button.tooltip_text = "Fermer la page de niveau (Échap)"
+	_style_button(level_page_close_button, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color(0.72, 0.88, 1.0, 0.9), 12, 7, 1)
+	level_page_close_button.pressed.connect(_close_level_page)
+	header.add_child(level_page_close_button)
+	var body := HBoxContainer.new()
+	body.name = "LevelPageBody"
+	body.add_theme_constant_override("separation", 14)
+	vb.add_child(body)
+	xp_page_ring = XpRingBadge.new(96.0)
+	xp_page_ring.name = "LevelPageRing"
+	xp_page_ring.set_interactive(false)
+	body.add_child(xp_page_ring)
+	var info := VBoxContainer.new()
+	info.name = "LevelPageInfo"
+	info.add_theme_constant_override("separation", 7)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(info)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_child(top_row)
+	level_page_level_label = _mk_label("Niveau 1 sur 8", 17, C_PET_TEXT)
+	level_page_level_label.name = "LevelPageLevelLabel"
+	level_page_level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_page_level_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_row.add_child(level_page_level_label)
+	level_page_total_label = _mk_label("XP totale : 0 / 700", 12, C_PET_BLUE_SOFT)
+	level_page_total_label.name = "LevelPageTotalLabel"
+	level_page_total_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_row.add_child(level_page_total_label)
+	level_page_bar = _mk_bar(C_CYAN, 10.0)
+	level_page_bar.name = "LevelPageXpBar"
+	level_page_bar.min_value = 0.0
+	level_page_bar.max_value = 1.0
+	level_page_bar.step = 0.0
+	level_page_bar.value = 0.0
+	info.add_child(level_page_bar)
+	var xp_row := HBoxContainer.new()
+	xp_row.add_theme_constant_override("separation", 8)
+	xp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_child(xp_row)
+	level_page_xp_label = _mk_label("0 / 100 XP dans ce niveau", 13, C_PET_TEXT)
+	level_page_xp_label.name = "LevelPageXpLabel"
+	level_page_xp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_page_xp_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xp_row.add_child(level_page_xp_label)
+	level_page_next_label = _mk_label("100 XP avant le niveau 2", 12, C_PET_GOLD)
+	level_page_next_label.name = "LevelPageNextLabel"
+	level_page_next_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xp_row.add_child(level_page_next_label)
+	var bonus_card := PanelContainer.new()
+	bonus_card.name = "LevelPageBonusCard"
+	bonus_card.add_theme_stylebox_override("panel", _sb(C_PANEL_2, C_BORDER, 1, 10, 7.0, false))
+	bonus_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_child(bonus_card)
+	var bonus_row := HBoxContainer.new()
+	bonus_row.add_theme_constant_override("separation", 7)
+	bonus_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bonus_card.add_child(bonus_row)
+	bonus_row.add_child(HudGlyph.new("level", C_PET_GOLD, 16.0))
+	level_page_bonus_label = _mk_label("Bonus permanent : +0 % de vitesse de réparation", 13, C_PET_GOLD)
+	level_page_bonus_label.name = "LevelPageBonusLabel"
+	level_page_bonus_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_page_bonus_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bonus_row.add_child(level_page_bonus_label)
+
+func _refresh_level_page() -> void:
+	if game == null or level_page == null:
+		return
+	var maxed: bool = game.player_level_is_maxed()
+	var progress := clampf(float(game.xp_progress_in_level()) / float(TycoonGame.XP_PER_LEVEL), 0.0, 1.0)
+	var bonus_pct := int(round(game.player_level_speed_bonus() * 100.0))
+	if xp_page_ring != null:
+		xp_page_ring.set_state(game.level, progress, maxed)
+	if level_page_level_label != null:
+		level_page_level_label.text = ("Niveau maximum %d sur %d" % [game.level, TycoonGame.PLAYER_LEVEL_MAX]) if maxed else ("Niveau %d sur %d" % [game.level, TycoonGame.PLAYER_LEVEL_MAX])
+	if level_page_total_label != null:
+		level_page_total_label.text = "XP totale : %d / %d" % [mini(game.xp, TycoonGame.XP_FOR_MAX_LEVEL), TycoonGame.XP_FOR_MAX_LEVEL]
+	if level_page_xp_label != null:
+		level_page_xp_label.text = "%d / %d XP dans ce niveau" % [game.xp_progress_in_level(), TycoonGame.XP_PER_LEVEL]
+	if level_page_next_label != null:
+		level_page_next_label.text = "Niveau maximum atteint" if maxed else ("%d XP avant le niveau %d" % [game.xp_remaining_in_level(), game.level + 1])
+	if level_page_bonus_label != null:
+		level_page_bonus_label.text = "Bonus permanent : +%d %% de vitesse de réparation" % bonus_pct
+	if level_page_bar != null:
+		level_page_bar.value = progress
+		level_page_bar.add_theme_stylebox_override("fill", _sb(C_GOLD if maxed else C_CYAN, Color(0, 0, 0, 0), 0, 5, 0.0, false))
+
+func _toggle_level_page() -> void:
+	if level_page_open:
+		_close_level_page()
+	else:
+		_open_level_page()
+
+func _open_level_page() -> void:
+	## Ouvre la petite page de niveau depuis le rond d'expérience ; referme les autres panneaux.
+	if level_page == null or is_modal_open():
+		return
+	_hide_level_tip()
+	hide_tutorial_pointer()
+	_close_help_popup()
+	_close_settings_panel()
+	if menu_open or (menu_panel != null and menu_panel.visible):
+		_set_menu_open(false)
+	if current_room_id != "" or (room_panel != null and room_panel.visible):
+		_close_room_panel()
+	level_page_open = true
+	level_page.visible = true
+	_refresh_level_page()
+	if world != null:
+		world.input_locked = blocks_world_input()
+	if level_page_close_button != null and is_inside_tree():
+		level_page_close_button.grab_focus()
+
+func _close_level_page() -> void:
+	var was_open: bool = level_page_open or (level_page != null and level_page.visible)
+	level_page_open = false
+	if level_page != null:
+		level_page.visible = false
+	if was_open and xp_ring != null and xp_ring.is_inside_tree():
+		xp_ring.grab_focus()
+	if was_open and world != null:
+		world.input_locked = blocks_world_input()
 
 func _open_menu_tab(tab: String) -> void:
 	## Ouvre le menu AMÉLIORATIONS sur un onglet (panneau argent, « + » réputation/clients/niveau).
 	if game == null or menu_panel == null:
 		return
 	hide_tutorial_pointer()
-	if help_popup != null:
-		help_popup.visible = false
+	_close_help_popup()
 	var wanted := tab if ["shop", "workbenches", "employees", "tools", "contracts", "system"].has(tab) else "shop"
 	active_tab = wanted
 	if menu_open and menu_panel.visible:
@@ -476,8 +890,9 @@ func _set_menu_open(open: bool) -> void:
 	if open:
 		_hide_level_tip()
 		hide_tutorial_pointer()
-		if help_popup != null:
-			help_popup.visible = false
+		_close_help_popup()
+		_close_settings_panel()
+		_close_level_page()
 		_close_daily_popup()
 	menu_panel.visible = open
 	menu_panel.offset_top = MENU_TOP_OFFSET
@@ -496,8 +911,9 @@ func _set_menu_open(open: bool) -> void:
 			active_btn.grab_focus()
 
 func _on_home_pressed() -> void:
-	if help_popup != null:
-		help_popup.visible = false
+	_close_help_popup()
+	_close_settings_panel()
+	_close_level_page()
 	_close_room_panel()
 	if menu_open:
 		_set_menu_open(false)
@@ -509,8 +925,9 @@ func open_room(room_id: String) -> void:
 		return
 	_hide_level_tip()
 	hide_tutorial_pointer()
-	if help_popup != null:
-		help_popup.visible = false
+	_close_help_popup()
+	_close_settings_panel()
+	_close_level_page()
 	if menu_open:
 		_set_menu_open(false)
 	current_room_id = room_id
@@ -530,6 +947,32 @@ func open_room(room_id: String) -> void:
 		world.focus_room(room_id)
 
 func _unhandled_input(event: InputEvent) -> void:
+	## Un clic gauche qui n'a pas été pris par un panneau (menu, fiche pièce, aide,
+	## paramètres, page de niveau) ferme le panneau ouvert. Le clic droit, la molette
+	## et les mouvements restent disponibles pour la caméra.
+	if event is InputEventMouseButton and not is_modal_open():
+		var mb_click := event as InputEventMouseButton
+		if mb_click.pressed and mb_click.button_index == MOUSE_BUTTON_LEFT:
+			if help_popup != null and help_popup.visible:
+				_close_help_popup()
+				get_viewport().set_input_as_handled()
+				return
+			if settings_open:
+				_close_settings_panel()
+				get_viewport().set_input_as_handled()
+				return
+			if level_page_open:
+				_close_level_page()
+				get_viewport().set_input_as_handled()
+				return
+			if menu_open:
+				_set_menu_open(false)
+				get_viewport().set_input_as_handled()
+				return
+			if room_panel != null and room_panel.visible:
+				_close_room_panel()
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventKey:
 		var k := event as InputEventKey
 		if k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
@@ -547,7 +990,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_close_daily_popup()
 				get_viewport().set_input_as_handled()
 			elif help_popup != null and help_popup.visible:
-				help_popup.visible = false
+				_close_help_popup()
+				get_viewport().set_input_as_handled()
+			elif settings_open:
+				if settings_armed:
+					_cancel_settings_armed()
+				else:
+					_close_settings_panel()
+				get_viewport().set_input_as_handled()
+			elif level_page_open:
+				_close_level_page()
 				get_viewport().set_input_as_handled()
 			elif menu_open:
 				if confirm_key != "":
@@ -616,8 +1068,9 @@ func _on_game_reset() -> void:
 	_clock_minute = -1
 	_clients_tip_sig = ""
 	_close_room_panel()
-	if help_popup != null:
-		help_popup.visible = false
+	_close_help_popup()
+	_close_settings_panel()
+	_close_level_page()
 	if menu_open or (menu_panel != null and menu_panel.visible):
 		_set_menu_open(false)
 	if world != null:
@@ -676,7 +1129,7 @@ func _refresh_clients() -> void:
 		plus_clients_btn.tooltip_text = "%d %s dans l'atelier — ouvrir BOUTIQUE." % [client_count, client_word]
 
 func _refresh_top_bar() -> void:
-	## Barre supérieure unique : argent + revenu du jour, réputation (éclair) et
+	## Barre supérieure unique : argent + revenu du jour, réputation (étoile) et
 	## nombre de clients (personnes), niveau (diamant), horloge. Tout le reste passe par
 	## les boutons « + » (menu) et « i » (aide, vitesse, cadeau).
 	if game == null or money_label == null:
@@ -705,6 +1158,14 @@ func _refresh_top_bar() -> void:
 		level_label.tooltip_text = "Niveau %d — bonus permanent +%d %% vitesse de réparation — %d / %d XP (%d XP avant le niveau %d)" % [game.level, level_bonus_pct, game.xp_progress_in_level(), TycoonGame.XP_PER_LEVEL, game.xp_remaining_in_level(), game.level + 1]
 	if plus_level_btn != null:
 		plus_level_btn.tooltip_text = "Niveau %d (+%d %% vitesse) — ouvrir CONTRATS." % [game.level, level_bonus_pct]
+	if xp_ring != null:
+		var lvl_maxed: bool = game.player_level_is_maxed()
+		var lvl_progress := 1.0 if lvl_maxed else clampf(float(game.xp_progress_in_level()) / float(TycoonGame.XP_PER_LEVEL), 0.0, 1.0)
+		xp_ring.set_state(game.level, lvl_progress, lvl_maxed)
+		if lvl_maxed:
+			xp_ring.tooltip_text = "Niveau maximum %d — expérience complète. Touchez pour voir la progression." % game.level
+		else:
+			xp_ring.tooltip_text = "Niveau %d — %d / %d XP dans ce niveau. Touchez pour voir la progression." % [game.level, game.xp_progress_in_level(), TycoonGame.XP_PER_LEVEL]
 	if level_tip != null and level_tip.visible and _level_tip_zone != "":
 		_show_level_tip(_level_tip_zone)
 	_refresh_clock()
@@ -718,6 +1179,8 @@ func _refresh_top_bar() -> void:
 			var on := is_equal_approx(game.time_multiplier, float(m))
 			_style_button(b, C_ORANGE if on else C_NAVY_BTN, C_ON_ACCENT if on else C_MUTED, C_WHITE_WARM if on else C_BTN_BORDER, 13, 10, 6)
 	_refresh_daily_button()
+	if level_page_open:
+		_refresh_level_page()
 	if menu_money_label != null:
 		menu_money_label.text = game.fmt_money(game.money)
 
@@ -787,7 +1250,7 @@ func hide_tutorial_pointer(step: String = "") -> void:
 func _start_boutique_tutorial() -> void:
 	if game == null or money_panel == null:
 		return
-	if menu_open or is_modal_open() or (room_panel != null and room_panel.visible):
+	if menu_open or settings_open or level_page_open or is_modal_open() or (room_panel != null and room_panel.visible):
 		return
 	show_tutorial_pointer(money_panel, "Touchez l'argent pour ouvrir les améliorations.", "boutique")
 

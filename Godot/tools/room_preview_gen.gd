@@ -5,6 +5,8 @@ extends SceneTree
 ## Usage :
 ##   godot --path Godot --rendering-driver vulkan --script res://tools/room_preview_gen.gd
 ## Sortie : assets/ui/room_previews/<room_id>.png (10 pièces verrouillables).
+## Contrôle de sortie : 10 images 720×300 strictement distinctes deux à deux (les deux
+## parkings doivent rester visuellement identifiables) ; code de sortie 1 sinon.
 ## Relancer puis `godot --headless --path Godot --import` si les modèles de pièce changent.
 
 const OUT_DIR := "res://assets/ui/room_previews/"
@@ -17,11 +19,15 @@ const VIEW_DIR := Vector3(0.12, 0.72, -1.0)
 const ORTHO_SIZE := 7.55
 const CAM_TARGET := Vector3(0.0, 0.88, 0.10)
 
+## Pixels RGBA rendus par pièce, conservés pour comparer les images deux à deux.
+var _rendered_pixels: Dictionary = {}
+
 func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
+	_rendered_pixels.clear()
 	var game := TycoonGame.new()
 	root.add_child(game)
 	game.setup()
@@ -44,12 +50,29 @@ func _run() -> void:
 		if err != OK:
 			errors += 1
 			printerr("Aperçu échoué : ", rid)
-	print("Aperçus de pièces : ", ROOM_IDS.size() - errors, " / ", ROOM_IDS.size())
-	quit(0 if errors == 0 else 1)
+	# Contrôle d'unicité : deux pièces différentes ne doivent jamais produire le même PNG.
+	var duplicate_pairs: Array = []
+	for i in ROOM_IDS.size():
+		var rid_a: String = ROOM_IDS[i]
+		if not _rendered_pixels.has(rid_a):
+			continue
+		for j in range(i + 1, ROOM_IDS.size()):
+			var rid_b: String = ROOM_IDS[j]
+			if _rendered_pixels.has(rid_b) and _rendered_pixels[rid_a] == _rendered_pixels[rid_b]:
+				duplicate_pairs.append([rid_a, rid_b])
+	for pair in duplicate_pairs:
+		printerr("Aperçus identiques : ", pair[0], " et ", pair[1], " produisent exactement les mêmes pixels.")
+	var rendered_count := _rendered_pixels.size()
+	var unique_count := rendered_count - duplicate_pairs.size()
+	print("Aperçus de pièces : ", rendered_count, " / ", ROOM_IDS.size(), " rendus, ", unique_count, " uniques (", SHOT_W, "×", SHOT_H, ")")
+	if errors == 0 and duplicate_pairs.is_empty():
+		print("Vérification OK : ", ROOM_IDS.size(), " aperçus ", SHOT_W, "×", SHOT_H, " distincts deux à deux.")
+	quit(0 if errors == 0 and duplicate_pairs.is_empty() else 1)
 
 func _render_room(world: ShopWorld, game: TycoonGame, rid: String) -> int:
 	var room := game.room_def(rid)
 	if room.is_empty():
+		printerr("Aperçu ", rid, " : pièce introuvable dans le contenu.")
 		return FAILED
 	var vp := SubViewport.new()
 	vp.size = Vector2i(SHOT_W, SHOT_H)
@@ -93,9 +116,23 @@ func _render_room(world: ShopWorld, game: TycoonGame, rid: String) -> int:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var img := vp.get_texture().get_image()
+	if img == null:
+		printerr("Aperçu ", rid, " : lecture du rendu impossible.")
+		vp.queue_free()
+		await process_frame
+		return FAILED
+	if img.get_width() != SHOT_W or img.get_height() != SHOT_H:
+		printerr("Aperçu ", rid, " : dimensions inattendues ", img.get_width(), "×", img.get_height(), " (attendu ", SHOT_W, "×", SHOT_H, ").")
+		vp.queue_free()
+		await process_frame
+		return FAILED
 	var path := OUT_DIR + rid + ".png"
-	var err := img.save_png(path) if img != null else FAILED
-	print("  ", rid, " -> ", path, " err=", err)
+	var err := img.save_png(path)
+	if err != OK:
+		printerr("Aperçu ", rid, " : écriture impossible de ", path, " (code ", err, ").")
+	else:
+		_rendered_pixels[rid] = img.get_data()
+		print("  ", rid, " -> ", path, " (", SHOT_W, "×", SHOT_H, ")")
 	vp.queue_free()
 	await process_frame
 	return err

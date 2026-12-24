@@ -8,6 +8,10 @@ const ROOT := "res://assets/sculpta/"
 
 static var _scene_cache: Dictionary = {}
 static var _missing: Dictionary = {}
+## Matériaux recolorés partagés entre toutes les instances d'un même GLB (clé :
+## signature du matériau source + spécification de palette). Évite de dupliquer
+## un matériau par plante, par établi ou par coque reconstruits.
+static var _palette_cache: Dictionary = {}
 ## Diagnostic : modèles effectivement demandés pendant la partie (contrôle de l'export).
 static var requested_paths: Dictionary = {}
 
@@ -71,12 +75,47 @@ static func raw(model_name: String) -> Node3D:
 ##   "nom": {"color": Color, "metallic": f, "roughness": f, "emission": Color, "emission_energy": f}
 ##   "nom": Material -> materiau impose
 ## Renvoie le nombre de surfaces recolorees.
+static func _palette_spec_signature(spec: Variant) -> String:
+	if spec is Material:
+		return "mat:%d" % (spec as Material).get_instance_id()
+	if spec is Color:
+		return "c:" + (spec as Color).to_html(true)
+	if spec is Dictionary:
+		var d: Dictionary = spec as Dictionary
+		var keys := d.keys()
+		keys.sort()
+		var parts: PackedStringArray = []
+		for k in keys:
+			var v: Variant = d[k]
+			if v is Color:
+				parts.append("%s=%s" % [str(k), (v as Color).to_html(true)])
+			else:
+				parts.append("%s=%s" % [str(k), str(v)])
+		return "d:{" + ",".join(parts) + "}"
+	return str(spec)
+
+static func _source_material_signature(src: Material, palette_key: String, spec_sig: String) -> String:
+	var base := "%s|%s|%s" % [str(src.resource_name), str(src.get_class()), spec_sig]
+	if src is StandardMaterial3D:
+		var sm := src as StandardMaterial3D
+		var tex_path := sm.albedo_texture.resource_path if sm.albedo_texture != null else ""
+		base += "|%s|%.3f|%.3f|%s|%.3f|%d|%d|%s" % [
+			sm.albedo_color.to_html(true), sm.metallic, sm.roughness,
+			str(sm.emission_enabled), sm.emission_energy_multiplier,
+			int(sm.shading_mode), int(sm.transparency), tex_path,
+		]
+	return palette_key + "|" + base
+
 static func apply_palette(root: Node3D, palette: Dictionary) -> int:
 	if root == null:
 		return 0
 	var made: Dictionary = {}
 	var seen: Dictionary = {}
 	var applied := 0
+	var spec_sigs: Dictionary = {}
+	for key in palette.keys():
+		var pk := str(key)
+		spec_sigs[pk] = _palette_spec_signature(palette[key])
 	var stack: Array = [root]
 	while not stack.is_empty():
 		var node := stack.pop_back() as Node
@@ -101,24 +140,29 @@ static func apply_palette(root: Node3D, palette: Dictionary) -> int:
 				if spec is Material:
 					mat = spec as Material
 				elif src is StandardMaterial3D:
-					var nm := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-					nm.resource_name = mname + "_palette"
-					if spec is Color:
-						nm.albedo_color = spec as Color
-					elif spec is Dictionary:
-						var d: Dictionary = spec as Dictionary
-						if d.has("color"):
-							nm.albedo_color = d["color"] as Color
-						if d.has("metallic"):
-							nm.metallic = float(d["metallic"])
-						if d.has("roughness"):
-							nm.roughness = float(d["roughness"])
-						if d.has("emission"):
-							nm.emission_enabled = true
-							nm.emission = d["emission"] as Color
-						if d.has("emission_energy"):
-							nm.emission_energy_multiplier = float(d["emission_energy"])
-					mat = nm
+					var cache_key := _source_material_signature(src, mname, str(spec_sigs[mname]))
+					if _palette_cache.has(cache_key):
+						mat = _palette_cache[cache_key] as Material
+					else:
+						var nm := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+						nm.resource_name = mname + "_palette"
+						if spec is Color:
+							nm.albedo_color = spec as Color
+						elif spec is Dictionary:
+							var d: Dictionary = spec as Dictionary
+							if d.has("color"):
+								nm.albedo_color = d["color"] as Color
+							if d.has("metallic"):
+								nm.metallic = float(d["metallic"])
+							if d.has("roughness"):
+								nm.roughness = float(d["roughness"])
+							if d.has("emission"):
+								nm.emission_enabled = true
+								nm.emission = d["emission"] as Color
+							if d.has("emission_energy"):
+								nm.emission_energy_multiplier = float(d["emission_energy"])
+						mat = nm
+						_palette_cache[cache_key] = mat
 				if mat != null:
 					made[mname] = mat
 			if made.has(mname):
