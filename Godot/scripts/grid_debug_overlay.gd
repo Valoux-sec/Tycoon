@@ -4,7 +4,7 @@ extends Node3D
 ## GridManager (bordures, remplissages d'état, limite extérieure) à partir de ses
 ## seules données `cell_size`, `origin`, `cols`, `rows` et de l'état des cellules.
 ## Ne lit jamais le décor, les maillages, les tuiles ou les textures du sol.
-## Masqué par défaut ; activable par F9 ou par l'option du menu SYSTÈME.
+## Masqué par défaut ; activable uniquement par F9 (aucune option dans le menu SYSTÈME).
 
 const COLOR_FREE := Color(0.35, 0.88, 1.0, 0.55)
 const COLOR_LOCKED := Color(0.48, 0.62, 0.86, 0.30)

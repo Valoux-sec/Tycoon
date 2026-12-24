@@ -25,6 +25,8 @@ Godot/*.log
 base référentielle/*.xapk
 base référentielle/_decompilation/*
 !base référentielle/_decompilation/LISEZ-MOI.md
+# Outil tiers de décompilation .NET (~40 Mo, réinstallable ; gardé en local, non suivi)
+/base référentielle/_extraits/outils/ilspycmd/
 
 # Python
 __pycache__/

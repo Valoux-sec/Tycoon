@@ -797,14 +797,24 @@ func _test_real_world_and_hud() -> void:
 	check(grid.cols == 56 and grid.rows == 32 and is_equal_approx(grid.cell_size, 1.0) and grid.cells.size() == 1792, "grille réelle : 56×32 cases de 1 m (1792 cellules)")
 	check(grid.origin == Vector2(-35, -4), "grille réelle : origine monde (-35, -4) alignée sur le complexe")
 	check(world.grid_config != null and world.grid_config.resource_path == "res://data/grid/grid_config.tres" and is_equal_approx(grid.cell_size, world.grid_config.cell_size) and grid.origin == world.grid_config.sanitized_origin(), "grille réelle : cell_size et grid_origin lus depuis GridConfig, sans lecture du carrelage")
-	var overlay_snap: Dictionary = world.grid_debug_overlay.get_config_snapshot() if world.grid_debug_overlay != null else {}
-	check(world.grid_debug_overlay != null and not world.grid_debug_overlay.visible and int(overlay_snap.get("cells", 0)) == 1792 and Rect2(overlay_snap.get("bounds", Rect2())) == Rect2(-35, -4, 56, 32) and int(overlay_snap.get("line_segments", 0)) > 0 and int(overlay_snap.get("obstacle_cells", 0)) > 0, "overlay debug : grille logique 56×32 et obstacles dessinés depuis la config, masqué au repos")
+	var overlay_node := world.grid_debug_overlay
+	var overlay_snap: Dictionary = overlay_node.get_config_snapshot() if overlay_node != null else {}
+	var lazy_mesh: MeshInstance3D = overlay_node.get_mesh_instance() if overlay_node != null else null
+	check(overlay_node != null and not overlay_node.visible and lazy_mesh == null and int(overlay_snap.get("cells", 0)) == 0, "overlay debug : reconstruction paresseuse au repos (masqué, aucun maillage construit)")
 	var dbg_row := {}
 	for r in g.get_menu_rows("system"):
 		if typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")) == "system_grid_debug":
 			dbg_row = r
 	check(dbg_row.is_empty(), "HUD : aucune option Grille logique dans le menu SYSTÈME (debug réservé à F9)")
 	check(g.request_grid_debug_toggle() and g.grid_debug_visible and world.grid_debug_overlay.visible, "overlay debug : activation par F9 (signal grid_debug_toggled)")
+	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
+	var shown_mesh: MeshInstance3D = world.grid_debug_overlay.get_mesh_instance()
+	check(
+		shown_mesh != null and shown_mesh.mesh != null
+		and int(overlay_snap.get("cells", 0)) == 1792 and Rect2(overlay_snap.get("bounds", Rect2())) == Rect2(-35, -4, 56, 32)
+		and int(overlay_snap.get("line_segments", 0)) > 0 and int(overlay_snap.get("obstacle_cells", 0)) > 0,
+		"overlay debug : grille logique 56×32 et obstacles reconstruits depuis la config à l'affichage"
+	)
 	var ev_f9 := InputEventKey.new()
 	ev_f9.keycode = KEY_F9
 	ev_f9.pressed = true
@@ -945,7 +955,10 @@ func _test_real_world_and_hud() -> void:
 	_print_scan_if_bad(report_after_plant, "après plante")
 	check(bool(report_after_plant.get("ok", false)) and int(report_after_plant.get("checked_objects", 0)) == 1, "scan monde réel après placement interne : 1 objet, 0 erreur")
 	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
-	check(int(overlay_snap.get("occupied_cells", 0)) == 1, "overlay debug : cellule occupée par la plante reflétée (1 case verte)")
+	check(int(overlay_snap.get("occupied_cells", 0)) == 0, "overlay debug : aucun rebuild tant que l'overlay reste masqué")
+	g.set_grid_debug_visible(true)
+	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
+	check(int(overlay_snap.get("occupied_cells", 0)) == 1, "overlay debug : cellule occupée par la plante reflétée à l'affichage (1 case verte)")
 
 	# Déplacement puis retrait internes (sans UI).
 	check(pm.begin_move(plant_uid), "grille interne : demande de déplacement de la plante")
@@ -964,7 +977,8 @@ func _test_real_world_and_hud() -> void:
 	check(is_equal_approx(g.money, 4910.0), "grille interne : remboursement 50 % crédité (4820 → 4910 €)")
 	check(_visual_for(pm, plant_uid) == null, "grille interne : visuel retiré de la scène")
 	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
-	check(int(overlay_snap.get("occupied_cells", 0)) == 0, "overlay debug : cellule libérée après retrait (0 case occupée)")
+	check(int(overlay_snap.get("occupied_cells", 0)) == 0, "overlay debug : cellule libérée après retrait, overlay visible mis à jour (0 case occupée)")
+	g.set_grid_debug_visible(false)
 	var scan_report := world.scan_grid()
 	check(bool(scan_report.get("ok", false)) and int(scan_report.get("checked_objects", 0)) == 0, "diagnostic interne : scan sans objet, 0 erreur")
 
@@ -1026,7 +1040,11 @@ func _test_real_world_and_hud() -> void:
 	var own_claim_ignored := shelf_uid_world != "" and kiosk_uid_world != "" and not shelf_access_world.is_empty() and not kiosk_access_world.is_empty() and grid.access_cell_owner(shelf_access_world[0], shelf_uid_world) == "" and grid.access_cell_owner(kiosk_access_world[0], kiosk_uid_world) == ""
 	check(own_claim_ignored, "monde réel : revendication d'accès ignorée pour son propre objet")
 	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
-	check(int(overlay_snap.get("access_cells", 0)) == 3, "overlay debug : cellules d'accès distinguées (%d)" % int(overlay_snap.get("access_cells", 0)))
+	check(int(overlay_snap.get("access_cells", 0)) == 0, "overlay debug : aucun rebuild masqué après les placements")
+	g.set_grid_debug_visible(true)
+	overlay_snap = world.grid_debug_overlay.get_config_snapshot()
+	check(int(overlay_snap.get("access_cells", 0)) == 3, "overlay debug : cellules d'accès distinguées à l'affichage (%d)" % int(overlay_snap.get("access_cells", 0)))
+	g.set_grid_debug_visible(false)
 	check(is_equal_approx(g.money, money_before_final - 700.0 - 900.0), "monde réel : coûts débités (700 € + 900 €)")
 	var kiosk_rejected := pm.place_with_data(kiosk_data, kiosk_anchor, 90)
 	check(not _valid(kiosk_rejected) and _codes_has(kiosk_rejected, "rotation"), "monde réel : kiosque extérieur refuse la rotation 90°")

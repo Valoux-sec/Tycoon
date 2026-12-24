@@ -228,6 +228,10 @@ func save_recovery_mode() -> String:
 func has_failed_migration_lock() -> bool:
 	return _save_locked_for_failed_migration
 
+func is_save_suspended() -> bool:
+	## Vrai quand un verrou de protection (migration échouée ou sauvegarde illisible) interdit l'écriture.
+	return _save_locked_for_failed_migration or _save_locked_for_unreadable_save
+
 func accept_save_recovery() -> bool:
 	## Valide explicitement la copie de secours chargée : lève le verrou puis réécrit la sauvegarde.
 	if not _save_locked_for_unreadable_save or _save_recovery_kind != "backup":
@@ -331,6 +335,8 @@ func _build_save_data() -> Dictionary:
 		"contracts_completed": contracts_completed.keys(),
 		"daily_last_day": daily_last_day,
 		"daily_streak": daily_streak,
+		"day_income": day_income,
+		"day_income_day": day_income_day,
 		"weather": weather,
 		"time_of_day": time_of_day,
 		"ops": clean_ops,
@@ -389,7 +395,7 @@ func _rotate_main_to_backup(main_abs: String, bak_abs: String) -> bool:
 	return true
 
 func save_game() -> bool:
-	if c.is_empty() or _save_locked_for_failed_migration or _save_locked_for_unreadable_save:
+	if c.is_empty() or is_save_suspended():
 		return false
 	_preserve_unreadable_backup_if_any()
 	var json := JSON.stringify(_build_save_data(), "\t")
@@ -437,7 +443,7 @@ func save_game() -> bool:
 
 func flush_loaded_changes() -> bool:
 	## Écrit les changements du chargement. Retourne true seulement si l'état est bien enregistré.
-	if _save_locked_for_failed_migration or _save_locked_for_unreadable_save:
+	if is_save_suspended():
 		return false
 	if _migration_backup_path == "":
 		if not _loaded_with_changes:
@@ -676,8 +682,14 @@ func _apply_loaded_data(data: Dictionary) -> bool:
 	if daily_streak <= 0:
 		daily_last_day = -1
 	money = maxf(0.0, float(data.get("money", 750.0)))
-	day_income = 0.0
-	day_income_day = _today_number()
+	var raw_day_income = data.get("day_income", 0.0)
+	day_income = float(raw_day_income) if (typeof(raw_day_income) == TYPE_INT or typeof(raw_day_income) == TYPE_FLOAT) and is_finite(float(raw_day_income)) else 0.0
+	var raw_day_income_day = data.get("day_income_day", -1)
+	var load_today := _today_number()
+	day_income_day = int(raw_day_income_day) if (typeof(raw_day_income_day) == TYPE_INT or typeof(raw_day_income_day) == TYPE_FLOAT) else load_today
+	if day_income_day != load_today:
+		day_income = 0.0
+		day_income_day = load_today
 	reputation = TycoonEconomy.clamp_reputation(float(data.get("reputation", 10.0)))
 	xp = clampi(int(data.get("xp", 0)), 0, XP_FOR_MAX_LEVEL)
 	level = level_from_xp(xp)

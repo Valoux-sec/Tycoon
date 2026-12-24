@@ -9,8 +9,9 @@ extends SceneTree
 ## Les sauvegardes sont isolées : fichier dédié user://capture_save.json, supprimé au début
 ## et à la fin (la vraie sauvegarde user://savegame.json n'est jamais touchée). APPDATA peut
 ## aussi être redirigé pour un isolement complet.
-## Produit 66 vues : ambiances et météo, gros plans, panneaux de pièce (dont verrouillé et
-## module sélectionné), HUD portrait (6 onglets : BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS,
+## Produit 71 vues : ambiances et météo (brouillard jour, crépuscule et nuit), gros plans,
+## paliers d'établi (Basique, Pro, Expert), panneaux de pièce (dont verrouillé et module
+## sélectionné), HUD portrait (6 onglets : BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS,
 ## CONTRATS, SYSTÈME), aide/vitesse, confirmations armées (météo et licenciement), galerie
 ## studio des personnages, boutique complète aménagée, Laboratoire et Salle premium,
 ## notifications, popups cadeau du jour et bonus de retour.
@@ -20,7 +21,7 @@ extends SceneTree
 
 const CAPTURE_WIDTH := 720
 const CAPTURE_HEIGHT := 1280
-const EXPECTED_SHOTS := 66
+const EXPECTED_SHOTS := 71
 const GALLERY_CENTER := Vector3(14.0, 0.07, 12.0)
 const ISO_RIGHT := Vector3(-0.70710678, 0.0, -0.70710678)
 const ISO_BACK := Vector3(-0.70710678, 0.0, 0.70710678)
@@ -107,12 +108,24 @@ func _run() -> void:
 	hud.root.visible = false
 	world.weather.trigger_lightning(1.0)
 	await _shot("07_orage_nuit")
+	# Brouillard au crépuscule et de nuit : même vue isométrique que 06, HUD visible.
+	hud.root.visible = true
+	game.set_weather(GameContent.WEATHER_FOG)
+	game.set_time_of_day("dusk")
+	await _wait(0.9)
+	await _shot("67_brouillard_crepuscule")
+	game.set_time_of_day("night")
+	await _wait(0.9)
+	await _shot("68_brouillard_nuit")
 	game.set_weather(GameContent.WEATHER_CLEAR)
 	game.set_time_of_day("day")
+	# Retire le HUD réaffiché pour les deux vues de brouillard avant les gros plans sans HUD.
+	hud.root.visible = false
 	await _wait(0.6)
 
 	# ── 2. Gros plans de jeu (sans HUD) ────────────────────────────────────
 	await _focus_and_shot(Vector3(0.4, 0.9, -0.6), 0.72, "08_zoom_atelier")
+	await _capture_bench_tiers()
 	await _focus_and_shot(Vector3(3.5, 0.6, -10.6), 0.85, "09_rue_trafic")
 	world.reset_camera()
 	hud.root.visible = true
@@ -504,6 +517,54 @@ func _focus_and_shot(point: Vector3, zoom_level: float, shot_name: String) -> vo
 	world.focus_camera_on(point, zoom_level)
 	await _wait(0.9)
 	await _shot(shot_name)
+
+func _capture_bench_tiers() -> void:
+	## Trois vues du même établi, même cadrage exact et sans personnage ni appareil :
+	## seuls le palier (Basique, Pro, Expert), sa couleur et ses équipements changent.
+	## Un BenchVisual temporaire est posé à l'emplacement réel de bench_1 (Atelier
+	## principal) ; les établis et personnages de la partie sont masqués le temps des vues.
+	var slot := game.slot_def("bench_1")
+	if slot.is_empty():
+		_stage_errors.append("emplacement bench_1 introuvable pour les vues de palier")
+		return
+	var floor_y := 0.0 if str(slot.get("gating_room", "")) == "main_workshop" else 0.11
+	var bench_pos := Vector3(slot.pos.x, floor_y, slot.pos.y)
+	var benches_visible := world.benches_root.visible
+	var characters_visible := world.characters_root.visible
+	var customers_visible := world.customers_root.visible
+	world.benches_root.visible = false
+	world.characters_root.visible = false
+	world.customers_root.visible = false
+	game.set_time_of_day("day")
+	game.set_weather(GameContent.WEATHER_CLEAR)
+	var capture_bench := BenchVisual.new(str(slot.get("label", "Établi 1")))
+	capture_bench.name = "CaptureBenchTier"
+	capture_bench.position = bench_pos
+	world.add_child(capture_bench)
+	world.focus_camera_on(Vector3(bench_pos.x, floor_y + 1.02, bench_pos.z), 0.16)
+	# Fixe la caméra sur sa cible finale : les trois vues ont exactement le même fond.
+	world.cam_target = world.cam_focus_target
+	world.cam_zoom = world.cam_zoom_target
+	world._update_camera()
+	await _wait(0.9)
+	var tiers := [
+		[0, "69_etabli_basique"],
+		[1, "70_etabli_pro"],
+		[2, "71_etabli_expert"],
+	]
+	for raw_tier in tiers:
+		var entry: Array = raw_tier
+		var tier_idx := int(entry[0])
+		var tier: Dictionary = game.c.bench_tiers[tier_idx]
+		capture_bench.set_tier(tier_idx, str(tier.name), tier.color)
+		await _wait(0.25)
+		await _shot(str(entry[1]))
+	capture_bench.queue_free()
+	await process_frame
+	await process_frame
+	world.benches_root.visible = benches_visible
+	world.characters_root.visible = characters_visible
+	world.customers_root.visible = customers_visible
 
 func _clear_toasts() -> void:
 	if hud == null or hud.toast_box == null:

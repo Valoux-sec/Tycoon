@@ -274,7 +274,13 @@ func _next_role(list: Array, role_id: String) -> Dictionary:
 func _today_number(day_number: int = -1) -> int:
 	if day_number >= 0:
 		return day_number
-	return int(floor(Time.get_unix_time_from_system() / DAY_SECONDS))
+	# Jour calendaire local : le jour bascule à minuit local, pas à minuit UTC.
+	var date := Time.get_date_dict_from_system()
+	var midnight := Time.get_unix_time_from_datetime_dict({
+		"year": int(date.get("year", 1970)), "month": int(date.get("month", 1)), "day": int(date.get("day", 1)),
+		"hour": 0, "minute": 0, "second": 0,
+	})
+	return int(floor(float(midnight) / DAY_SECONDS))
 
 func level_from_xp(total_xp: int) -> int:
 	return TycoonEconomy.level_from_xp(total_xp)

@@ -1,9 +1,9 @@
 class_name CharacterVisual
 extends Node3D
 ## Personnages du jeu (clients, piétons, techniciens, caissiers, gérant).
-## Le rig chibi procédural reste construit (membres animés, tête, yeux, donut, test de fumée)
-## mais ses maillages sont masqués quand un modèle GLB de Prison Empire Tycoon est disponible.
-## Sans asset APK, le personnage procédural reste entièrement visible (repli).
+## Avec un modèle GLB de Prison Empire Tycoon, seuls le GLB, son visage fusionné (un maillage,
+## un matériau partagé) et le donut sont construits ; aucun rig procédural caché.
+## Sans asset APK, le rig chibi procédural complet reste construit et animé (repli).
 
 const APK := preload("res://scripts/apk_asset_library.gd")
 const DONUT_SHADER := preload("res://shaders/donut.gdshader")
@@ -12,6 +12,51 @@ const DONUT_HEIGHT := 2.5
 const POSE_KEYS: Array = ["hip_left", "hip_right", "knee_left", "knee_right", "arm_left", "arm_right", "elbow_left", "elbow_right", "spread_left", "spread_right", "head_pitch", "head_yaw"]
 const LEG_LENGTH := 0.52
 const BASE_STRIDE_AMP := 0.62
+const POSE_EPSILON := 0.0008
+static var _apk_face_cache: Dictionary = {}
+static var _apk_face_mat: StandardMaterial3D
+
+## Ancrage du visage sur chaque GLB : (hauteur des yeux / hauteur totale, plan avant du
+## visage en mètres pour 1,80 m), relevé modèle par modèle car casques, chapeaux et
+## coiffures décalent fortement le visage. La table évite de refaire l'intersection du
+## maillage à chaque apparition.
+const APK_FACE_ANCHORS := {
+	"ch_P08_prisoner_man_02_Thin_redeemed": Vector2(0.860, -0.1610),
+	"ch_P08_prisoner_woman_01_Thin_redeemed": Vector2(0.860, -0.1573),
+	"ch_P08_prisoner_woman_02_Thin_redeemed": Vector2(0.850, -0.2577),
+	"ch_P08_prisoner_woman_03_Strong_redeemed": Vector2(0.855, -0.1682),
+	"ch_P08_prisoner_woman_04_Strong_redeemed": Vector2(0.855, -0.2244),
+	"ch_P08_prisoner_woman_05_fat_redeemed": Vector2(0.870, -0.1120),
+	"ch_P08_prisoner_woman_06_fat_redeemed": Vector2(0.870, -0.1415),
+	"ch_PE00_prisoner_13_strong_redeemd": Vector2(0.910, -0.1693),
+	"ch_alcaide_01": Vector2(0.885, -0.1586),
+	"ch_builder_01": Vector2(0.850, -0.1410),
+	"ch_builder_03": Vector2(0.850, -0.1410),
+	"ch_builder_new_03": Vector2(0.850, -0.1410),
+	"ch_manager_assistant_manager": Vector2(0.865, -0.1778),
+	"ch_prisoner_man_mid_01_redeemed": Vector2(0.870, -0.1621),
+	"ch_prisoner_man_mid_05_redeemed": Vector2(0.885, -0.1684),
+	"ch_prisoner_man_mid_10_redeemed": Vector2(0.900, -0.1842),
+	"ch_prisoner_man_mid_12_redeemed": Vector2(0.910, -0.1471),
+	"ch_social_assistant_01": Vector2(0.875, -0.2007),
+	"ch_social_assistant_02": Vector2(0.870, -0.2372),
+	"ch_social_assistant_03": Vector2(0.875, -0.1603),
+	"ch_social_assistant_04": Vector2(0.845, -0.1651),
+	"ch_social_assistant_05": Vector2(0.875, -0.2025),
+	"ch_workshop_manager_01": Vector2(0.875, -0.1546),
+	"ch_workshop_manager_02": Vector2(0.875, -0.1637),
+	"ch_workshop_manager_03": Vector2(0.870, -0.1659),
+	"ch_workshop_manager_04": Vector2(0.865, -0.1478),
+}
+const APK_FACE_DEFAULT_ANCHOR := Vector2(0.865, -0.17)
+## Modèles dont le GLB porte déjà un masque de soudure : aucun visage rapporté.
+const APK_FACE_MASKED: Array = ["ch_worker_thin", "ch_worker_strong", "ch_worker_fat"]
+## Modèles dont la texture GLB dessine déjà la bouche ou la barbe : yeux et sourcils seuls.
+const APK_FACE_PAINTED_MOUTH: Array = [
+	"ch_alcaide_01", "ch_workshop_manager_01", "ch_workshop_manager_02",
+	"ch_PE00_prisoner_13_strong_redeemd", "ch_prisoner_man_mid_05_redeemed",
+	"ch_prisoner_man_mid_10_redeemed", "ch_prisoner_man_mid_12_redeemed",
+]
 
 const SHIRT_PALETTE: Array = [
 	Color(0.89, 0.32, 0.28), Color(0.96, 0.62, 0.20), Color(0.24, 0.58, 0.88),
@@ -55,9 +100,14 @@ var _seed: int = 0
 var apk_model: Node3D
 var apk_pose_mat: ShaderMaterial
 var apk_face_root: Node3D
+var apk_face_mesh: MeshInstance3D
+var _apk_face_open_mesh: ArrayMesh
+var _apk_face_closed_mesh: ArrayMesh
+var _face_blink_closed: bool = false
 var _light_tint: Color = Color.WHITE
 var _pose: Dictionary = {}
 var _pose_target: Dictionary = {}
+var _pushed_pose: Dictionary = {}
 var _walk_omega: float = 10.5
 var _stride_amp: float = BASE_STRIDE_AMP
 var _last_yaw: float = 0.0
@@ -115,6 +165,13 @@ func _build(seed_value: int) -> void:
 	rig = Node3D.new()
 	rig.name = "Rig"
 	add_child(rig)
+	# Un GLB est disponible : aucun corps procédural caché n'est construit (environ
+	# 70 maillages et 3 ms par acteur en moins).
+	var target_height := 1.88 if style == "manager" else 1.80
+	var apk_actor := APK.character_model(style, _seed, female, target_height)
+	if apk_actor != null:
+		_build_apk_actor(apk_actor, target_height)
+		return
 	var is_tech := style == "tech"
 	var is_manager := style == "manager"
 	var is_cashier := style == "cashier"
@@ -427,7 +484,9 @@ func _build(seed_value: int) -> void:
 	if headset:
 		_build_headset(head_root)
 
-	# ── Donut de progression ──────────────────────────────────────────────
+	_build_donut()
+
+func _build_donut() -> void:
 	donut = MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.78, 0.78)
@@ -440,27 +499,19 @@ func _build(seed_value: int) -> void:
 	donut.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	donut.visible = false
 	add_child(donut)
-	_attach_apk_visual()
 
 func uses_apk_model() -> bool:
 	return apk_model != null
 
-func _attach_apk_visual() -> void:
+func _build_apk_actor(model: Node3D, target_height: float) -> void:
 	# Le gérant (costume) est un peu plus grand ; les autres rôles partagent la même échelle.
-	var target_height := 1.88 if style == "manager" else 1.80
-	var model := APK.character_model(style, _seed, female, target_height)
-	if model == null:
-		return
-	# Masquer le corps procédural avant d'ajouter le GLB (pour ne pas masquer le GLB lui-même).
-	for child in rig.find_children("*", "MeshInstance3D", true, false):
-		(child as MeshInstance3D).visible = false
+	# Modèle GLB seul : le rig procédural reste vide et n'est pas construit.
 	model.name = "ApkCharacter"
 	rig.add_child(model)
 	apk_model = model
 	_setup_apk_pose()
-	# Les GLB ont un visage vide : ajoute des yeux, sourcils et une bouche lisibles
-	# devant la face du modèle, alignés sur son plan de visage mesuré.
 	_build_apk_face(model, target_height)
+	_build_donut()
 	set_light_tint(_light_tint)
 
 func _setup_apk_pose() -> void:
@@ -497,14 +548,24 @@ func _setup_apk_pose() -> void:
 	for key in POSE_KEYS:
 		_pose[key] = 0.0
 		_pose_target[key] = 0.0
+	_pushed_pose.clear()
 	_push_pose()
 
 func _push_pose() -> void:
 	if apk_pose_mat == null:
 		return
+	# N'envoie au shader que les paramètres qui changent vraiment : les micro-variations
+	# d'idle sous 0,0008 rad sont invisibles et représentaient 12 appels par acteur et par image.
+	var head_changed := false
 	for key in POSE_KEYS:
-		apk_pose_mat.set_shader_parameter(key, float(_pose.get(key, 0.0)))
-	_update_apk_face_pose()
+		var value: float = float(_pose.get(key, 0.0))
+		if not _pushed_pose.has(key) or absf(value - float(_pushed_pose[key])) >= POSE_EPSILON:
+			apk_pose_mat.set_shader_parameter(key, value)
+			_pushed_pose[key] = value
+			if key == "head_pitch" or key == "head_yaw":
+				head_changed = true
+	if head_changed:
+		_update_apk_face_pose()
 
 func set_light_tint(tint: Color) -> void:
 	## Teinte d'ambiance (jour/crépuscule/nuit) appliquée au personnage GLB non éclairé.
@@ -522,61 +583,124 @@ func _apk_rot_y(p: Vector3, a: float) -> Vector3:
 	var s := sin(a)
 	return Vector3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
 
+static func _apk_face_material() -> StandardMaterial3D:
+	if _apk_face_mat == null:
+		_apk_face_mat = StandardMaterial3D.new()
+		_apk_face_mat.vertex_color_use_as_albedo = true
+		_apk_face_mat.vertex_color_is_srgb = true
+		_apk_face_mat.roughness = 0.78
+		_apk_face_mat.metallic = 0.0
+	return _apk_face_mat
+
+static func _face_append(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, primitive: PrimitiveMesh, xf: Transform3D, color: Color) -> void:
+	var src := primitive.get_mesh_arrays()
+	if src.is_empty() or src[Mesh.ARRAY_VERTEX] == null:
+		return
+	var sv := src[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var sn := src[Mesh.ARRAY_NORMAL] as PackedVector3Array
+	var base := verts.size()
+	var normal_xf := xf.basis.inverse().transposed()
+	for p in sv:
+		verts.append(xf * p)
+	for n in sn:
+		normals.append((normal_xf * n).normalized())
+	for i in sv.size():
+		colors.append(color)
+	if src[Mesh.ARRAY_INDEX] != null:
+		var si := src[Mesh.ARRAY_INDEX] as PackedInt32Array
+		if not si.is_empty():
+			for idx in si:
+				indices.append(base + idx)
+			return
+	for i in sv.size():
+		indices.append(base + i)
+
+static func _apk_face_mesh_for(with_mouth: bool, closed_eyes: bool) -> ArrayMesh:
+	## Visage entier en un seul maillage (yeux, sourcils, bouche éventuelle), couleurs
+	## dans les sommets : un draw call par acteur au lieu de 8 à 11. Le clignement échange
+	## le maillage ouvert et le maillage aux yeux écrasés (même matériau, même géométrie).
+	var key := "%s|%s" % [str(with_mouth), str(closed_eyes)]
+	if _apk_face_cache.has(key):
+		return _apk_face_cache[key] as ArrayMesh
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var blink_y := 0.14 if closed_eyes else 1.0
+	var white := SphereMesh.new()
+	white.radius = 0.038
+	white.height = 0.076
+	white.radial_segments = 16
+	white.rings = 8
+	var iris := SphereMesh.new()
+	iris.radius = 0.023
+	iris.height = 0.046
+	iris.radial_segments = 16
+	iris.rings = 8
+	var glint := SphereMesh.new()
+	glint.radius = 0.008
+	glint.height = 0.016
+	glint.radial_segments = 16
+	glint.rings = 8
+	var eye_white := Color(0.98, 0.98, 0.99)
+	var iris_col := Color(0.09, 0.09, 0.14)
+	for side in [-1.0, 1.0]:
+		var ex := 0.064 * float(side)
+		_face_append(verts, normals, colors, indices, white, Transform3D(Basis.from_scale(Vector3(0.95, 1.12 * blink_y, 0.34)), Vector3(ex, 0.0, 0.0)), eye_white)
+		_face_append(verts, normals, colors, indices, iris, Transform3D(Basis.from_scale(Vector3(1.0, 1.12 * blink_y, 0.42)), Vector3(ex, 0.0, -0.011)), iris_col)
+		_face_append(verts, normals, colors, indices, glint, Transform3D(Basis.from_scale(Vector3(1.0, blink_y, 1.0)), Vector3(ex + 0.008, 0.012 * blink_y, -0.019)), Color.WHITE)
+	var brow := BoxMesh.new()
+	brow.size = Vector3(0.072, 0.016, 0.016)
+	var brow_col := Color(0.16, 0.11, 0.08)
+	var z_axis := Vector3(0.0, 0.0, 1.0)
+	_face_append(verts, normals, colors, indices, brow, Transform3D(Basis(z_axis, deg_to_rad(-7.0)), Vector3(-0.064, 0.055, 0.0)), brow_col)
+	_face_append(verts, normals, colors, indices, brow, Transform3D(Basis(z_axis, deg_to_rad(7.0)), Vector3(0.064, 0.055, 0.0)), brow_col)
+	if with_mouth:
+		var lip_col := Color(0.55, 0.24, 0.22)
+		var lip := BoxMesh.new()
+		lip.size = Vector3(0.058, 0.015, 0.016)
+		_face_append(verts, normals, colors, indices, lip, Transform3D(Basis.IDENTITY, Vector3(0.0, -0.090, 0.0)), lip_col)
+		var corner := BoxMesh.new()
+		corner.size = Vector3(0.022, 0.014, 0.016)
+		_face_append(verts, normals, colors, indices, corner, Transform3D(Basis(z_axis, deg_to_rad(-26.0)), Vector3(-0.036, -0.082, 0.0)), lip_col)
+		_face_append(verts, normals, colors, indices, corner, Transform3D(Basis(z_axis, deg_to_rad(26.0)), Vector3(0.036, -0.082, 0.0)), lip_col)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _apk_face_material())
+	_apk_face_cache[key] = mesh
+	return mesh
+
 func _build_apk_face(model: Node3D, target_height: float) -> void:
+	var source := str(model.get_meta("apk_source", ""))
+	if APK_FACE_MASKED.has(source):
+		# Casque de soudure peint sur le GLB : pas de visage par-dessus le masque.
+		return
 	var scale_k := target_height / 1.8
-	# Plan du visage : bord avant des sommets de la tête à hauteur des yeux.
-	var front_z := -0.20 * scale_k
-	var mesh_inst: MeshInstance3D = null
-	for child in model.find_children("*", "MeshInstance3D", true, false):
-		var mi := child as MeshInstance3D
-		if mi != null and mi.mesh != null and mi.mesh.get_surface_count() > 0:
-			mesh_inst = mi
-			break
-	if mesh_inst != null:
-		var xf := Transform3D.IDENTITY
-		var cur: Node = mesh_inst
-		while cur != null:
-			if cur is Node3D:
-				xf = (cur as Node3D).transform * xf
-			if cur == model:
-				break
-			cur = cur.get_parent()
-		var arrays := mesh_inst.mesh.surface_get_arrays(0)
-		var verts = arrays[Mesh.ARRAY_VERTEX]
-		if verts is PackedVector3Array:
-			var found := false
-			var min_z := 1e9
-			for p in (verts as PackedVector3Array):
-				var wp: Vector3 = xf * p
-				if wp.y > target_height * 0.76 and wp.y < target_height * 0.86 and absf(wp.x) < target_height * 0.14:
-					min_z = minf(min_z, wp.z)
-					found = true
-			if found:
-				front_z = clampf(min_z, -0.24 * scale_k, -0.10 * scale_k) - 0.005
+	var anchor: Vector2 = APK_FACE_ANCHORS.get(source, APK_FACE_DEFAULT_ANCHOR)
+	var eye_height := target_height * anchor.x
+	var front_z := anchor.y * scale_k
 	apk_face_root = Node3D.new()
 	apk_face_root.name = "ApkFace"
 	# Enfant du GLB : le visage suit automatiquement son inclinaison, son lacet et son
 	# échelle de corps pendant la marche, le travail et la position assise.
 	model.add_child(apk_face_root)
-	# Yeux expressifs (blanc, iris, reflet) : ajoutés aussi aux yeux clignotants.
-	var eye_y := 0.015 * scale_k
-	for sx in [-0.102 * scale_k, 0.102 * scale_k]:
-		var eye := Node3D.new()
-		eye.position = Vector3(float(sx), eye_y, 0.0)
-		apk_face_root.add_child(eye)
-		_sph(eye, 0.060 * scale_k, Vector3.ZERO, Color(0.98, 0.98, 0.99), Vector3(0.95, 1.18, 0.36), false)
-		_sph(eye, 0.036 * scale_k, Vector3(0.0, 0.0, -0.018 * scale_k), Color(0.09, 0.09, 0.14), Vector3(1.0, 1.15, 0.42), false)
-		_sph(eye, 0.012 * scale_k, Vector3(0.013 * scale_k, 0.018 * scale_k, -0.030 * scale_k), Color.WHITE, Vector3.ONE, false)
-		_eye_roots.append(eye)
-	# Sourcils et bouche souriante, alignés sur la largeur du visage.
-	var brow_col := Color(0.16, 0.11, 0.08)
-	_box(apk_face_root, Vector3(0.105, 0.024, 0.024) * scale_k, Vector3(-0.102, 0.115, 0.0) * scale_k, brow_col, Vector3(0, 0, -6), false)
-	_box(apk_face_root, Vector3(0.105, 0.024, 0.024) * scale_k, Vector3(0.102, 0.115, 0.0) * scale_k, brow_col, Vector3(0, 0, 6), false)
-	var lip_col := Color(0.55, 0.24, 0.22)
-	_box(apk_face_root, Vector3(0.080, 0.022, 0.022) * scale_k, Vector3(0.0, -0.095, 0.0) * scale_k, lip_col, Vector3.ZERO, false)
-	_box(apk_face_root, Vector3(0.030, 0.020, 0.022) * scale_k, Vector3(-0.052, -0.086, 0.0) * scale_k, lip_col, Vector3(0, 0, -26), false)
-	_box(apk_face_root, Vector3(0.030, 0.020, 0.022) * scale_k, Vector3(0.052, -0.086, 0.0) * scale_k, lip_col, Vector3(0, 0, 26), false)
-	apk_face_root.set_meta("face_base", Vector3(0.0, target_height * (1.45 / 1.8), front_z))
+	var with_mouth := not APK_FACE_PAINTED_MOUTH.has(source)
+	_apk_face_open_mesh = _apk_face_mesh_for(with_mouth, false)
+	_apk_face_closed_mesh = _apk_face_mesh_for(with_mouth, true)
+	_face_blink_closed = false
+	apk_face_mesh = MeshInstance3D.new()
+	apk_face_mesh.name = "FaceMesh"
+	apk_face_mesh.mesh = _apk_face_open_mesh
+	apk_face_mesh.scale = Vector3.ONE * scale_k
+	apk_face_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	apk_face_root.add_child(apk_face_mesh)
+	apk_face_root.set_meta("face_base", Vector3(0.0, eye_height, front_z))
 	apk_face_root.position = apk_face_root.get_meta("face_base")
 	_update_apk_face_pose()
 
@@ -592,10 +716,13 @@ func _update_apk_face_pose() -> void:
 	var yaw := float(_pose.get("head_yaw", 0.0))
 	var pitch := float(_pose.get("head_pitch", 0.0))
 	var base: Vector3 = apk_face_root.get_meta("face_base", apk_face_root.position)
+	# Même poids de tête que character_pose.gdshader : la zone de tête commence à
+	# neck_y - 0,03·hs et atteint 1 à neck_y + 0,06·hs (hs = h / 1,70 dans le repère du GLB).
+	var band := h / 1.70
+	var head_w := smoothstep(pivot_y - 0.03 * band, pivot_y + 0.06 * band, base.y)
 	var rel := base - Vector3(0.0, pivot_y, 0.0)
-	rel = _apk_rot_y(rel, yaw)
-	rel = _apk_rot_x(rel, -pitch)
-	apk_face_root.position = Vector3(0.0, pivot_y, 0.0) + rel
+	var moved := _apk_rot_x(_apk_rot_y(rel, yaw), -pitch)
+	apk_face_root.position = Vector3(0.0, pivot_y, 0.0) + rel.lerp(moved, head_w)
 	apk_face_root.basis = Basis(Vector3.RIGHT, -pitch) * Basis(Vector3.UP, yaw)
 
 func _build_hair(head: Node3D, hair: Color, hair_id: int, is_female: bool) -> void:
@@ -733,6 +860,8 @@ func _build_headset(head: Node3D) -> void:
 	_sph(head, 0.036, Vector3(0.175, -0.118, -0.31), dark, Vector3.ONE, false)
 
 func set_donut(progress: float, color: Color, show: bool) -> void:
+	if not show and not _donut_visible:
+		return
 	_donut_visible = show
 	if donut == null:
 		return
@@ -743,8 +872,6 @@ func set_donut(progress: float, color: Color, show: bool) -> void:
 
 func animate(delta: float, moving: bool, working: bool, seated: bool, speed: float = -1.0) -> void:
 	_idle_time += delta
-	var k := clampf(delta * 10.0, 0.0, 1.0)
-	var ky := clampf(delta * 12.0, 0.0, 1.0)
 	if moving and not _was_moving:
 		_walk_time = 0.0
 	_was_moving = moving
@@ -758,6 +885,16 @@ func animate(delta: float, moving: bool, working: bool, seated: bool, speed: flo
 			_stride_amp = BASE_STRIDE_AMP
 			_walk_omega = 10.5
 		_walk_time += delta * _walk_omega
+	if apk_model != null:
+		# Modèle GLB : le shader character_pose plie les membres et la tête ; les pivots
+		# procéduraux n'existent pas. Le rig porte le rebond et le roulis.
+		_animate_apk(delta, moving, working, seated)
+		if donut != null and _donut_visible:
+			donut.position.y = DONUT_HEIGHT + (0.16 if seated else 0.0)
+		return
+	var k := clampf(delta * 10.0, 0.0, 1.0)
+	var ky := clampf(delta * 12.0, 0.0, 1.0)
+	if moving:
 		var s := sin(_walk_time)
 		var kw := clampf(delta * 16.0, 0.0, 1.0)
 		# Les membres rejoignent le cycle de marche par interpolation : pas de saut depuis
@@ -808,8 +945,6 @@ func animate(delta: float, moving: bool, working: bool, seated: bool, speed: flo
 		if head_root != null:
 			head_root.rotation.x = lerp_angle(head_root.rotation.x, sin(_idle_time * 1.6 + float(_seed % 7)) * 0.03, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, sin(_idle_time * 1.1 + float(_seed % 5)) * 0.03, k)
-	if apk_model != null:
-		_animate_apk(delta, moving, working, seated)
 	if donut != null and _donut_visible:
 		donut.position.y = DONUT_HEIGHT + (0.16 if seated else 0.0)
 
@@ -945,10 +1080,16 @@ func _animate_apk(delta: float, moving: bool, working: bool, seated: bool) -> vo
 func _process(delta: float) -> void:
 	_blink_time += delta
 	var cycle := fmod(_blink_time + float(_seed % 7) * 0.41, 3.6)
-	var eye_scale := 0.14 if cycle < 0.11 else 1.0
-	for eye in _eye_roots:
-		if is_instance_valid(eye):
-			eye.scale.y = eye_scale
+	if apk_face_mesh != null:
+		var blinking := cycle < 0.11
+		if blinking != _face_blink_closed:
+			_face_blink_closed = blinking
+			apk_face_mesh.mesh = _apk_face_closed_mesh if blinking else _apk_face_open_mesh
+	else:
+		var eye_scale := 0.14 if cycle < 0.11 else 1.0
+		for eye in _eye_roots:
+			if is_instance_valid(eye):
+				eye.scale.y = eye_scale
 	if donut == null or not donut.visible:
 		return
 	var cam := get_viewport().get_camera_3d()

@@ -1,5 +1,7 @@
-# Projet Godot 4.8 — attributs Git
+[attr]lfs filter=lfs diff=lfs merge=lfs -text
+# Projet Godot 4.8 — attributs Git (macro LFS ci-dessus, puis motifs « lfs »)
 * text=auto
+.gitattributes          text eol=lf
 
 # Sources
 *.gd                    text eol=lf
@@ -25,4 +27,5 @@
 *.glb                   lfs
 *.gltf                  lfs
 *.exe                   lfs
+*.dll                   lfs
 *.pdf                   lfs

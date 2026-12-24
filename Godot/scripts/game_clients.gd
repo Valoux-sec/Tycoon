@@ -158,7 +158,7 @@ func _normalize_customer_places() -> void:
 			kind = str(p.kind)
 			idx = int(p.index)
 			key = _place_key(kind, idx)
-			used[key] = true
+		used[key] = true
 	_compact_queue_places()
 	_promote_queue_customers()
 
@@ -292,20 +292,31 @@ func try_spawn_customer(ignore_cooldown: bool = false, from_phone: bool = false)
 	_notify()
 	return true
 
+func _customer_counter_point(customer_id: String) -> Vector3:
+	## Point de service du poste affecté au client (accueil ou encaissement).
+	for task in checkouts:
+		if str(task.customer_id) == customer_id:
+			return GameContent.counter_service_point(int(task.get("slot", 0)))
+	for task in intakes:
+		if str(task.customer_id) == customer_id:
+			return GameContent.counter_service_point(int(task.get("slot", 0)))
+	return GameContent.counter_service_point(0)
+
 func customer_target_info(cust: Dictionary) -> Dictionary:
-	if bool(cust.get("checkout_pending", false)):
-		return {"point": GameContent.COUNTER_CHECKOUT, "seated": false}
+	# Seul le client pris en charge se rend au guichet ; "counter" indique qu'il y compte.
+	if _has_checkout_for(str(cust.id)):
+		return {"point": _customer_counter_point(str(cust.id)), "seated": false, "counter": true}
 	if bool(cust.get("is_in_intake", false)) or _has_intake_for(cust.id):
-		return {"point": GameContent.COUNTER_FRONT, "seated": false}
+		return {"point": _customer_counter_point(str(cust.id)), "seated": false, "counter": true}
 	var p: Dictionary = cust.get("place", {})
 	var kind := str(p.get("kind", "queue"))
 	var idx := int(p.get("index", 0))
 	if kind == "seat":
 		var seats := GameContent.seat_points()
 		var seat: Dictionary = seats[clampi(idx, 0, seats.size() - 1)]
-		return {"point": seat.pos, "seated": true}
+		return {"point": seat.pos, "seated": true, "counter": false}
 	var qp := GameContent.queue_points()
-	return {"point": qp[clampi(idx, 0, qp.size() - 1)], "seated": false}
+	return {"point": qp[clampi(idx, 0, qp.size() - 1)], "seated": false, "counter": false}
 
 # ───────────────────────────── File de réparation ─────────────────────────────
 

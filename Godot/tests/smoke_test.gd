@@ -40,6 +40,16 @@ class MainReplaceFailingGame extends TycoonGame:
 			return false
 		return super._replace_file_atomic(_tmp_abs, target_abs)
 
+class QuitTestMain extends "res://scripts/main.gd":
+	## Double de test : branche les signaux du HUD et intercepte la sortie réelle.
+	var quit_count: int = 0
+	func _ready() -> void:
+		_bind_hud_quit_signals()
+	func _commit_quit() -> void:
+		quit_count += 1
+	func _exit_tree() -> void:
+		pass
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -73,6 +83,17 @@ func _write_text(path: String, text: String) -> void:
 	if f != null:
 		f.store_string(text)
 		f.close()
+
+func _toast_count_containing(hud: GameHUD, needle: String) -> int:
+	var count := 0
+	if hud == null or hud.toast_box == null:
+		return 0
+	var lower_needle := needle.to_lower()
+	for panel in hud.toast_box.get_children():
+		for raw in panel.find_children("*", "Label", true, false):
+			if (raw as Label).text.to_lower().contains(lower_needle):
+				count += 1
+	return count
 
 func _res_files(dir_path: String, extensions: Array) -> Array:
 	var out: Array = []
@@ -256,11 +277,14 @@ func _run() -> void:
 	_test_save_io_failures_and_ops_validation()
 	_test_progression_and_actions()
 	_test_audit_regressions()
+	_test_gameplay_fixes()
 	_test_simplified_design()
 	await _test_p1_menus_and_balance()
 	await _test_p0_hud_and_portrait()
+	await _test_quit_and_autosave_failures()
 	await _test_world_and_hud()
 	await _test_world_p1_fixes()
+	_test_world_long_run()
 	await _test_upgrade_visuals()
 	await _test_sculpta_fallback()
 	_clean_saves()
@@ -1465,7 +1489,13 @@ func _test_p1_menus_and_balance() -> void:
 	var gd_off := TycoonGame.new()
 	gd_off.setup(5104)
 	gd_off.start_fresh(false)
-	check(gd_off.apply_offline_progress(Time.get_unix_time_from_system() - 45.0), "hors ligne : 45 s prises en compte")
+	gd_off.add_full_money()
+	gd_off.add_full_reputation()
+	gd_off.upgrade_shop()
+	gd_off.purchase_workbench()
+	gd_off.hire_technician("tech_apprentice")
+	gd_off.hire_technician("tech_apprentice")
+	check(gd_off.apply_offline_progress(Time.get_unix_time_from_system() - 45.0) and int(gd_off.last_offline_summary.get("repairs", 0)) >= 1, "hors ligne : 45 s prises en compte avec 2 établis actifs")
 	check(gd_off._pending_offline_text.contains(" s)") and not gd_off._pending_offline_text.contains("0 min"), "hors ligne : durée lisible en secondes (%s)" % gd_off._pending_offline_text)
 	gd.delete_save_files()
 	gd.free()
@@ -2483,7 +2513,8 @@ func _test_audit_regressions() -> void:
 	var g_off := TycoonGame.new()
 	g_off.setup(31)
 	g_off.start_fresh(false)
-	check(g_off.apply_offline_progress(Time.get_unix_time_from_system() - 45.0) and int(g_off.last_offline_summary.repairs) >= 1, "hors ligne : 45 s donnent au moins 1 réparation")
+	check(not g_off.apply_offline_progress(Time.get_unix_time_from_system() - 45.0), "hors ligne : 45 s sans réparation complète ne donnent rien")
+	check(g_off.apply_offline_progress(Time.get_unix_time_from_system() - 90.0) and int(g_off.last_offline_summary.repairs) == 1, "hors ligne : 90 s avec 1 établi donnent 1 réparation")
 	g_off.free()
 	var g_cap := TycoonGame.new()
 	g_cap.setup(32)
@@ -2503,6 +2534,132 @@ func _test_audit_regressions() -> void:
 	check(not g._try_auto_assign("bench_1") and g.bench_completed.get("bench_1") != null and g.bench_jobs.get("bench_1") == null, "établi en attente de caisse : pas de nouvelle réparation")
 	g.delete_save_files()
 	g.free()
+
+func _simulate_cashier_income(seed_value: int, with_cashier: bool) -> Dictionary:
+	## 6 min de simulation pure avec 3 techniciens, avec ou sans caissier (même graine).
+	var g := TycoonGame.new()
+	g.setup(seed_value)
+	g.start_fresh(false)
+	g.rng.seed = seed_value
+	g.add_full_money()
+	g.add_full_reputation()
+	g.upgrade_shop()
+	g.purchase_workbench()
+	g.purchase_workbench()
+	for i in 3:
+		g.hire_technician("tech_apprentice")
+	if with_cashier:
+		g.hire_cashier("cashier_host")
+	var paid := [0.0, 0]
+	g.repair_paid.connect(func(_base, price, _rep, _xp, _cust, _dev):
+		paid[0] += float(price)
+		paid[1] += 1)
+	for i in int(6.0 * 60.0 / 0.1):
+		g.tick(0.1)
+	var result := {"net": paid[0], "repairs": paid[1], "wages": g.total_wages(), "cashiers": g.hired_cashier_count()}
+	g.delete_save_files()
+	g.free()
+	return result
+
+func _test_gameplay_fixes() -> void:
+	print("[3e] Correctifs gameplay : caissier, salaires, places, revenu du jour, contrats hors ligne")
+	_clean_saves()
+	# 1) Un caissier ne fait plus baisser le revenu : les techniciens libres aident toujours à l'accueil.
+	var no_cashier := _simulate_cashier_income(7001, false)
+	var with_cashier := _simulate_cashier_income(7001, true)
+	check(int(no_cashier.repairs) >= 10 and int(with_cashier.repairs) >= int(no_cashier.repairs), "caissier : 3 techniciens servent autant avec ou sans caissier (%d → %d réparations)" % [int(no_cashier.repairs), int(with_cashier.repairs)])
+	check(float(with_cashier.net) >= float(no_cashier.net) * 0.98, "caissier : revenu net maintenu (%.0f € sans, %.0f € avec)" % [float(no_cashier.net), float(with_cashier.net)])
+	# 2) Salaires impayés : on licencie le plus cher et on paie les restants.
+	var g := TycoonGame.new()
+	g.setup(7101)
+	g.start_fresh(false)
+	g.add_full_money()
+	g.add_full_reputation()
+	g.upgrade_shop()
+	g.purchase_workbench()
+	check(g.hire_technician("tech_apprentice") and g.hire_technician("tech_apprentice"), "salaires : deux techniciens embauchés")
+	var promoted_id := str(g.employees[1].id)
+	check(g.promote_technician("tech_technician", promoted_id) and absf(g.total_wages() - 48.0) < 0.01, "salaires : un technicien promu (masse salariale %.0f €)" % g.total_wages())
+	g.money = 25.0
+	g._pay_salaries()
+	check(g.employees.size() == 1 and str(g.employees[0].role_id) == "tech_apprentice" and absf(g.money - 7.0) < 0.01, "salaires : le plus cher licencié puis le restant payé (25 € → %.0f €, %d employé)" % [g.money, g.employees.size()])
+	g.money = 5.0
+	g._pay_salaries()
+	check(g.employees.is_empty() and int(g.hired_tech_count()) == 0 and str(g.bench_staff.get("bench_1", "")) == TycoonGame.FREE_AGENT and absf(g.money - 5.0) < 0.01, "salaires : sans argent pour le dernier, personne n'est payé et il est licencié")
+	g.delete_save_files()
+	g.free()
+	# 3) Places clients dupliquées : réattribuées à des places uniques.
+	var gp := TycoonGame.new()
+	gp.setup(7102)
+	gp.start_fresh(false)
+	gp.customers.clear()
+	var dev_id := str(gp.c.devices[0].id)
+	for i in 3:
+		var cp := _make_test_customer("place_%d" % i, dev_id)
+		cp.arrived = false
+		cp.place = {"kind": "seat", "index": 0}
+		gp.customers.append(cp)
+	gp._normalize_customer_places()
+	var seen_places: Dictionary = {}
+	for cp in gp.customers:
+		seen_places[gp._place_key(str(cp.place.kind), int(cp.place.index))] = true
+	check(seen_places.size() == 3, "places clients : 3 doublons répartis sur 3 places uniques (%d)" % seen_places.size())
+	gp.delete_save_files()
+	gp.free()
+	# 4) Revenu du jour : jour local, sauvegardé et restauré, remis à zéro si la sauvegarde date d'hier.
+	var gd := TycoonGame.new()
+	gd.setup(7103)
+	gd.start_fresh(false)
+	gd.day_income = 0.0
+	gd.day_income_day = gd._today_number()
+	gd._add_money_no_notify(120.0)
+	gd._add_money_no_notify(-45.0)
+	var today_local := gd._today_number()
+	var local_date_str := Time.get_date_string_from_system()
+	var expected_local_day := int(floor(float(Time.get_unix_time_from_datetime_string(local_date_str + "T00:00:00")) / TycoonGame.DAY_SECONDS))
+	check(today_local == expected_local_day and gd.day_income_is_current(), "revenu du jour : jour calculé sur le calendrier local")
+	check(is_equal_approx(gd.current_day_income(), 75.0) and gd.save_game(), "revenu du jour : 75 € nets enregistrés")
+	var gd2 := TycoonGame.new()
+	gd2.setup(7104)
+	check(gd2.load_game() and is_equal_approx(gd2.day_income, 75.0) and gd2.day_income_day == today_local, "revenu du jour : restauré au chargement (%.0f €)" % gd2.day_income)
+	var saved := gd._read_save_file(TycoonGame.save_path)
+	saved["day_income"] = 999.0
+	saved["day_income_day"] = today_local - 1
+	var fw := FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(saved))
+	fw.close()
+	var gd3 := TycoonGame.new()
+	gd3.setup(7105)
+	check(gd3.load_game() and is_zero_approx(gd3.day_income) and gd3.day_income_day == today_local, "revenu du jour : remis à zéro si la sauvegarde date d'hier")
+	saved.erase("day_income")
+	saved.erase("day_income_day")
+	fw = FileAccess.open(TycoonGame.save_path, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(saved))
+	fw.close()
+	var gd4 := TycoonGame.new()
+	gd4.setup(7106)
+	check(gd4.load_game() and is_zero_approx(gd4.day_income) and gd4.day_income_day == today_local, "revenu du jour : ancienne sauvegarde sans champ → 0 €")
+	gd.delete_save_files()
+	gd.free()
+	gd2.free()
+	gd3.free()
+	gd4.free()
+	# 5) Contrats : expiration pendant l'absence, et pas de réparation gratuite garantie.
+	var go := TycoonGame.new()
+	go.setup(7107)
+	go.start_fresh(false)
+	check(go.start_contract("contract_start"), "hors ligne : contrat « Premiers pas » activé")
+	go.contracts_active["contract_start"]["remaining"] = 30.0
+	check(go.apply_offline_progress(Time.get_unix_time_from_system() - 45.0) and not go.contracts_active.has("contract_start"), "hors ligne : un contrat expiré pendant l'absence est retiré")
+	check(not go.apply_offline_progress(Time.get_unix_time_from_system() - 45.0), "hors ligne : 45 s avec 1 établi (moins d'une minute complète) ne donnent rien")
+	go.contracts_active["contract_start"] = {"remaining": 500.0, "progress": 0}
+	check(go.apply_offline_progress(Time.get_unix_time_from_system() - 90.0) and int(go.last_offline_summary.get("repairs", 0)) == 1 and go.contracts_active.has("contract_start") and is_equal_approx(float(go.contracts_active["contract_start"].remaining), 410.0), "hors ligne : 90 s donnent 1 réparation et font avancer l'échéance du contrat (reste %.0f s)" % float(go.contracts_active.get("contract_start", {}).get("remaining", -1.0)))
+	go.contracts_active["contract_start"] = {"remaining": 30.0, "progress": 9}
+	go.contracts_completed.erase("contract_start")
+	check(go.apply_offline_progress(Time.get_unix_time_from_system() - 90.0) and int(go.last_offline_summary.get("repairs", 0)) == 1 and not go.contracts_active.has("contract_start") and not go.contracts_completed.has("contract_start"), "hors ligne : un contrat expiré n'est pas validé par les réparations hors ligne")
+	go.delete_save_files()
+	go.free()
+	_clean_saves()
 
 func _test_simplified_design() -> void:
 	print("[3d] Refonte simplifiée : contenu, économie, ressources")
@@ -2640,6 +2797,175 @@ func _test_simplified_design() -> void:
 	g.delete_save_files()
 	g.free()
 
+
+func _test_quit_and_autosave_failures() -> void:
+	print("[2c2] Fermeture et autosave : échec d'écriture signalé")
+	var previous_path := TycoonGame.save_path
+	var save_path := "user://savegame_test_quit.json"
+	TycoonGame.save_path = save_path
+	_clean_saves()
+	var blocker_abs := ProjectSettings.globalize_path(save_path + ".tmp")
+	if DirAccess.dir_exists_absolute(blocker_abs):
+		DirAccess.remove_absolute(blocker_abs)
+
+	# 1) Fermeture : échec réel d'écriture → pas de sortie, modale, annulation, nouvel essai.
+	var g := TycoonGame.new()
+	root.add_child(g)
+	g.setup(940)
+	g.start_fresh(false)
+	g.money = 1234.0
+	check(g.save_game(), "fermeture : sauvegarde initiale prête")
+	var hud := GameHUD.new()
+	root.add_child(hud)
+	hud.setup(g, null)
+	await process_frame
+	check(hud.toast_box.get_index() > hud.quit_save_popup.get_index() and hud.toast_box.z_index > 0, "fermeture : la modale d'échec reste sous les toasts")
+	var m := QuitTestMain.new()
+	m.game = g
+	m.hud = hud
+	root.add_child(m)
+	await process_frame
+	g.money = 2222.0
+	DirAccess.make_dir_recursive_absolute(blocker_abs)
+	m.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	await process_frame
+	check(m.quit_count == 0 and not m._quitting and m._quit_pending, "fermeture échouée : le jeu ne se ferme pas")
+	check(hud.quit_save_popup.visible and hud.is_modal_open() and hud.blocks_world_input(), "fermeture échouée : modale bloquante affichée")
+	check(hud.quit_save_body.text.contains("échoué") and hud.quit_save_body.text.contains("perdues"), "fermeture échouée : le joueur est averti de la perte possible")
+	check(hud.quit_save_retry_button.visible and not hud.quit_save_retry_button.disabled and hud.quit_save_skip_button.visible and hud.quit_save_cancel_button.visible, "fermeture échouée : réessayer, quitter sans sauvegarder et annuler proposés")
+	check(absf(float(g._read_save_file(save_path).get("money", 0.0)) - 1234.0) < 0.01, "fermeture échouée : la sauvegarde sur disque reste intacte")
+	var body_before := hud.quit_save_body.text
+	m.request_quit()
+	await process_frame
+	check(m.quit_count == 0 and m._quit_pending and hud.quit_save_popup.visible and hud.quit_save_body.text == body_before and hud.is_modal_open(), "fermeture : une deuxième demande pendant la modale ne ferme pas et ne change pas le message")
+
+	hud.quit_save_cancel_button.pressed.emit()
+	await process_frame
+	check(not hud.quit_save_popup.visible and not m._quit_pending and m.quit_count == 0 and not hud.is_modal_open(), "fermeture échouée : annuler referme la modale et laisse jouer")
+	m.request_quit()
+	await process_frame
+	check(hud.quit_save_popup.visible and m._quit_pending and m.quit_count == 0, "fermeture : une nouvelle demande réaffiche la modale")
+	hud.quit_save_retry_button.pressed.emit()
+	await process_frame
+	check(m.quit_count == 0 and hud.quit_save_popup.visible and hud.quit_save_body.text.contains("encore"), "fermeture : réessayer en échec garde la modale et prévient encore")
+	check(absf(float(g._read_save_file(save_path).get("money", 0.0)) - 1234.0) < 0.01, "fermeture : réessayer en échec ne modifie pas la sauvegarde")
+
+	DirAccess.remove_absolute(blocker_abs)
+	hud.quit_save_retry_button.pressed.emit()
+	await process_frame
+	check(m.quit_count == 1 and m._quitting and not hud.quit_save_popup.visible, "fermeture : réessayer réussi enregistre puis ferme")
+	check(absf(float(g._read_save_file(save_path).get("money", 0.0)) - 2222.0) < 0.01, "fermeture : l'état courant (2 222 €) est écrit avant de quitter")
+	m.request_quit()
+	check(m.quit_count == 1, "fermeture : une demande après fermeture n'est pas rejouée")
+
+	# 2) Quitter sans sauvegarder : choix explicite, aucune écriture.
+	var m2 := QuitTestMain.new()
+	m2.game = g
+	m2.hud = hud
+	root.add_child(m2)
+	await process_frame
+	g.money = 3333.0
+	DirAccess.make_dir_recursive_absolute(blocker_abs)
+	m2.request_quit()
+	await process_frame
+	check(hud.quit_save_popup.visible and m2.quit_count == 0, "quitter sans sauvegarder : la modale s'affiche d'abord")
+	hud.quit_save_skip_button.pressed.emit()
+	await process_frame
+	check(m2.quit_count == 1 and not hud.quit_save_popup.visible, "quitter sans sauvegarder : la fermeture a lieu après le choix explicite")
+	check(absf(float(g._read_save_file(save_path).get("money", 0.0)) - 2222.0) < 0.01, "quitter sans sauvegarder : le fichier n'est pas écrasé")
+	DirAccess.remove_absolute(blocker_abs)
+
+	# 3) Autosave : échec signalé une fois, reprise silencieuse après succès, pas de spam.
+	hud.queue_free()
+	m.queue_free()
+	m2.queue_free()
+	g.delete_save_files()
+	g.queue_free()
+	await process_frame
+	_clean_saves()
+
+	var ga := TycoonGame.new()
+	root.add_child(ga)
+	ga.setup(941)
+	ga.start_fresh(false)
+	ga.money = 1000.0
+	check(ga.save_game(), "autosave : sauvegarde initiale prête")
+	var huda := GameHUD.new()
+	root.add_child(huda)
+	huda.setup(ga, null)
+	await process_frame
+	var ma := QuitTestMain.new()
+	ma.game = ga
+	ma.hud = huda
+	root.add_child(ma)
+	await process_frame
+	ga.money = 1500.0
+	DirAccess.make_dir_recursive_absolute(blocker_abs)
+	ma._autosave_step(29.9)
+	await process_frame
+	check(_toast_count_containing(huda, "sauvegarde automatique") == 0 and absf(float(ga._read_save_file(save_path).get("money", 0.0)) - 1000.0) < 0.01, "autosave : aucun essai ni alerte avant 30 s")
+	ma._autosave_step(0.2)
+	await process_frame
+	check(_toast_count_containing(huda, "sauvegarde automatique") == 1, "autosave échouée : le joueur reçoit un avertissement")
+	check(absf(float(ga._read_save_file(save_path).get("money", 0.0)) - 1000.0) < 0.01, "autosave échouée : la sauvegarde sur disque reste intacte")
+	ma._autosave_step(30.1)
+	await process_frame
+	check(_toast_count_containing(huda, "sauvegarde automatique") == 1, "autosave : pas de répétition de l'alerte tant que l'échec continue")
+	DirAccess.remove_absolute(blocker_abs)
+	ma._autosave_step(30.1)
+	await process_frame
+	check(absf(float(ga._read_save_file(save_path).get("money", 0.0)) - 1500.0) < 0.01 and not ma._autosave_failed_warned, "autosave : l'écriture reprend quand le blocage disparaît")
+	ga.money = 1800.0
+	DirAccess.make_dir_recursive_absolute(blocker_abs)
+	ma._autosave_step(30.1)
+	await process_frame
+	check(_toast_count_containing(huda, "sauvegarde automatique") == 2, "autosave : un nouvel échec après succès avertit à nouveau")
+	DirAccess.remove_absolute(blocker_abs)
+
+	# 4) Sauvegarde suspendue (verrou) : autosave silencieuse, fermeture avec message adapté.
+	ga._save_locked_for_unreadable_save = true
+	ga._save_recovery_kind = "blocked"
+	huda._open_save_warning_popup()
+	await process_frame
+	check(huda.save_warning_popup.visible and huda.save_warning_new_game_button.focus_mode != Control.FOCUS_NONE, "sauvegarde verrouillée : modale de récupération ouverte et focusable")
+	var toasts_before := huda.toast_box.get_child_count()
+	ma._autosave_step(30.1)
+	await process_frame
+	check(huda.toast_box.get_child_count() == toasts_before and ga.is_save_suspended(), "autosave : sauvegarde verrouillée non tentée et aucun toast en boucle")
+	var ms := QuitTestMain.new()
+	ms.game = ga
+	ms.hud = huda
+	root.add_child(ms)
+	await process_frame
+	ms.request_quit()
+	await process_frame
+	check(huda.quit_save_popup.visible and huda.quit_save_body.text.contains("désactivée") and ms.quit_count == 0, "fermeture sauvegarde suspendue : message adapté et jeu maintenu ouvert")
+	check(not huda.quit_save_retry_button.visible and huda.quit_save_hint.text.contains("Annulez"), "fermeture sauvegarde suspendue : réessayer masqué et conseil adapté")
+	check(huda.save_warning_popup.visible and huda.save_warning_new_game_button.focus_mode == Control.FOCUS_NONE, "fermeture sur modale existante : actions du dessous retirées du focus")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	huda._unhandled_input(esc)
+	await process_frame
+	check(not huda.quit_save_popup.visible and huda.save_warning_popup.visible and not ms._quit_pending and ms.quit_count == 0, "fermeture : Échap annule et laisse la modale de récupération")
+	check(huda.save_warning_new_game_button.focus_mode != Control.FOCUS_NONE, "fermeture : Échap restaure le focus de la modale du dessous")
+	ms.request_quit()
+	await process_frame
+	check(huda.quit_save_popup.visible and ms.quit_count == 0, "fermeture sauvegarde suspendue : une nouvelle demande rouvre la modale")
+	huda.quit_save_skip_button.pressed.emit()
+	await process_frame
+	check(ms.quit_count == 1 and not huda.quit_save_popup.visible, "fermeture sauvegarde suspendue : quitter sans sauvegarder après confirmation")
+
+	if DirAccess.dir_exists_absolute(blocker_abs):
+		DirAccess.remove_absolute(blocker_abs)
+	ma.queue_free()
+	ms.queue_free()
+	huda.queue_free()
+	ga.delete_save_files()
+	ga.queue_free()
+	await process_frame
+	_clean_saves()
+	TycoonGame.save_path = previous_path
 
 func _test_world_and_hud() -> void:
 	print("[4] Monde 3D + HUD simplifiés (headless)")
@@ -3029,7 +3355,95 @@ func _test_world_p1_fixes() -> void:
 		var dd := Vector2(ta.global_position.x - tb.global_position.x, ta.global_position.z - tb.global_position.z).length()
 		min_dist = minf(min_dist, dd)
 	check(min_dist >= 0.38, "collisions : deux personnages ne se superposent pas en se croisant (min %.2f m)" % min_dist)
-	# Météo : module Godot dédié (GPUParticles3D, FogVolumes locaux, éclair Tween).
+	# Guichet : un client dont la réparation est finie reste à sa place tant qu'un employé
+	# ne l'a pas pris en charge ; seul le client affecté se rend au comptoir.
+	var chk_id := "cust_p1_checkout"
+	var chk_cust := _make_test_customer(chk_id, str(gw.c.devices[0].id))
+	chk_cust.intake_complete = true
+	chk_cust.checkout_pending = true
+	chk_cust.checkout_ready = true
+	chk_cust.checkout_timer = 0.0
+	chk_cust.place = {"kind": "seat", "index": 0}
+	gw.customers.append(chk_cust)
+	gw.bench_completed["bench_1"] = {"job_id": "job_p1_chk", "customer_id": chk_id, "device_id": str(gw.c.devices[0].id), "base_time": 10.0, "remaining": 0.0, "price": 100.0, "quoted": 100.0, "material_cost": 0.0, "state": "completed"}
+	var wait_info: Dictionary = gw.customer_target_info(chk_cust)
+	var seat0: Vector3 = GameContent.seat_points()[0].pos
+	check(wait_info.point == seat0 and bool(wait_info.seated) and not bool(wait_info.get("counter", false)), "guichet : client en attente d'encaissement non affecté reste à son siège")
+	var chk_entry: Dictionary = world._ensure_customer_visual(chk_cust, true)
+	world.customer_vis[chk_id]["entered"] = true
+	world._process_customers(0.05)
+	check(not gw.customer_at_counter.has(chk_id), "guichet : client en attente non affecté n'est pas compté au comptoir")
+	gw._assign_checkouts()
+	var go_info: Dictionary = gw.customer_target_info(chk_cust)
+	var chk_slot := int(gw.checkouts[0].get("slot", 0)) if not gw.checkouts.is_empty() else 0
+	var chk_point: Vector3 = GameContent.counter_service_point(chk_slot)
+	check(gw.checkouts.size() == 1 and go_info.point == chk_point and bool(go_info.get("counter", false)), "guichet : seul le client pris en charge vise son poste de comptoir (poste %d)" % chk_slot)
+	var svc_unique := true
+	for si in 4:
+		var svc_pos := GameContent.counter_service_point(si)
+		if world._actor_blocked(svc_pos) or Vector2(svc_pos.x, svc_pos.z).distance_to(Vector2(qpts[0].x, qpts[0].z)) < 0.44:
+			svc_unique = false
+		for sj in range(si + 1, 4):
+			var svc_other := GameContent.counter_service_point(sj)
+			if Vector2(svc_pos.x, svc_pos.z).distance_to(Vector2(svc_other.x, svc_other.z)) < 0.7:
+				svc_unique = false
+	check(svc_unique, "guichet : 4 postes de service distincts devant le comptoir, hors obstacle et de la file")
+	var chk_node: CharacterVisual = chk_entry.get("node", null) as CharacterVisual
+	var chk_at_counter := false
+	var chk_steps := 0
+	for step in 300:
+		world._process_customers(1.0 / 30.0)
+		chk_steps = step + 1
+		if gw.customer_at_counter.has(chk_id):
+			chk_at_counter = true
+			break
+	check(chk_at_counter and chk_node != null and Vector2(chk_node.global_position.x - chk_point.x, chk_node.global_position.z - chk_point.z).length() < 0.09, "guichet : le client pris en charge rejoint son poste et y est compté (%.1f s)" % (chk_steps / 30.0))
+	gw._remove_customer_internal(chk_id, "served")
+	check(chk_node != null and chk_node.has_meta("leaving"), "sortants : le client retiré est marqué sortant dès sa sortie")
+	gw.bench_completed.erase("bench_1")
+	# Clients sortants : ils ne bloquent plus personne et ne sont plus poussés.
+	var stayer := CharacterVisual.new("customer", 22, false)
+	var leaver := CharacterVisual.new("customer", 21, false)
+	world.customers_root.add_child(stayer)
+	world.customers_root.add_child(leaver)
+	stayer.global_position = Vector3(5.5, 0.0, 2.5)
+	leaver.global_position = Vector3(5.65, 0.0, 2.5)
+	leaver.set_meta("leaving", true)
+	var stay_next := Vector3(5.5, 0.0, 2.5)
+	var block_free := world._separate_actor(stayer, stay_next, true) == stay_next
+	var leave_free := world._separate_actor(leaver, stay_next, true) == stay_next
+	stayer.queue_free()
+	leaver.queue_free()
+	check(block_free and leave_free, "collisions : un client sortant ne bloque personne et n'est pas poussé")
+	# Client encore dehors : il rejoint le hall sans être poussé ni bloquer les autres.
+	var entrant := CharacterVisual.new("customer", 24, false)
+	var inside_node := CharacterVisual.new("customer", 25, false)
+	world.customers_root.add_child(entrant)
+	world.customers_root.add_child(inside_node)
+	entrant.global_position = Vector3(0.0, 0.0, -5.6)
+	inside_node.global_position = Vector3(0.0, 0.0, -5.1)
+	entrant.set_meta("entering", true)
+	var entrant_next := Vector3(0.05, 0.0, -5.35)
+	var inside_next := Vector3(0.0, 0.0, -5.1)
+	var entrant_free := world._separate_actor(entrant, entrant_next, true) == entrant_next
+	var inside_free := world._separate_actor(inside_node, inside_next, true) == inside_next
+	entrant.queue_free()
+	inside_node.queue_free()
+	check(entrant_free and inside_free, "collisions : un client encore dehors n'est ni poussé ni bloquant")
+	# Garde-fou : un acteur déjà dans un obstacle sort par le bord le plus proche, sans le traverser.
+	var escaper := CharacterVisual.new("customer", 23, false)
+	world.customers_root.add_child(escaper)
+	escaper.global_position = Vector3(0.0, 0.0, -2.4)
+	var escaped := false
+	for step in 120:
+		world._move_character(escaper, Vector3(0.0, 0.0, 3.5), 1.0 / 30.0, 3.55)
+		if not world._actor_blocked(escaper.global_position):
+			escaped = true
+			break
+	var escaped_z := escaper.global_position.z
+	escaper.queue_free()
+	check(escaped and escaped_z < -2.9, "collisions : un acteur déjà dans le comptoir sort par le bord le plus proche (z=%.2f)" % escaped_z)
+	# Météo : module Godot dédié (pluie GPUParticles3D, nappe de brume masquée, éclair Tween).
 	var wx: WeatherSystem = world.weather
 	var rects: Array = wx.interior_rects()
 	var interior_ok := wx != null and rects.size() == 8 and wx.is_inside_interior(0.0, 0.0) and wx.is_inside_interior(14.0, 8.0) and not wx.is_inside_interior(0.0, -7.2) and not wx.is_inside_interior(-14.0, 0.0)
@@ -3044,28 +3458,19 @@ func _test_world_p1_fixes() -> void:
 	var mask_tex: Texture2D = wx.rain_material.get_shader_parameter("mask_texture")
 	var rain_ok: bool = wx.rain_particles is GPUParticles3D and wx.rain_particles.process_material is ParticleProcessMaterial and wx.rain_particles.draw_pass_1 is BoxMesh and (wx.rain_particles.draw_pass_1 as BoxMesh).material == wx.rain_material and mask_tex != null and wx.rain_material.shader != null and wx.rain_material.shader.code.contains("discard") and wx.rain_particles.local_coords == false
 	check(rain_ok, "pluie : GPUParticles3D + ParticleProcessMaterial et masque texture des pièces actif")
-	var fog_outside := wx.fog_volumes.size() == 4
-	for raw_vol in wx.fog_volumes:
-		var vol := raw_vol as FogVolume
-		if vol == null or not (vol.material is FogMaterial) or vol.visible:
-			fog_outside = false
-			continue
-		var strip := Rect2(vol.position.x - vol.size.x * 0.5, vol.position.z - vol.size.z * 0.5, vol.size.x, vol.size.z)
-		for raw_r in rects:
-			if strip.intersection(raw_r as Rect2).get_area() > 0.0001:
-				fog_outside = false
-	check(fog_outside, "brouillard : FogVolumes locaux hors des pièces, 4 bandes, aucun chevauchement (%d)" % wx.fog_volumes.size())
+	var layer_ok: bool = wx.fog_layer is MeshInstance3D and wx.fog_layer.mesh is PlaneMesh and wx.fog_layer_mat != null and wx.fog_layer_mat.shader != null and wx.fog_layer_mat.shader.code.contains("discard") and wx.fog_layer_mat.shader.code.contains("mask_texture") and wx.fog_layer_mat.get_shader_parameter("mask_texture") == mask_tex and wx.fog_layer_mat.get_shader_parameter("noise_tex") != null and not wx.fog_layer.visible
+	check(layer_ok, "brouillard : nappe de brume au sol prête, même masque des pièces que la pluie, bruit lié")
 	wx.apply(GameContent.WEATHER_FOG, true)
-	check(wx.current_id == GameContent.WEATHER_FOG and wx.fog_volumes[0].visible and world.env.volumetric_fog_enabled and wx.fog_material.density > 0.01 and world.env.volumetric_fog_density == 0.0, "brouillard : volume local visible, densité globale nulle (%.2f)" % wx.fog_material.density)
-	check(not wx.rain_particles.visible and not wx.rain_particles.emitting, "brouillard : pluie coupée (un seul état actif)")
+	var fog_alpha := float(wx.fog_layer_mat.get_shader_parameter("alpha_mul"))
+	check(wx.current_id == GameContent.WEATHER_FOG and wx.fog_layer.visible and fog_alpha > 0.9 and not wx.rain_particles.visible and not wx.rain_particles.emitting, "brouillard : nappe de brume visible hors des pièces (alpha %.2f), pluie coupée" % fog_alpha)
 	wx.apply(GameContent.WEATHER_RAIN, true)
-	check(not wx.fog_volumes[0].visible and not world.env.volumetric_fog_enabled and wx.rain_particles.emitting and wx.rain_particles.visible and wx.rain_particles.amount_ratio > 0.5, "pluie : brouillard masqué, GPUParticles3D actifs")
+	check(not wx.fog_layer.visible and wx.rain_particles.emitting and wx.rain_particles.visible and wx.rain_particles.amount_ratio > 0.5, "pluie : brouillard masqué, GPUParticles3D actifs")
 	wx.apply(GameContent.WEATHER_STORM, true)
 	check(wx.current_id == GameContent.WEATHER_STORM and wx.rain_particles.visible and wx.lightning.light_energy == 0.0, "orage : pluie active, éclair armé")
 	wx.trigger_lightning(1.0)
 	check(wx.lightning.light_energy > 0.25, "orage : éclair déclenché par Tween (énergie %.2f)" % wx.lightning.light_energy)
 	wx.apply(GameContent.WEATHER_CLEAR, true)
-	check(not wx.rain_particles.visible and not wx.fog_volumes[0].visible and not world.env.volumetric_fog_enabled and wx.lightning.light_energy == 0.0, "temps clair : aucun effet météo actif")
+	check(not wx.rain_particles.visible and not wx.fog_layer.visible and wx.lightning.light_energy == 0.0, "temps clair : aucun effet météo actif")
 	wx.apply(GameContent.WEATHER_RAIN, false)
 	check(wx.rain_particles.emitting and not wx.rain_particles.visible and wx.rain_material.get_shader_parameter("alpha_mul") == 0.0, "météo : fondu progressif au changement d'état")
 	wx.apply(GameContent.WEATHER_CLEAR, true)
@@ -3084,6 +3489,11 @@ func _test_world_p1_fixes() -> void:
 	if worker != null and worker.apk_pose_mat != null:
 		night_param = worker.apk_pose_mat.get_shader_parameter("light_tint")
 	check(worker != null and worker.apk_pose_mat != null and day_tint.get_luminance() > night_tint.get_luminance() + 0.08 and day_param.distance_to(Vector3.ONE) < 0.1 and night_param.distance_to(Vector3(night_tint.r, night_tint.g, night_tint.b)) < 0.02, "nuit : personnages GLB assombris par le shader (jour %.2f → nuit %.2f)" % [day_param.x, night_param.x])
+	# La couleur de la brume suit l'heure du jour, même quand la nappe est masquée.
+	var night_fog_raw = wx.fog_layer_mat.get_shader_parameter("fog_color")
+	var night_fog: Color = night_fog_raw if night_fog_raw is Color else Color.BLACK
+	var expected_night_fog: Color = world._time_mode_params("night")["fog_col"]
+	check(wx.current_id == GameContent.WEATHER_CLEAR and night_fog.is_equal_approx(expected_night_fog) and night_fog.get_luminance() > 0.2, "brouillard : couleur de la nappe accordée à la nuit (luminance %.2f)" % night_fog.get_luminance())
 	world._ensure_customer_visual({"id": "cust_p1_tint", "female": false}, false)
 	var tinted: CharacterVisual = null
 	if world.customer_vis.has("cust_p1_tint"):
@@ -3093,6 +3503,32 @@ func _test_world_p1_fixes() -> void:
 		new_param = tinted.apk_pose_mat.get_shader_parameter("light_tint")
 	check(tinted != null and new_param.distance_to(Vector3(night_tint.r, night_tint.g, night_tint.b)) < 0.02, "nuit : un client créé de nuit reçoit la teinte nocturne")
 	# Visages des personnages GLB.
+	var face_calibrated := true
+	var face_masked_ok := true
+	for role_key in ["manager", "tech", "tech_f", "cashier", "cashier_f", "customer", "customer_f"]:
+		for raw_source in CharacterVisual.APK.CHARACTERS.get(role_key, []):
+			var src_name := str(raw_source)
+			var is_masked: bool = CharacterVisual.APK_FACE_MASKED.has(src_name)
+			if is_masked:
+				if CharacterVisual.APK_FACE_ANCHORS.has(src_name):
+					face_masked_ok = false
+			elif not CharacterVisual.APK_FACE_ANCHORS.has(src_name):
+				face_calibrated = false
+	var anchors_sane := true
+	for raw_anchor in CharacterVisual.APK_FACE_ANCHORS.values():
+		var anchor_value: Vector2 = raw_anchor
+		if anchor_value.x < 0.82 or anchor_value.x > 0.93 or anchor_value.y > -0.10 or anchor_value.y < -0.28:
+			anchors_sane = false
+	check(face_calibrated and face_masked_ok and anchors_sane and CharacterVisual.APK_FACE_ANCHORS.size() == 26 and CharacterVisual.APK_FACE_MASKED.size() == 3, "visages : 26 modèles GLB calibrés (ancrages valides), 3 masques de soudure sans visage rapporté (%d/%d)" % [CharacterVisual.APK_FACE_ANCHORS.size(), CharacterVisual.APK_FACE_MASKED.size()])
+	var masked_seed := -1
+	for s in 300:
+		if CharacterVisual.APK.character_variant("tech", s, false) == "ch_worker_strong":
+			masked_seed = s
+			break
+	var masked_cv: CharacterVisual = CharacterVisual.new("tech", masked_seed, false) if masked_seed >= 0 else null
+	check(masked_cv != null and masked_cv.uses_apk_model() and masked_cv.apk_face_root == null, "visages : un technicien au masque de soudure garde le visage peint du GLB")
+	if masked_cv != null:
+		masked_cv.free()
 	var fc := CharacterVisual.new("customer", 4, false)
 	var face_meshes := 0
 	if fc.apk_face_root != null:
@@ -3107,7 +3543,36 @@ func _test_world_p1_fixes() -> void:
 		if fc.apk_face_root != null and (mi2 == fc.apk_face_root or fc.apk_face_root.is_ancestor_of(mi2)):
 			continue
 		body_hidden = false
-	check(fc.uses_apk_model() and fc.apk_face_root != null and face_meshes >= 9 and body_hidden and fc.apk_face_root.position.y > 1.2 and fc.apk_face_root.position.z < -0.1 and fc._eye_roots.size() >= 4, "visages : yeux, sourcils et bouche devant le visage GLB (%d maillages, z=%.2f)" % [face_meshes, fc.apk_face_root.position.z if fc.apk_face_root != null else 0.0])
+	var rig_meshes := fc.rig.find_children("*", "MeshInstance3D", true, false).size() if fc.rig != null else 0
+	var face_source := str(fc.apk_model.get_meta("apk_source", "")) if fc.apk_model != null else ""
+	var face_anchor: Vector2 = CharacterVisual.APK_FACE_ANCHORS.get(face_source, CharacterVisual.APK_FACE_DEFAULT_ANCHOR)
+	var face_pos: Vector3 = fc.apk_face_root.position if fc.apk_face_root != null else Vector3.ZERO
+	var eye_frac_ok: bool = fc.apk_face_root != null and absf(face_pos.y - 1.8 * face_anchor.x) < 0.02 and absf(face_pos.z - face_anchor.y) < 0.02 and face_pos.y > 1.50
+	var face_mesh_ok := false
+	if fc.apk_face_mesh != null and fc.apk_face_mesh.mesh is ArrayMesh:
+		var face_am := fc.apk_face_mesh.mesh as ArrayMesh
+		var face_mat := face_am.surface_get_material(0) as StandardMaterial3D
+		var face_size := face_am.get_aabb().size
+		var face_arrays := face_am.surface_get_arrays(0)
+		var face_colors_ok := false
+		if not face_arrays.is_empty() and face_arrays[Mesh.ARRAY_VERTEX] != null and face_arrays[Mesh.ARRAY_NORMAL] != null and face_arrays[Mesh.ARRAY_COLOR] != null:
+			var face_verts := face_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+			var face_norms := face_arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array
+			var face_cols := face_arrays[Mesh.ARRAY_COLOR] as PackedColorArray
+			face_colors_ok = face_verts.size() > 0 and face_norms.size() == face_verts.size() and face_cols.size() == face_verts.size()
+		face_mesh_ok = face_am.get_surface_count() == 1 and face_mat != null and face_mat.vertex_color_use_as_albedo and face_mat.vertex_color_is_srgb and absf(face_mat.roughness - 0.78) < 0.01 and face_colors_ok and face_size.x > 0.17 and face_size.x < 0.23 and face_size.y > 0.10 and face_size.y < 0.20
+	check(fc.uses_apk_model() and fc.apk_face_root != null and face_meshes == 1 and rig_meshes == 2 and body_hidden and eye_frac_ok and fc._eye_roots.is_empty() and face_mesh_ok, "visages : yeux, sourcils et bouche fusionnés sur la tête GLB (y=%.2f, z=%.2f, 1 draw call visage, %d maillages dans le rig)" % [face_pos.y, face_pos.z, rig_meshes])
+	var face_blink_ok := false
+	if fc.apk_face_mesh != null:
+		var open_face: Mesh = fc.apk_face_mesh.mesh
+		var blink_offset := float(fc._seed % 7) * 0.41
+		fc._blink_time = -blink_offset
+		fc._process(0.0)
+		var closed_face: Mesh = fc.apk_face_mesh.mesh
+		fc._blink_time = 1.0 - blink_offset
+		fc._process(0.0)
+		face_blink_ok = open_face != null and closed_face != null and closed_face != open_face and fc.apk_face_mesh.mesh == open_face and fc._apk_face_open_mesh != null and fc._apk_face_closed_mesh != null and fc._apk_face_closed_mesh.get_aabb().size.y < fc._apk_face_open_mesh.get_aabb().size.y
+	check(face_blink_ok, "visages : clignement par échange du maillage fusionné, sans nœud d'yeux séparé")
 	if fc.apk_face_root != null:
 		fc._pose["head_yaw"] = 0.5
 		fc._push_pose()
@@ -3121,6 +3586,28 @@ func _test_world_p1_fixes() -> void:
 		face_follow = after_rig.distance_to(before_rig)
 	check(face_parent_ok and face_follow > 0.1, "visages : le visage rapporté est enfant du GLB et suit son inclinaison (%.2f m)" % face_follow)
 	fc.free()
+	# Repli sans GLB : le rig procédural complet reste construit et animé.
+	var fb_variant := CharacterVisual.APK.character_variant("customer", 4, false)
+	var fb_saved_cache: Dictionary = CharacterVisual.APK._scene_cache.duplicate()
+	var fb_saved_missing: Dictionary = CharacterVisual.APK._missing.duplicate()
+	CharacterVisual.APK._scene_cache[fb_variant] = null
+	CharacterVisual.APK._missing["model:" + fb_variant] = true
+	var pc := CharacterVisual.new("customer", 4, false)
+	CharacterVisual.APK._scene_cache = fb_saved_cache
+	CharacterVisual.APK._missing = fb_saved_missing
+	var proc_meshes := pc.rig.find_children("*", "MeshInstance3D", true, false).size() if pc.rig != null else 0
+	var proc_blink_ok := false
+	if pc._eye_roots.size() == 2:
+		var pe := pc._eye_roots[0] as Node3D
+		var poff := float(pc._seed % 7) * 0.41
+		pc._blink_time = -poff
+		pc._process(0.0)
+		var closed_scale: float = pe.scale.y if pe != null and is_instance_valid(pe) else -1.0
+		pc._blink_time = 1.0 - poff
+		pc._process(0.0)
+		proc_blink_ok = pe != null and is_instance_valid(pe) and absf(closed_scale - 0.14) < 0.001 and absf(pe.scale.y - 1.0) < 0.001
+	check(not pc.uses_apk_model() and pc.apk_model == null and pc.apk_face_root == null and pc.apk_face_mesh == null and proc_meshes > 20 and pc.donut != null and pc._eye_roots.size() == 2 and proc_blink_ok, "repli sans GLB : rig procédural complet, yeux séparés et clignement conservés (%d maillages)" % proc_meshes)
+	pc.free()
 	# Mobilier : aucun chevauchement au sol avec tous les modules et établis.
 	var gf := TycoonGame.new()
 	gf.setup(883)
@@ -3196,6 +3683,197 @@ func _test_world_p1_fixes() -> void:
 	gw.free()
 	_clean_saves()
 
+func _make_long_run_game(seed_value: int, techs: int, cashiers: int, maxed: bool = true) -> TycoonGame:
+	## Boutique complète (ou partie neuve si maxed=false) pour le test longue durée.
+	var game := TycoonGame.new()
+	root.add_child(game)
+	game.setup(seed_value)
+	game.start_fresh(false)
+	game.rng.seed = seed_value
+	if not maxed:
+		return game
+	game.add_full_money()
+	game.add_full_reputation()
+	game.xp = TycoonGame.XP_FOR_MAX_LEVEL
+	game.level = game.level_from_xp(game.xp)
+	for i in 4:
+		game.upgrade_shop()
+	game.upgrade_cash_desk()
+	for t in game.c.trainings:
+		game.complete_training(str(t.id))
+	for tool in game.c.tools:
+		game.purchase_tool(str(tool.id))
+	for pass_i in 12:
+		game.add_full_money()
+		game.add_full_reputation()
+		for room in game.c.rooms:
+			var rid := str(room.id)
+			if rid == "main_workshop" or game.unlocked_rooms.has(rid):
+				continue
+			game.unlock_room(rid)
+			if game.unlocked_rooms.has(rid):
+				while game.can_purchase_room_item(rid):
+					game.purchase_room_item(rid)
+	while game.bench_levels.size() < techs and not game.next_free_bench_slot().is_empty():
+		if not game.purchase_workbench():
+			break
+	for i in techs:
+		game.hire_technician("tech_apprentice")
+	for i in cashiers:
+		game.hire_cashier("cashier_host")
+	game.add_full_money()
+	return game
+
+func _simulate_full_world(seed_value: int, techs: int, cashiers: int, minutes: float, maxed: bool = true) -> Dictionary:
+	## Fait tourner une partie complète avec le monde 3D headless et mesure les blocages.
+	var game := _make_long_run_game(seed_value, techs, cashiers, maxed)
+	var lost := [0]
+	game.customer_removed.connect(func(_c, reason):
+		if str(reason) == "lost":
+			lost[0] += 1)
+	var world := ShopWorld.new()
+	root.add_child(world)
+	world.setup(game)
+	game.world_attached = true
+	world.game_speed = 1.0
+	var dt := 0.1
+	var total := minutes * 60.0
+	var steps := int(round(total / dt))
+	var served_by_min: Array = []
+	var last_served := 0
+	var max_leaving_timer := 0.0
+	var max_blocked_streak := 0
+	var blocked_streak: Dictionary = {}
+	var max_unentered := 0.0
+	var unentered_since := -1.0
+	var max_gap := 0.0
+	var since_served := 0.0
+	var max_checkout_wait := 0.0
+	var checkout_since: Dictionary = {}
+	var max_intake_wait := 0.0
+	var intake_since: Dictionary = {}
+	var storage_ids: Dictionary = {}
+	var storage_counter_seen := false
+	var shared_slots := 0
+	var shared_points := 0
+	for emp in game.tech_employees():
+		var bid := str(emp.get("assigned_bench", ""))
+		if bid != "" and str(game.slot_def(bid).get("gating_room", "")) == "storage":
+			storage_ids[str(emp.id)] = true
+	for step in steps:
+		var t := step * dt
+		game.tick(dt)
+		world._process(dt)
+		if game.clients_served > last_served:
+			if t > 5.0:
+				max_gap = maxf(max_gap, since_served)
+			since_served = 0.0
+			last_served = game.clients_served
+		else:
+			since_served += dt
+		for entry in world.leaving_customers:
+			max_leaving_timer = maxf(max_leaving_timer, float(entry.get("timer", 0.0)))
+		world._collect_frame_actors()
+		for raw_nd in world._frame_actors:
+			var nd: CharacterVisual = raw_nd as CharacterVisual
+			var nid: int = nd.get_instance_id()
+			if world._actor_blocked(nd.global_position):
+				blocked_streak[nid] = int(blocked_streak.get(nid, 0)) + 1
+				max_blocked_streak = maxi(max_blocked_streak, int(blocked_streak[nid]))
+			else:
+				blocked_streak.erase(nid)
+		var unentered := 0
+		for cid in world.customer_vis.keys():
+			var e = world.customer_vis[cid]
+			if e != null and is_instance_valid(e.node) and not bool(e.get("entered", false)):
+				unentered += 1
+		if unentered > 0:
+			if unentered_since < 0.0:
+				unentered_since = t
+			max_unentered = maxf(max_unentered, t - unentered_since)
+		else:
+			unentered_since = -1.0
+		var ids_now: Dictionary = {}
+		for cust in game.customers:
+			var cid := str(cust.id)
+			ids_now[cid] = true
+			if bool(cust.get("checkout_pending", false)):
+				if not checkout_since.has(cid):
+					checkout_since[cid] = t
+				max_checkout_wait = maxf(max_checkout_wait, t - float(checkout_since[cid]))
+			else:
+				checkout_since.erase(cid)
+			if bool(cust.get("is_in_intake", false)) or game._has_intake_for(cid):
+				if not intake_since.has(cid):
+					intake_since[cid] = t
+				max_intake_wait = maxf(max_intake_wait, t - float(intake_since[cid]))
+			else:
+				intake_since.erase(cid)
+		for cid in checkout_since.keys():
+			if not ids_now.has(cid):
+				checkout_since.erase(cid)
+		for cid in intake_since.keys():
+			if not ids_now.has(cid):
+				intake_since.erase(cid)
+		var seen_slots: Dictionary = {}
+		var seen_points: Dictionary = {}
+		for raw_tasks in [game.intakes, game.checkouts]:
+			for task in raw_tasks:
+				var slot := int(task.get("slot", -1))
+				if slot < 0 or slot > 3 or seen_slots.has(slot):
+					shared_slots += 1
+				seen_slots[slot] = true
+				var pt := game._customer_counter_point(str(task.get("customer_id", "")))
+				var pk := "%.2f:%.2f" % [pt.x, pt.z]
+				if seen_points.has(pk):
+					shared_points += 1
+				seen_points[pk] = true
+		for eid in game.worker_at_counter.keys():
+			if storage_ids.has(eid):
+				storage_counter_seen = true
+		if (step + 1) % int(60.0 / dt) == 0:
+			served_by_min.append(game.clients_served)
+	var result := {
+		"served": game.clients_served, "lost": lost[0], "served_by_min": served_by_min,
+		"max_gap": max_gap, "max_unentered": max_unentered, "max_leaving_timer": max_leaving_timer,
+		"max_blocked_streak": max_blocked_streak * dt, "max_intake_wait": max_intake_wait,
+		"max_checkout_wait": max_checkout_wait, "storage_counter_seen": storage_counter_seen,
+		"shared_slots": shared_slots, "shared_points": shared_points,
+		"employees_tech": game.hired_tech_count(), "employees_cashier": game.hired_cashier_count(),
+		"benches": game.bench_levels.size(),
+	}
+	world.free()
+	game.free()
+	return result
+
+func _test_world_long_run() -> void:
+	print("[4b] Parties complètes avec monde 3D (début 8 min, 10 min et 30 min simulées)")
+	_clean_saves()
+	var scenarios := [
+		{"seed": 1002, "techs": 0, "cashiers": 0, "minutes": 8.0, "maxed": false, "storage": false, "min_served": 4, "gap": 120.0, "wait": 120.0, "every_min": false, "allow_lost": true},
+		{"seed": 1001, "techs": 5, "cashiers": 0, "minutes": 10.0, "maxed": true, "storage": true, "min_served": 60, "gap": 60.0, "wait": 40.0, "every_min": true, "allow_lost": false},
+		{"seed": 1003, "techs": 12, "cashiers": 2, "minutes": 30.0, "maxed": true, "storage": false, "min_served": 150, "gap": 60.0, "wait": 40.0, "every_min": true, "allow_lost": false},
+	]
+	for sc in scenarios:
+		var minutes := float(sc.minutes)
+		var r := _simulate_full_world(int(sc.seed), int(sc.techs), int(sc.cashiers), minutes, bool(sc.maxed))
+		var label := "%d techs, %d caissier(s), %d min" % [int(sc.techs), int(sc.cashiers), int(minutes)]
+		var by_min: Array = r.served_by_min
+		var progressed := by_min.size() == int(minutes) and int(by_min[-1]) >= int(sc.min_served)
+		if bool(sc.every_min):
+			for i in range(1, by_min.size()):
+				if int(by_min[i]) <= int(by_min[i - 1]):
+					progressed = false
+		check(progressed and int(r.employees_tech) == int(sc.techs) and int(r.employees_cashier) == int(sc.cashiers) and int(r.benches) >= int(sc.techs), "longue durée (%s) : service en progrès (%s)" % [label, str(by_min)])
+		var lost_ok := bool(sc.allow_lost) or int(r.lost) == 0
+		check(int(r.served) >= int(sc.min_served) and lost_ok, "longue durée (%s) : %d servis, %d perdu(s)" % [label, int(r.served), int(r.lost)])
+		check(float(r.max_gap) <= float(sc.gap) and float(r.max_unentered) <= 10.0 and float(r.max_leaving_timer) <= 10.0, "longue durée (%s) : pas de gel (attente max %.1f s, entrée max %.1f s, sortie max %.1f s)" % [label, float(r.max_gap), float(r.max_unentered), float(r.max_leaving_timer)])
+		check(float(r.max_blocked_streak) <= 3.0 and float(r.max_intake_wait) <= float(sc.wait) and float(r.max_checkout_wait) <= float(sc.wait), "longue durée (%s) : acteurs débloqués ( %.1f s dans un mur, accueil %.1f s, caisse %.1f s)" % [label, float(r.max_blocked_streak), float(r.max_intake_wait), float(r.max_checkout_wait)])
+		check(int(r.shared_slots) == 0 and int(r.shared_points) == 0, "longue durée (%s) : aucun poste ni point de comptoir partagé avant/après accueil et encaissement (%d / %d)" % [label, int(r.shared_slots), int(r.shared_points)])
+		if bool(sc.storage):
+			check(bool(r.storage_counter_seen), "longue durée (%s) : un technicien de la Réserve passe au comptoir" % label)
+	_clean_saves()
+
 func _room_mesh_aabb(room_root: Node3D) -> AABB:
 	var out := AABB()
 	var has := false
@@ -3221,6 +3899,17 @@ func _room_mesh_aabb(room_root: Node3D) -> AABB:
 		for c in node.get_children():
 			stack.append(c)
 	return out
+
+func _gear_has_expected_pieces(group: Node3D, names: Array, group_visible: bool) -> bool:
+	## Vérifie qu'un groupe d'équipement d'établi contient exactement les pièces nommées,
+	## toutes activées, et que le groupe est visible ou masqué selon le palier courant.
+	if group == null or group.visible != group_visible or group.get_child_count() != names.size():
+		return false
+	for raw_name in names:
+		var node := group.get_node_or_null(str(raw_name)) as Node3D
+		if node == null or not node.visible:
+			return false
+	return true
 
 func _test_upgrade_visuals() -> void:
 	print("[4b] Visuels liés aux paliers (caisse, enseigne, établis, modules, reset)")
@@ -3262,24 +3951,77 @@ func _test_upgrade_visuals() -> void:
 			stars_ok = false
 			print("  enseigne niveau %d : étoiles=%d" % [lvl, star_xs.size()])
 	check(stars_ok and g.shop_level_index == 4 and not g.upgrade_shop(), "enseigne : une étoile par palier de boutique (1 à 4), sans doublon")
-	# Établis : 3 paliers, équipements visibles au premier palier > 0.
+	# Établis : 3 paliers réels ; chaque équipement est nommé et vérifié pièce par pièce.
+	var pro_pieces := [
+		"ProDrawer", "ProDrawerHandle", "ProScrewTray", "ProScrewTrayInset",
+		"ProShelf", "ProPartsBinBlue", "ProPartsBinGold",
+	]
+	var expert_pieces := [
+		"ExpertMagnifierPost", "ExpertMagnifierArm", "ExpertMagnifierRing", "ExpertMagnifierLens",
+		"ExpertFumeExtractorPost", "ExpertFumeExtractorArm", "ExpertFumeExtractorHood", "ExpertFumeExtractorLight",
+		"ExpertOscilloscope", "ExpertOscilloscopeScreen", "ExpertOscilloscopeTop",
+		"ExpertOscilloscopeProbe", "ExpertOscilloscopeProbeLight",
+	]
+	check(
+		GameContent.bench_tier_index(BenchVisual.PRO_TIER_ID) == 1
+		and GameContent.bench_tier_index(BenchVisual.EXPERT_TIER_ID) == 2,
+		"établi : paliers visuels Pro et Expert alignés sur content.gd"
+	)
 	var bv := world.bench_visuals.get("bench_1") as BenchVisual
-	check(bv != null and int(bv.get("_tier_idx")) == 0 and bv.tier_extras.is_empty(), "établi palier 1 : aucun équipement de palier")
+	check(
+		bv != null and int(bv.get("_tier_idx")) == 0 and bv.tier_extras.is_empty()
+		and bv.get_node_or_null("ProGear") == null and bv.get_node_or_null("ExpertGear") == null,
+		"établi palier Basique : aucun équipement de palier"
+	)
 	check(g.upgrade_workbench("bench_1"), "établi : passage au palier Pro")
 	await process_frame
 	bv = world.bench_visuals.get("bench_1") as BenchVisual
-	var pro_ok := bv != null and int(bv.get("_tier_idx")) == 1 and not bv.tier_extras.is_empty()
+	var pro_gear := (bv.get_node_or_null("ProGear") as Node3D) if bv != null else null
+	var expert_gear := (bv.get_node_or_null("ExpertGear") as Node3D) if bv != null else null
 	var visible_pro := 0
 	if bv != null:
 		for entry in bv.tier_extras:
 			var pair: Array = entry
 			if is_instance_valid(pair[0]) and (pair[0] as Node3D).visible:
 				visible_pro += 1
-	check(pro_ok and visible_pro > 0, "établi palier Pro : équipements visibles (%d)" % visible_pro)
+	check(
+		bv != null and int(bv.get("_tier_idx")) == 1 and bv.tier_extras.size() == 2 and visible_pro == 1
+		and _gear_has_expected_pieces(pro_gear, pro_pieces, true)
+		and _gear_has_expected_pieces(expert_gear, expert_pieces, false),
+		"établi palier Pro : tiroir, bac à vis, étagère et 2 bacs de pièces visibles ; Expert masqué"
+	)
+	# Le tiroir doit dépasser du panneau avant, et la poignée du tiroir (sinon il est caché).
+	var drawer_visible_ok := false
+	if pro_gear != null and bv != null:
+		var drawer := pro_gear.get_node_or_null("ProDrawer") as MeshInstance3D
+		var handle := pro_gear.get_node_or_null("ProDrawerHandle") as MeshInstance3D
+		var front_panel := bv.get_node_or_null("FrontPanel") as MeshInstance3D
+		if drawer != null and handle != null and front_panel != null and drawer.mesh is BoxMesh and handle.mesh is BoxMesh and front_panel.mesh is BoxMesh:
+			var drawer_box := drawer.mesh as BoxMesh
+			var handle_box := handle.mesh as BoxMesh
+			var panel_box := front_panel.mesh as BoxMesh
+			var drawer_front := drawer.position.z - drawer_box.size.z * 0.5
+			var handle_front := handle.position.z - handle_box.size.z * 0.5
+			var panel_front := front_panel.position.z - panel_box.size.z * 0.5
+			drawer_visible_ok = drawer_front < panel_front - 0.01 and handle_front < drawer_front
+	check(drawer_visible_ok, "établi palier Pro : façade du tiroir devant le panneau avant, poignée devant le tiroir")
 	check(g.upgrade_workbench("bench_1") and g.upgrade_workbench("bench_1") == false, "établi : palier Expert atteint, palier suivant refusé")
 	await process_frame
 	bv = world.bench_visuals.get("bench_1") as BenchVisual
-	check(bv != null and int(bv.get("_tier_idx")) == 2, "établi palier Expert : visuel mis à jour")
+	pro_gear = (bv.get_node_or_null("ProGear") as Node3D) if bv != null else null
+	expert_gear = (bv.get_node_or_null("ExpertGear") as Node3D) if bv != null else null
+	var legacy_tiers_absent := bv != null
+	if bv != null:
+		for legacy_name in ["Tier1Gear", "Tier2Gear", "Tier3Gear", "Tier4Gear", "Tier5Gear"]:
+			if bv.get_node_or_null(legacy_name) != null:
+				legacy_tiers_absent = false
+	check(
+		bv != null and int(bv.get("_tier_idx")) == 2
+		and _gear_has_expected_pieces(pro_gear, pro_pieces, true)
+		and _gear_has_expected_pieces(expert_gear, expert_pieces, true)
+		and legacy_tiers_absent,
+		"établi palier Expert : Pro + loupe binoculaire, extraction de fumée et oscilloscope visibles ; aucun ancien palier visuel"
+	)
 	# Modules de pièce : achat unique, sans socle d'amélioration ni texte 3D.
 	check(g.unlock_room("reception") and g.purchase_room_item("reception", "reception_counter") and g.purchase_room_item("reception", "reception_seats"), "modules d'Accueil achetés")
 	await process_frame
@@ -3293,7 +4035,12 @@ func _test_upgrade_visuals() -> void:
 	await process_frame
 	check(world.get_node_or_null("CashDeskExtras") == null and world.get_node_or_null("ShopLevelExtras") == null and g.shop_level_index == 0 and g.cash_desk_level == 0, "reset : extras de caisse et d'enseigne retirés")
 	bv = world.bench_visuals.get("bench_1") as BenchVisual
-	check(bv != null and int(bv.get("_tier_idx")) == 0 and world.room_nodes.has("reception"), "reset : monde reconstruit (établi palier 1, pièces aux mêmes identifiants)")
+	check(
+		bv != null and int(bv.get("_tier_idx")) == 0 and bv.tier_extras.is_empty()
+		and bv.get_node_or_null("ProGear") == null and bv.get_node_or_null("ExpertGear") == null
+		and world.room_nodes.has("reception"),
+		"reset : monde reconstruit (établi Basique sans équipement, pièces aux mêmes identifiants)"
+	)
 	world.queue_free()
 	g.queue_free()
 	await process_frame

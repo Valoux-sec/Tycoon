@@ -6,6 +6,7 @@ func _build_modals() -> void:
 	_build_daily_popup()
 	_build_offline_popup()
 	_build_save_warning_popup()
+	_build_quit_save_popup()
 
 func _make_modal_overlay(node_name: String, dim_alpha: float) -> Control:
 	var overlay := Control.new()
@@ -165,6 +166,116 @@ func _build_save_warning_popup() -> void:
 	_style_button(save_warning_new_game_button, Color(0.62, 0.11, 0.12), C_PET_TEXT, Color(1.0, 0.45, 0.47), 13, 10, 8)
 	buttons.add_child(save_warning_new_game_button)
 
+func _build_quit_save_popup() -> void:
+	## Modale de fermeture : l'écriture a échoué, le joueur choisit de réessayer,
+	## d'annuler ou de quitter sans sauvegarder.
+	quit_save_popup = _make_modal_overlay("QuitSavePopup", 0.80)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quit_save_popup.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(620, 0)
+	panel.add_theme_stylebox_override("panel", _sb(Color(0.11, 0.075, 0.065, 0.99), C_DANGER.darkened(0.10), 3, 22, 18.0, true))
+	center.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+	var head := HBoxContainer.new()
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_theme_constant_override("separation", 10)
+	vb.add_child(head)
+	head.add_child(HudGlyph.new("warning", C_DANGER, 28.0))
+	head.add_child(_mk_label("SAUVEGARDE IMPOSSIBLE", 22, C_WHITE_WARM))
+	vb.add_child(_hsep())
+	quit_save_body = _mk_label("", 14, C_TEXT, true)
+	quit_save_body.name = "QuitSaveBody"
+	quit_save_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(quit_save_body)
+	quit_save_hint = _mk_label("", 12, C_MUTED, true)
+	quit_save_hint.name = "QuitSaveHint"
+	quit_save_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(quit_save_hint)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 10)
+	vb.add_child(buttons)
+	quit_save_cancel_button = Button.new()
+	quit_save_cancel_button.name = "QuitSaveCancelButton"
+	quit_save_cancel_button.text = "ANNULER"
+	quit_save_cancel_button.custom_minimum_size = Vector2(120, 44)
+	quit_save_cancel_button.tooltip_text = "Revenir au jeu sans fermer"
+	quit_save_cancel_button.pressed.connect(_on_quit_save_cancel_pressed)
+	_style_button(quit_save_cancel_button, C_NAVY_BTN, C_TEXT, C_BTN_BORDER, 13, 10, 8)
+	buttons.add_child(quit_save_cancel_button)
+	quit_save_skip_button = Button.new()
+	quit_save_skip_button.name = "QuitSaveSkipButton"
+	quit_save_skip_button.text = "QUITTER SANS SAUVEGARDER"
+	quit_save_skip_button.custom_minimum_size = Vector2(230, 44)
+	quit_save_skip_button.tooltip_text = "Fermer le jeu sans enregistrer les dernières actions"
+	quit_save_skip_button.pressed.connect(_on_quit_save_skip_pressed)
+	_style_button(quit_save_skip_button, Color(0.62, 0.11, 0.12), C_PET_TEXT, Color(1.0, 0.45, 0.47), 13, 10, 8)
+	buttons.add_child(quit_save_skip_button)
+	quit_save_retry_button = Button.new()
+	quit_save_retry_button.name = "QuitSaveRetryButton"
+	quit_save_retry_button.text = "RÉESSAYER"
+	quit_save_retry_button.custom_minimum_size = Vector2(150, 44)
+	quit_save_retry_button.tooltip_text = "Tenter d'enregistrer la partie puis fermer"
+	quit_save_retry_button.pressed.connect(_on_quit_save_retry_pressed)
+	_style_button(quit_save_retry_button, C_PET_GREEN, C_PET_DARK, Color(0.66, 0.95, 0.62), 13, 10, 8)
+	buttons.add_child(quit_save_retry_button)
+
+func _configure_quit_save_failure(message: String, can_retry: bool) -> void:
+	if quit_save_body != null:
+		quit_save_body.text = message
+	if quit_save_hint != null:
+		quit_save_hint.text = "Vérifiez l'espace disque et les droits du dossier, puis réessayez." if can_retry else "Annulez pour revenir au jeu, ou quittez sans sauvegarder. Vos actions de cette session ne seront pas enregistrées."
+	if quit_save_retry_button != null:
+		quit_save_retry_button.visible = can_retry
+		quit_save_retry_button.disabled = not can_retry
+
+func _focus_quit_save_button(can_retry: bool) -> void:
+	if not is_inside_tree():
+		return
+	if can_retry and quit_save_retry_button != null:
+		quit_save_retry_button.grab_focus()
+	elif quit_save_cancel_button != null:
+		quit_save_cancel_button.grab_focus()
+
+func open_quit_save_failure(message: String, can_retry: bool = true) -> void:
+	if quit_save_popup == null:
+		return
+	_configure_quit_save_failure(message, can_retry)
+	quit_save_popup.visible = true
+	_sync_modal_focus()
+	if world != null:
+		world.input_locked = blocks_world_input()
+	_focus_quit_save_button(can_retry)
+
+func update_quit_save_failure(message: String, can_retry: bool = true) -> void:
+	if quit_save_popup == null or not quit_save_popup.visible:
+		return
+	_configure_quit_save_failure(message, can_retry)
+	_focus_quit_save_button(can_retry)
+
+func close_quit_save_failure() -> void:
+	if quit_save_popup == null or not quit_save_popup.visible:
+		return
+	quit_save_popup.visible = false
+	_sync_modal_focus()
+	if world != null:
+		world.input_locked = blocks_world_input()
+
+func _on_quit_save_retry_pressed() -> void:
+	quit_retry_requested.emit()
+
+func _on_quit_save_skip_pressed() -> void:
+	quit_without_save_confirmed.emit()
+
+func _on_quit_save_cancel_pressed() -> void:
+	## Le HUD émet l'intention ; Main reste le seul propriétaire de l'état de fermeture.
+	quit_cancel_requested.emit()
+
 func _configure_save_warning(mode: String, error_text: String = "") -> void:
 	_save_warning_error_visible = error_text != ""
 	var backup_mode := mode == "backup" and error_text == ""
@@ -252,29 +363,66 @@ func _on_save_warning_close_pressed() -> void:
 	_close_save_warning_popup()
 
 func is_modal_open() -> bool:
-	return (daily_popup != null and daily_popup.visible) or (offline_popup != null and offline_popup.visible) or (save_warning_popup != null and save_warning_popup.visible)
+	return (daily_popup != null and daily_popup.visible) or (offline_popup != null and offline_popup.visible) or (save_warning_popup != null and save_warning_popup.visible) or (quit_save_popup != null and quit_save_popup.visible)
 
 func blocks_world_input() -> bool:
 	return menu_open or is_modal_open()
 
+func _modal_popups() -> Array[Control]:
+	var out: Array[Control] = []
+	for raw in [daily_popup, offline_popup, save_warning_popup, quit_save_popup]:
+		if raw != null and is_instance_valid(raw):
+			out.append(raw as Control)
+	return out
+
+func _top_visible_modal() -> Control:
+	var top: Control = null
+	for popup in _modal_popups():
+		if popup.visible:
+			top = popup
+	return top
+
+func _is_inside_modal_popup(ctrl: Control) -> bool:
+	for popup in _modal_popups():
+		if ctrl == popup or popup.is_ancestor_of(ctrl):
+			return true
+	return false
+
 func _sync_modal_focus() -> void:
-	## Rend le décor non focusable tant qu'un popup modal est ouvert (Tab/Entrée ne
-	## peuvent pas déclencher BOOST, CADEAU ou une ligne du décor derrière l'overlay).
-	if is_modal_open():
-		if not _bg_focus_saved.is_empty():
-			return
-		for ch in root.get_children():
-			if ch == daily_popup or ch == offline_popup or ch == save_warning_popup or ch == toast_box:
-				continue
-			_disable_focus_recursive(ch)
-	else:
-		if _bg_focus_saved.is_empty():
-			return
+	## Un seul propriétaire du focus : la modale visible du dessus. Les boutons des
+	## modales empilées dessous et du décor sont neutralisés, puis restaurés à la fermeture.
+	var top := _top_visible_modal()
+	if top == null:
 		for id in _bg_focus_saved.keys():
 			var ctrl := instance_from_id(int(id)) as Control
 			if is_instance_valid(ctrl):
 				ctrl.focus_mode = int(_bg_focus_saved[id])
 		_bg_focus_saved.clear()
+		return
+	# Les boutons déjà mémorisés sous une autre modale sont restaurés pour être recalculés.
+	for id in _bg_focus_saved.keys():
+		var ctrl := instance_from_id(int(id)) as Control
+		if not is_instance_valid(ctrl):
+			_bg_focus_saved.erase(id)
+			continue
+		if _is_inside_modal_popup(ctrl):
+			ctrl.focus_mode = int(_bg_focus_saved[id])
+			_bg_focus_saved.erase(id)
+	var background_disabled := false
+	for id in _bg_focus_saved.keys():
+		var ctrl := instance_from_id(int(id)) as Control
+		if is_instance_valid(ctrl) and not _is_inside_modal_popup(ctrl):
+			background_disabled = true
+			break
+	if not background_disabled:
+		for ch in root.get_children():
+			if ch == toast_box or _modal_popups().has(ch as Control):
+				continue
+			_disable_focus_recursive(ch)
+	for popup in _modal_popups():
+		if popup == top or not popup.visible:
+			continue
+		_disable_focus_recursive(popup)
 
 func _disable_focus_recursive(node: Node) -> void:
 	if node is BaseButton:

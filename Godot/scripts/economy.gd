@@ -81,11 +81,12 @@ static func phone_call_interval(base_interval: float, min_interval: float, cashi
 	return maxf(min_interval, base_interval / maxf(0.2, speed_mult))
 
 static func offline_rewards(elapsed: float, staffed_benches: int) -> Dictionary:
-	## Récompenses de retour hors ligne ; dictionnaire vide si l'absence est trop courte ou sans établi actif.
+	## Récompenses de retour hors ligne ; dictionnaire vide si l'absence est trop courte,
+	## sans établi actif ou sans réparation complète (pas de réparation gratuite garantie).
 	if elapsed < OFFLINE_MIN_SECONDS or staffed_benches <= 0:
 		return {}
 	var capped := minf(elapsed, OFFLINE_CAP_SECONDS)
-	var repairs := int(minf(float(OFFLINE_MAX_REPAIRS), maxf(1.0, floorf(capped / 60.0 * float(staffed_benches) * OFFLINE_REPAIRS_PER_MINUTE_PER_BENCH))))
+	var repairs := int(minf(float(OFFLINE_MAX_REPAIRS), floorf(capped / 60.0 * float(staffed_benches) * OFFLINE_REPAIRS_PER_MINUTE_PER_BENCH)))
 	if repairs <= 0:
 		return {}
 	return {

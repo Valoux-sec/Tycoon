@@ -10,8 +10,6 @@ const WEATHER_RAIN := "rain"
 const WEATHER_FOG := "fog"
 const WEATHER_STORM := "storm"
 
-const COUNTER_FRONT := Vector3(0.0, 0.0, -3.08)
-const COUNTER_CHECKOUT := Vector3(0.88, 0.0, -2.98)
 const LOBBY_POINT := Vector3(0.0, 0.0, -5.1)
 const DOOR_WALL_Z := -4.0
 const DOOR_CORRIDOR_HALF_WIDTH := 0.8
@@ -95,6 +93,15 @@ static func _bench_tiers() -> Array:
 		{"id": "tier_pro", "name": "Établi Pro", "cost": 1800.0, "speed": 1.15, "quality": 1.08, "color": Color(0.25, 0.55, 0.85)},
 		{"id": "tier_expert", "name": "Établi Expert", "cost": 6500.0, "speed": 1.35, "quality": 1.18, "color": Color(0.90, 0.60, 0.20)},
 	]
+
+static func bench_tier_index(tier_id: String) -> int:
+	## Index d'un palier dans `bench_tiers` ; renvoie la taille de la liste si l'identifiant
+	## est absent, pour qu'un seuil d'équipement visuel reste inatteignable.
+	var tiers := _bench_tiers()
+	for i in range(tiers.size()):
+		if str((tiers[i] as Dictionary).get("id", "")) == tier_id:
+			return i
+	return tiers.size()
 
 static func _bench_slots() -> Array:
 	## Positions monde = position de la pièce + position locale du slot.
@@ -324,6 +331,11 @@ static func queue_points() -> Array:
 		Vector3(2.59, 0.0, -3.45), Vector3(3.41, 0.0, -3.45),
 		Vector3(4.23, 0.0, -3.45), Vector3(5.05, 0.0, -3.45),
 	]
+
+static func counter_service_point(slot: int = 0) -> Vector3:
+	## Point de service devant le comptoir (4 postes espacés de 0,8 m) :
+	## plusieurs clients peuvent être accueillis ou encaissés sans viser le même point.
+	return Vector3(-1.2 + float(clampi(slot, 0, 3)) * 0.8, 0.0, -2.98)
 
 static func cashier_stand_point(index: int) -> Vector3:
 	## Caissiers alignés juste derrière le comptoir (4 postes espacés de 0,8 m).

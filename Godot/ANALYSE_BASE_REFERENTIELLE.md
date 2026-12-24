@@ -477,9 +477,10 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   2 chaises). Le test utilise son
   propre fichier `user://savegame_test.json` et ne touche jamais la sauvegarde réelle
   du joueur.
-- Captures réelles Vulkan Forward+ portrait 720×1280 : **66 vues** dans
+- Captures réelles Vulkan Forward+ portrait 720×1280 : **71 vues** dans
   `base référentielle/_extraits/electro_fix/isometrique/` (HUD portrait 720×1280 et vue
-  isométrique, ambiances et météo, gros plans, **6 onglets du menu** : BOUTIQUE,
+  isométrique, ambiances et météo (brouillard jour, crépuscule et nuit), gros plans,
+  **les 3 paliers d'établi (Basique, Pro, Expert)**, **6 onglets du menu** : BOUTIQUE,
   ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS, SYSTÈME, aide/vitesse et états armés avec
   barre `CONFIRMER` météo et licenciement, galerie studio des 20 personnages et 5 gros
   plans, boutique complète aménagée avec équipe et clients en jour, crépuscule et nuit
@@ -643,10 +644,10 @@ Boucle de scierie industrielle en 3D, très lisible de gauche à droite :
   (SubViewport portrait 720×1280 indépendant de la taille de la fenêtre sur le bureau) ;
   les tests de fumée et le démarrage headless n'en dépendent pas.
 - Les animations restent procédurales ; les séquences de contrôle ne sont pas
-  conservées dans le dépôt. Les 66 captures de référence de
-  `_extraits/electro_fix/isometrique/` intègrent le plan du complexe unifié et les
-  coques de chantier (régénérées avec `tools/capture_screens.gd`, dont
-  `66_accueil_ensemble`).
+  conservées dans le dépôt. Les 71 captures de référence de
+  `_extraits/electro_fix/isometrique/` intègrent le plan du complexe unifié, les
+  coques de chantier et les 3 paliers d'établi (régénérées avec
+  `tools/capture_screens.gd`, dont `66_accueil_ensemble` et les vues 69 à 71).
 - Les transitions d'heure et de météo durent 0,6 s (fondu) ; les panneaux de pièce
   restent sans transition et une nouvelle partie ou un chargement applique l'état
   immédiatement.

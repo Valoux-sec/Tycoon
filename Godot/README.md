@@ -25,13 +25,13 @@ Trois ressources seulement :
 - **Réputation** : attire plus de clients et ouvre de nouveaux contenus.
 - **Expérience** : niveau joueur (8 niveaux, +2 % de vitesse par niveau, max +14 %), débloque aussi certaines pièces.
 
-Sans employé, le gérant gratuit (`free_agent`) tient l'accueil, la réparation et l'encaissement. Le premier technicien embauché le remplace ; le licencier le fait revenir. Sans caissier, les techniciens gèrent l'accueil et la caisse eux-mêmes. Les salaires sont prélevés toutes les 60 s et affichés par minute.
+Sans employé, le gérant gratuit (`free_agent`) tient l'accueil, la réparation et l'encaissement. Le premier technicien embauché le remplace ; le licencier le fait revenir. Sans caissier, les techniciens gèrent l'accueil et la caisse eux-mêmes ; avec un caissier, les techniciens libres continuent d'aider à l'accueil et à la caisse. Les salaires sont prélevés toutes les 60 s et affichés par minute : si la caisse ne suffit pas, le salaire le plus élevé est licencié, puis les employés restants sont payés si l'argent suffit.
 
 ## Contenu simplifié
 
 - **3 profils clients** : Particuliers, Gamers, Entreprises.
 - **5 paliers de boutique** : Garage → Petit Atelier → Atelier Moderne → Centre de Réparation → Siège Social.
-- **3 paliers d'établis** : Basique, Pro, Expert (vitesse et qualité).
+- **3 paliers d'établis** : Basique, Pro, Expert (vitesse et qualité). Équipements visuels : Basique sans extra ; Pro avec tiroir, bac à vis, étagère et deux bacs de pièces ; Expert avec en plus loupe binoculaire, extraction de fumée et oscilloscope à sonde lumineuse.
 - **12 emplacements d'établis** répartis dans l'Atelier principal, la Réserve, le Laboratoire et la Salle premium.
 - **11 pièces** aux identifiants inchangés : Atelier principal, Accueil, Réserve, Laboratoire, Bureau, Salle premium, Salle de pause, Salle d'exposition, Parkings 1 et 2, Zone de livraison.
 - **Employés à grades fixes** :
@@ -41,13 +41,13 @@ Sans employé, le gérant gratuit (`free_agent`) tient l'accueil, la réparation
 - **Équipements** : 4 formations + 6 outils (les machines et recherches ont été fusionnées dans les outils).
 - **Missions** : 5 contrats uniques, seule source de missions, avec récompenses argent + réputation + XP.
 - **Modules de pièce** : achat unique, sans niveau d'amélioration ; dans une même pièce, un module plus cher n'est jamais dominé par un module moins cher (effets rééquilibrés).
-- **Cadeau quotidien** : 7 jours, argent et réputation. **Progression hors ligne** : résumé au retour (argent, réputation, XP, contrats).
+- **Cadeau quotidien** : 7 jours, argent et réputation. **Progression hors ligne** : résumé au retour (argent, réputation, XP, contrats) ; il faut une minute complète par établi actif pour une réparation (pas de réparation gratuite garantie) et les contrats actifs voient leur échéance avancer, donc peuvent expirer pendant l'absence.
 - **Heure et météo** : cosmétiques, dans l'onglet SYSTÈME. Quatre états exclusifs : temps clair, pluie, brouillard, orage.
 - **Avis et garantie** : note liée à la qualité et à la patience ; retour sous garantie sous le seuil fixe 3,4. La qualité d'une réparation est figée au démarrage du job (`quality_mod`) : les achats ou formations faits pendant la réparation ne modifient ni sa note ni sa réputation.
 
 ## Interface
 
-Format portrait 720 × 1280. Une seule barre supérieure (argent + revenu du jour, réputation, clients, niveau, horloge, aide « i »).
+Format portrait 720 × 1280. Une seule barre supérieure (argent + revenu du jour, réputation, clients, niveau, horloge, aide « i »). Le revenu du jour suit le jour calendaire local et il est conservé dans la sauvegarde.
 
 Le menu AMÉLIORATIONS comporte **6 onglets** : **BOUTIQUE**, **ÉTABLIS**, **EMPLOYÉS**, **ÉQUIPEMENTS**, **CONTRATS**, **SYSTÈME**. L'onglet ÉQUIPEMENTS réunit formations et outils. Les cartes employés regroupent promotion et licenciement sur une seule carte ; le total des salaires est affiché une fois par catégorie et les alertes rouges sont réservées aux vrais blocages. Les boutons gardent un contraste >= 4,5:1 : texte sombre sur vert/or, texte clair sur rouge/gris/bleu assombris (vérifié sur les pixels des textures). Les durées sont affichées en minutes/secondes lisibles (`45 s`, `10 min`, `13 min 54 s`). Au Petit Atelier, les 3 établis et 3 techniciens sont accessibles (les établis 1 à 3 sont dans l'Atelier principal ; la Réserve débloque les établis 4 à 6).
 
@@ -73,6 +73,7 @@ Fichier : `user://savegame.json` (Windows : `%APPDATA%\Godot\app_userdata\Electr
 - Écriture atomique : le fichier `.tmp` est écrit puis relu et validé ; l'ancien principal est tourné vers `.bak` (copie vérifiée) ; le remplacement se fait via un fichier de staging `.restore.old` pour ne jamais supprimer le principal avant succès. Si la rotation `.bak` échoue, la sauvegarde est annulée avant de toucher au principal ; en cas d'échec du remplacement principal, le principal et le `.bak` valides sont restaurés.
 - Avant toute migration, une copie horodatée exacte du fichier source est créée (`savegame.json.migration-v<version>-<AAAA-MM-JJTHH-MM-SS>.bak`). La conversion est vérifiée avant d'écrire. Si la copie, la conversion ou l'écriture v3 échoue, la sauvegarde d'origine est restaurée depuis cette copie horodatée ou, à défaut, depuis le `.bak` valide, puis protégée : l'autosave est désactivée jusqu'à ce que le joueur lance explicitement une nouvelle partie. `flush_loaded_changes()` retourne `true` seulement si l'écriture a réussi.
 - Fichier illisible (principal ou `.bak`) : une copie exacte `.unreadable-<horodatage>.bak` est créée avant toute réécriture, l'écriture est verrouillée et une modale propose d'utiliser la copie de secours valide ou d'effacer et recommencer.
+- Fermeture et autosave : si l'écriture échoue, le jeu reste ouvert et une modale propose de réessayer, d'annuler ou de quitter sans sauvegarder. Un échec d'autosave affiche un avertissement unique par série d'échecs, puis de nouveau après un succès d'autosave. Quand la sauvegarde est verrouillée, l'autosave ne la tente pas et la modale de fermeture masque « Réessayer ».
 - « Nouvelle partie » supprime le fichier principal, les `.bak`/`.tmp`, les copies `.unreadable-*`, les `.migration-v*` et les fichiers temporaires de restauration.
 
 ## Architecture
@@ -81,7 +82,7 @@ Fichier : `user://savegame.json` (Windows : `%APPDATA%\Godot\app_userdata\Electr
 - `scripts/economy.gd` — formules centralisées (matériaux, revenus, qualité, avis, réputation, XP, contrats).
 - `scripts/game.gd` — simulation et actions ; `game_core.gd` (état, constantes, utilitaires), `game_save.gd` (sauvegarde/chargement/migration), `game_menus.gd` (lignes des menus).
 - `scripts/hud.gd` — interface ; `hud_style.gd` (palette, état, styles et contrat de rappels), `hud_popups.gd` (popups et modales), `hud_rooms.gd` (panneau de pièce).
-- `scripts/shop_world.gd` et scripts de visuels — monde 3D et synchronisation ; `world_base.gd` (état, primitives), `world_shell.gd` (boutique/extérieur), `world_rooms.gd` (pièces/mobilier), `world_atmosphere.gd` (heure et ambiance), `weather_system.gd` (météo : pluie GPUParticles3D, brouillard en FogVolumes locaux, éclairs Tween).
+- `scripts/shop_world.gd` et scripts de visuels — monde 3D et synchronisation ; `world_base.gd` (état, primitives), `world_shell.gd` (boutique/extérieur), `world_rooms.gd` (pièces/mobilier), `world_atmosphere.gd` (heure et ambiance), `weather_system.gd` (météo : pluie GPUParticles3D, nappe de brume shader masquée hors des pièces, éclairs Tween).
 - `scripts/grid_*.gd`, `placement_*.gd`, `building_*.gd` — grille logique et placement.
 - `assets/` — modèles GLB et sprites ; `data/` — ressources de grille et de bâtiments.
 
@@ -96,4 +97,13 @@ GODOT="M:/Projets/Tycoon/Godot/.godot/godot-tools/Godot_v4.8-stable_win64_consol
 "$GODOT" --headless --path Godot --script res://tests/grid_placement_test.gd
 ```
 
-Le scan éditeur vérifie le parsing et les classes globales. Le smoke test couvre la simulation, la sauvegarde (migration v1/v2 réelle, échecs d'écriture, atomicité, validation `ops`, corruption), les menus, le monde 3D, le HUD et le preset d'export Windows complet (`export_presets.cfg`). Le test de grille vérifie le placement, la migration v1 et nettoie toutes ses copies `.bak`, `.tmp`, `.migration-*` et `.unreadable-*`. Les tests écrivent dans des fichiers dédiés (`user://savegame_test.json`, etc.) et vérifient que la vraie sauvegarde du joueur reste inchangée.
+Mesure de performance reproductible de la partie complète chargée, en rendu réel Vulkan (sauvegarde dédiée `user://perf_benchmark_save.json`, jamais `savegame.json`) :
+
+```bash
+"$GODOT" --path Godot --rendering-driver vulkan --script res://tools/perf_benchmark.gd -- --label avant
+"$GODOT" --path Godot --rendering-driver vulkan --script res://tools/perf_benchmark.gd -- --label apres_optimisation
+```
+
+Chaque mesure est ajoutée à `user://perf_benchmark_history.json` et l'outil affiche les écarts de FPS et de draw calls par rapport à la mesure précédente et à la première mesure de l'historique. Options : `--label <nom>`, `--duration <s>` (8 s par vue par défaut), `--history <chemin>` et `--help`. Le rendu headless est refusé.
+
+Le scan éditeur vérifie le parsing et les classes globales. Le smoke test couvre la simulation, la sauvegarde (migration v1/v2 réelle, échecs d'écriture, atomicité, validation `ops`, corruption), les menus, le monde 3D, le HUD et le preset d'export Windows complet (`export_presets.cfg`). Il inclut un test longue durée qui fait tourner deux parties complètes de 10 min simulées avec le monde 3D headless (5 techniciens sans caissier, 12 techniciens + 2 caissiers) et vérifie le service, l'absence de gel (entrée, sorties, comptoir, murs) et les 4 postes de service distincts. Le test de grille vérifie le placement, la migration v1 et nettoie toutes ses copies `.bak`, `.tmp`, `.migration-*` et `.unreadable-*`. Les tests écrivent dans des fichiers dédiés (`user://savegame_test.json`, etc.) et vérifient que la vraie sauvegarde du joueur reste inchangée.

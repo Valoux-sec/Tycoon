@@ -5,6 +5,10 @@ extends "res://scripts/world_atmosphere.gd"
 ## Le socle est dans world_base.gd, la boutique et l'extérieur dans world_shell.gd,
 ## les pièces et le mobilier dans world_rooms.gd, l'ambiance dans world_atmosphere.gd.
 
+var _frame_actors: Array = []
+var _frame_actors_valid: bool = false
+var _seen_customers: Dictionary = {}
+
 func setup(p_game: TycoonGame) -> void:
 	game = p_game
 	rng.seed = 77219
@@ -258,6 +262,9 @@ func _ensure_customer_visual(cust: Dictionary, inside: bool) -> Dictionary:
 		# Arrivée depuis le sud : regard tourné vers le hall et la boutique (+Z).
 		node.rotation.y = PI
 	var entry := {"node": node, "entered": inside}
+	if not inside:
+		# Client encore dehors : il rejoint le hall sans être bousculé par les autres arrivants.
+		node.set_meta("entering", true)
 	customer_vis[cust.id] = entry
 	return entry
 
@@ -323,6 +330,8 @@ func _on_customer_removed(cust: Dictionary, _reason: String) -> void:
 	if not is_instance_valid(node):
 		return
 	node.set_donut(0.0, Color.WHITE, false)
+	node.remove_meta("entering")
+	node.set_meta("leaving", true)
 	# La perte de réputation du client est déjà annoncée par le toast HUD de TycoonGame.
 	leaving_customers.append({"node": node, "stage": 0, "timer": 0.0, "exit_x": rng.randf_range(-6.0, 6.0)})
 
@@ -385,7 +394,8 @@ func _init_grid_placement() -> void:
 func _refresh_grid_world() -> void:
 	## Reconstruit la grille logique depuis le contenu et sa GridConfig, ajoute les
 	## obstacles lus par collisions (§ couche 8 / groupe grid_obstacles), restaure les
-	## objets placés puis redessine l'overlay de debug. Aucune lecture du carrelage.
+	## objets placés puis reconstruit l'overlay de debug s'il est visible. Aucune lecture
+	## du carrelage.
 	if grid_manager == null or placement_manager == null or game == null or game.c.is_empty():
 		return
 	grid_manager.configure_from_content(game.c, game.unlocked_rooms, grid_config)
@@ -442,7 +452,8 @@ func _configure_connectivity_anchors() -> void:
 		grid_manager.add_footprint_anchor_rect("workbench_" + sid, str(slot.get("label", "Établi " + sid)), gating_room, bench_cells)
 
 func _refresh_grid_debug_overlay() -> void:
-	if grid_debug_overlay == null or grid_manager == null:
+	## Reconstruction paresseuse : le maillage n'est construit que si l'overlay est visible.
+	if grid_debug_overlay == null or grid_manager == null or not grid_debug_overlay.visible:
 		return
 	grid_debug_overlay.rebuild(grid_manager)
 
@@ -450,11 +461,12 @@ func _on_grid_object_changed(_record: Dictionary = {}) -> void:
 	_refresh_grid_debug_overlay()
 
 func set_grid_debug_visible(enabled: bool) -> void:
+	## Affiche l'overlay puis le reconstruit ; le masquer ne relance aucune reconstruction.
 	if grid_debug_overlay == null:
 		return
+	grid_debug_overlay.set_shown(enabled)
 	if enabled:
 		_refresh_grid_debug_overlay()
-	grid_debug_overlay.set_shown(enabled)
 
 func toggle_grid_debug() -> bool:
 	## Bascule l'overlay de debug interne de la grille logique (touche F9).
@@ -818,9 +830,12 @@ func _process(delta: float) -> void:
 	_process_time_transition(delta)
 	var actor_delta := delta * clampf(game_speed, 0.1, 8.0)
 	_process_camera(delta)
+	_collect_frame_actors()
+	_frame_actors_valid = true
 	_process_workers(actor_delta)
 	_process_customers(actor_delta)
 	_process_leaving(actor_delta)
+	_frame_actors_valid = false
 	_process_benches()
 
 func _floor_y_at(x: float, z: float) -> float:
@@ -836,38 +851,61 @@ func _floor_y_at(x: float, z: float) -> float:
 				return 0.11
 	return 0.0
 
-func _actor_main_obstacles() -> Array:
-	return [
-		ACTOR_COUNTER_RECT,
-		Rect2(-7.3, -4.3, 5.75, 0.35), Rect2(1.55, -4.3, 5.75, 0.35),
-		Rect2(-7.3, -4.3, 0.35, 8.6), Rect2(6.95, -4.3, 0.35, 8.6),
-		Rect2(-7.3, 3.95, 14.6, 0.35),
-	]
-
 func _in_main_shop(x: float, z: float) -> bool:
 	return x > -6.95 and x < 6.95 and z > -4.0 and z < 3.95
 
 func _actor_blocked(point: Vector3) -> bool:
 	var p := Vector2(point.x, point.z)
-	for raw in _actor_main_obstacles():
+	for raw in ACTOR_MAIN_OBSTACLES:
 		if (raw as Rect2).grow(ACTOR_RADIUS).has_point(p):
 			return true
 	return false
 
 func _blocking_obstacle(point: Vector3) -> Rect2:
 	var p := Vector2(point.x, point.z)
-	for raw in _actor_main_obstacles():
+	for raw in ACTOR_MAIN_OBSTACLES:
 		var r := raw as Rect2
 		if r.grow(ACTOR_RADIUS).has_point(p):
 			return r
 	return Rect2()
+
+func _blocked_exit_dir(point: Vector3) -> Vector3:
+	## Direction la plus courte pour sortir des obstacles qui contiennent déjà le point.
+	var p := Vector2(point.x, point.z)
+	var best_dist := INF
+	var best_dir := Vector3.ZERO
+	for raw in ACTOR_MAIN_OBSTACLES:
+		var r := (raw as Rect2).grow(ACTOR_RADIUS)
+		if not r.has_point(p):
+			continue
+		var exits := [
+			[p.x - r.position.x, Vector3(-1.0, 0.0, 0.0)],
+			[r.end.x - p.x, Vector3(1.0, 0.0, 0.0)],
+			[p.y - r.position.y, Vector3(0.0, 0.0, -1.0)],
+			[r.end.y - p.y, Vector3(0.0, 0.0, 1.0)],
+		]
+		for raw_exit in exits:
+			var dist := float(raw_exit[0])
+			if dist < best_dist:
+				best_dist = dist
+				best_dir = raw_exit[1]
+	return best_dir
 
 func _resolve_actor_step(node: CharacterVisual, flat_pos: Vector3, flat_target: Vector3, dir: Vector3, step: float, check_main: bool) -> Vector3:
 	## Avance d'un pas ; si un obstacle (comptoir, mur) bloque, glisse le long de son bord
 	## au lieu de le traverser. La direction de glissement est mémorisée tant que le pas
 	## direct reste bloqué : sans cela le personnage oscille devant l'obstacle.
 	var candidate := flat_pos + dir * step
-	if not check_main or not _actor_blocked(candidate):
+	if not check_main:
+		node.remove_meta("actor_slide")
+		return candidate
+	if _actor_blocked(flat_pos):
+		# Déjà dans un obstacle (repli défensif) : sort par le bord le plus proche
+		# au lieu de traverser le meuble en ligne droite.
+		node.remove_meta("actor_slide")
+		var exit_dir := _blocked_exit_dir(flat_pos)
+		return flat_pos + exit_dir * step if exit_dir != Vector3.ZERO else flat_pos
+	if not _actor_blocked(candidate):
 		node.remove_meta("actor_slide")
 		return candidate
 	var blocker := _blocking_obstacle(candidate)
@@ -899,23 +937,31 @@ func _resolve_actor_step(node: CharacterVisual, flat_pos: Vector3, flat_target: 
 		node.set_meta("actor_slide", best_dir)
 	return best
 
-func _all_actor_nodes() -> Array:
-	var out: Array = []
-	for root_node in [characters_root, customers_root]:
-		if root_node == null:
-			continue
-		for ch in root_node.get_children():
+func _collect_frame_actors() -> void:
+	## Liste unique des acteurs pour la séparation de ce frame : évite de parcourir les
+	## deux racines et d'allouer un tableau à chaque pas de chaque acteur.
+	_frame_actors.clear()
+	if characters_root != null:
+		for ch in characters_root.get_children():
 			if ch is CharacterVisual and is_instance_valid(ch):
-				out.append(ch)
-	return out
+				_frame_actors.append(ch)
+	if customers_root != null:
+		for ch in customers_root.get_children():
+			if ch is CharacterVisual and is_instance_valid(ch):
+				_frame_actors.append(ch)
 
 func _separate_actor(node: CharacterVisual, next: Vector3, check_main: bool) -> Vector3:
 	## Garde une distance minimale entre personnages : pas de superposition ni de passage
 	## au travers d'un voisin (file d'attente, croisements à l'accueil).
+	# Les clients sortants ou encore dehors ne bloquent personne et ne sont pas poussés.
+	if node.has_meta("leaving") or node.has_meta("entering"):
+		return next
 	var push := Vector3.ZERO
-	for raw_other in _all_actor_nodes():
+	if not _frame_actors_valid:
+		_collect_frame_actors()
+	for raw_other in _frame_actors:
 		var other: CharacterVisual = raw_other
-		if other == node:
+		if other == node or not is_instance_valid(other) or other.has_meta("leaving") or other.has_meta("entering"):
 			continue
 		var op := other.global_position
 		var dx := next.x - op.x
@@ -1019,7 +1065,8 @@ func customer_facing_yaw(seated: bool, seat_idx: int) -> float:
 	return -PI * 0.5 if seat_idx < 7 else 0.0
 
 func _process_customers(delta: float) -> void:
-	var seen: Dictionary = {}
+	_seen_customers.clear()
+	var seen := _seen_customers
 	for cust in game.customers:
 		seen[cust.id] = true
 		var entry = customer_vis.get(cust.id)
@@ -1036,12 +1083,12 @@ func _process_customers(delta: float) -> void:
 			game.set_customer_at_counter(str(cust.id), false)
 			if at_lobby:
 				entry.entered = true
+				node.remove_meta("entering")
 			continue
 		var tinfo: Dictionary = game.customer_target_info(cust)
 		var arrived := _customer_walk(node, tinfo.point, delta, 3.55)
 		var seated := arrived and bool(tinfo.seated)
-		var needs_counter: bool = bool(cust.get("checkout_pending", false)) or bool(cust.get("is_in_intake", false))
-		game.set_customer_at_counter(str(cust.id), arrived and needs_counter)
+		game.set_customer_at_counter(str(cust.id), arrived and bool(tinfo.get("counter", false)))
 		if arrived:
 			var seat_idx := int(cust.get("place", {}).get("index", 0))
 			var face_yaw := customer_facing_yaw(seated, seat_idx)

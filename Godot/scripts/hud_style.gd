@@ -2,6 +2,10 @@ extends CanvasLayer
 ## Socle partagé du HUD : palette, pictogrammes, état des widgets, styles et
 ## contrat des rappels implémentés par les couches filles (popups, panneau de pièce, HUD).
 
+signal quit_retry_requested
+signal quit_without_save_confirmed
+signal quit_cancel_requested
+
 ## Palette « candy » inspirée de Prison Empire Tycoon et Lumber Inc : bleu nuit profond,
 ## accents cyan/orange vifs, bordures claires et coins très arrondis.
 const C_BG := Color(0.055, 0.085, 0.155, 0.96)
@@ -463,6 +467,12 @@ var save_warning_body: Label
 var save_warning_backup_button: Button
 var save_warning_new_game_button: Button
 var save_warning_close_button: Button
+var quit_save_popup: Control
+var quit_save_body: Label
+var quit_save_hint: Label
+var quit_save_retry_button: Button
+var quit_save_skip_button: Button
+var quit_save_cancel_button: Button
 var _save_warning_preserved_path: String = ""
 var _save_warning_error_visible: bool = false
 var _bg_focus_saved: Dictionary = {}

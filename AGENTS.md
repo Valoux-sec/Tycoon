@@ -26,7 +26,7 @@ GODOT="M:/Projets/Tycoon/Godot/.godot/godot-tools/Godot_v4.8-stable_win64_consol
 # Démarrage rapide
 "$GODOT" --headless --path Godot --quit-after 2
 
-# Smoke test (simulation, sauvegarde/migration, échecs d'écriture, ops, export, menus, monde 3D + HUD headless)
+# Smoke test (simulation, sauvegarde/migration, échecs d'écriture, fermeture/autosave, ops, export, menus, monde 3D + HUD headless, partie longue 10 min × 2 scénarios)
 "$GODOT" --headless --path Godot --script res://tests/smoke_test.gd
 
 # Test de la grille de placement
@@ -52,7 +52,7 @@ Les tests utilisent `user://savegame_test.json` (et des fichiers dédiés) : la 
 - **Boucle** : client → diagnostic → réparation → paiement → investissement → agrandissement.
 - **Clients** : 3 profils seulement — Particuliers, Gamers, Entreprises.
 - **Employés** : grades fixes. Techniciens : Apprenti (`tech_apprentice`) → Technicien (`tech_technician`) → Expert (`tech_expert`). Accueil : Hôte d'accueil (`cashier_host`) → Réceptionniste (`cashier_receptionist`). Pas de niveaux 1–10.
-- **Établis** : 3 paliers (Basique, Pro, Expert) ; les emplacements 1–12 et les pièces gardent leurs identifiants.
+- **Établis** : 3 paliers (Basique, Pro, Expert) ; les emplacements 1–12 et les pièces gardent leurs identifiants. Visuels alignés sur ces 3 paliers : Basique sans extra ; Pro = tiroir, bac à vis, étagère et deux bacs de pièces ; Expert = équipements Pro + loupe binoculaire, extraction de fumée et oscilloscope à sonde lumineuse.
 - **Boutique** : 5 paliers (Garage → Siège Social). **Caisse** : 2 niveaux.
 - **Équipements** : 4 formations + 6 outils (machines et recherches ont été fusionnées dans les outils). L'onglet FORMATION a été fusionné dans ÉQUIPEMENTS.
 - **Missions** : les contrats uniquement (5 contrats uniques, récompenses argent + réputation + XP).
@@ -60,6 +60,8 @@ Les tests utilisent `user://savegame_test.json` (et des fichiers dédiés) : la 
 - **Niveau joueur** : 100 XP par niveau, 8 niveaux, +2 % de vitesse de réparation par niveau (max +14 %). Les pièces exigent aussi un niveau joueur (`player_level` dans `content.gd`).
 - **Supprimés** : missions locales, contrôles qualité, passe de réparation, commandes express et superviseur, plan de rénovation, politique qualité des pièces, besoins d'accueil, staffing par zone, événements marché, boost ×2. Ne pas les réintroduire.
 - **Conservés simplifiés** : cadeau quotidien (7 jours, argent + réputation), progression hors ligne, heure/météo (cosmétique), avis et garantie (seuil fixe 3,4).
+- **Hors ligne** : une réparation par minute complète et par établi actif (pas de minimum garanti) ; les contrats actifs voient leur échéance avancer et peuvent expirer pendant l'absence.
+- **Accueil / caisse** : 4 postes de service devant le comptoir (`GameContent.counter_service_point`), un client par poste ; les techniciens libres aident toujours l'accueil et la caisse, même avec un caissier. Les clients `entering` (encore dehors) et `leaving` (sortants) sont ignorés par `_separate_actor`.
 
 ## Sauvegarde
 
@@ -71,6 +73,16 @@ Les tests utilisent `user://savegame_test.json` (et des fichiers dédiés) : la 
 - `flush_loaded_changes()` retourne `true` seulement si l'état est enregistré (ou s'il n'y a rien à écrire), remet `_loaded_with_changes` à `false` après succès et laisse les changements en attente après échec hors migration. Pour une migration en attente, un échec restaure l'original et pose le verrou.
 - Avant toute migration (`save_version < 3`), une copie horodatée exacte du fichier source est créée : `<fichier>.migration-v<version>-<AAAA-MM-JJTHH-MM-SS>.bak`. Si la copie, la conversion ou l'écriture v3 échoue, le fichier source est restauré depuis cette copie horodatée ou, à défaut, depuis le `.bak` valide (fichier principal), puis la sauvegarde est verrouillée (`_save_locked_for_failed_migration`) pour que l'autosave ou la fermeture n'écrase pas l'original ; seule une nouvelle partie explicite (`delete_save_files`) débloque la sauvegarde.
 - Sauvegarde principale ou `.bak` illisible : copie exacte `.unreadable-<horodatage>.bak` créée avant toute réécriture (même pour un `.bak` illisible quand le principal est sain), écriture verrouillée (`_save_locked_for_unreadable_save`), modale HUD (`save_recovery_required`) pour charger la copie de secours ou effacer et recommencer. `save_game()` refuse d'écrire tant que le joueur n'a pas choisi.
+- Fermeture et autosave (`main.gd`) : `request_quit()` ne quitte pas si `save_game()` échoue ; une modale HUD propose de réessayer, d'annuler ou de quitter sans sauvegarder. Un échec d'autosave est signalé par un toast unique par série d'échecs (réarmé après un succès d'autosave). Une sauvegarde verrouillée (`is_save_suspended()`) n'est pas tentée par l'autosave et masque « Réessayer » dans la modale de fermeture.
+
+## Assets 3D, export et poids du dépôt
+
+- **Pièces (monde 3D)** : chaque pièce intérieure a sa propre coque TV Empire Tycoon (`APK_ROOM_SHELLS` dans `world_base.gd` : accueil, réserve, laboratoire, bureau, salle premium, salle d'exposition, salle de pause), complétée par des murs procéduraux si le GLB est incomplet (`APK_ROOM_SHELL_WALL_FILL`). La boutique (Atelier principal) est la coque Sculta `map_shop.glb` (`world_shell.gd`) ; parkings et zone de livraison sont des dalles extérieures procédurales. `room_shell.glb` et `room_locked.glb` (Sculta) ne servent que de repli, puis le procédural. Les 10 images `assets/ui/room_previews/<id>.png` sont les illustrations 2D du panneau de pièce (`hud_rooms.gd`), pas des rendus des coques 3D.
+- **Scènes** : `Main.tscn` est une racine mince ; `main.gd` assemble `TycoonGame`, `ShopWorld` et `GameHUD`. Le monde est construit par la chaîne `world_*.gd` (pas de scène `.tscn` de niveau).
+- **Nommage Sculta** : le moteur s'appelle Sculta (`tools/sculpta/`, skill `.agents/skills/sculta/SKILL.md`) ; les recettes `.sculta` et les GLB exportés sont dans `sculpta/` et `Godot/assets/sculpta/` (chargés par `sculpta_asset_library.gd`). Les deux graphies sont volontaires : ne pas renommer ces dossiers.
+- **`Godot/data/buildings/*.tres`** : données de grille héritées (`prop_type` / `prop_id` → visuel procédural ou APK dans `prop_factory.gd` / `world_rooms.gd`). Elles ne référencent aucun GLB : pas de correspondance 1:1 à chercher avec `sculpta/`. Les props Sculta sont posés via `SculptaAssetLibrary` : présentoir et établi premium dans `world_rooms.gd`, distributeur et fontaine dans `world_shell.gd`, chaises d'attente et plante en pot dans `world_base.gd` (coques `map_shop`, `room_shell`, `room_locked` : `SC.raw`).
+- **Export** : liste blanche `export_files` dans `export_presets.cfg`. `apk_gallery.gd`, `ApkGallery.tscn`, `tests/*` et `tools/*` sont exclus ; le smoke test vérifie la liste (scripts de jeu, données, shaders, scènes), les filtres, l'existence sur disque et l'absence de la galerie. Ne jamais ajouter `apk_local/` ni un outil de développement.
+- **Poids du dépôt** : l'essentiel du volume suivi (arbre de travail) vient de `base référentielle/_extraits/` (captures et extraits de référence, hors export du jeu). `_extraits/outils/ilspycmd/` (~40 Mo, binaire tiers) n'est plus suivi par Git (ignoré, gardé en local ; réinstallation : voir `_extraits/LISEZ-MOI.md`). Les binaires du moteur Sculta (`tools/sculpta/*.exe`) restent suivis. Les GLB du jeu sont légers en triangles ; leur poids en Ko vient surtout du nombre de pièces et de matériaux (ex. `premium_bench.glb` : 924 triangles mais 17 maillages et 12 matériaux). Mesurer avant d'ajouter un modèle ; ne pas ajouter de gros binaires ni de captures non compressées.
 
 ## Conventions et pièges
 

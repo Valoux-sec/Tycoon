@@ -964,22 +964,24 @@ func _tick_salaries(delta: float) -> void:
 	_pay_salaries()
 
 func _pay_salaries() -> void:
-	if employees.is_empty():
-		return
-	var total := total_wages()
-	var most_expensive: Dictionary = {}
-	var max_wage := -1.0
-	for emp in employees:
-		var wage := float(emp.daily_wage)
-		if wage > max_wage:
-			max_wage = wage
-			most_expensive = emp
-	if money >= total:
-		_add_money_no_notify(-total)
-		_toast("Salaires versés : -%s." % fmt_money(total), "info")
-		_notify()
-		return
-	if not most_expensive.is_empty():
+	## Paie les salaires ; si la caisse ne suffit pas, licencie le salaire le plus élevé
+	## puis réessaie de payer les employés restants.
+	while not employees.is_empty():
+		var total := total_wages()
+		if money >= total:
+			_add_money_no_notify(-total)
+			_toast("Salaires versés : -%s." % fmt_money(total), "info")
+			_notify()
+			return
+		var most_expensive: Dictionary = {}
+		var max_wage := -1.0
+		for emp in employees:
+			var wage := float(emp.daily_wage)
+			if wage > max_wage:
+				max_wage = wage
+				most_expensive = emp
+		if most_expensive.is_empty():
+			return
 		_fire_employee(most_expensive, "salaire impayé")
 		_notify()
 
@@ -1037,6 +1039,9 @@ func manual_save() -> bool:
 		return true
 	_toast("Échec de la sauvegarde.", "warning")
 	return false
+
+func notify_autosave_failure() -> void:
+	_toast("Échec de la sauvegarde automatique : vérifiez l'espace disque.", "warning")
 
 func new_game() -> bool:
 	start_fresh(true)
@@ -1112,12 +1117,29 @@ func apply_offline_progress(saved_at: float) -> bool:
 	if saved_at <= 0.0:
 		return false
 	var elapsed := maxf(0.0, Time.get_unix_time_from_system() - saved_at)
+	if elapsed < TycoonEconomy.OFFLINE_MIN_SECONDS:
+		return false
 	var staffed := staffed_bench_count()
 	var reward := TycoonEconomy.offline_rewards(elapsed, staffed)
+	var capped := minf(elapsed, TycoonEconomy.OFFLINE_CAP_SECONDS)
+	# Les échéances des contrats actifs s'écoulent d'abord pendant l'absence :
+	# un contrat expiré ne peut plus être validé par les réparations hors ligne.
+	var expired_contracts := 0
+	for id in contracts_active.keys():
+		if not contracts_active.has(id):
+			continue
+		var contract_data: Dictionary = contracts_active[id]
+		contract_data.remaining = float(contract_data.remaining) - capped
+		if float(contract_data.remaining) <= 0.0:
+			contracts_active.erase(id)
+			expired_contracts += 1
+			_toast("Contrat expiré : %s." % contract_by_id(str(id)).get("title", str(id)), "warning")
 	if reward.is_empty():
+		if expired_contracts > 0:
+			_notify()
+			return true
 		return false
-	var repairs := int(reward.repairs)
-	var capped := float(reward.elapsed)
+	var repairs := int(reward.get("repairs", 0))
 	var money_before := money
 	var rep_before := reputation
 	var xp_before := xp

@@ -3,8 +3,9 @@ extends Node3D
 ## Météo du monde, construite avec les nœuds natifs Godot :
 ## - pluie : GPUParticles3D + ParticleProcessMaterial, masquée dans les pièces par une
 ##   texture de masque lue par shaders/rain_mask.gdshader ;
-## - brouillard : FogVolumes volumétriques locaux hors des pièces (Environment à densité
-##   globale nulle, aucune nappe opaque) ;
+## - brouillard : nappe de brume horizontale animée par shaders/fog_layer.gdshader, au ras
+##   du sol et masquée dans les pièces par la même texture (les FogVolumes de Godot ne
+##   s'affichent pas avec la caméra orthographique du jeu) ;
 ## - orage : pluie renforcée et éclairs DirectionalLight3D animés par Tween.
 ## Un seul état actif à la fois (clair, pluie, brouillard, orage), avec fondu de 0,6 s.
 
@@ -17,8 +18,8 @@ const RAIN_SPEED_MAX := 19.0
 const RAIN_COLOR := Color(0.62, 0.78, 0.96, 0.55)
 const RAIN_EXTENTS := Vector3(34.0, 0.4, 28.0)
 const RAIN_ORIGIN := Vector3(2.0, 15.5, 4.0)
-const FOG_BASE_DENSITY := 0.11
-const FOG_HEIGHT := 1.8
+const FOG_LAYER_HEIGHT := 0.75
+const FOG_LAYER_SHADER := "res://shaders/fog_layer.gdshader"
 const FOG_DEFAULT_COLOR := Color(0.72, 0.80, 0.88)
 const LIGHTNING_ENERGY := 0.35
 const LIGHTNING_COLOR := Color(0.78, 0.86, 1.0)
@@ -34,12 +35,11 @@ var game: TycoonGame
 var current_id: String = GameContent.WEATHER_CLEAR
 var rain_particles: GPUParticles3D
 var rain_material: ShaderMaterial
-var fog_volumes: Array = []
-var fog_material: FogMaterial
+var fog_layer: MeshInstance3D
+var fog_layer_mat: ShaderMaterial
 var lightning: DirectionalLight3D
 var rng := RandomNumberGenerator.new()
 
-var _env: Environment
 var _map_bounds: Rect2 = Rect2()
 var _interior_rects: Array = []
 var _rain_strength := 0.0
@@ -51,16 +51,15 @@ var _lightning_timer := 4.0
 var _lightning_tween: Tween = null
 var _fog_color := FOG_DEFAULT_COLOR
 
-func setup(p_game: TycoonGame, p_env: Environment, p_map_bounds: Rect2) -> void:
+func setup(p_game: TycoonGame, p_map_bounds: Rect2) -> void:
 	game = p_game
-	_env = p_env
 	_map_bounds = p_map_bounds
 	rng.seed = 60217
 	_interior_rects = _build_interior_rects()
-	_build_rain()
-	_build_fog()
+	var interior_mask := _build_interior_mask_texture()
+	_build_rain(interior_mask)
+	_build_fog_layer(interior_mask)
 	_build_lightning()
-	_configure_environment()
 	apply(String(game.weather) if game != null else GameContent.WEATHER_CLEAR, true)
 
 func interior_rects() -> Array:
@@ -97,7 +96,7 @@ func apply(weather_id: String, instant: bool = false) -> void:
 	_refresh_fog()
 
 func set_fog_color(color: Color) -> void:
-	## Couleur du brouillard accordée à l'heure du jour (jour, crépuscule, nuit).
+	## Couleur de la brume accordée à l'heure du jour (jour, crépuscule, nuit).
 	_fog_color = color
 	_refresh_fog()
 
@@ -162,7 +161,7 @@ func _build_interior_rects() -> Array:
 		out.append(Rect2(rp.x - 7.0, rp.y - 4.0, 14.0, 8.0))
 	return out
 
-func _build_rain() -> void:
+func _build_rain(interior_mask: Texture2D) -> void:
 	rain_particles = GPUParticles3D.new()
 	rain_particles.name = "Rain"
 	rain_particles.amount = RAIN_AMOUNT
@@ -194,7 +193,7 @@ func _build_rain() -> void:
 	rain_material.set_shader_parameter("rain_color", RAIN_COLOR)
 	rain_material.set_shader_parameter("alpha_mul", 0.0)
 	rain_material.set_shader_parameter("mask_bounds", Vector4(_map_bounds.position.x, _map_bounds.position.y, _map_bounds.size.x, _map_bounds.size.y))
-	rain_material.set_shader_parameter("mask_texture", _build_interior_mask_texture())
+	rain_material.set_shader_parameter("mask_texture", interior_mask)
 	rain_mesh.material = rain_material
 	rain_particles.draw_pass_1 = rain_mesh
 	rain_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -203,6 +202,7 @@ func _build_rain() -> void:
 	add_child(rain_particles)
 
 func _build_interior_mask_texture() -> ImageTexture:
+	## Masque partagé par la pluie et la brume : blanc = extérieur, noir = pièces.
 	var img := Image.create_empty(MASK_RESOLUTION, MASK_RESOLUTION, false, Image.FORMAT_RGBA8)
 	img.fill(Color.WHITE)
 	for raw in _interior_rects:
@@ -215,68 +215,45 @@ func _build_interior_mask_texture() -> ImageTexture:
 			img.fill_rect(Rect2i(x0, z0, x1 - x0, z1 - z0), Color.BLACK)
 	return ImageTexture.create_from_image(img)
 
-func _exterior_strips() -> Array:
-	## Bandes extérieures autour de l'emprise des pièces (même découpage que le masque).
-	var strips: Array = []
-	if _interior_rects.is_empty():
-		strips.append(_map_bounds)
-		return strips
-	var hole: Rect2 = _interior_rects[0]
-	for raw in _interior_rects:
-		hole = hole.merge(raw as Rect2)
-	if hole.position.y > _map_bounds.position.y:
-		strips.append(Rect2(_map_bounds.position.x, _map_bounds.position.y, _map_bounds.size.x, hole.position.y - _map_bounds.position.y))
-	if _map_bounds.end.y > hole.end.y:
-		strips.append(Rect2(_map_bounds.position.x, hole.end.y, _map_bounds.size.x, _map_bounds.end.y - hole.end.y))
-	if hole.position.x > _map_bounds.position.x:
-		strips.append(Rect2(_map_bounds.position.x, hole.position.y, hole.position.x - _map_bounds.position.x, hole.size.y))
-	if _map_bounds.end.x > hole.end.x:
-		strips.append(Rect2(hole.end.x, hole.position.y, _map_bounds.end.x - hole.end.x, hole.size.y))
-	return strips
+func _build_fog_layer(interior_mask: Texture2D) -> void:
+	## Nappe horizontale au ras du sol : seule implémentation du brouillard, car la caméra
+	## orthographique du jeu n'affiche pas les FogVolumes de Godot.
+	var shader := load(FOG_LAYER_SHADER) as Shader
+	if shader == null:
+		return
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(_map_bounds.size.x, _map_bounds.size.y)
+	fog_layer = MeshInstance3D.new()
+	fog_layer.name = "FogLayer"
+	fog_layer.mesh = plane
+	fog_layer.position = Vector3(_map_bounds.position.x + _map_bounds.size.x * 0.5, FOG_LAYER_HEIGHT, _map_bounds.position.y + _map_bounds.size.y * 0.5)
+	fog_layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fog_layer_mat = ShaderMaterial.new()
+	fog_layer_mat.shader = shader
+	fog_layer_mat.set_shader_parameter("fog_color", _fog_color)
+	fog_layer_mat.set_shader_parameter("alpha_mul", 0.0)
+	fog_layer_mat.set_shader_parameter("mask_bounds", Vector4(_map_bounds.position.x, _map_bounds.position.y, _map_bounds.size.x, _map_bounds.size.y))
+	fog_layer_mat.set_shader_parameter("mask_texture", interior_mask)
+	fog_layer_mat.set_shader_parameter("noise_tex", _build_fog_noise_texture())
+	fog_layer.material_override = fog_layer_mat
+	fog_layer.visible = false
+	add_child(fog_layer)
 
-func _build_fog() -> void:
-	fog_material = FogMaterial.new()
-	fog_material.density = 0.0
-	fog_material.albedo = _fog_color
-	fog_material.emission = Color(0.0, 0.0, 0.0)
-	fog_material.edge_fade = 0.3
-	fog_material.height_falloff = 0.8
-	fog_material.density_texture = _build_fog_noise()
-	var idx := 0
-	for raw_strip in _exterior_strips():
-		var strip: Rect2 = raw_strip
-		if strip.size.x < 0.01 or strip.size.y < 0.01:
-			continue
-		var volume := FogVolume.new()
-		volume.name = "FogVolume_%d" % idx
-		volume.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
-		volume.size = Vector3(strip.size.x, FOG_HEIGHT, strip.size.y)
-		volume.position = Vector3(strip.position.x + strip.size.x * 0.5, FOG_HEIGHT * 0.5, strip.position.y + strip.size.y * 0.5)
-		volume.material = fog_material
-		volume.visible = false
-		add_child(volume)
-		fog_volumes.append(volume)
-		idx += 1
-
-func _build_fog_noise() -> NoiseTexture3D:
-	## Bruit 3D doux : la brume forme des nappes inégales au ras du sol.
+func _build_fog_noise_texture() -> ImageTexture:
+	## Bruit 2D pour les volutes de brume au sol.
 	var noise := FastNoiseLite.new()
 	noise.seed = 60217
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.06
+	noise.frequency = 0.045
 	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	noise.fractal_octaves = 3
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
-	ramp.colors = PackedColorArray([Color(0, 0, 0), Color(0.12, 0.12, 0.12), Color(0.65, 0.65, 0.65), Color(1, 1, 1)])
-	var tex := NoiseTexture3D.new()
-	tex.width = 48
-	tex.height = 48
-	tex.depth = 48
-	tex.seamless = true
-	tex.noise = noise
-	tex.color_ramp = ramp
-	return tex
+	var size := 128
+	var img := Image.create_empty(size, size, false, Image.FORMAT_L8)
+	for y in size:
+		for x in size:
+			var v := clampf(noise.get_noise_2d(float(x), float(y)) * 0.5 + 0.5, 0.0, 1.0)
+			img.set_pixel(x, y, Color(v, v, v))
+	return ImageTexture.create_from_image(img)
 
 func _build_lightning() -> void:
 	lightning = DirectionalLight3D.new()
@@ -286,20 +263,6 @@ func _build_lightning() -> void:
 	lightning.shadow_enabled = false
 	lightning.rotation_degrees = Vector3(-62.0, 135.0, 0.0)
 	add_child(lightning)
-
-func _configure_environment() -> void:
-	if _env == null:
-		return
-	# Densité globale nulle : seuls les FogVolumes locaux affichent du brouillard.
-	_env.volumetric_fog_enabled = false
-	_env.volumetric_fog_density = 0.0
-	_env.volumetric_fog_albedo = Color(1.0, 1.0, 1.0)
-	_env.volumetric_fog_length = 80.0
-	_env.volumetric_fog_detail_spread = 2.0
-	_env.volumetric_fog_ambient_inject = 0.15
-	_env.volumetric_fog_anisotropy = 0.2
-	_env.volumetric_fog_gi_inject = 0.0
-	_env.volumetric_fog_sky_affect = 0.0
 
 # ───────────────────────────── Rendu météo ─────────────────────────────
 
@@ -320,14 +283,8 @@ func _refresh_rain() -> void:
 func _refresh_fog() -> void:
 	var eased := smoothstep(0.0, 1.0, clampf(_fog_strength, 0.0, 1.0))
 	var show_fog := _fog_strength > 0.001
-	if fog_material != null:
-		fog_material.density = FOG_BASE_DENSITY * eased
-		fog_material.albedo = _fog_color
-		fog_material.emission = Color(_fog_color.r * 0.06, _fog_color.g * 0.06, _fog_color.b * 0.06)
-	for raw in fog_volumes:
-		var volume := raw as FogVolume
-		if is_instance_valid(volume):
-			volume.visible = show_fog
-	if _env != null:
-		_env.volumetric_fog_enabled = show_fog
-		_env.volumetric_fog_density = 0.0
+	if fog_layer_mat != null:
+		fog_layer_mat.set_shader_parameter("alpha_mul", eased)
+		fog_layer_mat.set_shader_parameter("fog_color", _fog_color)
+	if fog_layer != null and is_instance_valid(fog_layer):
+		fog_layer.visible = show_fog

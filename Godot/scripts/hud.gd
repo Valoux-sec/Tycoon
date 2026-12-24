@@ -533,7 +533,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var k := event as InputEventKey
 		if k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
-			if save_warning_popup != null and save_warning_popup.visible:
+			if quit_save_popup != null and quit_save_popup.visible:
+				quit_cancel_requested.emit()
+				get_viewport().set_input_as_handled()
+			elif save_warning_popup != null and save_warning_popup.visible:
 				if _save_warning_can_close():
 					_close_save_warning_popup()
 				get_viewport().set_input_as_handled()
@@ -602,6 +605,9 @@ func _on_game_reset() -> void:
 	_ui_dirty = false
 	_menu_dirty = false
 	_menu_refresh_cooldown = 0.0
+	if quit_save_popup != null and quit_save_popup.visible:
+		close_quit_save_failure()
+		quit_cancel_requested.emit()
 	_close_daily_popup()
 	_close_offline_popup()
 	_close_save_warning_popup()

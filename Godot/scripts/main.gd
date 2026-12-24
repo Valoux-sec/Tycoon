@@ -7,12 +7,18 @@ const PORTRAIT_ASPECT := 9.0 / 16.0
 const PORTRAIT_WIDTH_RATIO_MAX := 0.60
 const DESKTOP_WINDOW_BASE := Vector2i(540, 960)
 const DESKTOP_DRIVERS := ["Windows", "macOS", "X11", "Wayland"]
+const AUTOSAVE_INTERVAL := 30.0
+const QUIT_SAVE_FAILED_TEXT := "La sauvegarde a échoué.\nSi vous quittez maintenant, les actions non enregistrées seront perdues."
+const QUIT_SAVE_RETRY_FAILED_TEXT := "La sauvegarde a encore échoué.\nSi vous quittez maintenant, les actions non enregistrées seront perdues."
+const QUIT_SAVE_SUSPENDED_TEXT := "La sauvegarde est désactivée.\nSi vous quittez maintenant, les actions de cette session seront perdues."
 
 var game: TycoonGame
 var world: ShopWorld
 var hud: GameHUD
 var _autosave_timer: float = 0.0
+var _autosave_failed_warned: bool = false
 var _quitting: bool = false
+var _quit_pending: bool = false
 var _enforcing_portrait: bool = false
 
 static func is_portrait_window_size(size: Vector2i) -> bool:
@@ -88,6 +94,7 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	hud.setup(game, world)
+	_bind_hud_quit_signals()
 
 	world.room_clicked.connect(hud.open_room)
 	game.world_attached = true
@@ -101,21 +108,96 @@ func _process(delta: float) -> void:
 	world.input_locked = hud.blocks_world_input()
 	world.game_speed = game.time_multiplier
 	game.tick(delta * game.time_multiplier)
+	_autosave_step(delta)
+
+func _autosave_step(delta: float) -> void:
+	## Autosave toutes les 30 s. Un échec d'écriture est signalé une seule fois par série
+	## d'échecs, et signalé de nouveau après une sauvegarde réussie.
+	if game == null or game.c.is_empty():
+		return
 	_autosave_timer += delta
-	if _autosave_timer >= 30.0:
-		_autosave_timer = 0.0
-		game.save_game()
+	if _autosave_timer < AUTOSAVE_INTERVAL:
+		return
+	_autosave_timer = 0.0
+	if game.is_save_suspended():
+		return
+	if game.save_game():
+		_autosave_failed_warned = false
+		return
+	if _autosave_failed_warned:
+		return
+	_autosave_failed_warned = true
+	game.notify_autosave_failure()
+
+func _bind_hud_quit_signals() -> void:
+	if hud == null:
+		return
+	if not hud.quit_retry_requested.is_connected(_on_quit_save_retry_requested):
+		hud.quit_retry_requested.connect(_on_quit_save_retry_requested)
+	if not hud.quit_without_save_confirmed.is_connected(_on_quit_without_save_confirmed):
+		hud.quit_without_save_confirmed.connect(_on_quit_without_save_confirmed)
+	if not hud.quit_cancel_requested.is_connected(_on_quit_cancel_requested):
+		hud.quit_cancel_requested.connect(_on_quit_cancel_requested)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_save_and_quit()
+		request_quit()
 
-func _save_and_quit() -> void:
+func request_quit() -> bool:
+	## Tente d'enregistrer puis de fermer. En cas d'échec, prévient le joueur et reste ouvert.
+	if _quitting:
+		return true
+	if _quit_pending:
+		return false
+	if game == null or game.c.is_empty():
+		_finish_quit()
+		return true
+	if game.save_game():
+		_finish_quit()
+		return true
+	_quit_pending = true
+	if hud != null:
+		hud.open_quit_save_failure(_quit_save_failure_text(false), not game.is_save_suspended())
+	return false
+
+func _quit_save_failure_text(retry: bool) -> String:
+	if game != null and game.is_save_suspended():
+		return QUIT_SAVE_SUSPENDED_TEXT
+	return QUIT_SAVE_RETRY_FAILED_TEXT if retry else QUIT_SAVE_FAILED_TEXT
+
+func _on_quit_save_retry_requested() -> void:
+	if not _quit_pending or _quitting:
+		return
+	var saved := game == null or game.c.is_empty()
+	if not saved and not game.is_save_suspended():
+		saved = game.save_game()
+	if saved:
+		_finish_quit()
+		return
+	if hud != null:
+		var can_retry := game != null and not game.is_save_suspended()
+		hud.update_quit_save_failure(_quit_save_failure_text(true), can_retry)
+
+func _on_quit_without_save_confirmed() -> void:
+	if not _quit_pending or _quitting:
+		return
+	_finish_quit()
+
+func _on_quit_cancel_requested() -> void:
 	if _quitting:
 		return
+	_quit_pending = false
+	if hud != null:
+		hud.close_quit_save_failure()
+
+func _finish_quit() -> void:
 	_quitting = true
-	if game != null and not game.c.is_empty():
-		game.save_game()
+	_quit_pending = false
+	if hud != null:
+		hud.close_quit_save_failure()
+	_commit_quit()
+
+func _commit_quit() -> void:
 	get_tree().quit()
 
 func _exit_tree() -> void:

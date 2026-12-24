@@ -76,6 +76,12 @@ const MAP_BOUNDS_RECT := Rect2(-48.5, -26.0, 92.0, 64.0)
 const ACTOR_RADIUS := 0.24
 const ACTOR_MIN_DIST := 0.44
 const ACTOR_COUNTER_RECT := Rect2(-1.64, -2.72, 3.28, 0.70)
+const ACTOR_MAIN_OBSTACLES: Array = [
+	ACTOR_COUNTER_RECT,
+	Rect2(-7.3, -4.3, 5.75, 0.35), Rect2(1.55, -4.3, 5.75, 0.35),
+	Rect2(-7.3, -4.3, 0.35, 8.6), Rect2(6.95, -4.3, 0.35, 8.6),
+	Rect2(-7.3, 3.95, 14.6, 0.35),
+]
 
 var game: TycoonGame
 var cam: Camera3D

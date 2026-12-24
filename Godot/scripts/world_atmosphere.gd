@@ -36,11 +36,11 @@ func _build_environment() -> void:
 	sun.directional_shadow_blend_splits = true
 	sun.shadow_blur = 1.4
 	add_child(sun)
-	# Météo déléguée au module dédié (GPUParticles3D, FogVolumes, éclair Tween).
+	# Météo déléguée au module dédié (pluie GPUParticles3D, nappe de brume, éclair Tween).
 	weather = WeatherSystem.new()
 	weather.name = "WeatherSystem"
 	weather_root.add_child(weather)
-	weather.setup(game, env, MAP_BOUNDS_RECT)
+	weather.setup(game, MAP_BOUNDS_RECT)
 
 func _reset_atmosphere_transitions() -> void:
 	_time_target_mode = ""
@@ -102,7 +102,7 @@ func _time_mode_params(mode: String) -> Dictionary:
 			interior_energy = 1.25
 			interior_col = Color(1.0, 0.88, 0.70)
 			character_tint = Color(0.62, 0.68, 0.88)
-			fog_col = Color(0.10, 0.14, 0.24)
+			fog_col = Color(0.28, 0.36, 0.54)
 	return {
 		"sky_top": sky_top,
 		"sky_horizon": sky_horizon,

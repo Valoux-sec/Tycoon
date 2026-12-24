@@ -70,11 +70,7 @@ func _idle_reception_workers() -> Array:
 		for emp in employees:
 			if str(emp.role_type) == "cashier" and not is_employee_busy(emp.id):
 				result.append(emp)
-		return result
-	if employees.is_empty():
-		if str(bench_staff.get("bench_1", "")) == FREE_AGENT and bench_jobs.get("bench_1") == null and not is_employee_busy(FREE_AGENT):
-			result.append(_free_agent_employee())
-		return result
+	# Les techniciens libres aident aussi l'accueil et la caisse, caissier embauché ou non.
 	for emp in tech_employees():
 		if is_employee_busy(emp.id):
 			continue
@@ -84,6 +80,8 @@ func _idle_reception_workers() -> Array:
 		if bench_jobs.get(bid) != null:
 			continue
 		result.append(emp)
+	if str(bench_staff.get("bench_1", "")) == FREE_AGENT and bench_jobs.get("bench_1") == null and not is_employee_busy(FREE_AGENT):
+		result.append(_free_agent_employee())
 	return result
 
 func _has_idle_cashier() -> bool:
@@ -91,6 +89,20 @@ func _has_idle_cashier() -> bool:
 		if not is_employee_busy(emp.id):
 			return true
 	return false
+
+func _free_counter_slot() -> int:
+	## Premier poste de service libre devant le comptoir (0 à 3), -1 si tous sont occupés.
+	var used: Dictionary = {}
+	for task in intakes:
+		if task.has("slot"):
+			used[int(task.slot)] = true
+	for task in checkouts:
+		if task.has("slot"):
+			used[int(task.slot)] = true
+	for i in 4:
+		if not used.has(i):
+			return i
+	return -1
 
 func _assign_checkouts() -> void:
 	var workers := _idle_reception_workers()
@@ -106,15 +118,18 @@ func _assign_checkouts() -> void:
 		if bench_id != "":
 			candidates.append({"customer": cust, "bench_id": bench_id})
 	for i in mini(workers.size(), candidates.size()):
+		var slot := _free_counter_slot()
+		if slot < 0:
+			break
 		var emp: Dictionary = workers[i]
 		var cand: Dictionary = candidates[i]
-		_start_checkout(emp, cand.customer, cand.bench_id)
+		_start_checkout(emp, cand.customer, cand.bench_id, slot)
 
-func _start_checkout(emp: Dictionary, cust: Dictionary, bench_id: String) -> void:
+func _start_checkout(emp: Dictionary, cust: Dictionary, bench_id: String, slot: int) -> void:
 	var duration := _reception_duration(BASE_CHECKOUT_DURATION, emp)
 	if not bool(cust.get("checkout_ready", false)):
 		cust.checkout_timer = min(float(cust.get("checkout_timer", 1.2)), 1.2)
-	checkouts.append({"customer_id": cust.id, "employee_id": emp.id, "bench_id": bench_id, "remaining": duration, "total": duration})
+	checkouts.append({"customer_id": cust.id, "employee_id": emp.id, "bench_id": bench_id, "slot": slot, "remaining": duration, "total": duration})
 
 func _assign_intakes() -> void:
 	if customers.is_empty():
@@ -129,17 +144,18 @@ func _assign_intakes() -> void:
 		if is_customer_in_repair(cust.id) or _has_intake_for(cust.id):
 			continue
 		candidates.append(cust)
-	if candidates.is_empty():
-		return
 	# Pas de verrou « siège libre ou établi inoccupé » : un client déjà dans la file
 	# peut toujours être accueilli, sinon un seul établi sérialise tout le service.
 	for i in mini(workers.size(), candidates.size()):
-		_start_intake(workers[i], candidates[i])
+		var slot := _free_counter_slot()
+		if slot < 0:
+			break
+		_start_intake(workers[i], candidates[i], slot)
 
-func _start_intake(emp: Dictionary, cust: Dictionary) -> void:
+func _start_intake(emp: Dictionary, cust: Dictionary, slot: int) -> void:
 	var duration := _reception_duration(BASE_INTAKE_DURATION, emp)
 	cust.is_in_intake = true
-	intakes.append({"customer_id": cust.id, "employee_id": emp.id, "remaining": duration, "total": duration})
+	intakes.append({"customer_id": cust.id, "employee_id": emp.id, "slot": slot, "remaining": duration, "total": duration})
 
 func _tick_reception(delta: float) -> void:
 	_assign_checkouts()

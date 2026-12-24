@@ -26,10 +26,12 @@ galerie montre tout le catalogue copié.
 | `lumber_inc/icone.png` | Icône d'application (style isométrique cyan/bleu, machine orange). |
 | `electro_fix/avant/` | Captures Godot 1280×720 **avant** les améliorations inspirées des assets (6 vues, historique). |
 | `electro_fix/apres/` | Captures Godot 1280×720 **après** ces améliorations (6 vues, historique). |
-| `electro_fix/isometrique/` | **66 captures Godot portrait 720×1280** de la version actuelle : HUD portrait 720×1280 et vue isométrique orthographique, ambiances et météo, panneaux de pièce (dont verrouillé et module sélectionné), 6 onglets du menu (BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS, SYSTÈME), aide/vitesse et confirmations armées (météo, licenciement), galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), les 11 panneaux de pièce, notifications, **popups cadeau du jour (disponible puis récupéré) et bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet (boutique, établis, employés, équipements, contrats, bas de SYSTÈME), plus plusieurs vues sans HUD (gros plans, galerie, boutique complète). |
-| `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste) et `extract_apk_assets.py` (extraction complète vers PNG + GLB + manifeste). |
+| `electro_fix/isometrique/` | **71 captures Godot portrait 720×1280** de la version actuelle : HUD portrait 720×1280 et vue isométrique orthographique, ambiances et météo (brouillard jour, crépuscule et nuit), **les 3 paliers d'établi (Basique, Pro, Expert)**, panneaux de pièce (dont verrouillé et module sélectionné), 6 onglets du menu (BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS, SYSTÈME), aide/vitesse et confirmations armées (météo, licenciement), galerie des 20 personnages (équipe, clients, piétons, gros plans), boutique complète aménagée (jour, crépuscule, nuit pluvieuse), les 11 panneaux de pièce, notifications, **popups cadeau du jour (disponible puis récupéré) et bonus de retour**, **Laboratoire et Salle premium avec les établis repositionnés**, menus en état complet (boutique, établis, employés, équipements, contrats, bas de SYSTÈME), plus plusieurs vues sans HUD (gros plans, galerie, boutique complète). |
+| `outils/` | Scripts Python d'extraction UnityPy (sonde, planches, sprites, liste) et `extract_apk_assets.py` (extraction complète vers PNG + GLB + manifeste), `decompiler_apks_reference.py` ; binaires tiers `il2cppdumper/` (suivi) et `ilspycmd/` (non suivi, voir ci-dessous). |
 | `../../apk_local/` (local, ignoré par Git) | **Assets copiés** : `prison_empire/` (1 920 sprites UI, 302 textures, 532 textes, 10 118 modèles GLB, 132 matériaux), `lumber_inc/` (47 sprites, 68 textures, 7 textes, 13 modèles), `hotel_empire_tycoon/` (785 sprites, 128 textures, 523 textes, 7 670 modèles GLB, 48 matériaux), `idle_police_tycoon/` (516 sprites, 340 textures, 395 textes, 3 406 modèles GLB, 60 matériaux), `police_chief/` (2 669 sprites, 1 427 textures, 2 309 textes, 1 494 modèles GLB, 273 matériaux), `empire_tv_tycoon/` (1 285 sprites, 302 textures, 13 textes, 13 modèles GLB, 4 matériaux) et `tv_empire_tycoon/` (473 sprites, 199 textures, 342 textes, 3 540 modèles GLB, 49 matériaux), avec 772 clips audio, 20 polices TTF/OTF, 2 538 animations brutes et 7 icônes d'application `icone.png`, leurs hiérarchies UI, `manifest.json` et `README.md`. |
 | `../_decompilation/` | **Décompilation complète** de tous les APK/XAPK : `apktool/` (manifeste, ressources, smali, assets bruts), `jadx/sources/` (Java/Kotlin), `il2cpp/` (dump.cs, il2cpp.h, script.json, DummyDll), `mono/` (DLL + C# ILSpy pour Empire TV Tycoon) ; 521 571 fichiers, 8,24 Go (583 038 fichiers, 8,90 Go avec `empire-tv-tycoon_1.3_APTOIDE.apk/` et `faux-aptoide-games_1.23.4/`, absents de `_decompilation/` au 2026-12-22). Détail dans `../_decompilation/LISEZ-MOI.md`. |
+
+**Outil tiers non suivi** : `outils/ilspycmd/` (~40 Mo, décompilateur .NET tiers) n'est plus suivi par Git (règle dans `.gitignore`) ; il reste dans le dossier de travail. Après un clone, le réinstaller s'il manque : `dotnet tool install ilspycmd --tool-path "base référentielle/_extraits/outils/ilspycmd"` (ou copier un binaire `ilspycmd.exe`). `decompiler_apks_reference.py` cherche `ilspycmd.exe` dans ce dossier puis dans le `PATH`.
 
 ### Ce qui a été retenu des références
 
@@ -60,7 +62,7 @@ galerie montre tout le catalogue copié.
   clavier pendant un popup.
 - **Transitions d'ambiance** : les changements d'heure (ciel, soleil, lampes,
   lumière intérieure) et de météo (clair, pluie, brouillard ou orage, un seul état à la
-  fois) se font par un fondu de 0,6 s ; les 66 captures de référence montrent les états
+  fois) se font par un fondu de 0,6 s ; les 71 captures de référence montrent les états
   finaux.
 
 ## Copie des assets dans Godot
@@ -193,7 +195,7 @@ Tous les fichiers de `base référentielle/` ont été décompilés dans
   Police Tycoon, Police Chief et TV Empire Tycoon (métadonnées IL2CPP v31) et Lumber
   Inc (v39) — écrit `dump.cs`, `il2cpp.h`, `script.json`, `stringliteral.json` et
   `DummyDll/`.
-- **ILSpy** (`ilspycmd` 11.3.0.10298, dans `outils/ilspycmd/`) : pour Empire TV
+- **ILSpy** (`ilspycmd` 11.3.0.10298, dans `outils/ilspycmd/`, non suivi par Git) : pour Empire TV
   Tycoon (Unity Mono 5.5.0f3), extrait les DLL .NET de `assets/bin/Data/Managed/`
   (`mono/Managed/`) et décompile le code C# dans `mono/sources/`.
 
@@ -244,7 +246,7 @@ Git Bash (scripts sans extension) et en `cmd.exe` / PowerShell (fichiers `.cmd`)
 | `apk-screenshot` | Script maison | `apk-screenshot sortie.png` (capture via `adb exec-out screencap -p`). |
 | `ffmpeg` | Déjà présent | Enregistrement vidéo, conversion, montage. |
 | `dotnet` + `outils/il2cppdumper/Il2CppDumper.dll` | Il2CppDumper (fork `c01ns` v108.0, .NET 8) | Extraire types, champs, signatures et offsets IL2CPP depuis `libil2cpp.so` + `global-metadata.dat` (métadonnées 16 à 108, dont v31 et v39). Le binaire officiel Perfare 6.7.46 s'arrête à v31. |
-| `outils/ilspycmd/` | ILSpy (`ilspycmd` 11.3.0.10298, .NET, hors PATH) | Décompiler les DLL .NET des jeux Unity Mono en C# (utilisé pour Empire TV Tycoon). |
+| `outils/ilspycmd/` (non suivi par Git) | ILSpy (`ilspycmd` 11.3.0.10298, .NET, hors PATH) | Décompiler les DLL .NET des jeux Unity Mono en C# (utilisé pour Empire TV Tycoon). |
 
 Outils Python (Python 3.13, `C:\Python313`) : **UnityPy 1.25.4**, **Pillow 11.2.1**,
 **pefile**, **capstone**, **minidump**. Scripts d'extraction fournis :
@@ -291,9 +293,10 @@ dans un APK de configuration séparé).
 
 ## Captures d'écran du jeu Godot
 
-Outil : `Godot/tools/capture_screens.gd` (Vulkan réel, portrait 720×1280, **66 vues** :
-HUD portrait et vue isométrique, jour, crépuscule, nuit, pluie, brouillard, orage,
-gros plans de jeu, panneaux de pièce dont le panneau verrouillé et un module
+Outil : `Godot/tools/capture_screens.gd` (Vulkan réel, portrait 720×1280, **71 vues** :
+HUD portrait et vue isométrique, jour, crépuscule, nuit, pluie, brouillard (jour,
+crépuscule, nuit), orage, gros plans de jeu, **les 3 paliers d'établi (Basique, Pro,
+Expert)**, panneaux de pièce dont le panneau verrouillé et un module
 sélectionné, 6 onglets du menu (BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS,
 SYSTÈME), aide/vitesse et états armés (barre `CONFIRMER` météo et licenciement),
 galerie studio des 20 personnages (équipe, clients, piétons, tous ensemble), 5 gros
@@ -306,9 +309,9 @@ vues sans HUD (gros plans, galerie, boutique complète). Il fonctionne seul, san
 temporaire : `Main.tscn` tourne dans un `SubViewport` 720×1280 et chaque vue est lue
 depuis ce rendu. Il écrit dans un fichier dédié `user://capture_save.json` supprimé au
 début et à la fin (la vraie sauvegarde n'est jamais touchée ; `APPDATA` peut aussi être
-isolé), prépare les 66 PNG dans un sous-dossier temporaire puis remplace les anciennes
+isolé), prépare les 71 PNG dans un sous-dossier temporaire puis remplace les anciennes
 captures numérotées du dossier de sortie seulement si tout a réussi, et s'arrête en
-sortie 1 si une étape de préparation ou une capture échoue. Les 66 captures de la
+sortie 1 si une étape de préparation ou une capture échoue. Les 71 captures de la
 version actuelle sont dans `electro_fix/isometrique/`.
 
 ```bash

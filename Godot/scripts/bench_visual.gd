@@ -1,11 +1,13 @@
 class_name BenchVisual
 extends Node3D
-## Établi 3D : outils de Prison Empire Tycoon avec repli procédural, couleur selon le niveau,
-## appareil en cours et lampe de travail.
+## Établi 3D : outils de Prison Empire Tycoon avec repli procédural, couleur selon le palier
+## réel (Basique, Pro, Expert), appareil en cours et lampe de travail.
 
 const APK := preload("res://scripts/apk_asset_library.gd")
 
 const COL_GOLD_BENCH := Color(1.0, 0.78, 0.34)
+const PRO_TIER_ID := "tier_pro"
+const EXPERT_TIER_ID := "tier_expert"
 
 var tier_mat: StandardMaterial3D
 var tier_led_mat: StandardMaterial3D
@@ -41,7 +43,7 @@ func _build() -> void:
 		PropFactory.box(self, Vector3(0.045, 0.045, 0.82), Vector3(sx * 0.79, 0.985, 0), Color.WHITE, Vector3.ZERO, tier_mat, "TierSideTrim")
 	PropFactory.box(self, Vector3(1.34, 0.035, 0.035), Vector3(0, 1.875, 0.33), Color.WHITE, Vector3.ZERO, tier_led_mat, "TierBackLed")
 	# Panneau avant
-	PropFactory.box(self, Vector3(1.34, 0.50, 0.06), Vector3(0, 0.52, -0.35), Color(0.24, 0.28, 0.34))
+	PropFactory.box(self, Vector3(1.34, 0.50, 0.06), Vector3(0, 0.52, -0.35), Color(0.24, 0.28, 0.34), Vector3.ZERO, null, "FrontPanel")
 	PropFactory.box(self, Vector3(1.06, 0.06, 0.065), Vector3(0, 0.34, -0.355), Color.WHITE, Vector3.ZERO, tier_mat)
 	# Établi arrière (pegboard) + outils
 	PropFactory.box(self, Vector3(1.5, 0.80, 0.07), Vector3(0, 1.46, 0.37), Color(0.24, 0.30, 0.37))
@@ -88,43 +90,45 @@ func _make_tier_extra(min_tier: int, node_name: String) -> Node3D:
 	return node
 
 func _build_tier_extras() -> void:
-	## Chaque palier d'établi ajoute un équipement visible : tiroir, LED et bacs (Standard, Pro),
-	## loupe et caisson (Premium), extraction de fumée (Expert), oscilloscope (Diagnostic).
+	## Établi Basique : aucun équipement. Les groupes Pro et Expert suivent les identifiants
+	## réels de `GameContent._bench_tiers()` (l'ancien caisson sous le plan, masqué par le
+	## panneau avant, n'est pas repris).
+	_build_pro_gear(_make_tier_extra(GameContent.bench_tier_index(PRO_TIER_ID), "ProGear"))
+	_build_expert_gear(_make_tier_extra(GameContent.bench_tier_index(EXPERT_TIER_ID), "ExpertGear"))
+
+func _build_pro_gear(pro: Node3D) -> void:
+	## Pro : tiroir à poignée dorée, bac à vis, étagère latérale et deux bacs de pièces.
 	var metal := Color(0.20, 0.23, 0.28)
 	var dark := Color(0.14, 0.17, 0.22)
-	# Palier 1 — Établi Standard : tiroir à poignée dorée et bac à vis.
-	var t1 := _make_tier_extra(1, "Tier1Gear")
-	PropFactory.box(t1, Vector3(1.02, 0.16, 0.05), Vector3(0, 0.66, -0.335), Color(0.22, 0.27, 0.34))
-	PropFactory.box(t1, Vector3(0.30, 0.035, 0.03), Vector3(0, 0.66, -0.37), COL_GOLD_BENCH)
-	PropFactory.box(t1, Vector3(0.30, 0.045, 0.20), Vector3(-0.54, 1.03, 0.20), dark)
-	PropFactory.box(t1, Vector3(0.26, 0.012, 0.16), Vector3(-0.54, 1.055, 0.20), COL_GOLD_BENCH)
-	# Palier 2 — Établi Pro : étagère latérale et deux bacs de pièces.
-	var t2 := _make_tier_extra(2, "Tier2Gear")
-	PropFactory.box(t2, Vector3(0.26, 0.04, 0.36), Vector3(-0.72, 1.16, 0.12), metal)
-	PropFactory.box(t2, Vector3(0.20, 0.14, 0.28), Vector3(-0.72, 1.26, 0.12), Color(0.28, 0.55, 0.85))
-	PropFactory.box(t2, Vector3(0.20, 0.14, 0.28), Vector3(-0.72, 1.44, 0.12), Color(0.85, 0.60, 0.25))
-	# Palier 3 — Établi Premium : loupe binoculaire sur bras et caisson à tiroirs.
-	var t3 := _make_tier_extra(3, "Tier3Gear")
-	PropFactory.cyl(t3, 0.022, 0.028, 0.78, Vector3(0.62, 1.46, 0.30), metal, Vector3.ZERO, null, 8)
-	PropFactory.box(t3, Vector3(0.40, 0.035, 0.035), Vector3(0.44, 1.85, 0.18), metal)
-	PropFactory.cyl(t3, 0.12, 0.12, 0.03, Vector3(0.26, 1.80, 0.06), dark, Vector3(90, 0, 0), null, 16)
-	PropFactory.cyl(t3, 0.09, 0.09, 0.036, Vector3(0.26, 1.80, 0.06), Color(0.6, 0.88, 1.0, 0.55), Vector3(90, 0, 0), PropFactory.unique_mat(Color(0.62, 0.9, 1.0, 0.5), 0.4), 16)
-	PropFactory.box(t3, Vector3(0.34, 0.58, 0.40), Vector3(0.52, 0.49, 0.0), Color(0.20, 0.26, 0.34))
-	for i in 3:
-		PropFactory.box(t3, Vector3(0.24, 0.03, 0.02), Vector3(0.52, 0.30 + float(i) * 0.16, -0.22), COL_GOLD_BENCH)
-	# Palier 4 — Établi Expert : bras d'extraction de fumée et hotte au-dessus du plan.
-	var t4 := _make_tier_extra(4, "Tier4Gear")
-	PropFactory.cyl(t4, 0.026, 0.03, 0.86, Vector3(-0.60, 1.62, 0.34), metal, Vector3.ZERO, null, 8)
-	PropFactory.box(t4, Vector3(0.50, 0.04, 0.04), Vector3(-0.42, 2.02, 0.18), metal)
-	PropFactory.cyl(t4, 0.14, 0.05, 0.16, Vector3(-0.22, 1.92, 0.02), dark, Vector3.ZERO, null, 14)
-	PropFactory.cyl(t4, 0.10, 0.10, 0.02, Vector3(-0.22, 1.835, 0.02), Color.WHITE, Vector3.ZERO, tier_led_mat, 14)
-	# Palier 5 — Station de Diagnostic : oscilloscope, sonde et antenne lumineuse.
-	var t5 := _make_tier_extra(5, "Tier5Gear")
-	PropFactory.box(t5, Vector3(0.38, 0.28, 0.22), Vector3(0.52, 1.15, 0.16), Color(0.12, 0.15, 0.20))
-	PropFactory.box(t5, Vector3(0.28, 0.18, 0.02), Vector3(0.52, 1.17, 0.045), Color(0.35, 0.86, 0.78), Vector3.ZERO, tier_led_mat)
-	PropFactory.box(t5, Vector3(0.38, 0.04, 0.24), Vector3(0.52, 1.30, 0.16), COL_GOLD_BENCH)
-	PropFactory.cyl(t5, 0.018, 0.022, 0.34, Vector3(-0.34, 1.86, 0.32), metal, Vector3.ZERO, null, 8)
-	PropFactory.sphere(t5, 0.05, Vector3(-0.34, 2.05, 0.32), Color(0.5, 0.95, 1.0), Vector3.ONE, PropFactory.mat(Color(0.5, 0.95, 1.0), 2.2))
+	# Tiroir : façade plaquée devant le panneau avant (z = -0,38), poignée encore devant.
+	PropFactory.box(pro, Vector3(1.02, 0.16, 0.04), Vector3(0, 0.66, -0.40), Color(0.30, 0.36, 0.45), Vector3.ZERO, null, "ProDrawer")
+	PropFactory.box(pro, Vector3(0.30, 0.035, 0.03), Vector3(0, 0.66, -0.43), COL_GOLD_BENCH, Vector3.ZERO, null, "ProDrawerHandle")
+	PropFactory.box(pro, Vector3(0.30, 0.045, 0.20), Vector3(-0.54, 1.03, 0.20), dark, Vector3.ZERO, null, "ProScrewTray")
+	PropFactory.box(pro, Vector3(0.26, 0.012, 0.16), Vector3(-0.54, 1.055, 0.20), COL_GOLD_BENCH, Vector3.ZERO, null, "ProScrewTrayInset")
+	PropFactory.box(pro, Vector3(0.26, 0.04, 0.36), Vector3(-0.72, 1.16, 0.12), metal, Vector3.ZERO, null, "ProShelf")
+	PropFactory.box(pro, Vector3(0.20, 0.14, 0.28), Vector3(-0.72, 1.26, 0.12), Color(0.28, 0.55, 0.85), Vector3.ZERO, null, "ProPartsBinBlue")
+	PropFactory.box(pro, Vector3(0.20, 0.14, 0.28), Vector3(-0.72, 1.44, 0.12), Color(0.85, 0.60, 0.25), Vector3.ZERO, null, "ProPartsBinGold")
+
+func _build_expert_gear(expert: Node3D) -> void:
+	## Expert : loupe binoculaire, extraction de fumée et oscilloscope avec sonde lumineuse.
+	var metal := Color(0.20, 0.23, 0.28)
+	var dark := Color(0.14, 0.17, 0.22)
+	# Loupe binoculaire sur bras articulé (côté droit, coin avant du plan de travail).
+	PropFactory.cyl(expert, 0.022, 0.028, 0.50, Vector3(-0.73, 1.25, -0.30), metal, Vector3.ZERO, null, 8, "ExpertMagnifierPost")
+	PropFactory.box(expert, Vector3(0.36, 0.035, 0.035), Vector3(-0.55, 1.44, -0.30), metal, Vector3.ZERO, null, "ExpertMagnifierArm")
+	PropFactory.cyl(expert, 0.12, 0.12, 0.03, Vector3(-0.52, 1.36, -0.30), dark, Vector3(90, 0, 0), null, 16, "ExpertMagnifierRing")
+	PropFactory.cyl(expert, 0.09, 0.09, 0.036, Vector3(-0.52, 1.36, -0.30), Color.WHITE, Vector3(90, 0, 0), PropFactory.unique_mat(Color(0.62, 0.9, 1.0, 0.5), 0.4), 16, "ExpertMagnifierLens")
+	# Bras d'extraction de fumée et hotte au-dessus du plan (côté gauche).
+	PropFactory.cyl(expert, 0.026, 0.03, 0.96, Vector3(-0.60, 1.50, 0.34), metal, Vector3.ZERO, null, 8, "ExpertFumeExtractorPost")
+	PropFactory.box(expert, Vector3(0.50, 0.04, 0.04), Vector3(-0.42, 1.98, 0.18), metal, Vector3.ZERO, null, "ExpertFumeExtractorArm")
+	PropFactory.cyl(expert, 0.14, 0.05, 0.16, Vector3(-0.22, 1.88, 0.02), dark, Vector3.ZERO, null, 14, "ExpertFumeExtractorHood")
+	PropFactory.cyl(expert, 0.10, 0.10, 0.02, Vector3(-0.22, 1.795, 0.02), Color.WHITE, Vector3.ZERO, tier_led_mat, 14, "ExpertFumeExtractorLight")
+	# Oscilloscope, sonde et antenne lumineuse (côté droit, devant la loupe).
+	PropFactory.box(expert, Vector3(0.38, 0.28, 0.22), Vector3(0.54, 1.15, 0.16), Color(0.12, 0.15, 0.20), Vector3.ZERO, null, "ExpertOscilloscope")
+	PropFactory.box(expert, Vector3(0.28, 0.18, 0.02), Vector3(0.54, 1.17, 0.045), Color.WHITE, Vector3.ZERO, tier_led_mat, "ExpertOscilloscopeScreen")
+	PropFactory.box(expert, Vector3(0.38, 0.04, 0.24), Vector3(0.54, 1.30, 0.16), COL_GOLD_BENCH, Vector3.ZERO, null, "ExpertOscilloscopeTop")
+	PropFactory.cyl(expert, 0.018, 0.022, 0.28, Vector3(0.68, 1.46, 0.20), metal, Vector3.ZERO, null, 8, "ExpertOscilloscopeProbe")
+	PropFactory.sphere(expert, 0.05, Vector3(0.68, 1.63, 0.20), Color.WHITE, Vector3.ONE, PropFactory.mat(Color(0.5, 0.95, 1.0), 2.2), "ExpertOscilloscopeProbeLight")
 
 func set_tier(idx: int, _tier_name: String, color: Color) -> void:
 	if idx == _tier_idx:
