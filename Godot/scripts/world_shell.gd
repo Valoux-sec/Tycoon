@@ -18,7 +18,11 @@ func _build_shop_shell() -> void:
 	var shell := SC.raw("map_shop")
 	if shell != null:
 		_build_shop_shell_sculpted(shell)
-		return
+	else:
+		_build_shop_shell_fallback()
+
+func _build_shop_shell_fallback() -> void:
+	## Coque de repli procédurale, utilisée seulement si le modèle Sculta map_shop manque.
 	PropFactory.box(self, Vector3(14.0, 0.10, 8.0), Vector3(0, -0.055, 0), Color(0.12, 0.17, 0.25))
 	var tile_a := PropFactory.mat(Color(0.31, 0.41, 0.54), 0.0, 0.42)
 	var tile_b := PropFactory.mat(Color(0.39, 0.50, 0.64), 0.0, 0.42)
@@ -40,10 +44,9 @@ func _build_shop_shell() -> void:
 	PropFactory.box(self, Vector3(0.36, 0.14, 8.5), Vector3(-7.02, 2.86, 0), COL_TRIM)
 	PropFactory.box(self, Vector3(0.24, 0.85, 8.2), Vector3(7.02, 0.425, 0), COL_WALL)
 	PropFactory.box(self, Vector3(0.32, 0.12, 8.25), Vector3(7.02, 0.87, 0), COL_TRIM)
-	PropFactory.box(self, Vector3(5.35, 0.40, 0.24), Vector3(-4.25, 0.20, -4.02), COL_WALL)
-	PropFactory.box(self, Vector3(5.35, 0.40, 0.24), Vector3(4.25, 0.20, -4.02), COL_WALL)
-	PropFactory.box(self, Vector3(5.4, 0.14, 0.32), Vector3(-4.25, 0.44, -4.02), COL_TRIM)
-	PropFactory.box(self, Vector3(5.4, 0.14, 0.32), Vector3(4.25, 0.44, -4.02), COL_TRIM)
+	for sx in [-4.25, 4.25]:
+		PropFactory.box(self, Vector3(5.35, 0.40, 0.24), Vector3(sx, 0.20, -4.02), COL_WALL)
+		PropFactory.box(self, Vector3(5.4, 0.14, 0.32), Vector3(sx, 0.44, -4.02), COL_TRIM)
 	# Façade en coupe et enseigne au fond, comme sur le modèle Sculta.
 	for sx in [-1.48, 1.48]:
 		PropFactory.box(self, Vector3(0.26, 0.74, 0.32), Vector3(sx, 0.37, -4.04), COL_NAVY)
@@ -63,8 +66,8 @@ func _build_shop_shell() -> void:
 	PropFactory.box(self, Vector3(3.2, 1.0, 0.62), Vector3(0, 0.50, -2.35), Color(0.20, 0.30, 0.42))
 	PropFactory.box(self, Vector3(3.36, 0.10, 0.78), Vector3(0, 1.03, -2.35), Color(0.78, 0.60, 0.38))
 	PropFactory.box(self, Vector3(3.0, 0.16, 0.04), Vector3(0, 0.78, -2.68), COL_ACCENT, Vector3.ZERO, PropFactory.mat(COL_ACCENT, 0.5))
-	PropFactory.box(self, Vector3(0.06, 0.70, 0.66), Vector3(-1.60, 0.50, -2.35), Color(0.16, 0.24, 0.34))
-	PropFactory.box(self, Vector3(0.06, 0.70, 0.66), Vector3(1.60, 0.50, -2.35), Color(0.16, 0.24, 0.34))
+	for sx in [-1.60, 1.60]:
+		PropFactory.box(self, Vector3(0.06, 0.70, 0.66), Vector3(sx, 0.50, -2.35), Color(0.16, 0.24, 0.34))
 	# Caisse / écran sur le comptoir
 	PropFactory.cyl(self, 0.08, 0.12, 0.12, Vector3(0.95, 1.14, -2.25), COL_DARK_METAL, Vector3.ZERO, null, 12)
 	PropFactory.box(self, Vector3(0.46, 0.32, 0.06), Vector3(0.95, 1.35, -2.22), Color(0.08, 0.10, 0.13), Vector3(-8, -12, 0))
@@ -86,27 +89,8 @@ func _build_shop_shell() -> void:
 		PropFactory.cyl(self, ring_r + 0.045, ring_r + 0.045, 0.017, Vector3(-2.45, 0.012, 1.05), COL_ACCENT.darkened(0.15), Vector3.ZERO, null, 36)
 		PropFactory.cyl(self, ring_r, ring_r, 0.018, Vector3(-2.45, 0.013, 1.05), Color(0.13, 0.22, 0.38), Vector3.ZERO, null, 36)
 	PropFactory.cyl(self, 0.26, 0.26, 0.019, Vector3(-2.45, 0.014, 1.05), COL_GOLD.darkened(0.1), Vector3.ZERO, null, 24)
-	# Fontaine à eau et corbeille dans le coin sud-est
-	var cooler := Node3D.new()
-	cooler.name = "WaterCooler"
-	cooler.position = Vector3(6.35, 0.0, -3.35)
-	add_child(cooler)
-	PropFactory.box(cooler, Vector3(0.44, 0.95, 0.42), Vector3(0, 0.475, 0), Color(0.82, 0.86, 0.90))
-	PropFactory.box(cooler, Vector3(0.36, 0.10, 0.30), Vector3(0, 0.98, 0), Color(0.20, 0.26, 0.34))
-	PropFactory.cyl(cooler, 0.15, 0.15, 0.46, Vector3(0, 1.30, 0), Color(0.38, 0.78, 0.95), Vector3.ZERO, PropFactory.mat(Color(0.38, 0.78, 0.95), 0.08), 14)
-	PropFactory.box(cooler, Vector3(0.11, 0.06, 0.04), Vector3(0, 0.78, -0.23), Color(0.20, 0.24, 0.30))
-	PropFactory.cyl(self, 0.19, 0.15, 0.48, Vector3(5.72, 0.24, -3.48), Color(0.18, 0.34, 0.44), Vector3.ZERO, null, 12)
-	PropFactory.cyl(self, 0.21, 0.21, 0.05, Vector3(5.72, 0.50, -3.48), Color(0.12, 0.22, 0.30), Vector3.ZERO, null, 12)
-	# Mur d'outils : panneau perforé + deux racks d'outils procéduraux originaux (atelier de précision)
-	PropFactory.box(self, Vector3(4.45, 1.66, 0.08), Vector3(2.65, 1.87, 3.86), Color(0.15, 0.20, 0.27))
-	PropFactory.box(self, Vector3(4.55, 0.09, 0.12), Vector3(2.65, 2.74, 3.84), COL_TRIM.darkened(0.15))
-	PropFactory.box(self, Vector3(4.55, 0.07, 0.12), Vector3(2.65, 1.00, 3.84), COL_TRIM.darkened(0.22))
-	for i in 11:
-		PropFactory.cyl(self, 0.018, 0.018, 0.025, Vector3(0.65 + i * 0.40, 1.06, 3.82), Color(0.45, 0.5, 0.56), Vector3(90, 0, 0), null, 8)
-	for i in 11:
-		PropFactory.cyl(self, 0.018, 0.018, 0.025, Vector3(0.65 + i * 0.40, 2.68, 3.82), Color(0.45, 0.5, 0.56), Vector3(90, 0, 0), null, 8)
-	_add_tool_wall_rack(Vector3(1.62, 1.10, 3.77), 0, "WallToolRackPrecision")
-	_add_tool_wall_rack(Vector3(3.68, 1.10, 3.77), 1, "WallToolRackPower")
+	_add_shop_cooler(false, true)
+	_add_shop_tool_wall(3.77, true)
 	# Distributeur automatique (coin nord-est) : Sculta puis procédural original
 	_add_shop_vending()
 	# Cadres muraux procéduraux originaux au-dessus des sièges (mur nord)
@@ -131,27 +115,44 @@ func _build_shop_shell_sculpted(shell: Node3D) -> void:
 	add_child(shell)
 	# Plantes d'intérieur (Sculta)
 	_add_shop_plants()
-	# Fontaine à eau (Sculta) et corbeille dans le coin sud-est
-	var cooler := SC.fitted("water_cooler", 0.0, 0.0, 1.54, 180.0)
+	_add_shop_cooler(true, false)
+	_add_shop_tool_wall(3.70, false)
+	# Distributeur automatique (Sculta) dans le coin nord-est, repli procédural original
+	_add_shop_vending()
+	_build_shop_lighting()
+
+func _add_shop_cooler(use_sculpta: bool, add_tap: bool) -> void:
+	## Fontaine à eau (modèle Sculta si demandé) et corbeille dans le coin sud-est.
+	var cooler: Node3D = null
+	if use_sculpta:
+		cooler = SC.fitted("water_cooler", 0.0, 0.0, 1.54, 180.0)
 	if cooler != null:
 		cooler.position = Vector3(6.35, 0.0, -3.35)
 		add_child(cooler)
 	else:
-		var cooler_fb := Node3D.new()
-		cooler_fb.name = "WaterCooler"
-		cooler_fb.position = Vector3(6.35, 0.0, -3.35)
-		add_child(cooler_fb)
-		PropFactory.box(cooler_fb, Vector3(0.44, 0.95, 0.42), Vector3(0, 0.475, 0), Color(0.82, 0.86, 0.90))
-		PropFactory.box(cooler_fb, Vector3(0.36, 0.10, 0.30), Vector3(0, 0.98, 0), Color(0.20, 0.26, 0.34))
-		PropFactory.cyl(cooler_fb, 0.15, 0.15, 0.46, Vector3(0, 1.30, 0), Color(0.38, 0.78, 0.95), Vector3.ZERO, PropFactory.mat(Color(0.38, 0.78, 0.95), 0.08), 14)
+		cooler = Node3D.new()
+		cooler.name = "WaterCooler"
+		cooler.position = Vector3(6.35, 0.0, -3.35)
+		add_child(cooler)
+		PropFactory.box(cooler, Vector3(0.44, 0.95, 0.42), Vector3(0, 0.475, 0), Color(0.82, 0.86, 0.90))
+		PropFactory.box(cooler, Vector3(0.36, 0.10, 0.30), Vector3(0, 0.98, 0), Color(0.20, 0.26, 0.34))
+		PropFactory.cyl(cooler, 0.15, 0.15, 0.46, Vector3(0, 1.30, 0), Color(0.38, 0.78, 0.95), Vector3.ZERO, PropFactory.mat(Color(0.38, 0.78, 0.95), 0.08), 14)
+		if add_tap:
+			PropFactory.box(cooler, Vector3(0.11, 0.06, 0.04), Vector3(0, 0.78, -0.23), Color(0.20, 0.24, 0.30))
 	PropFactory.cyl(self, 0.19, 0.15, 0.48, Vector3(5.72, 0.24, -3.48), Color(0.18, 0.34, 0.44), Vector3.ZERO, null, 12)
 	PropFactory.cyl(self, 0.21, 0.21, 0.05, Vector3(5.72, 0.50, -3.48), Color(0.12, 0.22, 0.30), Vector3.ZERO, null, 12)
-	# Racks d'outils procéduraux originaux sur le panneau
-	_add_tool_wall_rack(Vector3(1.62, 1.10, 3.70), 0, "WallToolRackPrecision")
-	_add_tool_wall_rack(Vector3(3.68, 1.10, 3.70), 1, "WallToolRackPower")
-	# Distributeur automatique (Sculta) dans le coin nord-est, repli procédural original
-	_add_shop_vending()
-	_build_shop_lighting()
+
+func _add_shop_tool_wall(rack_z: float, panel: bool) -> void:
+	## Panneau perforé (repli) et deux racks d'outils procéduraux originaux.
+	if panel:
+		PropFactory.box(self, Vector3(4.45, 1.66, 0.08), Vector3(2.65, 1.87, 3.86), Color(0.15, 0.20, 0.27))
+		PropFactory.box(self, Vector3(4.55, 0.09, 0.12), Vector3(2.65, 2.74, 3.84), COL_TRIM.darkened(0.15))
+		PropFactory.box(self, Vector3(4.55, 0.07, 0.12), Vector3(2.65, 1.00, 3.84), COL_TRIM.darkened(0.22))
+		for pin_y in [1.06, 2.68]:
+			for i in 11:
+				PropFactory.cyl(self, 0.018, 0.018, 0.025, Vector3(0.65 + i * 0.40, pin_y, 3.82), Color(0.45, 0.5, 0.56), Vector3(90, 0, 0), null, 8)
+	_add_tool_wall_rack(Vector3(1.62, 1.10, rack_z), 0, "WallToolRackPrecision")
+	_add_tool_wall_rack(Vector3(3.68, 1.10, rack_z), 1, "WallToolRackPower")
 
 func _add_shop_plants() -> void:
 	## Trois plantes en pot de la boutique, communes à la coque Sculta et au repli procédural.
