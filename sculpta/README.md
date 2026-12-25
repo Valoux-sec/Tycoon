@@ -59,11 +59,11 @@ coté SVG.
 
 ## Modèles générés
 
-Les 9 GLB utilisés par le jeu sont dans `Godot/assets/sculpta/` et déclarés dans
+Les 8 GLB utilisés par le jeu sont dans `Godot/assets/sculpta/` et déclarés dans
 `export_files` (`Godot/export_presets.cfg`). Les recettes et aperçus 4 vues
-(`sculpta/<nom>.png`) des 17 modèles historiques restent dans `sculpta/` ; les 8
-modèles retirés du jeu (râtelier à vélos, ardoise, parcelles et couches de carte)
-n'ont plus de GLB dans `assets/sculpta/`.
+(`sculpta/<nom>.png`) des 17 modèles historiques restent dans `sculpta/` ; les 9
+modèles retirés du jeu (râtelier à vélos, ardoise, parcelles, couches de carte et
+pièce verrouillée) n'ont plus de GLB dans `assets/sculpta/`.
 
 ### Props et pièces
 
@@ -78,7 +78,7 @@ n'ont plus de GLB dans `assets/sculpta/`.
 | Fontaine à eau | `sculpta/water_cooler.sculta` | 0,44 × 0,42 × 1,54 | 8 | Intérieur boutique. |
 | Plante en pot | `sculpta/potted_plant.sculta` | 0,48 × 0,48 × 1,64 | 5 | Intérieur et parvis ; palette `leaf`, `pot`, `pot_rim`. |
 | Coque de pièce débloquée | `sculpta/room_shell.sculta` | 13,9 × 7,9 × 1,64 | 10 | Emprise stricte 14 × 8 m, jointe aux pièces voisines : sol damier, bordures, murs bas, bandeau d'accent ; palette `floor_base`, `floor_a`, `floor_b`, `accent`, `wall`, `wall_dark`, `accent_band`. |
-| Pièce verrouillée | `sculpta/room_locked.sculta` | 13,9 × 7,9 × 1,64 | 8 | Coque de chantier ouverte jointive (même emprise 14 × 8 m que `room_shell`) : dalle brute, joints en croix, murs bas, bandeau d'accent ; palette `wall_dark`, `base`, `wall`, `accent` ; cadenas, libellé et mobilier de chantier ajoutés par `shop_world.gd`. |
+| Pièce verrouillée | `sculpta/room_locked.sculta` | 13,9 × 7,9 × 1,64 | 8 | Retirée du jeu (dalle verrouillée procédurale dans `shop_world.gd`) ; recette conservée. |
 | Parcelle parking | `sculpta/lot_parking.sculta` | 13,9 × 7,9 × 0,14 | 9 | Retirée du jeu (dallage d'asphalte procédural) ; recette conservée. |
 | Parcelle livraison | `sculpta/lot_delivery.sculta` | 13,9 × 7,9 × 0,14 | 8 | Retirée du jeu (dalle béton procédurale) ; recette conservée. |
 

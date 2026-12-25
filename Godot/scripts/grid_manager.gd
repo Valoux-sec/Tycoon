@@ -293,10 +293,6 @@ func cell_to_world_center(coord: Vector2i) -> Vector3:
 	)
 
 
-func cell_to_world_corner(coord: Vector2i) -> Vector3:
-	return Vector3(origin.x + float(coord.x) * cell_size, 0.0, origin.y + float(coord.y) * cell_size)
-
-
 func rect_to_world_center(rect: Rect2i) -> Vector3:
 	return Vector3(
 		origin.x + (float(rect.position.x) + float(rect.size.x) * 0.5) * cell_size,

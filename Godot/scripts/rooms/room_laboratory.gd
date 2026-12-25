@@ -58,17 +58,16 @@ func build_architecture(world, root: Node3D, look: Dictionary, accent: Color) ->
 		world._floor_paint(root, 0.055, 1.06, float(sx), -2.445, trim.darkened(0.28), "LabIslandOutlineSide")
 
 func build_decor(world, root: Node3D, accent: Color) -> void:
-	var look := {"floor": Color(0.23, 0.33, 0.43), "trim": accent, "wall": Color(0.52, 0.62, 0.70)}
 	world._make_room_rug(root, Vector3(0.0, 0, -2.45), 4.2, 1.3, accent.darkened(0.46), accent.lightened(0.22))
 	world._flat_box(root, Vector3(13.2, 0.012, 0.16), Vector3(0, 0.128, -3.60), accent.lightened(0.22), null, "RoomFloorRailS")
 	world._flat_box(root, Vector3(0.16, 0.012, 7.0), Vector3(-6.50, 0.128, 0.0), accent.lightened(0.22), null, "RoomFloorRailW")
 	world._flat_box(root, Vector3(0.16, 0.012, 7.0), Vector3(6.50, 0.128, 0.0), accent.lightened(0.22), null, "RoomFloorRailE")
 	world._place_sculta_plant(root, Vector3(-6.0, 0.12, 2.80), Color(0.24, 0.62, 0.36), 0.90, 0)
 	# Îlot central de paillasse (lavabo, verrerie, analyseur) au sud-ouest, hors passage.
-	_add_island_bench(world, root, Vector3(-3.35, 0.12, -2.42), 0.0, look, accent, 0)
+	_add_island_bench(world, root, Vector3(-3.35, 0.12, -2.42), 0.0, accent, 0)
 	# Deux armoires vitrées hautes le long du mur est, de part et d'autre du passage est.
-	_add_tall_cabinet(world, root, Vector3(6.28, 0.12, 2.47), 90.0, look, accent, 0)
-	_add_tall_cabinet(world, root, Vector3(6.28, 0.12, -2.48), 90.0, look, accent, 1)
+	_add_tall_cabinet(world, root, Vector3(6.28, 0.12, 2.47), 90.0, accent, 0)
+	_add_tall_cabinet(world, root, Vector3(6.28, 0.12, -2.48), 90.0, accent, 1)
 	# Poste de lavage oculaire au coin sud-ouest.
 	_add_eyewash(root, Vector3(-6.38, 0.12, -2.30), accent)
 	# Chariot d'échantillons près de la paillasse ouest, hors axe du passage nord.
@@ -85,7 +84,7 @@ func build_decor(world, root: Node3D, accent: Color) -> void:
 func accent_light_positions() -> Array:
 	return [Vector3(3.25, 2.0, 2.55), Vector3(-4.30, 2.0, -2.45), Vector3(4.55, 2.0, -2.55)]
 
-func _add_island_bench(world, root: Node3D, pos: Vector3, yaw_deg: float, look: Dictionary, accent: Color, idx: int) -> void:
+func _add_island_bench(world, root: Node3D, pos: Vector3, yaw_deg: float, accent: Color, idx: int) -> void:
 	var holder := Node3D.new()
 	holder.name = "LabIslandBench_%d" % idx
 	holder.position = pos
@@ -140,7 +139,7 @@ func _add_island_bench(world, root: Node3D, pos: Vector3, yaw_deg: float, look: 
 	PropFactory.box(holder, Vector3(0.20, 0.035, 0.04), Vector3(an_x, 1.225, 0.12), Color(0.30, 0.34, 0.38), Vector3.ZERO, null, "IslandAnalyzerHandle")
 	PropFactory.box(holder, Vector3(0.04, 0.06, 0.26), Vector3(an_x - 0.07, 1.00, 0.26), Color(0.26, 0.30, 0.34), Vector3.ZERO, null, "IslandAnalyzerProbe")
 
-func _add_tall_cabinet(world, root: Node3D, pos: Vector3, yaw_deg: float, look: Dictionary, accent: Color, idx: int) -> void:
+func _add_tall_cabinet(world, root: Node3D, pos: Vector3, yaw_deg: float, accent: Color, idx: int) -> void:
 	var holder := Node3D.new()
 	holder.name = "LabTallCabinet_%d" % idx
 	holder.position = pos

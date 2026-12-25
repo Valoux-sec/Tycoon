@@ -290,15 +290,6 @@ class HudGlyph extends Control:
 				draw_polyline(PackedVector2Array([c + Vector2(-r * 0.74, -r * 0.74), c + Vector2(r * 0.36, -r * 0.74), c + Vector2(r * 0.74, -r * 0.36), c + Vector2(r * 0.74, r * 0.74), c + Vector2(-r * 0.74, r * 0.74), c + Vector2(-r * 0.74, -r * 0.74)]), color, lw, true)
 				draw_polyline(PackedVector2Array([c + Vector2(-r * 0.32, -r * 0.74), c + Vector2(-r * 0.32, -r * 0.32), c + Vector2(r * 0.24, -r * 0.32), c + Vector2(r * 0.24, -r * 0.74)]), color, lw * 0.85, true)
 				draw_polyline(PackedVector2Array([c + Vector2(-r * 0.34, r * 0.74), c + Vector2(-r * 0.34, r * 0.18), c + Vector2(r * 0.34, r * 0.18), c + Vector2(r * 0.34, r * 0.74)]), color, lw * 0.85, true)
-			"user_x":
-				## Personne barrée d'une croix (départ d'un client de l'atelier).
-				var lw_u := maxf(1.5, r * 0.17)
-				draw_arc(c + Vector2(-r * 0.20, -r * 0.30), r * 0.30, 0.0, TAU, 20, color, lw_u, true)
-				draw_arc(c + Vector2(-r * 0.20, r * 0.64), r * 0.52, PI * 1.06, PI * 1.94, 20, color, lw_u, true)
-				var xc := c + Vector2(r * 0.58, r * 0.44)
-				var xr := r * 0.22
-				draw_line(xc + Vector2(-xr, -xr), xc + Vector2(xr, xr), color, lw_u, true)
-				draw_line(xc + Vector2(-xr, xr), xc + Vector2(xr, -xr), color, lw_u, true)
 			"alert":
 				## Triangle d'alerte en contour avec point d'exclamation (réinitialisation).
 				var lw_a := maxf(1.6, r * 0.20)
@@ -536,21 +527,11 @@ class NavIcon extends Control:
 				for x in [12, 23]:
 					draw_circle(Vector2(x, 26), 2.4, ACCENT, true, -1.0, true)
 
-## Rond d'expérience du HUD : un disque bleu nuit, un seul anneau de progression
-## (cyan, or au niveau maximum) et le numéro de niveau au centre. Clic ou
-## Entrée/Espace = page de niveau.
+## Rond d'expérience du HUD : un disque bleu nuit, un anneau de progression or et le
+## numéro de niveau au centre. Clic ou Entrée/Espace = page de niveau.
 class XpRingBadge extends Control:
 	signal pressed
-	const COL_DISC := Color(0.070, 0.095, 0.160, 0.98)
-	const COL_DISC_HOVER := Color(0.105, 0.140, 0.225, 0.98)
-	const COL_DISC_DOWN := Color(0.050, 0.070, 0.120, 0.98)
-	const COL_TRACK := Color(0.18, 0.27, 0.42, 1.0)
-	const COL_TRACK_HOVER := Color(0.25, 0.36, 0.53, 1.0)
-	const COL_CYAN := Color(0.25, 0.75, 0.99)
-	const COL_GOLD := Color(1.0, 0.80, 0.30)
 	const COL_FOCUS := Color(0.86, 0.96, 1.0)
-	const COL_TEXT := Color(0.94, 0.97, 1.0)
-	const COL_TEXT_GOLD := Color(1.0, 0.84, 0.40)
 	# Badge détaillé de la page de niveau (grand format) : lunette bleu-gris, piste à crans,
 	# liseré doré, disque sombre, arc en dégradé turquoise → bleu (or au max) et tête lumineuse.
 	const BADGE_BEZEL := Color(0.235, 0.290, 0.375)

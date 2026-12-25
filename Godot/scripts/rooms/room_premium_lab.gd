@@ -77,8 +77,11 @@ func build_decor(world, root: Node3D, accent: Color) -> void:
 	world._make_procedural_sofa(lounge, Color(0.30, 0.21, 0.38))
 	PropFactory.box(lounge, Vector3(0.46, 0.34, 0.14), Vector3(-0.48, 0.72, 0.28), Color(0.82, 0.64, 0.34), Vector3(-8, 0, 6), PropFactory.mat(Color(0.82, 0.64, 0.34), 0.05, 0.55), "PremiumSofaCushionA")
 	PropFactory.box(lounge, Vector3(0.42, 0.30, 0.13), Vector3(0.50, 0.70, 0.30), Color(0.62, 0.48, 0.68), Vector3(-8, 0, -5), null, "PremiumSofaCushionB")
-	_add_lounge_table(world, root, Vector3(4.55, 0.145, -1.92), champagne, metal_mat)
-	_add_floor_lamp(world, root, Vector3(5.96, 0.145, -2.55), champagne, metal_mat)
+	_add_lounge_table(root, Vector3(4.55, 0.145, -1.92), champagne, metal_mat)
+	add_floor_lamp(root, Vector3(5.96, 0.145, -2.55), "PremiumFloorLamp", champagne, Color(0.95, 0.84, 0.64), metal_mat,
+		PropFactory.mat(Color(1.0, 0.86, 0.64), 0.95, 0.48),
+		{"base_radii": Vector2(0.20, 0.24), "pole_size": Vector3(0.025, 0.032, 1.38), "pole_y": 0.72,
+		"shade_size": Vector3(0.13, 0.22, 0.30), "shade_y": 1.50, "band_radius": 0.14, "band_y": 1.36, "band_label": "Collar"})
 	# Chariot d'instruments au nord-ouest, hors axe du passage nord.
 	_add_instrument_cart(world, root, Vector3(-2.72, 0.12, 2.66), 0.0, accent, champagne)
 	# Colonne vitrée d'exposition le long du mur est, hors milieu de mur.
@@ -102,7 +105,7 @@ func _add_side_art(world, root: Node3D, side: float, z: float, accent: Color, ch
 	PropFactory.cyl(root, 0.19, 0.19, 0.028, Vector3(x - side * 0.068, 1.12, z + 0.26), champagne, Vector3(0, 0, 90), metal, 18, "PremiumSideArtDisc")
 	world._flat_box(root, Vector3(0.04, 0.06, 0.36), Vector3(x - side * 0.055, 0.66, z), champagne.darkened(0.20), metal, "PremiumSideArtCaption")
 
-func _add_lounge_table(world, root: Node3D, pos: Vector3, champagne: Color, metal_mat: Material) -> void:
+func _add_lounge_table(root: Node3D, pos: Vector3, champagne: Color, metal_mat: Material) -> void:
 	var holder := Node3D.new()
 	holder.name = "PremiumLoungeTable"
 	holder.position = pos
@@ -119,16 +122,6 @@ func _add_lounge_table(world, root: Node3D, pos: Vector3, champagne: Color, meta
 	PropFactory.box(holder, Vector3(0.20, 0.022, 0.28), Vector3(0.25, 0.47, 0.0), Color(0.86, 0.88, 0.90), Vector3(0, -8, 0), null, "LoungeTableFolder")
 	PropFactory.box(holder, Vector3(0.04, 0.16, 0.04), Vector3(0.30, 0.57, 0.07), Color(0.12, 0.14, 0.18), Vector3.ZERO, null, "LoungeTableOrchidPot")
 	PropFactory.sphere(holder, 0.085, Vector3(0.30, 0.68, 0.07), Color(0.62, 0.40, 0.78), Vector3(1.0, 0.85, 1.0), PropFactory.mat(Color(0.68, 0.44, 0.86), 0.12, 0.6), "LoungeTableOrchid")
-
-func _add_floor_lamp(world, root: Node3D, pos: Vector3, champagne: Color, metal_mat: Material) -> void:
-	var holder := Node3D.new()
-	holder.name = "PremiumFloorLamp"
-	holder.position = pos
-	root.add_child(holder)
-	PropFactory.cyl(holder, 0.20, 0.24, 0.045, Vector3(0, 0.022, 0), Color(0.12, 0.11, 0.16), Vector3.ZERO, null, 16, "FloorLampBase")
-	PropFactory.cyl(holder, 0.025, 0.032, 1.38, Vector3(0, 0.72, 0), champagne, Vector3.ZERO, metal_mat, 10, "FloorLampPole")
-	PropFactory.cyl(holder, 0.13, 0.22, 0.30, Vector3(0, 1.50, 0), Color(0.95, 0.84, 0.64), Vector3.ZERO, PropFactory.mat(Color(1.0, 0.86, 0.64), 0.95, 0.48), 16, "FloorLampShade")
-	PropFactory.cyl(holder, 0.14, 0.14, 0.025, Vector3(0, 1.36, 0), champagne, Vector3.ZERO, metal_mat, 16, "FloorLampCollar")
 
 func _add_instrument_cart(world, root: Node3D, pos: Vector3, yaw_deg: float, accent: Color, champagne: Color) -> void:
 	var holder := Node3D.new()

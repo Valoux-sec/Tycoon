@@ -240,7 +240,7 @@ func _refresh_room_panel(keep_scroll: bool = false) -> void:
 	elif _show_staff:
 		_build_room_staff_block(rid)
 	else:
-		_build_unlocked_room_content(room)
+		_build_unlocked_room_content()
 	_sync_module_preview(rid, unlocked)
 	if room_scroll != null:
 		room_scroll.set_deferred("scroll_vertical", sv if keep_scroll else 0)
@@ -539,7 +539,7 @@ func _on_room_tab_selected(item_id: String) -> void:
 	_refresh_room_panel(true)
 	room_scroll.set_deferred("scroll_vertical", 0)
 
-func _build_unlocked_room_content(room: Dictionary) -> void:
+func _build_unlocked_room_content() -> void:
 	## Interface de modules façon PET : fiche de l'objet sélectionné (icône, nom, description,
 	## bouton d'achat, bande d'effets à icônes) et rangée de modules.
 	var rid := current_room_id
@@ -709,7 +709,6 @@ func _build_room_module_card(rid: String, sel: Dictionary) -> void:
 
 func _build_room_module_strip(parent: VBoxContainer, rid: String, sel: Dictionary) -> void:
 	## Bande d'effets d'un module (achat unique) : une pastille par effet.
-	var item_id := str(sel.get("id", ""))
 	var strip := PanelContainer.new()
 	strip.name = "RoomModuleStrip"
 	var strip_sb := _sb(C_PET_DARK, Color(0.12, 0.22, 0.36), 1, 9, 0.0, false)

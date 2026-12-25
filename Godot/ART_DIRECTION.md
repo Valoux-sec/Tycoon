@@ -115,7 +115,7 @@ Règles complémentaires :
 - **Unité : 1 unité Godot = 1 mètre.** Aucun modèle n'est exporté à une autre échelle.
 - **Grille logique :** `data/grid/grid_config.tres` fixe `cell_size = 1.0` et `grid_origin = Vector2(-35, -4)`. Toute nouvelle dimension de grille se lit depuis cette ressource ; les constantes 14 × 8 m encore répétées dans `world_rooms.gd`, `world_base.gd` et `weather_system.gd` sont un héritage à résorber.
 - **Emprise d'une salle :** 14,0 m (X) × 8,0 m (Z), soit 14 × 8 cases de 1 m. Le sol `room_shell.glb` mesure 14,0 × 8,0 m (hauteur 1,739 m, bas à `y = −0,10 m` pour la plinthe volontairement enterrée) ; son damier est composé de 8 × 4 carreaux (1,56 × 1,76 m espacés de 1,70 × 1,90 m) dans le repli procédural de `world_rooms.gd`.
-- **Pivot des objets posés :** bas du maillage à `y = 0` et empreinte centrée en X/Z (tolérance mesurée ≤ 0,035 m sur les 6 props Sculta). Les coques de carte (`map_shop`, `room_shell`, `room_locked`) gardent leur plinthe sous `y = 0` ; ne pas les « corriger » sans mettre à jour leur placage.
+- **Pivot des objets posés :** bas du maillage à `y = 0` et empreinte centrée en X/Z (tolérance mesurée ≤ 0,035 m sur les 6 props Sculta). Les coques de carte (`map_shop`, `room_shell`) gardent leur plinthe sous `y = 0` ; ne pas les « corriger » sans mettre à jour leur placage.
 - La coque `map_shop.glb` mesure 14,6 × 3,385 × 8,52 m. Le centre en Z est à −0,06 m et le bas à −0,105 m. Conserver ses coordonnées monde avec `SC.raw`.
 - **Orientation :** dans `BuildingData`, la façade et les cellules d'accès sont au **sud (`+Z`)** à rotation 0°. Pour tout nouveau modèle, la convention Godot est **avant = −Z**. Les modèles existants qui regardent `+Z` sont retournés par un lacet de 180° dans le code d'assemblage (`fitted`/`boxed`/`_create_room_item_base`). Les personnages originaux (`CharacterKit`) regardent directement vers −Z. Ne jamais corriger cette orientation dans les données `.tres` sans mettre à jour les appels correspondants et sans contrôle visuel.
 - **Collision :** primitives simples (`BoxShape3D`, `CylinderShape3D`) ou convexe simple uniquement ; jamais de collision trimesh sur un objet dynamique ou répété.
@@ -126,7 +126,6 @@ Règles complémentaires :
 |---|---|---|---|---|---|
 | `map_shop.glb` | 14,6 × 3,385 × 8,52 | −0,105 | (0 ; −0,06) | 3 618 | 18 / 18 |
 | `room_shell.glb` | 14,0 × 1,739 × 8,0 | −0,10 | (0 ; 0) | 548 | 10 / 7 |
-| `room_locked.glb` | 14,0 × 1,739 × 8,0 | −0,10 | (0 ; 0) | 180 | 8 / 4 |
 | `premium_bench.glb` | 1,72 × 1,83 × 0,97 | 0 | (0 ; 0,005) | 952 | 11 / 11 |
 | `showcase_pedestal.glb` | 1,215 × 1,355 × 0,855 | 0 | (0 ; 0) | 656 | 7 / 7 |
 | `vending_machine.glb` | 0,94 × 2,12 × 0,89 | 0 | (0 ; 0,035) | 388 | 8 / 8 |
@@ -143,7 +142,7 @@ Mesure globale de départ : 158 GLB, 46 032 triangles, 70 298 sommets (Phase 0).
 - Coque de salle / boutique : privilégier un petit nombre de matériaux partagés par palette. Les quatre GLB Sculta les plus fragmentés ont été compactés par famille de matériau : `map_shop.glb` (18 primitives / 18 matériaux, 3 618 triangles), `premium_bench.glb` (11 / 11, 952 triangles), `showcase_pedestal.glb` (7 / 7, 656 triangles), `vending_machine.glb` (8 / 8, 388 triangles). `premium_bench.glb` reste à 11 / 11, au-dessus du plafond 8 / 8 : exception documentée, chaque matériau porte une finition ou un rôle distinct (laque et tapis recolorés au runtime, panneau de fond statique hors palette, acier, bois, or et outils chauds, outils métal, accent rouge, bacs bleus, LED chaude, écran cyan) dont la fusion dégraderait le rendu ou la recoloration.
 - Ne pas ajouter un GLB sans avoir mesuré tri/sommets/primitives/matériaux et vérifié les budgets ci-dessus.
 - Toute scène avec objets répétés (végétation, plots, marquages) utilise `MultiMeshInstance3D` ou un pool de maillages/matériaux partagés.
-- **État après refonte :** les 112 GLB `apk_game` (dont les gros `P006_building_brick_pallet.glb` 81 Ko et `lawmaker_car_1.glb` 66 Ko) et leurs 6 atlas ne sont ni chargés ni exportés. Les budgets actuels ne portent que sur les 9 GLB Sculta, les 37 GLB Kenney et la géométrie procédurale. Les cas Sculta de fragmentation des matériaux (`map_shop.glb`, `premium_bench.glb`, `showcase_pedestal.glb`, `vending_machine.glb`) ont été compactés par famille de matériau (89 → 44 primitives et 67 → 44 matériaux pour ces quatre modèles) ; leur géométrie reste légère (≤ 3 618 triangles, une instance chacun ou par salle).
+- **État après refonte :** les 112 GLB `apk_game` (dont les gros `P006_building_brick_pallet.glb` 81 Ko et `lawmaker_car_1.glb` 66 Ko) et leurs 6 atlas ne sont ni chargés ni exportés. Les budgets actuels ne portent que sur les 8 GLB Sculta, les 37 GLB Kenney et la géométrie procédurale. Les cas Sculta de fragmentation des matériaux (`map_shop.glb`, `premium_bench.glb`, `showcase_pedestal.glb`, `vending_machine.glb`) ont été compactés par famille de matériau (89 → 44 primitives et 67 → 44 matériaux pour ces quatre modèles) ; leur géométrie reste légère (≤ 3 618 triangles, une instance chacun ou par salle).
 
 ---
 

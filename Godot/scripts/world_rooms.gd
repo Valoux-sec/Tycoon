@@ -673,7 +673,6 @@ func _build_room_floor_marking(root: Node3D, room: Dictionary, accent: Color, fl
 	var half := 0.62
 	var arm := 0.38
 	var thick := 0.07
-	var col := Color(0.97, 1.0, 1.0, 0.92)
 	var frame_mat := ShaderMaterial.new()
 	frame_mat.shader = ROOM_GLOW_SHADER
 	frame_mat.render_priority = 3

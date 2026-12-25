@@ -248,14 +248,6 @@ func _has_error_type(report: Dictionary, error_type: String) -> bool:
 	return not _find_error(report, error_type).is_empty()
 
 
-func _row_keys(rows: Array) -> Array:
-	var out: Array = []
-	for r in rows:
-		if typeof(r) == TYPE_DICTIONARY and (r as Dictionary).has("key"):
-			out.append(str((r as Dictionary).get("key", "")))
-	return out
-
-
 func _find_valid_anchor(pm: PlacementManager, data: BuildingData, rotation_deg: int = 0, zone_filter: String = "") -> Vector2i:
 	var g := pm.grid
 	for z in g.rows:

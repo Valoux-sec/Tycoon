@@ -9,7 +9,6 @@ func build_architecture(world, root: Node3D, look: Dictionary, accent: Color) ->
 	var wall: Color = look.get("wall", Color(0.66, 0.72, 0.76))
 	var trim: Color = look.get("trim", accent)
 	var brk_wood := Color(0.56, 0.43, 0.30)
-	var cream := Color(0.86, 0.82, 0.74)
 	world._flat_box(root, Vector3(12.4, 0.48, 0.05), Vector3(0, 0.39, 3.70), brk_wood.darkened(0.06), null, "BreakWainscot")
 	world._flat_box(root, Vector3(12.4, 0.07, 0.08), Vector3(0, 0.67, 3.67), brk_wood.lightened(0.12), null, "BreakWainscotRail")
 	world._flat_box(root, Vector3(12.4, 0.06, 0.06), Vector3(0, 0.16, 3.68), wall.darkened(0.22), null, "BreakBaseboard")
@@ -80,10 +79,10 @@ func build_decor(world, root: Node3D, accent: Color) -> void:
 		PropFactory.cyl(root, 0.15, 0.15, 0.36, Vector3(4.62, 1.56, 3.15), Color(0.34, 0.62, 0.88), Vector3.ZERO, null, 12, "BreakWaterBottle")
 	# Deux tabourets de comptoir devant la kitchenette, sans bloquer le passage nord.
 	for i in 2:
-		_add_counter_stool(world, root, Vector3(1.85 + float(i) * 1.55, 0.12, 2.46), Color(0.58, 0.42, 0.28), trim, "BreakCounterStool_%d" % i)
+		_add_counter_stool(root, Vector3(1.85 + float(i) * 1.55, 0.12, 2.46), Color(0.58, 0.42, 0.28), trim, "BreakCounterStool_%d" % i)
 	# Coin salon au sud-ouest : canapé, table basse et jeux.
 	world._place_kenney_fit(root, "furniture", "loungeDesignSofa", 1.72, 0.86, 0.86, 0.0, Vector3(-4.95, 0.12, -2.72))
-	_add_coffee_table(world, root, Vector3(-4.95, 0.12, -1.58), wood, Color(0.74, 0.60, 0.40), "BreakLoungeTable")
+	_add_coffee_table(root, Vector3(-4.95, 0.12, -1.58), wood, Color(0.74, 0.60, 0.40), "BreakLoungeTable")
 	for i in 3:
 		PropFactory.box(root, Vector3(0.26, 0.055, 0.20), Vector3(-5.26 + float(i) * 0.30, 0.53, -1.56), [Color(0.78, 0.34, 0.26), Color(0.26, 0.52, 0.68), Color(0.84, 0.68, 0.30)][i], Vector3(0, 6.0 - float(i) * 9.0, 0), null, "BreakBoardGame_%d" % i)
 	PropFactory.cyl(root, 0.055, 0.045, 0.10, Vector3(-4.38, 0.59, -1.50), Color(0.88, 0.86, 0.80), Vector3.ZERO, null, 12, "BreakLoungeMug")
@@ -94,7 +93,7 @@ func build_decor(world, root: Node3D, accent: Color) -> void:
 	# Petit présentoir sud-est avec jeux de cartes et plante grasse.
 	_add_low_shelf(world, root, Vector3(5.72, 0.12, -2.92), wood.darkened(0.08), Color(0.78, 0.70, 0.56), "BreakGameShelf")
 	# Vestiaire près de l'angle sud-est (manteaux et sacs).
-	_add_coat_rack(world, root, Vector3(3.45, 0.12, -3.10), wood.darkened(0.12), trim, "BreakCoatRack")
+	_add_coat_rack(root, Vector3(3.45, 0.12, -3.10), wood.darkened(0.12), trim, "BreakCoatRack")
 	# Station de tri sélectif le long du mur est, au sud du passage.
 	_add_bin_station(world, root, Vector3(6.34, 0.12, 2.05), trim, "BreakRecycling")
 	# Plantes d'ambiance et corbeille près de la kitchenette.
@@ -125,14 +124,14 @@ func _add_bowl(root: Node3D, pos: Vector3, bowl: Color, fruit: Color, radius: fl
 		var a := TAU * float(i) / 4.0 + 0.4
 		PropFactory.sphere(root, 0.055, pos + Vector3(cos(a) * radius * 0.30, 0.125 + float(i % 2) * 0.025, sin(a) * radius * 0.30), fruit if i % 2 == 0 else fruit.darkened(0.12), Vector3.ONE, null, "BreakFruit_%d" % i, 10, 6)
 
-func _add_counter_stool(world, root: Node3D, pos: Vector3, wood: Color, accent: Color, node_name: String) -> void:
+func _add_counter_stool(root: Node3D, pos: Vector3, wood: Color, accent: Color, node_name: String) -> void:
 	PropFactory.cyl(root, 0.035, 0.04, 0.58, pos + Vector3(0, 0.30, 0), Color(0.30, 0.32, 0.35), Vector3.ZERO, null, 10, node_name + "_Post")
 	PropFactory.cyl(root, 0.20, 0.22, 0.035, pos + Vector3(0, 0.025, 0), Color(0.26, 0.28, 0.31), Vector3.ZERO, null, 16, node_name + "_Base")
 	PropFactory.cyl(root, 0.18, 0.19, 0.07, pos + Vector3(0, 0.62, 0), wood, Vector3.ZERO, null, 16, node_name + "_Seat")
 	PropFactory.cyl(root, 0.19, 0.19, 0.025, pos + Vector3(0, 0.59, 0), accent.darkened(0.15), Vector3.ZERO, null, 16, node_name + "_SeatTrim")
 	PropFactory.cyl(root, 0.145, 0.145, 0.022, pos + Vector3(0, 0.22, 0), Color(0.44, 0.46, 0.48), Vector3.ZERO, null, 14, node_name + "_Footrest")
 
-func _add_coffee_table(world, root: Node3D, pos: Vector3, wood: Color, top_col: Color, node_name: String) -> void:
+func _add_coffee_table(root: Node3D, pos: Vector3, wood: Color, top_col: Color, node_name: String) -> void:
 	PropFactory.box(root, Vector3(1.15, 0.055, 0.68), pos + Vector3(0, 0.40, 0), top_col, Vector3.ZERO, null, node_name + "_Top")
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -150,7 +149,7 @@ func _add_low_shelf(world, root: Node3D, pos: Vector3, body: Color, top_col: Col
 	PropFactory.cyl(root, 0.08, 0.10, 0.12, pos + Vector3(0.34, 0.73, 0), Color(0.74, 0.52, 0.36), Vector3.ZERO, null, 12, node_name + "_Pot")
 	PropFactory.sphere(root, 0.11, pos + Vector3(0.34, 0.85, 0), Color(0.30, 0.62, 0.36), Vector3(1.0, 0.8, 1.0), null, node_name + "_Plant", 12, 7)
 
-func _add_coat_rack(world, root: Node3D, pos: Vector3, wood: Color, accent: Color, node_name: String) -> void:
+func _add_coat_rack(root: Node3D, pos: Vector3, wood: Color, accent: Color, node_name: String) -> void:
 	PropFactory.cyl(root, 0.24, 0.28, 0.06, pos + Vector3(0, 0.03, 0), wood.darkened(0.25), Vector3.ZERO, null, 14, node_name + "_Base")
 	PropFactory.cyl(root, 0.035, 0.045, 1.72, pos + Vector3(0, 0.88, 0), wood, Vector3.ZERO, null, 10, node_name + "_Pole")
 	for i in 4:

@@ -66,12 +66,6 @@ func _clean_saves() -> void:
 	cleaner.delete_save_files()
 	cleaner.free()
 
-func _walk_to(world: ShopWorld, walker: CharacterVisual, target: Vector3, delta: float, speed: float, max_steps: int) -> bool:
-	for i in max_steps:
-		if world._customer_walk(walker, target, delta, speed):
-			return walker.global_position.distance_to(target) < 0.08
-	return false
-
 func _find_menu_row(rows: Array, key: String) -> Dictionary:
 	for raw in rows:
 		if typeof(raw) == TYPE_DICTIONARY and str((raw as Dictionary).get("key", "")) == key:
@@ -178,32 +172,6 @@ func _find_first_button(node: Node) -> Button:
 			return found
 	return null
 
-func _child_count_at(parent: Node, pos: Vector3, mirror_xz: bool = false, tol: float = 0.02) -> int:
-	## Compte les nœuds 3D enfants placés à cette position (option : symétrie ±X et ±Z).
-	if parent == null:
-		return 0
-	var n := 0
-	for ch in parent.get_children():
-		if not (ch is Node3D):
-			continue
-		var p: Vector3 = (ch as Node3D).position
-		var dx := absf(absf(p.x) - absf(pos.x)) if mirror_xz else absf(p.x - pos.x)
-		var dz := absf(absf(p.z) - absf(pos.z)) if mirror_xz else absf(p.z - pos.z)
-		if dx <= tol and absf(p.y - pos.y) <= tol and dz <= tol:
-			n += 1
-	return n
-
-func _child_count_box_height(parent: Node, height: float, tol: float = 0.005) -> int:
-	## Compte les boîtes (BoxMesh) enfants dont la hauteur vaut height.
-	if parent == null:
-		return 0
-	var n := 0
-	for ch in parent.get_children():
-		if ch is MeshInstance3D and (ch as MeshInstance3D).mesh is BoxMesh:
-			if absf(((ch as MeshInstance3D).mesh as BoxMesh).size.y - height) <= tol:
-				n += 1
-	return n
-
 func _root_child_count(parent: Node, exact_name: String) -> int:
 	## Compte les enfants directs portant exactement ce nom (noms uniques attendus).
 	if parent == null:
@@ -231,16 +199,6 @@ func _sign_star_xs(ext: Node) -> Array:
 		if not seen:
 			xs.append(sx)
 	return xs
-
-func _sign_star_mesh_count(ext: Node) -> int:
-	## Maillages des étoiles de l'enseigne : 4 barres + 1 cœur par étoile, à y = 0,86.
-	if ext == null:
-		return 0
-	var n := 0
-	for ch in ext.get_children():
-		if ch is MeshInstance3D and absf((ch as Node3D).position.y - 0.86) <= 0.01:
-			n += 1
-	return n
 
 func _count_label3d(root_node: Node) -> int:
 	## Compte les Label3D dans un sous-arbre (la map 3D ne doit plus en contenir).
@@ -5420,7 +5378,7 @@ func _test_sculpta_fallback() -> void:
 	root.add_child(world)
 	world.setup(g)
 	await process_frame
-	var markers_ok := glb_names.size() >= 9
+	var markers_ok := glb_names.size() >= 8
 	var marker_specs := {
 		"SocleRow0": [Vector3(-21.05, -0.055, 0.1), Vector3(28.1, 0.09, 8.0)],
 		"SoclePark2": [Vector3(-14.05, -0.055, 8.1), Vector3(14.1, 0.09, 8.0)],

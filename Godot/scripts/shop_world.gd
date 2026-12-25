@@ -470,9 +470,6 @@ func module_preview_screen_position() -> Vector2:
 	var top: Vector3 = _module_preview_ghost.get_meta("marker_position")
 	return cam.unproject_position(_module_preview_ghost.to_global(top))
 
-func get_module_preview_room_id() -> String:
-	return _module_preview_room_id
-
 func get_module_preview_item_id() -> String:
 	return _module_preview_item_id
 

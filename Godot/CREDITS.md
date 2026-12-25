@@ -29,7 +29,7 @@ WAV mono à 24 kHz de `assets/audio/`.
 
 ## Assets Sculta (« sculpta »)
 
-- Les 9 modèles GLB de `assets/sculpta/` (`map_shop`, `room_shell`, `room_locked`,
+- Les 8 modèles GLB de `assets/sculpta/` (`map_shop`, `room_shell`,
   `showcase_pedestal`, `premium_bench`, `vending_machine`, `waiting_chair`, `water_cooler`,
   `potted_plant`) sont générés pour ce projet avec l'outil local Sculta (`sculta-core 0.4.7`)
   depuis les recettes `.sculta` de `sculpta/` à la racine du dépôt.

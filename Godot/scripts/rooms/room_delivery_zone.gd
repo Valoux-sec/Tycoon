@@ -39,7 +39,7 @@ func build_lot(world, root: Node3D, look: Dictionary) -> void:
 	_make_delivery_pallet(world, root, Vector3(2.15, 0.11, -1.25), 8.0, 0, "DockPalletA")
 	_make_delivery_pallet(world, root, Vector3(4.35, 0.11, -2.15), -12.0, 1, "DockPalletB")
 	for i in 3:
-		_add_dock_cone(world, root, Vector3(-0.6 + float(i) * 1.25, 0.11, 1.95), accent, i)
+		_add_dock_cone(root, Vector3(-0.6 + float(i) * 1.25, 0.11, 1.95), accent, i)
 	# Liaison peinte : +X puis +Z vers le coin nord-est.
 	world._add_floor_chevrons(root, Vector3(2.35, 0.0, 0.45), Vector3(1.0, 0.0, 0.0), 4, accent, "DockLinkX", 0.62, 0.124)
 	world._add_floor_chevrons(root, Vector3(5.75, 0.0, 0.95), Vector3(0.0, 0.0, 1.0), 4, accent, "DockLinkZ", 0.58, 0.124)
@@ -54,7 +54,7 @@ func build_lot(world, root: Node3D, look: Dictionary) -> void:
 	for i in 2:
 		world._flat_box(root, Vector3(0.10, 0.014, 0.20), Vector3(1.34 + float(i) * 0.22, 0.125, -1.30), white, null, "DockDropArrowTip_%d" % i, Vector3(0, 45.0 if i == 0 else -45.0, 0))
 	# Trottoir sud et bordures.
-	_build_sidewalk(world, root, Vector3(3.2, 0.11, -3.56), 6.7, 0.22, "DockSidewalkS")
+	add_sidewalk(world, root, Vector3(3.2, 0.11, -3.56), 6.7, 0.22, "DockSidewalkS", 1.0)
 	_build_access_road(world, root, accent)
 	# Camionnette de livraison à l'ouest, transpalette et caisses.
 	_add_delivery_van(world, root, Vector3(-3.60, 0.115, 0.15), 180.0, accent, "DockDeliveryVan")
@@ -69,10 +69,10 @@ func build_lot(world, root: Node3D, look: Dictionary) -> void:
 	add_lot_planter(world, root, 1.55, -3.24, 0.94, 0.44, Color(0.25, 0.60, 0.36), 1, "DockPlanterS")
 	add_lot_planter(world, root, 6.26, 3.18, 0.62, 0.60, Color(0.24, 0.58, 0.38), 2, "DockPlanterNE")
 	for i in 3:
-		_add_flower_cluster(root, Vector3(1.28 + float(i) * 0.26, 0.35, -3.24), [Color(0.94, 0.78, 0.32), Color(0.92, 0.46, 0.36), Color(0.76, 0.54, 0.86)][i], i + 4)
+		add_flower_cluster(root, Vector3(1.28 + float(i) * 0.26, 0.35, -3.24), [Color(0.94, 0.78, 0.32), Color(0.92, 0.46, 0.36), Color(0.76, 0.54, 0.86)][i], i + 4, "DockFlower")
 	_add_delivery_sign(world, root, Vector3(0.25, 0.11, -3.25), accent, "DockSign")
-	_add_info_totem(world, root, Vector3(0.32, 0.11, -1.24), accent, "DockInfoTotem")
-	_add_litter_bin(root, Vector3(3.42, 0.11, -3.12), Color(0.24, 0.30, 0.34), accent, "DockBin")
+	add_info_totem(world, root, Vector3(0.32, 0.11, -1.24), accent, "DockInfoTotem")
+	add_litter_bin(root, Vector3(3.42, 0.11, -3.12), Color(0.24, 0.30, 0.34), accent, "DockBin")
 	add_lot_lamp(world, root, -1.42, 2.92, accent, "DockLampW")
 	add_lot_lamp(world, root, 6.14, 0.18, accent, "DockLampE")
 	# Petits colis égarés près du quai.
@@ -136,15 +136,6 @@ func _add_quay_post(root: Node3D, pos: Vector3, accent: Color, node_name: String
 		PropFactory.cyl(root, 0.073, 0.073, 0.11, pos + Vector3(0, 0.40 + float(i) * 0.27, 0), Color(0.12, 0.13, 0.15), Vector3.ZERO, null, 12, node_name + "_Stripe_%d" % i)
 	PropFactory.sphere(root, 0.082, pos + Vector3(0, 0.85, 0), accent, Vector3.ONE, null, node_name + "_Reflector", 12, 7)
 
-func _build_sidewalk(world, root: Node3D, center: Vector3, length: float, depth: float, prefix: String) -> void:
-	PropFactory.box(root, Vector3(length, 0.085, depth), center + Vector3(0, 0.0425, 0), Color(0.60, 0.63, 0.65), Vector3.ZERO, null, prefix + "_Curb")
-	world._flat_box(root, Vector3(length - 0.08, 0.022, depth - 0.075), center + Vector3(0, 0.098, 0), Color(0.72, 0.74, 0.75), null, prefix + "_Deck")
-	var n := int(round(length / 1.26))
-	for i in range(1, n):
-		var jx := center.x - length * 0.5 + float(i) * (length / float(n))
-		world._flat_box(root, Vector3(0.032, 0.008, depth - 0.09), Vector3(jx, 0.112, center.z), Color(0.44, 0.48, 0.51), null, "%s_Joint_%d" % [prefix, i])
-	world._flat_box(root, Vector3(length, 0.018, 0.045), center + Vector3(0, 0.035, depth * 0.5), Color(0.88, 0.76, 0.44), null, prefix + "_KerbEdge")
-
 func _make_delivery_pallet(world, root: Node3D, pos: Vector3, yaw_deg: float, variant: int, prefix: String) -> void:
 	var holder := Node3D.new()
 	holder.name = prefix
@@ -170,7 +161,7 @@ func _make_delivery_pallet(world, root: Node3D, pos: Vector3, yaw_deg: float, va
 		PropFactory.box(holder, Vector3(0.34, 0.26, 0.40), Vector3(0.02, 0.745, -0.02), c0, Vector3.ZERO, null, "PalletCartonC")
 		world._flat_box(holder, Vector3(0.40, 0.035, 0.56), Vector3(0.26, 0.59, 0.02), Color(0.86, 0.82, 0.70), null, "PalletTapeB")
 
-func _add_dock_cone(world, root: Node3D, pos: Vector3, color: Color, idx: int) -> void:
+func _add_dock_cone(root: Node3D, pos: Vector3, color: Color, idx: int) -> void:
 	PropFactory.box(root, Vector3(0.34, 0.04, 0.34), pos + Vector3(0, 0.02, 0), Color(0.16, 0.17, 0.19), Vector3.ZERO, null, "DockConeBase_%d" % idx)
 	PropFactory.cyl(root, 0.05, 0.14, 0.48, pos + Vector3(0, 0.28, 0), color, Vector3.ZERO, null, 10, "DockCone_%d" % idx)
 	PropFactory.cyl(root, 0.095, 0.11, 0.07, pos + Vector3(0, 0.28, 0), Color(0.92, 0.93, 0.93), Vector3.ZERO, null, 10, "DockConeBand_%d" % idx)
@@ -317,12 +308,6 @@ func _add_packing_table(world, root: Node3D, pos: Vector3, accent: Color, node_n
 	world._flat_box(root, Vector3(0.15, 0.035, 0.04), pos + Vector3(0.12, 1.02, 0.14), Color(0.90, 0.32, 0.24), PropFactory.mat(Color(0.90, 0.32, 0.24), 0.5, 0.3), node_name + "_ScannerLed", Vector3(0, -12, 0))
 	PropFactory.box(root, Vector3(0.40, 0.30, 0.38), pos + Vector3(-0.30, 0.43, 0.0), Color(0.64, 0.52, 0.36), Vector3(0, 4, 0), null, node_name + "_ShelfParcel")
 
-func _add_flower_cluster(root: Node3D, pos: Vector3, flower: Color, idx: int) -> void:
-	for i in 2:
-		var ox := -0.08 + float(i) * 0.16
-		PropFactory.sphere(root, 0.075, pos + Vector3(ox, 0.02 + float(i % 2) * 0.03, 0.0), Color(0.28, 0.58, 0.34), Vector3(1.1, 0.85, 0.9), null, "DockFlowerLeaf_%d_%d" % [idx, i], 10, 6)
-		PropFactory.sphere(root, 0.048, pos + Vector3(ox + 0.03, 0.10 + float(i % 2) * 0.035, 0.02), flower, Vector3.ONE, null, "DockFlower_%d_%d" % [idx, i], 8, 5)
-
 func _add_delivery_sign(world, root: Node3D, pos: Vector3, accent: Color, node_name: String) -> void:
 	var metal := Color(0.30, 0.33, 0.37)
 	var dark := Color(0.16, 0.20, 0.23)
@@ -336,24 +321,6 @@ func _add_delivery_sign(world, root: Node3D, pos: Vector3, accent: Color, node_n
 	world._flat_box(root, Vector3(0.10, 0.035, 0.035), pos + Vector3(0.24, 2.02, -0.075), Color(0.96, 0.96, 0.94), null, node_name + "_ArrowShaft")
 	for i in 2:
 		world._flat_box(root, Vector3(0.11, 0.035, 0.035), pos + Vector3(0.20, 2.02 + (0.045 if i == 0 else -0.045), -0.075), Color(0.96, 0.96, 0.94), null, "%s_ArrowHead_%d" % [node_name, i], Vector3(0, 0, 45.0 if i == 0 else -45.0))
-
-func _add_info_totem(world, root: Node3D, pos: Vector3, accent: Color, node_name: String) -> void:
-	PropFactory.box(root, Vector3(0.34, 0.08, 0.28), pos + Vector3(0, 0.04, 0), Color(0.24, 0.26, 0.29), Vector3.ZERO, null, node_name + "_Base")
-	PropFactory.box(root, Vector3(0.16, 1.16, 0.13), pos + Vector3(0, 0.66, 0), Color(0.26, 0.30, 0.34), Vector3.ZERO, null, node_name + "_Pole")
-	PropFactory.box(root, Vector3(0.62, 0.76, 0.11), pos + Vector3(0, 1.54, 0), Color(0.16, 0.22, 0.26), Vector3.ZERO, null, node_name + "_Board")
-	world._flat_box(root, Vector3(0.54, 0.10, 0.025), pos + Vector3(0, 1.80, -0.07), accent, null, node_name + "_Band")
-	world._flat_box(root, Vector3(0.42, 0.06, 0.025), pos + Vector3(-0.04, 1.64, -0.072), Color(0.86, 0.90, 0.88), null, node_name + "_LineA")
-	world._flat_box(root, Vector3(0.32, 0.05, 0.025), pos + Vector3(-0.09, 1.52, -0.072), Color(0.74, 0.82, 0.80), null, node_name + "_LineB")
-	world._flat_box(root, Vector3(0.26, 0.05, 0.025), pos + Vector3(-0.12, 1.40, -0.072), Color(0.74, 0.82, 0.80), null, node_name + "_LineC")
-	for i in 3:
-		PropFactory.box(root, Vector3(0.10, 0.10, 0.025), pos + Vector3(-0.18 + float(i) * 0.18, 1.25, -0.072), [Color(0.26, 0.66, 0.44), Color(0.86, 0.66, 0.28), Color(0.28, 0.54, 0.74)][i], Vector3.ZERO, null, "%s_Icon_%d" % [node_name, i])
-
-func _add_litter_bin(root: Node3D, pos: Vector3, body: Color, accent: Color, node_name: String) -> void:
-	PropFactory.cyl(root, 0.18, 0.15, 0.62, pos + Vector3(0, 0.31, 0), body, Vector3.ZERO, null, 14, node_name + "_Body")
-	PropFactory.cyl(root, 0.20, 0.20, 0.055, pos + Vector3(0, 0.64, 0), body.lightened(0.12), Vector3.ZERO, null, 14, node_name + "_Lid")
-	PropFactory.cyl(root, 0.065, 0.065, 0.012, pos + Vector3(0, 0.67, 0), Color(0.10, 0.12, 0.14), Vector3.ZERO, null, 12, node_name + "_Opening")
-	PropFactory.cyl(root, 0.186, 0.186, 0.045, pos + Vector3(0, 0.42, 0), accent, Vector3.ZERO, null, 14, node_name + "_Band")
-	PropFactory.cyl(root, 0.21, 0.23, 0.05, pos + Vector3(0, 0.025, 0), Color(0.22, 0.24, 0.27), Vector3.ZERO, null, 14, node_name + "_Base")
 
 func _add_loose_parcel(world, root: Node3D, pos: Vector3, accent: Color, yaw_deg: float, idx: int, node_name: String) -> void:
 	var holder := Node3D.new()
