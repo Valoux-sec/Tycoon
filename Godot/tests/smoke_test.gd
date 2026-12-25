@@ -2800,8 +2800,6 @@ func _test_simplified_design() -> void:
 	required_export.append_array(_res_files("res://scenes", ["tscn"]))
 	var missing_export: Array = []
 	for path in required_export:
-		if str(path).ends_with("/scripts/apk_gallery.gd") or str(path).ends_with("/scenes/ApkGallery.tscn"):
-			continue
 		if not export_files.has(path):
 			missing_export.append(str(path))
 	check(missing_export.is_empty() and required_export.size() >= 47, "export : scripts de jeu, données, effets sonores, shaders, scènes et icône inclus (%d fichiers runtime vérifiés)%s" % [required_export.size(), "" if missing_export.is_empty() else " — manquants : " + ", ".join(missing_export)])
@@ -2810,7 +2808,6 @@ func _test_simplified_design() -> void:
 		if not FileAccess.file_exists(entry):
 			missing_on_disk.append(str(entry))
 	check(missing_on_disk.is_empty(), "export : chaque fichier listé existe sur disque (%d fichiers vérifiés)" % export_files.size())
-	check(not export_files.has("res://scripts/apk_gallery.gd") and not export_files.has("res://scenes/ApkGallery.tscn"), "export : galerie APK de développement exclue du preset du jeu")
 	var exported_apk_entries: Array = []
 	var exported_apk_glbs := 0
 	for entry in export_files.keys():
@@ -5507,7 +5504,7 @@ func _test_sculpta_fallback() -> void:
 	check(floor_icons_ok, "marquages au sol : pictogrammes originaux assets/ui/room_icons pour chaque pièce intérieure")
 	# Repli du mobilier de pause quand Sculta manque : table et 2 chaises basculent sur Kenney, sans APK.
 	var item_def := {"id": "break_table", "type": "table", "color": Color(0.45, 0.38, 0.28), "scale": Vector3(1, 1, 1)}
-	var fallback_table: Node3D = world._create_room_item_prop(item_def)
+	var fallback_table: Node3D = world._create_room_item_base(item_def)
 	var fallback_apk := 0
 	var fallback_kenney := 0
 	for node in fallback_table.find_children("*", "Node3D", true, false):

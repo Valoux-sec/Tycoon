@@ -34,7 +34,6 @@ const COL_WALL_DARK := Color(0.40, 0.48, 0.58)
 const COL_TRIM := Color(0.92, 0.96, 0.99)
 const COL_ACCENT := Color(0.20, 0.69, 0.90)
 const COL_GOLD := Color(1.0, 0.78, 0.34)
-const COL_MINT := Color(0.37, 0.88, 0.64)
 const COL_CYAN := Color(0.35, 0.78, 0.98)
 const COL_GREEN := Color(0.38, 0.90, 0.62)
 const COL_DARK_METAL := Color(0.18, 0.21, 0.26)
@@ -425,3 +424,33 @@ func _local_aabb_under(root: Node3D, relative_to: Node3D) -> AABB:
 		else:
 			out = out.merge(box)
 	return out
+
+func _flat_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, mat_override: Material = null, node_name: String = "", rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	## Boîte décorative sans ombre portée (marquages, panneaux, sols plats).
+	var mi := PropFactory.box(parent, size, pos, color, rot_deg, mat_override, node_name)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+func _apply_flat_shadow_policy(root: Node) -> void:
+	## Désactive la projection d'ombre des surfaces plates et du petit décor seulement
+	## (boîtes plates de moins de 18 cm, petits cubes de moins de 16 cm, cylindres bas ou
+	## fins, petites sphères) : les meubles et grands panneaux gardent leur ombre, sans
+	## payer des centaines de petits objets dans la passe d'ombre.
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is MeshInstance3D and not (node is MultiMeshInstance3D):
+			var mi := node as MeshInstance3D
+			var mesh: Mesh = mi.mesh
+			if mesh is BoxMesh:
+				var bs: Vector3 = (mesh as BoxMesh).size
+				if bs.y <= 0.18 or maxf(bs.x, maxf(bs.y, bs.z)) <= 0.16 or bs.x * bs.y * bs.z <= 0.002:
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif mesh is CylinderMesh:
+				var cm := mesh as CylinderMesh
+				if cm.height <= 0.035 or (maxf(cm.top_radius, cm.bottom_radius) <= 0.06 and cm.height <= 0.25):
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif mesh is SphereMesh and (mesh as SphereMesh).radius <= 0.09:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for child in node.get_children():
+			stack.append(child)

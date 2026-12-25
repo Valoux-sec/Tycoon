@@ -72,7 +72,7 @@ Les 11 pièces gardent leurs identifiants stables. Tant que `content.gd` n'est p
 | État | Couleur cible | Référence existante |
 |---|---|---|
 | Interactif / sélection / accès | `(0.20, 0.69, 0.90)` | `world_base.gd` `COL_ACCENT` |
-| Valide | `(0.37, 0.88, 0.64)` | `world_base.gd` `COL_MINT` (reprendre ce vert doux, pas un vert fluo) |
+| Valide | `(0.38, 0.90, 0.62)` | `world_base.gd` `COL_GREEN` (reprendre ce vert doux, pas un vert fluo) |
 | Invalide / erreur | `(0.94, 0.42, 0.40)` | Proche de `hud_style.gd` `C_DANGER` `(1.0, 0.44, 0.42)` ; adoucir sans perdre le contraste |
 | Occupation / succès | `(0.35, 1.0, 0.62)` | `grid_debug_overlay.gd` `COLOR_OCCUPIED` (debug uniquement) |
 | Verrouillé | `(0.075, 0.20, 0.43)` à 0,78 d'alpha | `world_rooms.gd` marquage `LockedFloorMat` |
