@@ -13,7 +13,7 @@ En ligne de commande :
 godot --path Godot
 ```
 
-Exports : Windows `Builds/ElectronicsRepairTycoon.exe` (preset `Windows Desktop`), Android `Builds/repairtycoon.apk` et `Builds/repairtycoon.aab` (presets `Android APK` et `Android AAB`, identifiant `com.valoux.repairtycoon`, bord à bord `screen/immersive_mode` et `screen/edge_to_edge`, architectures `arm64-v8a` + `armeabi-v7a`). La signature release Android (keystore) se configure dans l'éditeur avant publication.
+Exports : Windows `Builds/ElectronicsRepairTycoon.exe` (preset `Windows Desktop`), Android `Builds/repairtycoon.apk` et `Builds/repairtycoon.aab` (presets `Android APK` et `Android AAB`, identifiant `repairtycoon.apk`, bord à bord `screen/immersive_mode` et `screen/edge_to_edge`, architectures `arm64-v8a` + `armeabi-v7a`). La signature release Android (keystore) se configure dans l'éditeur avant publication.
 
 ## Boucle de jeu
 
