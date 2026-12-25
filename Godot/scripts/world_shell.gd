@@ -2,6 +2,8 @@ extends "res://scripts/world_base.gd"
 ## Coque de la boutique, enseigne, caisse, extérieur, place et décor de devanture.
 
 const WORLD_ANIMATIONS := preload("res://scripts/world_animations.gd")
+# Centre de l'enseigne au mur du fond (sculpta/map_shop.sculta).
+const SHOP_SIGN_CENTER := Vector3(-3.55, 2.77, 3.76)
 const SIDEWALK_TOP := 0.045
 const SIDEWALK_COL := Color(0.68, 0.71, 0.71)
 const SIDEWALK_ALT := Color(0.63, 0.66, 0.67)
@@ -42,34 +44,21 @@ func _build_shop_shell() -> void:
 	PropFactory.box(self, Vector3(5.35, 0.40, 0.24), Vector3(4.25, 0.20, -4.02), COL_WALL)
 	PropFactory.box(self, Vector3(5.4, 0.14, 0.32), Vector3(-4.25, 0.44, -4.02), COL_TRIM)
 	PropFactory.box(self, Vector3(5.4, 0.14, 0.32), Vector3(4.25, 0.44, -4.02), COL_TRIM)
-	# Encadrement de la porte d'entrée
+	# Façade en coupe et enseigne au fond, comme sur le modèle Sculta.
 	for sx in [-1.48, 1.48]:
-		PropFactory.box(self, Vector3(0.26, 2.5, 0.34), Vector3(sx, 1.25, -4.04), COL_TRIM.darkened(0.12))
-		PropFactory.box(self, Vector3(0.36, 0.16, 0.42), Vector3(sx, 0.08, -4.04), COL_TRIM.darkened(0.28))
-	PropFactory.box(self, Vector3(3.22, 0.26, 0.36), Vector3(0, 2.38, -4.04), COL_TRIM.darkened(0.12))
-	PropFactory.box(self, Vector3(2.75, 0.06, 0.5), Vector3(0, 0.03, -4.02), Color(0.18, 0.21, 0.25))
-	# Enseigne inspirée des logos des références : panneau bleu nuit, cadre blanc,
-	# liseré orange et ampoules dorées, sans aucun texte 3D.
-	# Enseigne compacte surépaulée par deux poteaux : elle reste lisible en isométrique
-	# sans masquer le comptoir et les personnages derrière la porte.
+		PropFactory.box(self, Vector3(0.26, 0.74, 0.32), Vector3(sx, 0.37, -4.04), COL_NAVY)
+		PropFactory.box(self, Vector3(0.34, 0.075, 0.42), Vector3(sx, 0.78, -4.04), COL_GOLD, Vector3.ZERO, PropFactory.mat(COL_GOLD, 0.9))
+	PropFactory.box(self, Vector3(2.65, 0.06, 0.44), Vector3(0, 0.03, -4.1), COL_DARK_METAL)
 	var sign_root := Node3D.new()
 	sign_root.name = "ShopSign"
-	sign_root.position = Vector3(0, 3.42, -4.16)
+	sign_root.position = SHOP_SIGN_CENTER
 	add_child(sign_root)
-	PropFactory.box(sign_root, Vector3(4.72, 1.02, 0.12), Vector3(0, 0, 0), COL_TRIM)
-	PropFactory.box(sign_root, Vector3(4.48, 0.80, 0.16), Vector3(0, 0, -0.01), COL_NAVY)
-	PropFactory.box(sign_root, Vector3(4.48, 0.075, 0.18), Vector3(0, -0.365, -0.02), COL_ORANGE)
-	for sx in [-1.78, 1.78]:
-		PropFactory.box(sign_root, Vector3(0.08, 0.36, 0.08), Vector3(sx, -0.68, 0.04), COL_DARK_METAL)
-	for sx in [-2.07, 2.07]:
-		for sy in [-0.36, 0.36]:
-			PropFactory.sphere(sign_root, 0.045, Vector3(sx, sy, -0.10), Color(1.0, 0.82, 0.38), Vector3.ONE, PropFactory.mat(Color(1.0, 0.82, 0.38), 1.2))
-	for lx in [-1.35, -0.68, 0.0, 0.68, 1.35]:
-		PropFactory.sphere(sign_root, 0.032, Vector3(lx, 0.40, -0.10), Color(1.0, 0.86, 0.5), Vector3.ONE, PropFactory.mat(Color(1.0, 0.86, 0.5), 1.0))
-	# Auvent rayé
-	for i in 7:
-		var col := Color(0.82, 0.30, 0.24) if i % 2 == 0 else Color(0.94, 0.91, 0.82)
-		PropFactory.box(self, Vector3(0.56, 0.10, 1.05), Vector3(-1.68 + i * 0.56, 2.62, -4.68), col, Vector3(12, 0, 0))
+	PropFactory.box(sign_root, Vector3(4.72, 1.02, 0.18), Vector3(0, 0, 0.03), COL_TRIM)
+	PropFactory.box(sign_root, Vector3(4.48, 0.80, 0.10), Vector3(0, 0, -0.11), COL_NAVY)
+	PropFactory.box(sign_root, Vector3(4.48, 0.075, 0.06), Vector3(0, -0.365, -0.19), COL_ORANGE)
+	for sx in [-1.0, 1.0]:
+		PropFactory.box(sign_root, Vector3(1.40, 0.065, 0.03), Vector3(sx * 1.20, 0.08, -0.175), COL_CYAN, Vector3.ZERO, PropFactory.mat(COL_CYAN, 1.3))
+	PropFactory.box(sign_root, Vector3(0.18, 0.58, 0.03), Vector3(0, 0.02, -0.175), COL_GOLD, Vector3(0, 0, -26), PropFactory.mat(COL_GOLD, 1.3))
 	# Comptoir d'accueil
 	PropFactory.box(self, Vector3(3.2, 1.0, 0.62), Vector3(0, 0.50, -2.35), Color(0.20, 0.30, 0.42))
 	PropFactory.box(self, Vector3(3.36, 0.10, 0.78), Vector3(0, 1.03, -2.35), Color(0.78, 0.60, 0.38))
@@ -82,21 +71,6 @@ func _build_shop_shell() -> void:
 	PropFactory.box(self, Vector3(0.40, 0.26, 0.015), Vector3(0.95, 1.355, -2.255), COL_CYAN, Vector3(-8, -12, 0), PropFactory.mat(COL_CYAN, 0.9))
 	PropFactory.box(self, Vector3(0.18, 0.08, 0.24), Vector3(1.22, 1.12, -2.12), Color(0.12, 0.14, 0.18), Vector3(0, 20, 0))
 	PropFactory.box(self, Vector3(0.34, 0.04, 0.5), Vector3(-0.95, 1.10, -2.32), Color(0.2, 0.23, 0.28))
-	# Chaises d'attente (12)
-	seat_nodes.clear()
-	for chair in GameContent.seat_chairs():
-		var chair_pos := Vector3(chair.pos.x, 0.0, chair.pos.z)
-		var node: Node3D
-		if bool(chair.get("on_sofa", false)):
-			# Places du canapé : pas de chaise séparée, le client s'assoit sur le canapé.
-			node = Node3D.new()
-			node.name = "SofaSeat"
-			node.position = chair_pos
-			add_child(node)
-		else:
-			node = _make_chair(chair_pos, str(chair.facing))
-			add_child(node)
-		seat_nodes.append(node)
 	# Plantes d'intérieur (feuillage généreux en couches, pot céramique)
 	for p in [Vector3(-6.35, 0.0, 3.32), Vector3(-6.3, 0.0, -3.35)]:
 		var plant := _make_potted_plant(Color(0.24, 0.62, 0.34), 1.05, absi(int(p.z * 10.0)) % 2)
@@ -159,37 +133,14 @@ func _build_shop_shell() -> void:
 	PropFactory.cyl(self, 0.25, 0.25, 0.08, Vector3(-0.25, 2.35, 3.84), Color(0.9, 0.92, 0.94), Vector3(90, 0, 0), null, 20)
 	PropFactory.box(self, Vector3(0.035, 0.18, 0.03), Vector3(-0.25, 2.42, 3.79), Color(0.1, 0.12, 0.14))
 	PropFactory.box(self, Vector3(0.14, 0.035, 0.03), Vector3(-0.18, 2.35, 3.79), Color(0.1, 0.12, 0.14))
-	# Éclairage intérieur
-	interior_light = OmniLight3D.new()
-	interior_light.position = Vector3(0.0, 3.3, 0.6)
-	interior_light.light_color = Color(1.0, 0.90, 0.76)
-	interior_light.light_energy = 0.55
-	interior_light.omni_range = 16.0
-	interior_light.omni_attenuation = 1.1
-	interior_light.shadow_enabled = false
-	add_child(interior_light)
+	_build_shop_lighting()
 
 func _build_shop_shell_sculpted(shell: Node3D) -> void:
 	## Coque de boutique generee avec Sculta (sculpta/map_shop.sculta) : sol damier, murs,
-	## porte, enseigne (cadre + ampoules), auvent, comptoir, caisse, tapis, mur d'outils,
+	## entrée en coupe, enseigne murale, comptoir, caisse, tapis, mur d'outils,
 	## horloge, cadres et fenetres. Aucun texte 3D : les informations utiles sont en HUD 2D.
 	shell.name = "ShopShell"
 	add_child(shell)
-	# Chaises d'attente (12)
-	seat_nodes.clear()
-	for chair in GameContent.seat_chairs():
-		var chair_pos := Vector3(chair.pos.x, 0.0, chair.pos.z)
-		var node: Node3D
-		if bool(chair.get("on_sofa", false)):
-			# Places du canapé : pas de chaise séparée, le client s'assoit sur le canapé.
-			node = Node3D.new()
-			node.name = "SofaSeat"
-			node.position = chair_pos
-			add_child(node)
-		else:
-			node = _make_chair(chair_pos, str(chair.facing))
-			add_child(node)
-		seat_nodes.append(node)
 	# Plantes d'intérieur (Sculta)
 	for p in [Vector3(-6.35, 0.0, 3.32), Vector3(-6.3, 0.0, -3.35)]:
 		var plant := _make_potted_plant(Color(0.24, 0.62, 0.34), 1.05, absi(int(p.z * 10.0)) % 2)
@@ -224,13 +175,16 @@ func _build_shop_shell_sculpted(shell: Node3D) -> void:
 		add_child(vending)
 	else:
 		_add_wall_vending(Vector3(5.52, 0.0, 3.50))
-	# Éclairage intérieur
+	_build_shop_lighting()
+
+func _build_shop_lighting() -> void:
 	interior_light = OmniLight3D.new()
 	interior_light.position = Vector3(0.0, 3.3, 0.6)
 	interior_light.light_color = Color(1.0, 0.90, 0.76)
 	interior_light.light_energy = 0.55
-	interior_light.omni_range = 16.0
-	interior_light.omni_attenuation = 1.1
+	interior_light.omni_range = 9.0
+	interior_light.omni_attenuation = 0.65
+	interior_light.light_specular = 0.30
 	interior_light.shadow_enabled = false
 	add_child(interior_light)
 
@@ -419,7 +373,7 @@ func _add_wall_window(pos: Vector3, width_z: float, height_y: float, style: int,
 
 func _build_cash_desk_extras() -> void:
 	## Comptoir principal de la boutique : la caisse ajoute un second écran côté visible
-	## et un habillage doré à liseré lumineux (éléments cachés derrière l'auvent côté +X).
+	## et un habillage doré à liseré lumineux.
 	var old := get_node_or_null("CashDeskExtras")
 	if old != null:
 		remove_child(old)
@@ -435,8 +389,8 @@ func _build_cash_desk_extras() -> void:
 	var accent := COL_CYAN
 	var accent_mat := PropFactory.mat(accent, 1.9)
 	var dark := Color(0.08, 0.10, 0.13)
-	# Second écran de caisse sur le côté gauche visible du comptoir, à côté de la caisse.
-	var base_pos := Vector3(1.37, 1.08, -2.32)
+	# Second écran de caisse sur la tablette de l'autre côté du comptoir.
+	var base_pos := Vector3(-1.04, 1.12, -2.32)
 	PropFactory.box(root, Vector3(0.32, 0.06, 0.26), base_pos + Vector3(0, 0.03, 0), dark)
 	PropFactory.box(root, Vector3(0.12, 0.16, 0.10), base_pos + Vector3(0, 0.14, 0), dark)
 	PropFactory.box(root, Vector3(0.42, 0.30, 0.06), base_pos + Vector3(0.0, 0.32, 0), dark, Vector3(-8, 12, 0))
@@ -468,7 +422,7 @@ func _build_shop_level_extras() -> void:
 		return
 	var root := Node3D.new()
 	root.name = "ShopLevelExtras"
-	root.position = Vector3(0, 3.42, -4.16)
+	root.position = SHOP_SIGN_CENTER
 	add_child(root)
 	var gold_mat := PropFactory.mat(Color(1.0, 0.70, 0.20), 0.18, 0.36, 0.5)
 	var glow_mat := PropFactory.mat(Color(1.0, 0.76, 0.28), 0.85 + 0.10 * float(level), 0.34, 0.4)
@@ -785,9 +739,14 @@ func _build_garden_enhancements() -> void:
 		[16.5, 34.6, 0.88, 15], [-10.0, 34.0, 0.92, 16],
 		[-42.5, 3.8, 0.90, 17], [-42.0, 17.5, 0.95, 18], [-30.0, 14.5, 0.86, 19], [-39.5, 23.5, 0.92, 20],
 		[-27.5, 21.5, 0.88, 21], [-42.5, 29.5, 0.90, 22],
+		# Lisière derrière le parking, en retrait du trottoir et des parcelles.
+		[-9.8, 15.2, 0.76, 24], [-12.7, 15.6, 0.95, 25], [-11.5, 18.3, 0.82, 27],
 	]
 	for t in trees:
 		_make_rounded_tree(Vector3(float(t[0]), -0.10, float(t[1])), float(t[2]), int(t[3]))
+	_make_bush_cluster(-11.1, 14.55, 0.82, true)
+	_make_bush_cluster(-9.85, 17.8, 0.94, true)
+	_make_bush_cluster(-14.35, 15.15, 0.82, false)
 	for p in [[24.2, -2.2, 1.1, 1.8], [24.2, 13.9, 1.1, 2.0], [24.2, 22.4, 1.1, 2.2], [-8.6, 16.6, 1.2, 2.6], [-8.6, 23.0, 1.2, 2.2]]:
 		_make_planter_bed(Vector3(float(p[0]), -0.10, float(p[1])), float(p[2]), float(p[3]), 0.42, true)
 	for fp in [[35.0, 8.5, 4.0, 2.6], [30.5, 18.6, 3.6, 2.4], [34.2, 22.4, 3.4, 2.2], [5.2, 33.6, 4.0, 2.4], [-13.0, 32.5, 3.8, 2.2], [19.0, 32.4, 3.2, 2.0], [-31.0, 10.5, 3.6, 2.2], [-38.0, 18.8, 4.2, 2.6], [-28.5, 25.5, 3.8, 2.4]]:
@@ -842,14 +801,14 @@ func _build_promenade_decor() -> void:
 	_make_bench(Vector3(15.4, 0.04, -10.55), 0.0)
 	_make_bench(Vector3(18.6, 0.04, -10.55), 0.0)
 	_make_bench(Vector3(17.0, 0.04, -17.55), 180.0)
-	for p in [[-5.1, -6.15, 1.5, 0.7, 0.42], [7.5, -6.15, 1.5, 0.7, 0.42], [12.5, -10.7, 1.8, 0.8, 0.46], [21.5, -10.7, 1.8, 0.8, 0.46], [12.5, -17.3, 1.8, 0.8, 0.46], [21.5, -17.3, 1.8, 0.8, 0.46], [23.4, -11.2, 1.4, 0.7, 0.42], [31.4, -11.2, 1.4, 0.7, 0.42]]:
+	for p in [[-5.1, -6.15, 1.5, 0.7, 0.42], [12.5, -10.7, 1.8, 0.8, 0.46], [21.5, -10.7, 1.8, 0.8, 0.46], [12.5, -17.3, 1.8, 0.8, 0.46], [21.5, -17.3, 1.8, 0.8, 0.46], [23.4, -11.2, 1.4, 0.7, 0.42], [31.4, -11.2, 1.4, 0.7, 0.42]]:
 		var on_esplanade: bool = float(p[1]) > -9.7 and float(p[0]) > -6.7 and float(p[0]) < 9.2
 		_make_planter_bed(Vector3(float(p[0]), 0.03 if on_esplanade else -0.10, float(p[1])), float(p[2]), float(p[3]), float(p[4]), true)
 	for fp in [[14.2, -20.2, 4.2, 2.4], [22.8, -20.0, 4.6, 2.4], [33.6, -7.6, 3.2, 3.0], [-14.0, -12.0, 3.6, 2.2], [-26.0, -12.5, 4.0, 2.4], [6.2, -13.0, 1.6, 3.0]]:
 		_make_flower_patch(float(fp[0]), float(fp[1]), float(fp[2]), float(fp[3]))
-	for b in [[12.2, -14.8, 0.9, true], [21.8, -13.6, 0.95, true], [17.0, -18.8, 0.8, false], [25.6, -17.6, 1.0, true], [8.2, -11.4, 0.8, true], [-8.5, -9.4, 0.8, false], [-15.5, -10.6, 0.9, true], [-24.5, -10.4, 0.95, false], [31.0, -18.2, 1.0, true], [36.0, -10.5, 0.9, true]]:
+	for b in [[12.2, -14.8, 0.9, true], [21.8, -13.6, 0.95, true], [17.0, -18.8, 0.8, false], [25.6, -17.6, 1.0, true], [8.2, -11.4, 0.8, true], [-8.5, -9.4, 0.8, false], [-13.55, -10.6, 0.9, true], [-24.5, -10.4, 0.95, false], [31.0, -18.2, 1.0, true], [36.0, -10.5, 0.9, true]]:
 		_make_bush_cluster(float(b[0]), float(b[1]), float(b[2]), bool(b[3]))
-	var front_trees := [[5.0, -15.8, 0.85, 1], [14.2, -22.4, 0.95, 2], [23.6, -22.6, 0.9, 3], [29.0, -12.0, 0.95, 4], [32.2, -5.6, 0.85, 5], [37.2, -14.5, 1.0, 6], [-10.5, -14.5, 0.9, 7], [-19.5, -16.5, 0.95, 8], [-29.0, -14.0, 0.9, 9], [-36.0, -18.5, 1.0, 10]]
+	var front_trees := [[5.0, -15.8, 0.92, 0], [2.4, -13.6, 0.75, 4], [14.2, -22.4, 0.95, 2], [23.6, -22.6, 0.9, 3], [29.0, -12.0, 0.95, 4], [32.2, -5.6, 0.85, 5], [37.2, -14.5, 1.0, 6], [-10.5, -14.5, 0.9, 7], [-21.9, -16.5, 0.95, 8], [-29.0, -14.0, 0.9, 9], [-36.0, -18.5, 1.0, 10]]
 	for front_tree in front_trees:
 		var ft: Array = front_tree
 		_make_rounded_tree(Vector3(float(ft[0]), -0.10, float(ft[1])), float(ft[2]), int(ft[3]))
@@ -989,36 +948,29 @@ func _make_planter_bed(pos: Vector3, w: float, d: float, h: float, flowers: bool
 		(bed_part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var rng_p := RandomNumberGenerator.new()
 	rng_p.seed = int(pos.x * 173.0 + pos.z * 91.0) + 7
-	var count := maxi(2, int(w / 0.42))
+	# Les bacs du fond sont allongés sur Z, ceux du parvis sur X.
+	var length := maxf(w, d)
+	var width := minf(w, d)
+	var count := maxi(2, roundi(length / 0.45))
 	var bush_names := ["plant_bushDetailed", "plant_bushLargeTriangle", "plant_bushTriangle", "plant_bushLarge"]
-	var used_any := false
+	var bush_cols := [Color(0.20, 0.54, 0.28), Color(0.27, 0.64, 0.33), Color(0.34, 0.71, 0.38)]
 	for i in count:
-		var bx := -w * 0.5 + 0.28 + float(i) * (w - 0.56) / float(maxi(1, count - 1))
-		var bz := rng_p.randf_range(-d * 0.14, d * 0.14)
-		if _queue_nature(str(bush_names[i % bush_names.size()]), pos + Vector3(bx, h - 0.02, bz), w * 0.42, d * 0.95, 0.74, rng_p.randf_range(0.0, 360.0), true):
-			used_any = true
+		var along := lerpf(-length * 0.5 + 0.25, length * 0.5 - 0.25, float(i) / float(count - 1))
+		var across := rng_p.randf_range(-width * 0.13, width * 0.13)
+		var bx := along if w >= d else across
+		var bz := across if w >= d else along
+		if not _queue_nature(str(bush_names[i % bush_names.size()]), pos + Vector3(bx, h + 0.025, bz), width * 0.95, width * 0.95, 0.69, rng_p.randf_range(0.0, 360.0), true):
+			PropFactory.sphere(root, 0.24, Vector3(bx, h + 0.22, bz), bush_cols[i % 3], Vector3(1.0, 0.82, 0.95))
 		if flowers:
 			for j in 2:
 				var fname := str(["flower_yellowB", "flower_redB", "flower_purpleB", "flower_redA"][(i + j) % 4])
 				var fl_h := rng_p.randf_range(0.34, 0.46)
 				var fl_yaw := rng_p.randf_range(0.0, 360.0)
 				var fx := bx + rng_p.randf_range(-0.18, 0.18)
-				var fz := bz + rng_p.randf_range(-d * 0.16, d * 0.16)
-				if _queue_nature(fname, pos + Vector3(fx, h + 0.02, fz), 0.0, 0.0, fl_h, fl_yaw, false):
-					used_any = true
-	if used_any:
-		return
-	# Repli si les GLB manquent : anciennes touffes sphériques.
-	var bush_cols := [Color(0.20, 0.54, 0.28), Color(0.27, 0.64, 0.33), Color(0.34, 0.71, 0.38)]
-	for i in count:
-		var bx := -w * 0.5 + 0.24 + float(i) * (w - 0.48) / float(maxi(1, count - 1))
-		var bz := rng_p.randf_range(-d * 0.18, d * 0.18)
-		var r := rng_p.randf_range(0.19, 0.27)
-		PropFactory.sphere(root, r, Vector3(bx, h + 0.14 + r * 0.35, bz), bush_cols[i % 3], Vector3(1.0, 0.82, 0.95))
-		if flowers:
-			for j in 2:
-				var fc: Color = [Color(1.0, 0.86, 0.35), Color(0.98, 0.56, 0.68), Color(0.96, 0.96, 0.92), Color(0.78, 0.56, 0.96)][(i + j) % 4]
-				PropFactory.sphere(root, 0.045, Vector3(bx + rng_p.randf_range(-0.12, 0.12), h + 0.26 + r * 0.4, bz + rng_p.randf_range(-0.09, 0.09)), fc)
+				var fz := bz + rng_p.randf_range(-0.18, 0.18)
+				if not _queue_nature(fname, pos + Vector3(fx, h + 0.02, fz), 0.0, 0.0, fl_h, fl_yaw, false):
+					var fc: Color = [Color(1.0, 0.86, 0.35), Color(0.98, 0.56, 0.68), Color(0.96, 0.96, 0.92), Color(0.78, 0.56, 0.96)][(i + j) % 4]
+					PropFactory.sphere(root, 0.045, Vector3(fx, h + fl_h, fz), fc)
 
 func _make_bush_cluster(x: float, z: float, sc: float, flowers: bool = false) -> void:
 	## Bosquet de 3 buissons Kenney (Nature Kit) et fleurs sauvages optionnelles.
@@ -1092,8 +1044,9 @@ func _make_street_lamp(x: float, z: float, south: bool = false, base_y: float = 
 	PropFactory.box(root, Vector3(0.075, 0.075, 0.58), Vector3(0, 4.34, 0.72 * dir), metal, Vector3(-8.0 * dir, 0, 0))
 	PropFactory.box(root, Vector3(0.40, 0.10, 0.30), Vector3(0, 4.30, 1.02 * dir), metal_l)
 	PropFactory.box(root, Vector3(0.46, 0.05, 0.36), Vector3(0, 4.36, 1.02 * dir), metal)
-	PropFactory.box(root, Vector3(0.30, 0.035, 0.21), Vector3(0, 4.24, 1.02 * dir), Color.WHITE, Vector3.ZERO, street_lamp_mat)
-	PropFactory.sphere(root, 0.09, Vector3(0, 4.20, 1.02 * dir), Color.WHITE, Vector3(1.0, 0.7, 1.0), street_lamp_mat)
+	# Le verre déborde du capot pour que la lumière soit visible en plongée.
+	PropFactory.box(root, Vector3(0.43, 0.13, 0.33), Vector3(0, 4.19, 1.02 * dir), Color.WHITE, Vector3.ZERO, street_lamp_mat)
+	PropFactory.box(root, Vector3(0.36, 0.025, 0.26), Vector3(0, 4.114, 1.02 * dir), metal_l)
 	var l := OmniLight3D.new()
 	l.position = Vector3(0, 4.02, 1.02 * dir)
 	l.light_color = Color(1.0, 0.82, 0.56)

@@ -3,56 +3,36 @@ extends "res://scripts/hud_rooms.gd"
 ## de la fiche pièce), confirmation en deux temps et navigation clavier. S'appuie sur les
 ## styles et l'état de hud_style.gd.
 
+var _contract_timer_labels := {}
+
 func _build_menu() -> void:
 	menu_panel = PanelContainer.new()
 	menu_panel.name = "MenuPanel"
-	menu_panel.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_PET_BLUE, 3, 18, 8.0, true))
+	menu_panel.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_MGMT_BORDER, 1, 18, 12.0, true))
 	menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(menu_panel)
-	_place(menu_panel, Control.PRESET_FULL_RECT, 12, 142, -12, NAV_TOP_OFFSET)
+	_place(menu_panel, Control.PRESET_FULL_RECT, 12, MENU_TOP_OFFSET, -12, NAV_TOP_OFFSET)
 	menu_panel.visible = false
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	menu_panel.add_child(vb)
-	# Bandeau bleu clair style PET : titre, argent dans une pastille bleu nuit, bouton X.
+	# Bandeau et solde disponible.
 	var header_panel := PanelContainer.new()
 	header_panel.name = "MenuHeader"
-	header_panel.add_theme_stylebox_override("panel", _sb(C_PET_BLUE_DARK, C_PET_BLUE, 2, 12, 6.0, false))
+	header_panel.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_MGMT_BORDER, 0, 10, 2.0))
 	vb.add_child(header_panel)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 7)
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header_panel.add_child(header)
-	header.add_child(HudGlyph.new("tab_shop", C_PET_TEXT, 20.0))
-	var title := _mk_label("AMÉLIORATIONS", 17, C_PET_TEXT)
+	var title := _mk_bold_label("Améliorations", 20, C_PET_TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	var money_chip := PanelContainer.new()
-	money_chip.add_theme_stylebox_override("panel", _pet_pill(C_PET_NAVY, C_PET_DARK, 8.0, 3.0))
-	money_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	money_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_child(money_chip)
-	var mhb := HBoxContainer.new()
-	mhb.add_theme_constant_override("separation", 6)
-	mhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	money_chip.add_child(mhb)
-	mhb.add_child(_pet_icon_rect("coin", C_PET_GOLD, 15.0))
-	menu_money_label = _mk_label("0 €", 13, C_PET_GOLD)
-	mhb.add_child(menu_money_label)
-	var close_b := Button.new()
-	close_b.text = "X"
-	close_b.custom_minimum_size = Vector2(30, 28)
-	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close_b.focus_mode = Control.FOCUS_NONE
-	close_b.tooltip_text = "Fermer le menu (Échap)"
-	_style_button(close_b, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color(0.72, 0.88, 1.0, 0.9), 12, 7, 1)
-	close_b.pressed.connect(_close_menu)
-	header.add_child(close_b)
-	# Grille à 3 colonnes : 5 onglets répartis sur 2 rangées (3 + 2).
+	header.add_child(_mk_close_button("MenuCloseButton", "Fermer le menu", _close_menu))
 	var tabs_grid := GridContainer.new()
 	tabs_grid.name = "TabsGrid"
-	tabs_grid.columns = 3
+	tabs_grid.columns = TABS.size()
 	tabs_grid.add_theme_constant_override("h_separation", 4)
 	tabs_grid.add_theme_constant_override("v_separation", 3)
 	vb.add_child(tabs_grid)
@@ -60,7 +40,7 @@ func _build_menu() -> void:
 		var tab_def: Array = TABS[i]
 		var btn := Button.new()
 		btn.text = str(tab_def[1])
-		btn.custom_minimum_size = Vector2(0, 32)
+		btn.custom_minimum_size = Vector2(0, 42)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(_switch_tab.bind(str(tab_def[0])))
 		tabs_grid.add_child(btn)
@@ -72,9 +52,12 @@ func _build_menu() -> void:
 	menu_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(menu_scroll)
 	rows_box = VBoxContainer.new()
-	rows_box.add_theme_constant_override("separation", 5)
+	rows_box.add_theme_constant_override("separation", 7)
 	rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_scroll.add_child(rows_box)
+	rows_box.minimum_size_changed.connect(_fit_menu_to_content, CONNECT_DEFERRED)
+	menu_panel.minimum_size_changed.connect(_fit_menu_to_content, CONNECT_DEFERRED)
+	root.resized.connect(_fit_menu_to_content, CONNECT_DEFERRED)
 	# Barre de confirmation en deux temps (VERT = confirmer, ROUGE = action dangereuse).
 	confirm_panel = PanelContainer.new()
 	confirm_panel.name = "ConfirmPanel"
@@ -115,18 +98,36 @@ func _build_menu() -> void:
 	_style_pet_button(confirm_ok, "green", 8.0, 7.0)
 	chb.add_child(confirm_ok)
 
+func _fit_menu_to_content() -> void:
+	if not menu_open or not menu_panel.visible:
+		return
+	# Conserver les onglets et la confirmation visibles, seules les lignes défilent.
+	var fixed_height := menu_panel.get_combined_minimum_size().y - menu_scroll.get_combined_minimum_size().y
+	var height := ceilf(fixed_height + rows_box.get_combined_minimum_size().y)
+	menu_panel.offset_top = maxf(MENU_TOP_OFFSET, root.size.y + NAV_TOP_OFFSET - height)
+
+func _refresh_contract_timers() -> void:
+	# La simulation ne signale que les événements. Le compte à rebours continue entre eux.
+	for cid in _contract_timer_labels:
+		if game.contracts_active.has(cid):
+			var label: Label = _contract_timer_labels[cid]
+			label.text = GameMenus.active_contract_text(game, game.contract_by_id(cid), game.contracts_active[cid])
+
 func _refresh_tab_styles() -> void:
 	for tab in tab_buttons.keys():
 		var b: Button = tab_buttons[tab]
 		var on: bool = tab == active_tab
-		_style_button(b, C_PET_BLUE if on else C_PET_CARD, C_PET_DARK if on else C_PET_SUBTEXT, C_PET_TEXT if on else C_PET_BLUE_DARK, 11, 4, 5)
+		_style_button(b, C_PET_TAB_SELECTED if on else C_PET_CARD, C_PET_DARK if on else C_PET_TEXT, Color.TRANSPARENT, 13, 4, 5)
+		b.add_theme_font_override("font", _bold_font())
 
 func _switch_tab(tab: String) -> void:
-	if not ["shop", "workbenches", "tools", "contracts", "system"].has(tab):
+	if not tab_buttons.has(tab):
 		return
 	active_tab = tab
 	_clear_armed()
 	_refresh_tab_styles()
+	if menu_open:
+		(tab_buttons[active_tab] as Button).grab_focus()
 	_rebuild_menu_rows(false)
 	_refresh_bottom_nav()
 
@@ -135,6 +136,7 @@ func _rebuild_menu_rows(keep_scroll: bool = true) -> void:
 		return
 	var sv := menu_scroll.scroll_vertical if (keep_scroll and menu_scroll != null) else 0
 	var focus_row := _focused_row_name()
+	_contract_timer_labels.clear()
 	_clear_children(rows_box)
 	for row in game.get_menu_rows(active_tab):
 		if typeof(row) != TYPE_DICTIONARY:
@@ -154,6 +156,7 @@ func _rebuild_menu_rows(keep_scroll: bool = true) -> void:
 		if focus_btn != null and not focus_btn.disabled:
 			focus_btn.grab_focus()
 	_menu_dirty = false
+	_fit_menu_to_content.call_deferred()
 
 func _focused_row_name() -> String:
 	if not is_inside_tree():
@@ -202,7 +205,7 @@ func _build_row(row: Dictionary) -> void:
 	if kind == "section":
 		if _staff_cards_active:
 			var band := PanelContainer.new()
-			band.add_theme_stylebox_override("panel", _sb(C_PET_BLUE_DARK, C_PET_BLUE, 2, 10, 6.0, false))
+			band.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_PET_BLUE, 0, 10, 5.0))
 			band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			target.add_child(band)
 			var bhb := HBoxContainer.new()
@@ -210,24 +213,24 @@ func _build_row(row: Dictionary) -> void:
 			bhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			band.add_child(bhb)
 			bhb.add_child(HudGlyph.new("tab_employees", C_PET_GOLD, 16.0))
-			var bl := _mk_label(str(row.get("title", "")), 13, C_PET_TEXT)
+			var bl := _mk_bold_label(str(row.get("title", "")), 13, C_PET_TEXT)
 			bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bhb.add_child(bl)
 			return
-		var sec := _mk_label(str(row.get("title", "")), 12, C_GOLD)
+		var sec := _mk_bold_label(str(row.get("title", "")), 14, C_GOLD)
 		sec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		target.add_child(sec)
 		return
 	if kind == "info":
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", _sb(Color(0.08, 0.13, 0.21, 0.78), Color(0.17, 0.27, 0.40), 1, 10, 7.0, false))
+		p.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_MGMT_BORDER, 0, 10, 7.0, false))
 		p.mouse_filter = Control.MOUSE_FILTER_STOP
 		target.add_child(p)
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 1)
 		p.add_child(vb)
-		vb.add_child(_mk_label(str(row.get("title", "")), 13, C_PET_TEXT, true))
-		vb.add_child(_mk_label(str(row.get("subtitle", "")), 12, C_PET_SUBTEXT, true))
+		vb.add_child(_mk_bold_label(str(row.get("title", "")), 16, C_PET_TEXT, true))
+		vb.add_child(_mk_label(str(row.get("subtitle", "")), 14, C_PET_SUBTEXT, true))
 		return
 	if kind != "row":
 		return
@@ -298,7 +301,7 @@ func _employee_button(node_name: String, action_key: String, act: Callable, no_a
 		prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bvb.add_child(prow)
 		prow.add_child(_pet_icon_rect("coin", _pet_button_fg(btn_kind), 13.0))
-		var pl := _mk_label(price, 12, _pet_button_fg(btn_kind))
+		var pl := _mk_bold_label(price, 13, _pet_button_fg(btn_kind))
 		pl.name = "PriceLabel"
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -344,11 +347,11 @@ func _build_employee_card(row: Dictionary) -> void:
 	var card := PanelContainer.new()
 	card.name = "Row_" + key
 	var armed_row := primary_armed or secondary_armed
-	card.add_theme_stylebox_override("panel", _sb(C_PET_NAVY, C_PET_ORANGE if armed_row else C_PET_BLUE_DARK, 2, 12, 7.0, false))
+	card.add_theme_stylebox_override("panel", _sb(C_PET_NAVY, C_PET_ORANGE if armed_row else C_PET_BLUE_DARK, 1 if armed_row else 0, 12, 8.0, false))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	if state != "locked" and not maxed and can_act:
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		card.gui_input.connect(_on_row_body_input.bind(key, act, no_autosave, danger, title, price, button_text, can_act, _row_in_room))
+		card.gui_input.connect(_on_row_body_input.bind(card, _on_row_pressed.bind(key, act, no_autosave, danger, title, price, button_text, _row_in_room)))
 	_rows_target().add_child(card)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 7)
@@ -358,10 +361,10 @@ func _build_employee_card(row: Dictionary) -> void:
 	avatar.name = "Avatar"
 	# Portrait vectoriel original : technicien (casque + gilet) ou caissier (casquette + micro).
 	avatar.custom_minimum_size = Vector2(46, 46)
-	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var avatar_bg := C_PET_PORTRAIT_TECH if role_type == "technician" else C_PET_PORTRAIT_CASHIER
-	avatar.add_theme_stylebox_override("panel", _sb(avatar_bg, C_PET_BLUE, 2, 10, 2.0, false))
+	avatar.add_theme_stylebox_override("panel", _sb(avatar_bg, C_MGMT_BORDER, 1, 10, 2.0, false))
 	hb.add_child(avatar)
 	var portrait := HudPortrait.new(role_type)
 	portrait.name = "Portrait"
@@ -372,10 +375,10 @@ func _build_employee_card(row: Dictionary) -> void:
 	center.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(center)
-	var title_lbl := _mk_label(title.to_upper(), 13, C_PET_GOLD, true)
+	var title_lbl := _mk_bold_label(title, 15, C_PET_TEXT, true)
 	title_lbl.name = "Title"
 	center.add_child(title_lbl)
-	center.add_child(_mk_label(subtitle, 12, C_PET_SUBTEXT, true))
+	center.add_child(_mk_label(subtitle.trim_prefix("Salaire %s/min · " % wage_txt), 13, C_PET_SUBTEXT, true))
 	var warning_on := state != "locked" and not maxed and not can_act and reason != ""
 	if warning_on:
 		var reason_row := HBoxContainer.new()
@@ -404,7 +407,7 @@ func _build_employee_card(row: Dictionary) -> void:
 		var wage_lbl := _mk_label("-%s/min" % wage_txt, 12, C_PET_GOLD)
 		wage_lbl.name = "WageLabel"
 		info_row.add_child(wage_lbl)
-	var buttons_box := VBoxContainer.new()
+	var buttons_box := HBoxContainer.new()
 	buttons_box.add_theme_constant_override("separation", 5)
 	buttons_box.custom_minimum_size.x = 116.0
 	buttons_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -421,6 +424,11 @@ func _build_employee_card(row: Dictionary) -> void:
 		primary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buttons_box.add_child(primary_btn)
 		var fire_btn := _employee_button("FireButton", sec_key, sec_act, bool(row.get("secondary_no_autosave", false)), bool(row.get("secondary_danger", true)), sec_title, sec_price, sec_button, true, false, "", false, secondary_armed, Vector2(116, 36))
+		if not secondary_armed:
+			_style_button(fire_btn, C_PET_NAVY, C_PET_TEXT, C_MGMT_BORDER)
+			var label := fire_btn.find_child("ActionLabel", true, false) as Label
+			label.text = "Licencier"
+		fire_btn.custom_minimum_size = Vector2(102, 44)
 		fire_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fire_btn.tooltip_text = sec_title if sec_sub == "" else "%s — %s" % [sec_title, sec_sub]
 		buttons_box.add_child(fire_btn)
@@ -443,22 +451,41 @@ func _status_color(status: String) -> Color:
 		_:
 			return C_PET_SUBTEXT
 
-func _tab_icon() -> Array:
-	return TAB_ICONS.get(active_tab, ["gear", C_MUTED])
-
-func _row_icon_tile(dim: bool = false, glyph_override: String = "", color_override: Color = Color(0, 0, 0, 0)) -> PanelContainer:
-	var def := _tab_icon()
-	var accent: Color = color_override if color_override.a > 0.0 else def[1]
-	var glyph_kind := glyph_override if glyph_override != "" else str(def[0])
+func _row_icon_tile(row: Dictionary) -> PanelContainer:
+	var key := str(row.get("key", ""))
+	var status := str(row.get("status", ""))
+	var dim := status == "Bloqué"
+	var icon: Array = TAB_ICONS.get(active_tab, ["gear", C_MUTED])
+	if dim:
+		icon = ["lock", C_MUTED]
+	elif status in ["Possédé", "Validée", "Niveau max"]:
+		icon = ["check", C_MINT]
+	elif key.begins_with("desk_"):
+		icon = ["coin", C_GOLD]
+	elif key.begins_with("training_"):
+		icon = ["level", C_CYAN_SOFT]
+	elif key.begins_with("sys_"):
+		match key:
+			"sys_day", "sys_clear": icon = ["sun", C_GOLD]
+			"sys_dusk": icon = ["sun", C_ORANGE]
+			"sys_night": icon = ["sleep", C_CYAN_SOFT]
+			"sys_fog": icon = ["fog", C_MUTED]
+			"sys_rain": icon = ["rain", C_CYAN]
+			"sys_storm": icon = ["bolt", C_GOLD]
+	var glyph_kind := str(icon[0])
+	var accent: Color = icon[1]
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(32, 32)
-	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	p.custom_minimum_size = Vector2(38, 38)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Tuile sombre arrondie procédurale derrière le pictogramme vectoriel.
 	var bg := Color(0.09, 0.13, 0.22, 0.95) if dim else Color(accent.r * 0.28, accent.g * 0.28, accent.b * 0.34, 0.96)
 	var border := Color(0.17, 0.27, 0.40, 0.95) if dim else Color(accent.r, accent.g, accent.b, 0.65)
-	p.add_theme_stylebox_override("panel", _sb(bg, border, 2, 8, 5.0, false))
-	p.add_child(HudGlyph.new(glyph_kind, C_MUTED.darkened(0.1) if dim else accent, 18.0))
+	p.add_theme_stylebox_override("panel", _sb(bg, border, 0, 8, 5.0, false))
+	if glyph_kind.begins_with("nav_"):
+		p.add_child(NavIcon.new(glyph_kind, 26.0))
+	else:
+		p.add_child(HudGlyph.new(glyph_kind, accent, 24.0))
 	return p
 
 func _build_locked_row(row: Dictionary) -> void:
@@ -467,26 +494,28 @@ func _build_locked_row(row: Dictionary) -> void:
 	card.name = "Row_" + key
 	var card_bg := C_PANEL_LOCKED
 	var card_border := Color(0.17, 0.27, 0.40)
-	card.add_theme_stylebox_override("panel", _sb(card_bg, card_border, 1, 10, 6.0, false))
+	card.add_theme_stylebox_override("panel", _sb(card_bg, card_border, 0, 10, 10.0, false))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_rows_target().add_child(card)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 7)
 	card.add_child(hb)
-	hb.add_child(_row_icon_tile(true))
+	hb.add_child(_row_icon_tile(row))
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 1)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(left)
-	left.add_child(_mk_label(str(row.get("title", "")), 13, C_TEXT, true))
-	left.add_child(_mk_label(str(row.get("subtitle", "")), 12, C_PET_SUBTEXT, true))
+	left.add_child(_mk_bold_label(str(row.get("title", "")), 16, C_TEXT, true))
+	var details := _mk_label(str(row.get("subtitle", "")), 14, C_PET_SUBTEXT, true)
+	left.add_child(details)
 	var price := str(row.get("price", ""))
 	if price != "":
-		left.add_child(_mk_label(price, 12, C_GOLD, true))
+		left.add_child(_mk_label(price, 14, C_GOLD, true))
 	if row.has("contract_progress") and row.has("contract_id"):
 		var cid := str(row.get("contract_id", ""))
 		var def := game.contract_by_id(cid)
 		if not def.is_empty():
+			_contract_timer_labels[cid] = details
 			var bar := _mk_bar(C_GOLD, 6.0)
 			bar.max_value = maxf(1.0, float(def.get("required", 1)))
 			bar.value = float(int(row.get("contract_progress", 0)))
@@ -515,28 +544,29 @@ func _build_action_row(row: Dictionary) -> void:
 	var card := PanelContainer.new()
 	card.name = "Row_" + key
 	var armed_row := confirm_key == key
-	card.add_theme_stylebox_override("panel", _sb(C_PANEL_2, C_GOLD if armed_row else C_BORDER, 2 if armed_row else 1, 10, 6.0, false))
+	card.add_theme_stylebox_override("panel", _sb(C_PET_NAVY, C_GOLD if armed_row else C_BORDER, 1 if armed_row else 0, 10, 10.0, false))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if can_act else Control.CURSOR_ARROW
-	card.gui_input.connect(_on_row_body_input.bind(key, act, no_autosave, danger, title, price, button_text, can_act, _row_in_room))
+	if can_act:
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.gui_input.connect(_on_row_body_input.bind(card, _on_row_pressed.bind(key, act, no_autosave, danger, title, price, button_text, _row_in_room)))
 	_rows_target().add_child(card)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 7)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(hb)
-	hb.add_child(_row_icon_tile(false))
+	hb.add_child(_row_icon_tile(row))
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 1)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(left)
-	left.add_child(_mk_label(title, 13, C_TEXT, true))
-	left.add_child(_mk_label(subtitle, 12, C_PET_SUBTEXT, true))
+	left.add_child(_mk_bold_label(title, 16, C_TEXT, true))
+	left.add_child(_mk_label(subtitle, 14, C_PET_SUBTEXT, true))
 	if not can_act and reason != "":
-		left.add_child(_mk_label(reason, 12, C_WARN, true))
+		left.add_child(_mk_label(reason, 13, C_WARN, true))
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 4)
-	right.custom_minimum_size.x = 112.0
+	right.custom_minimum_size.x = 135.0
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(right)
 	if price != "":
@@ -544,7 +574,9 @@ func _build_action_row(row: Dictionary) -> void:
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		right.add_child(pl)
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(112, 34)
+	btn.name = "ActionButton"
+	btn.custom_minimum_size = Vector2(135, 42)
+	btn.add_theme_font_override("font", _bold_font())
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	btn.disabled = not can_act
 	btn.tooltip_text = reason if (not can_act and reason != "") else title
@@ -552,19 +584,19 @@ func _build_action_row(row: Dictionary) -> void:
 	if is_armed:
 		btn.text = "CONFIRMER"
 		if danger:
-			_style_button(btn, Color(0.82, 0.22, 0.22), C_WHITE, C_WHITE_WARM, 12, 7, 5)
+			_style_button(btn, Color(0.82, 0.22, 0.22), C_WHITE, C_WHITE_WARM, 13, 7, 5)
 		else:
-			_style_button(btn, C_ORANGE, C_ON_ACCENT, C_WHITE_WARM, 12, 7, 5)
+			_style_button(btn, C_ORANGE, C_ON_ACCENT, C_WHITE_WARM, 13, 7, 5)
 	elif danger:
 		btn.text = button_text
-		_style_button(btn, Color(0.42, 0.12, 0.14), C_WHITE_WARM, Color(0.85, 0.32, 0.32), 12, 7, 5)
+		_style_button(btn, Color(0.42, 0.12, 0.14), C_WHITE_WARM, Color(0.85, 0.32, 0.32), 13, 7, 5)
 	elif active:
 		btn.text = button_text
-		_style_button(btn, C_ROW_ACTIVE, Color(0.95, 1.0, 0.97), Color(0.72, 0.97, 0.84), 12, 7, 5)
+		_style_button(btn, C_ROW_ACTIVE, Color(0.95, 1.0, 0.97), Color(0.72, 0.97, 0.84), 13, 7, 5)
 	else:
 		btn.text = button_text
-		_style_button(btn, C_BLUE, C_WHITE, C_BORDER_BLUE, 12, 7, 5)
-	btn.pressed.connect(_on_row_pressed.bind(key, act, no_autosave, danger, title, price, button_text))
+		_style_button(btn, C_BLUE, C_WHITE, C_BORDER_BLUE, 13, 7, 5)
+	btn.pressed.connect(_on_row_pressed.bind(key, act, no_autosave, danger, title, price, button_text, _row_in_room))
 	right.add_child(btn)
 
 func _clear_armed() -> void:
@@ -603,13 +635,22 @@ func _cancel_armed() -> void:
 	elif room_panel != null and room_panel.visible:
 		_refresh_room_panel(true)
 
-func _on_row_body_input(event: InputEvent, key: String, act: Callable, no_autosave: bool, danger: bool, label: String, price: String, button_text: String, can_act: bool, in_room: bool = false) -> void:
-	if not can_act:
-		return
+func _on_row_body_input(event: InputEvent, card: Control, action: Callable) -> void:
+	# Attendre le relâchement sur la carte. Un glissement pour défiler ne doit
+	# ni armer ni confirmer un achat, même si le doigt revient au point de départ.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		if is_inside_tree():
-			get_viewport().set_input_as_handled()
-		_on_row_pressed(key, act, no_autosave, danger, label, price, button_text, in_room)
+		card.set_meta("press_position", event.global_position)
+		return
+	if not (event is InputEventMouse) or not card.has_meta("press_position"):
+		return
+	var start: Vector2 = card.get_meta("press_position")
+	if start.distance_to(event.global_position) > 8.0:
+		card.remove_meta("press_position")
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		card.remove_meta("press_position")
+		if not event.canceled and Rect2(Vector2.ZERO, card.size).has_point(event.position):
+			card.accept_event()
+			action.call()
 
 func _on_row_pressed(key: String, act: Callable, no_autosave: bool, danger: bool, label: String = "", price: String = "", _button_text: String = "", in_room: bool = false) -> void:
 	if game == null:
@@ -647,11 +688,11 @@ func _confirm_armed() -> void:
 	if game == null:
 		return
 	if ok and not no_autosave:
-		game.save_game()
+		game.save_after_action()
 	_ui_dirty = false
 	if not menu_open and room_panel != null and room_panel.visible and current_room_id != "":
 		# Confirmation depuis la fiche pièce : on la reconstruit en gardant le défilement
-		# (le personnel est sous les modules), puis _refresh_all la trouve déjà à jour.
+		# puis _refresh_all la trouve déjà à jour.
 		_room_panel_sig = ""
 		_refresh_room_panel(true)
 	_refresh_all()

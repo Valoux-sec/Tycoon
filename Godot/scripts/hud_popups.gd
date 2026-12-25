@@ -45,13 +45,7 @@ func _build_daily_popup() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sub)
-	var close_b := Button.new()
-	close_b.text = "X"
-	close_b.custom_minimum_size = Vector2(34, 34)
-	close_b.tooltip_text = "Fermer (Échap)"
-	close_b.pressed.connect(_close_daily_popup)
-	_style_button(close_b, C_GHOST, C_MUTED, C_BORDER, 13, 8, 2)
-	head.add_child(close_b)
+	head.add_child(_mk_close_button("DailyCloseButton", "Fermer", _close_daily_popup))
 	vb.add_child(_hsep())
 	daily_tiles_box = GridContainer.new()
 	daily_tiles_box.columns = 4
@@ -100,7 +94,7 @@ func _build_offline_popup() -> void:
 	offline_body = VBoxContainer.new()
 	offline_body.add_theme_constant_override("separation", 8)
 	vb.add_child(offline_body)
-	var note := _mk_label("Récompenses déjà créditées sur votre compte", 11, C_MUTED)
+	var note := _mk_label("Récompenses déjà créditées sur votre compte", 12, C_MUTED)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(note)
 	var btn_center := CenterContainer.new()
@@ -582,7 +576,7 @@ func _on_daily_claim_pressed() -> void:
 	if game == null:
 		return
 	if game.claim_daily_reward():
-		game.save_game()
+		game.save_after_action()
 		_refresh_daily_popup()
 		_refresh_top_bar()
 
@@ -662,6 +656,8 @@ func _refresh_offline_popup() -> void:
 	offline_body.add_child(grid)
 	_offline_detail_row(grid, "Absence", duration)
 	_offline_detail_row(grid, "Réparations terminées", str(int(s.get("repairs", 0))))
+	if int(s.get("deliveries", 0)) > 0:
+		_offline_detail_row(grid, "Dont livraisons (%d)" % int(s.deliveries), "+%s" % game.fmt_money(float(s.delivery_money)), C_MINT)
 	var contracts := int(s.get("contracts", 0))
 	if contracts > 0:
 		_offline_detail_row(grid, "Contrats livrés", str(contracts), C_GOLD)

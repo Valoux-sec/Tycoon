@@ -813,7 +813,6 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	check(_camera_focus_visual(world, room_id, true), "caméra : focus de pièce actif avant les gestes (cadre de sélection visible)")
 	var axes: Array = world._ground_axes()
 	var fwd: Vector3 = axes[0]
-	var right: Vector3 = axes[1]
 
 	# Un appui seul ne déplace rien et n'annule pas le focus.
 	var before_tap: Vector3 = world.cam_focus_target
@@ -827,11 +826,9 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	var pan_start: Vector3 = world.cam_focus_target
 	var pan_start_zoom: float = world.cam_zoom_target
 	var pan_delta := Vector2(45.0, -30.0)
-	var pan_expected: Vector3 = world._clamp_cam_xz(pan_start - right * pan_delta.x * 0.03 * world.cam_zoom + fwd * pan_delta.y * 0.03 * world.cam_zoom)
-	pan_expected.y = world.CAM_PAN_Y
 	world._unhandled_input(_make_touch_event(0, Vector2(300, 500), true))
 	world._unhandled_input(_make_drag_event(0, Vector2(300, 500) + pan_delta, pan_delta))
-	check(world.cam_focus_target.distance_to(pan_expected) < 0.01 and is_equal_approx(world.cam_zoom_target, pan_start_zoom), "caméra tactile : glisser à un doigt déplace la cible dans le plan du sol (%.2f m), zoom inchangé" % world.cam_focus_target.distance_to(pan_start))
+	check((world.cam.unproject_position(pan_start) - world.cam.unproject_position(world.cam_focus_target)).distance_to(pan_delta) < 0.1 and is_equal_approx(world.cam_zoom_target, pan_start_zoom), "caméra tactile : glisser à un doigt déplace la cible dans le plan du sol (%.2f m), zoom inchangé" % world.cam_focus_target.distance_to(pan_start))
 	check(_camera_focus_visual(world, room_id, false), "caméra tactile : le pan à un doigt annule le focus de pièce (cadre de sélection masqué)")
 	world._unhandled_input(_make_touch_event(0, Vector2(300, 500) + pan_delta, false))
 	check(world._touches.is_empty(), "caméra tactile : fin du pan à un doigt — état tactile vide")
@@ -842,15 +839,13 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	var pinch_start_zoom: float = world.cam_zoom_target
 	var mid_delta := Vector2(-10.0, -20.0)
 	var pinch_expected_zoom := clampf(pinch_start_zoom * (120.0 / 180.0), ShopWorld.CAM_ZOOM_MIN, ShopWorld.CAM_ZOOM_MAX)
-	var pinch_expected_target: Vector3 = world._clamp_cam_xz(pinch_start_target - right * mid_delta.x * 0.03 * world.cam_zoom + fwd * mid_delta.y * 0.03 * world.cam_zoom)
-	pinch_expected_target.y = world.CAM_PAN_Y
 	world._unhandled_input(_make_touch_event(0, Vector2(300, 600), true))
 	world._unhandled_input(_make_touch_event(1, Vector2(420, 600), true))
 	check(world._touches.size() == 2 and is_equal_approx(world._touch_spread, 120.0), "caméra tactile : deux doigts posés préparent le pincement (écart 120 px)")
 	world._unhandled_input(_make_drag_event(0, Vector2(260, 580), Vector2(-40, -20)))
 	world._unhandled_input(_make_drag_event(1, Vector2(440, 580), Vector2(20, -20)))
 	check(absf(world.cam_zoom_target - pinch_expected_zoom) < 0.002 and world.cam_zoom_target < pinch_start_zoom, "caméra tactile : pincement à deux doigts — zoom selon le rapport d'écartement (%.3f → %.3f)" % [pinch_start_zoom, world.cam_zoom_target])
-	check(world.cam_focus_target.distance_to(pinch_expected_target) < 0.01, "caméra tactile : déplacement du milieu des doigts pendant le pincement (%.2f m)" % world.cam_focus_target.distance_to(pinch_start_target))
+	check((world.cam.unproject_position(pinch_start_target) - world.cam.unproject_position(world.cam_focus_target)).distance_to(mid_delta) < 0.1, "caméra tactile : déplacement du milieu des doigts pendant le pincement (%.2f m)" % world.cam_focus_target.distance_to(pinch_start_target))
 	check(_camera_focus_visual(world, room_id, false), "caméra tactile : le pincement annule le focus de pièce (cadre de sélection masqué)")
 	world._unhandled_input(_make_touch_event(0, Vector2(260, 580), false))
 	world._unhandled_input(_make_touch_event(1, Vector2(440, 580), false))
@@ -880,8 +875,6 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	_focus_camera_on_room(world, room_id)
 	var drag_start: Vector3 = world.cam_focus_target
 	var drag_delta := Vector2(50.0, 20.0)
-	var drag_expected: Vector3 = world._clamp_cam_xz(drag_start - right * drag_delta.x * 0.03 * world.cam_zoom + fwd * drag_delta.y * 0.03 * world.cam_zoom)
-	drag_expected.y = world.CAM_PAN_Y
 	var right_press := InputEventMouseButton.new()
 	right_press.button_index = MOUSE_BUTTON_RIGHT
 	right_press.pressed = true
@@ -891,7 +884,7 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	right_motion.position = Vector2(450, 520)
 	right_motion.relative = drag_delta
 	world._unhandled_input(right_motion)
-	check(world.dragging and world.cam_focus_target.distance_to(drag_expected) < 0.01 and _camera_focus_visual(world, room_id, false), "caméra : glisser avec le clic droit déplace la vue et annule le focus manuel (%.2f m)" % world.cam_focus_target.distance_to(drag_start))
+	check(world.dragging and (world.cam.unproject_position(drag_start) - world.cam.unproject_position(world.cam_focus_target)).distance_to(drag_delta) < 0.1 and _camera_focus_visual(world, room_id, false), "caméra : glisser avec le clic droit déplace la vue et annule le focus manuel (%.2f m)" % world.cam_focus_target.distance_to(drag_start))
 	var right_release := InputEventMouseButton.new()
 	right_release.button_index = MOUSE_BUTTON_RIGHT
 	right_release.pressed = false
@@ -918,7 +911,6 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	Input.parse_input_event(key_release)
 	Input.flush_buffered_events()
 	var key_expected: Vector3 = world._clamp_cam_xz(key_start + fwd * 14.0 * key_zoom * 0.25)
-	key_expected.y = world.CAM_PAN_Y
 	check(key_state and world.cam_focus_target.distance_to(key_expected) < 0.01 and _camera_focus_visual(world, room_id, false), "caméra : pan clavier (W) — déplacement dans _process_camera et annulation du focus manuel (%.2f m)" % world.cam_focus_target.distance_to(key_start))
 
 	# Entrées verrouillées (panneau, modale) : aucun geste ni zoom ne s'applique, le focus reste.
@@ -1136,18 +1128,17 @@ func _test_real_world_and_hud() -> void:
 		await process_frame
 	var main_room := g.room_def("reception")
 	var panel_h := maxf(0.0, -hud.room_panel.offset_top)
-	var view_h_px := maxf(1.0, vp_size.y)
-	var vis_h := ShopWorld.ISO_VIEW_HEIGHT * ShopWorld.PORTRAIT_ROOM_ZOOM_MAIN * ShopWorld.PORTRAIT_CAMERA_FIT
-	var lift_px := maxf(0.0, (panel_h - ShopWorld.TOP_BAR_INSET_PX) * 0.5)
-	var screen_down: Vector3 = Vector3(ShopWorld.ISO_OFFSET.x, 0.0, ShopWorld.ISO_OFFSET.z).normalized()
-	var expected_target: Vector3 = world._clamp_cam_xz(Vector3(main_room.pos.x, 0.5, main_room.pos.y + 0.15) + screen_down * ((lift_px / view_h_px) * vis_h))
-	expected_target.y = world.CAM_PAN_Y
-	check(hud.room_panel.visible and is_zero_approx(world._panel_inset) and world._panel_bottom_inset > 0.0 and panel_h > 0.0 and hud.room_panel.get_global_rect().end.y <= grid_nav_rect.position.y + 0.5 and world.cam_focus_target.distance_to(expected_target) < 0.05, "caméra portrait : pièce remontée au-dessus du panneau et de la barre basse (décalage %.0f px, feuille %.0f px)" % [lift_px, panel_h])
+	check(hud.room_panel.visible and is_zero_approx(world._panel_inset) and world._panel_bottom_inset > 0.0 and panel_h > 0.0 and hud.room_panel.get_global_rect().end.y <= grid_nav_rect.position.y + 0.5, "caméra portrait : place réservée à la fiche et à la barre basse")
 	world.cam_target = world.cam_focus_target
+	world.cam_zoom = world.cam_zoom_target
 	world._update_camera()
-	var center_px: Vector2 = world.cam.unproject_position(Vector3(main_room.pos.x, 0.5, main_room.pos.y))
 	var panel_top := vp_size.y - panel_h
-	check(center_px.y > 0.0 and center_px.y < panel_top, "caméra portrait : centre de la pièce visible au-dessus du panneau (y=%.0f < %.0f)" % [center_px.y, panel_top])
+	var center_px: Vector2 = world.cam.unproject_position(Vector3(main_room.pos.x, 1.4, main_room.pos.y))
+	var expected_center := Vector2(vp_size.x * 0.5, (ShopWorld.TOP_BAR_INSET_PX + panel_top) * 0.5)
+	check(center_px.distance_to(expected_center) < 1.0, "caméra portrait : centre de l'Accueil entre la barre haute et la fiche (%s, attendu %s)" % [str(center_px), str(expected_center)])
+	var visible_room := Rect2(0, ShopWorld.TOP_BAR_INSET_PX, vp_size.x, panel_top - ShopWorld.TOP_BAR_INSET_PX)
+	for corner in [Vector3(-7, 3, 4), Vector3(7, 0, -4), Vector3(-7, 0, -4), Vector3(7, 0, 4)]:
+		check(visible_room.has_point(world.cam.unproject_position(corner)), "caméra portrait : angle %s visible hors panneaux" % str(corner))
 	var sel_outline: Node3D = world.get_selection_outline()
 	var sel_mat: ShaderMaterial = null
 	var sel_rails := 0

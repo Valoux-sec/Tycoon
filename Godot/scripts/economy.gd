@@ -29,11 +29,12 @@ const PLAYER_LEVEL_MAX := 8
 const PLAYER_LEVEL_SPEED_STEP := 0.02
 const XP_FOR_MAX_LEVEL := XP_PER_LEVEL * (PLAYER_LEVEL_MAX - 1)
 const SALARY_INTERVAL := 60.0
+const DELIVERY_INTERVAL := 30.0
+const OFFLINE_MAX_DELIVERIES := 120
 # Progression hors ligne : gains forfaitaires par réparation simulée.
-const OFFLINE_MIN_SECONDS := 30.0
+const OFFLINE_MIN_SECONDS := 60.0
 const OFFLINE_CAP_SECONDS := 14400.0
 const OFFLINE_MAX_REPAIRS := 120
-const OFFLINE_REPAIRS_PER_MINUTE_PER_BENCH := 0.75
 const OFFLINE_MONEY_PER_REPAIR := 35.0
 const OFFLINE_REP_PER_REPAIR := 0.8
 const OFFLINE_XP_PER_REPAIR := 4.0
@@ -80,13 +81,19 @@ static func phone_call_interval(base_interval: float, min_interval: float, cashi
 	var speed_mult := (1.0 + float(maxi(0, cashier_count)) * CASHIER_CALL_BONUS) * (1.0 + maxf(0.0, phone_bonus))
 	return maxf(min_interval, base_interval / maxf(0.2, speed_mult))
 
+static func delivery_income(level: int, trips: int = 1) -> float:
+	var tier: Dictionary = GameContent.DELIVERY_TIERS[clampi(level, 0, GameContent.DELIVERY_TIERS.size() - 1)]
+	return float(tier.payout) * maxi(trips, 0)
+
 static func offline_rewards(elapsed: float, staffed_benches: int) -> Dictionary:
 	## Récompenses de retour hors ligne ; dictionnaire vide si l'absence est trop courte,
 	## sans établi actif ou sans réparation complète (pas de réparation gratuite garantie).
 	if elapsed < OFFLINE_MIN_SECONDS or staffed_benches <= 0:
 		return {}
 	var capped := minf(elapsed, OFFLINE_CAP_SECONDS)
-	var repairs := int(minf(float(OFFLINE_MAX_REPAIRS), floorf(capped / 60.0 * float(staffed_benches) * OFFLINE_REPAIRS_PER_MINUTE_PER_BENCH)))
+	# Chaque établi termine une réparation à la minute entière. Les fractions
+	# de minute de plusieurs établis ne peuvent pas se cumuler.
+	var repairs := mini(OFFLINE_MAX_REPAIRS, floori(capped / 60.0) * staffed_benches)
 	if repairs <= 0:
 		return {}
 	return {

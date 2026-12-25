@@ -4,7 +4,7 @@ extends "res://scripts/world_rooms.gd"
 
 # Calibrage sobre : ACES sans sur-saturation, bloom discret, brume légère en
 # profondeur et ombres douces calibrées (pas d'acné ni de détourage excessif).
-const FOG_DENSITY_DAY := 0.0024
+const FOG_DENSITY_DAY := 0.0011
 const FOG_DENSITY_DUSK := 0.0040
 const FOG_DENSITY_NIGHT := 0.0034
 const CHARACTER_FILL_COLOR := Color(1.0, 0.86, 0.68)
@@ -25,14 +25,16 @@ func _build_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
-	env.tonemap_white = 1.15
+	# Réserver les hautes lumières aux écrans et lampes, même sur les sols clairs.
+	env.tonemap_white = 2.45
 	env.glow_enabled = true
 	env.glow_intensity = 0.30
-	env.glow_bloom = 0.035
+	env.glow_bloom = 0.012
 	env.glow_hdr_threshold = 1.12
 	env.ssao_enabled = true
-	env.ssao_radius = 1.0
-	env.ssao_intensity = 1.0
+	env.ssao_radius = 0.62
+	env.ssao_intensity = 1.65
+	env.ssao_light_affect = 0.45
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.04
 	env.adjustment_saturation = 1.10
@@ -49,14 +51,14 @@ func _build_environment() -> void:
 	add_child(world_env)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.90
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_opacity = 0.78
+	# La taille à l'écran reste constante en projection orthographique.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 85.0
-	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_fade_start = 0.85
-	sun.shadow_blur = 1.8
+	sun.shadow_blur = 1.35
 	sun.shadow_bias = 0.04
-	sun.shadow_normal_bias = 1.2
+	sun.shadow_normal_bias = 0.75
 	sun.light_specular = 0.65
 	add_child(sun)
 	# Météo déléguée au module dédié (pluie GPUParticles3D, nappe de brume, flaques, éclair).
@@ -82,14 +84,14 @@ func _time_mode_params(mode: String) -> Dictionary:
 	var sky_horizon := Color(0.72, 0.92, 1.0)
 	var sky_ground := Color(0.52, 0.72, 0.86)
 	var sun_color := Color(1.0, 0.95, 0.82)
-	var sun_energy := 1.55
-	var sun_rot := Vector3(-54.0, -34.0, 0.0)
-	var ambient_col := Color(0.72, 0.82, 0.96)
-	var ambient_energy := 0.72
+	var sun_energy := 1.32
+	var sun_rot := Vector3(-56.0, -156.0, 0.0)
+	var ambient_col := Color(0.83, 0.89, 0.98)
+	var ambient_energy := 0.54
 	var bg_energy := 1.05
 	var lamp_emission := 0.15
 	var street_energy := 0.0
-	var interior_energy := 0.72
+	var interior_energy := 0.58
 	var interior_col := Color(1.0, 0.90, 0.76)
 	var character_tint := Color(1.0, 0.99, 0.97)
 	var fog_col := Color(0.72, 0.80, 0.88)
@@ -113,12 +115,12 @@ func _time_mode_params(mode: String) -> Dictionary:
 			bg_energy = 0.82
 			lamp_emission = 2.8
 			street_energy = 1.7
-			interior_energy = 1.02
+			interior_energy = 1.75
 			interior_col = Color(1.0, 0.84, 0.66)
 			character_tint = Color(0.95, 0.90, 0.86)
 			fog_col = Color(0.78, 0.58, 0.52)
 			fog_density = FOG_DENSITY_DUSK
-			room_light_scale = 1.30
+			room_light_scale = 2.5
 			room_accent_scale = 1.55
 			room_light_warmth = 0.55
 			character_fill = 0.24
@@ -129,20 +131,20 @@ func _time_mode_params(mode: String) -> Dictionary:
 			sun_color = Color(0.44, 0.58, 1.0)
 			sun_energy = 0.36
 			sun_rot = Vector3(-58.0, 142.0, 0.0)
-			ambient_col = Color(0.25, 0.33, 0.54)
-			ambient_energy = 0.62
+			ambient_col = Color(0.36, 0.44, 0.61)
+			ambient_energy = 0.67
 			bg_energy = 0.46
 			lamp_emission = 4.1
 			street_energy = 2.6
-			interior_energy = 1.58
-			interior_col = Color(1.0, 0.86, 0.66)
+			interior_energy = 2.55
+			interior_col = Color(1.0, 0.86, 0.71)
 			character_tint = Color(0.80, 0.82, 0.96)
 			fog_col = Color(0.28, 0.36, 0.54)
 			fog_density = FOG_DENSITY_NIGHT
-			room_light_scale = 1.78
+			room_light_scale = 3.65
 			room_accent_scale = 2.15
 			room_light_warmth = 0.82
-			character_fill = 0.58
+			character_fill = 0.32
 	return {
 		"sky_top": sky_top,
 		"sky_horizon": sky_horizon,
@@ -312,32 +314,6 @@ func _ensure_character_fill(ch: Node) -> void:
 	fill.light_energy = _character_fill_energy
 	fill.visible = _character_fill_energy > 0.004
 
-func _sync_character_fill_lights() -> void:
-	## Les acteurs créés après un changement d'heure (clients, embauches) reçoivent
-	## immédiatement la teinte courante et leur appoint nocturne.
-	for root_node in [characters_root, customers_root]:
-		if root_node == null:
-			continue
-		for ch in root_node.get_children():
-			if ch.has_method("set_light_tint"):
-				if ch.get_node_or_null("NightFill") == null:
-					ch.set_light_tint(_character_tint)
-				_ensure_character_fill(ch)
-	for entry in leaving_customers:
-		var node = entry.get("node", null)
-		if node != null and is_instance_valid(node) and node.has_method("set_light_tint"):
-			if node.get_node_or_null("NightFill") == null:
-				node.set_light_tint(_character_tint)
-			_ensure_character_fill(node)
-
-func _sync_dynamic_lighting() -> void:
-	## Rappel léger appelé chaque image : météo, pièces débloquées et nouveaux acteurs.
-	if _time_params.is_empty():
-		return
-	_apply_weather_mood()
-	_apply_room_lighting(_time_params)
-	_sync_character_fill_lights()
-
 func _apply_time_of_day(mode: String, instant: bool = false) -> void:
 	_time_target_mode = mode
 	var target := _time_mode_params(mode)
@@ -356,7 +332,8 @@ func _apply_time_of_day(mode: String, instant: bool = false) -> void:
 
 func _process_time_transition(delta: float) -> void:
 	if not _time_transitioning:
-		_sync_dynamic_lighting()
+		# Hors transition, seuls la météo et le scintillement varient.
+		_apply_weather_mood()
 		return
 	_time_blend = minf(1.0, _time_blend + delta / TIME_TRANSITION_DURATION)
 	var eased := smoothstep(0.0, 1.0, _time_blend)

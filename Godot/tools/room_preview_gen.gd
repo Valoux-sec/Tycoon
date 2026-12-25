@@ -12,7 +12,6 @@ extends SceneTree
 const OUT_DIR := "res://assets/ui/room_previews/"
 const SHOT_W := 720
 const SHOT_H := 300
-const ROOM_IDS := ["reception", "storage", "laboratory", "office", "premium_lab", "showroom", "break_room", "parking_part_1", "parking_part_2", "delivery_zone"]
 ## Vue isométrique prise face à la façade (long axe horizontal, plongée 36°) :
 ## la pièce 14 × 8 m remplit le cadre large de l'aperçu comme la référence PET.
 const VIEW_DIR := Vector3(0.12, 0.72, -1.0)
@@ -32,8 +31,11 @@ func _run() -> void:
 	root.add_child(game)
 	game.setup()
 	game.start_fresh(false)
+	var room_ids: Array[String] = []
 	for room in game.c.rooms:
 		var rid := str(room.id)
+		if not game.unlocked_rooms.has(rid):
+			room_ids.append(rid)
 		game.unlocked_rooms[rid] = true
 		var owned: Dictionary = {}
 		for raw in game.room_build_items(rid):
@@ -45,28 +47,28 @@ func _run() -> void:
 	root.add_child(world)
 	await process_frame
 	var errors := 0
-	for rid in ROOM_IDS:
+	for rid in room_ids:
 		var err := await _render_room(world, game, rid)
 		if err != OK:
 			errors += 1
 			printerr("Aperçu échoué : ", rid)
 	# Contrôle d'unicité : deux pièces différentes ne doivent jamais produire le même PNG.
 	var duplicate_pairs: Array = []
-	for i in ROOM_IDS.size():
-		var rid_a: String = ROOM_IDS[i]
+	for i in room_ids.size():
+		var rid_a: String = room_ids[i]
 		if not _rendered_pixels.has(rid_a):
 			continue
-		for j in range(i + 1, ROOM_IDS.size()):
-			var rid_b: String = ROOM_IDS[j]
+		for j in range(i + 1, room_ids.size()):
+			var rid_b: String = room_ids[j]
 			if _rendered_pixels.has(rid_b) and _rendered_pixels[rid_a] == _rendered_pixels[rid_b]:
 				duplicate_pairs.append([rid_a, rid_b])
 	for pair in duplicate_pairs:
 		printerr("Aperçus identiques : ", pair[0], " et ", pair[1], " produisent exactement les mêmes pixels.")
 	var rendered_count := _rendered_pixels.size()
 	var unique_count := rendered_count - duplicate_pairs.size()
-	print("Aperçus de pièces : ", rendered_count, " / ", ROOM_IDS.size(), " rendus, ", unique_count, " uniques (", SHOT_W, "×", SHOT_H, ")")
+	print("Aperçus de pièces : ", rendered_count, " / ", room_ids.size(), " rendus, ", unique_count, " uniques (", SHOT_W, "×", SHOT_H, ")")
 	if errors == 0 and duplicate_pairs.is_empty():
-		print("Vérification OK : ", ROOM_IDS.size(), " aperçus ", SHOT_W, "×", SHOT_H, " distincts deux à deux.")
+		print("Vérification OK : ", room_ids.size(), " aperçus ", SHOT_W, "×", SHOT_H, " distincts deux à deux.")
 	quit(0 if errors == 0 and duplicate_pairs.is_empty() else 1)
 
 func _render_room(world: ShopWorld, game: TycoonGame, rid: String) -> int:
@@ -102,6 +104,14 @@ func _render_room(world: ShopWorld, game: TycoonGame, rid: String) -> int:
 	vp.add_child(sun)
 	var node: Node3D = world._build_room_node(room)
 	node.position = Vector3.ZERO
+	# Les établis sont normalement ajoutés par le monde, en dehors du nœud de salle.
+	for sid in room.slots:
+		var local: Vector2 = game.slot_world_pos(sid) - room.pos
+		var bench := BenchVisual.new()
+		bench.position = Vector3(local.x, game.slot_floor_y(sid), local.y)
+		var tier: Dictionary = game.c.bench_tiers[0]
+		bench.set_tier(0, tier.name, tier.color)
+		node.add_child(bench)
 	vp.add_child(node)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -121,7 +131,7 @@ func _render_room(world: ShopWorld, game: TycoonGame, rid: String) -> int:
 		vp.queue_free()
 		await process_frame
 		return FAILED
-	if img.get_width() != SHOT_W or img.get_height() != SHOT_H:
+	if img.get_used_rect().get_area() == 0 or img.get_width() != SHOT_W or img.get_height() != SHOT_H:
 		printerr("Aperçu ", rid, " : dimensions inattendues ", img.get_width(), "×", img.get_height(), " (attendu ", SHOT_W, "×", SHOT_H, ").")
 		vp.queue_free()
 		await process_frame

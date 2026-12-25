@@ -1,19 +1,16 @@
 # MAP — Coque de la boutique (calque statique, coordonnees du monde, origine = centre boutique).
-# Sol damier, murs coupes, corniches, porte, enseigne (cadre + ampoules emissives), auvent,
-# comptoir, caisse, tapis, mur d'outils, horloge, cadres et fenetres ouest.
-# Les textes (ELECTRO FIX, ACCUEIL...) restent des labels Godot ; le mobilier APK achete aussi.
-# Version compacte : 20 parties / 20 materiaux (regroupement par famille de matiere),
-# memes boites, cylindres, tuyaux et positions (triangulation d'export eventuellement differente).
+# Façade en coupe côté caméra. Enseigne et circuit lumineux contre le mur du fond.
+# Les étoiles de progression sont placées par Godot au-dessus du cadre.
 def gb(sx, sz, h, gx, gz, z0) = box(sx, sz, h, at=(gx, -gz, z0 + h * 0.5))
 
-# ── Sol damier 14 x 14 dalles (dessus a y = 0) ──
-tiles_a = box(0.958, 0.958, 0.015, at=[(-6.5 + ix, 3.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 2.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 1.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 0.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -0.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -1.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -2.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -3.5, -0.0075) for ix in range(1, 14, 2)]) | mat("floor_tile_a", color=(0.30, 0.40, 0.52), roughness=0.42)
-tiles_b = box(0.958, 0.958, 0.015, at=[(-6.5 + ix, 3.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 2.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 1.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 0.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -0.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -1.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -2.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -3.5, -0.0075) for ix in range(0, 14, 2)]) | mat("floor_tile_b", color=(0.36, 0.47, 0.60), roughness=0.42)
+# ── Sol damier 14 x 8 dalles (dessus a y = 0) ──
+tiles_a = box(0.978, 0.978, 0.015, at=[(-6.5 + ix, 3.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 2.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 1.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 0.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -0.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -1.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -2.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -3.5, -0.0075) for ix in range(1, 14, 2)]) | mat("floor_tile_a", color=(0.33, 0.41, 0.49), roughness=0.58)
+tiles_b = box(0.978, 0.978, 0.015, at=[(-6.5 + ix, 3.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 2.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 1.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 0.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -0.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -1.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -2.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -3.5, -0.0075) for ix in range(0, 14, 2)]) | mat("floor_tile_b", color=(0.37, 0.46, 0.54), roughness=0.58)
 
 # ── Bleu nuit : base de sol, panneau d'enseigne et fonds de tapis ──
 navy = [
   gb(14.0, 8.0, 0.09, 0, 0, -0.105),
-  gb(4.48, 0.10, 0.80, 0, -4.27, 3.02),
+  gb(4.48, 0.10, 0.80, -3.55, 3.65, 2.37),
   gb(3.2, 0.76, 0.012, 0, -3.38, 0.0),
   cyl(2.12, 0.010, segs=40, at=(-2.45, -1.05, 0.005)),
 ] | mat("navy", color=(0.085, 0.13, 0.22), roughness=0.68)
@@ -47,34 +44,22 @@ trim_perle = [
   gb(14.6, 0.36, 0.14, 0, 4.02, 2.85), gb(0.36, 7.98, 0.14, -7.02, -0.15, 2.85),
   gb(0.32, 7.98, 0.12, 7.02, -0.11, 0.85),
   gb(5.27, 0.32, 0.14, 4.245, -4.02, 0.40), gb(5.27, 0.32, 0.14, -4.245, -4.02, 0.40),
-  gb(4.72, 0.12, 1.02, 0, -4.16, 2.91),
+  gb(4.72, 0.18, 1.02, -3.55, 3.79, 2.26),
   gb(4.55, 0.10, 0.09, 2.65, 3.77, 2.695), gb(4.55, 0.10, 0.08, 2.65, 3.77, 0.96),
   cyl(0.25, 0.04, segs=20) | rot(90, 0, 0) | move(-0.25, -3.79, 2.35),
   gb(1.24, 0.06, 0.76, -3.98, 3.85, 1.30), gb(0.72, 0.06, 0.74, -2.58, 3.85, 1.31), gb(0.58, 0.06, 0.70, -1.50, 3.85, 1.33),
 ] | mat("trim_perle", color=(0.92, 0.96, 0.99), roughness=0.5)
 
-# ── Encadrements de porte (entree + porte de service + seuil) ──
+# ── Deux bornes basses et un seuil au niveau de la coupe de façade ──
 door_frame = [
-  gb(0.26, 0.34, 2.50, 1.48, -4.04, 0.0), gb(0.26, 0.34, 2.50, -1.48, -4.04, 0.0),
-  gb(0.24, 0.42, 0.16, 1.48, -4.04, 0.0), gb(0.24, 0.42, 0.16, -1.48, -4.04, 0.0),
-  gb(3.22, 0.36, 0.26, 0, -4.04, 2.25),
-  gb(2.75, 0.50, 0.06, 0, -4.02, 0.0),
-  gb(0.14, 0.24, 2.38, -4.33, -4.0, 0.0), gb(0.14, 0.24, 2.38, -3.07, -4.0, 0.0),
-  gb(1.54, 0.26, 0.18, -3.70, -4.0, 2.38),
-  gb(1.60, 0.46, 0.05, -3.70, -4.36, 0.0),
-] | mat("door_frame", color=(0.81, 0.845, 0.87), roughness=0.5)
+  gb(0.26, 0.32, 0.74, 1.48, -4.04, 0.0), gb(0.26, 0.32, 0.74, -1.48, -4.04, 0.0),
+  gb(2.65, 0.44, 0.06, 0, -4.10, 0.0),
+] | mat("door_frame", color=(0.20, 0.34, 0.44), roughness=0.5)
 
-# ── Auvent rayé (7 lames inclinees de 12 deg vers le mur) ──
-_awning_red = [box(0.56, 1.05, 0.10) | rot(12, 0, 0) | move(-1.68 + i * 1.12, 4.86, 2.62) for i in range(4)]
-awning_red = _awning_red | mat("awning_red", color=(0.82, 0.30, 0.24), roughness=0.7)
-_awning_cream = [box(0.56, 1.05, 0.10) | rot(12, 0, 0) | move(-1.12 + i * 1.12, 4.86, 2.62) for i in range(3)]
-awning_cream = _awning_cream | mat("awning_cream", color=(0.94, 0.91, 0.82), roughness=0.7)
-
-# ── Comptoir d'accueil : corps, cotes, porte de service et fenetres (famille ardoise) ──
+# ── Comptoir et fenêtres ──
 slate = [
   gb(3.2, 0.62, 0.98, 0, -2.35, 0.0),
   gb(0.06, 0.66, 0.70, 1.63, -2.35, 0.15), gb(0.06, 0.66, 0.70, -1.63, -2.35, 0.15),
-  gb(1.12, 0.08, 2.26, -3.70, -4.05, 0.03),
   gb(0.05, 1.24, 1.30, -6.855, 1.30, 0.93), gb(0.05, 1.24, 1.30, -6.855, -1.20, 0.93),
   gb(0.02, 0.08, 1.10, -6.82, 1.30, 1.03), gb(0.02, 0.08, 1.10, -6.82, -1.20, 1.03),
 ] | mat("slate", color=(0.23, 0.32, 0.43), roughness=0.55)
@@ -87,22 +72,23 @@ accent = [
   pipe(1.70, 1.62, 0.010) | move(-2.45, -1.05, 0.021), pipe(0.76, 0.68, 0.010) | move(-2.45, -1.05, 0.021),
 ] | mat("accent", color=(0.19, 0.65, 0.85), roughness=0.5)
 
-# ── Metal sombre : caisse, poteaux et horloge, mur d'outils, porte de service, crochets d'enseigne ──
+# ── Métal sombre du comptoir, de l'horloge et du mur d'outils ──
 dark_metal = [
-  gb(0.08, 0.08, 0.40, 1.78, -4.12, 2.51), gb(0.08, 0.08, 0.40, -1.78, -4.12, 2.51),
-  gb(4.00, 0.16, 0.16, 0, -4.30, 2.56),
   gb(0.34, 0.26, 0.06, 0.95, -2.22, 1.08), gb(0.12, 0.10, 0.16, 0.95, -2.24, 1.14),
   gb(0.46, 0.06, 0.32, 0.95, -2.24, 1.30), gb(0.18, 0.22, 0.05, 1.22, -2.12, 1.08),
   gb(0.34, 0.50, 0.04, -0.95, -2.32, 1.08),
-  gb(0.05, 0.07, 0.30, -3.30, -4.11, 0.98), gb(0.14, 0.07, 0.05, -3.37, -4.11, 1.23),
-  gb(1.94, 0.58, 0.09, -3.70, -4.27, 2.66),
   cyl(0.30, 0.07, segs=20) | rot(90, 0, 0) | move(-0.25, -3.845, 2.35),
   gb(0.035, 0.03, 0.18, -0.25, 3.755, 2.33), gb(0.14, 0.03, 0.035, -0.18, 3.755, 2.3325),
   gb(4.45, 0.06, 1.66, 2.65, 3.85, 1.04),
 ] | mat("dark_metal", color=(0.16, 0.19, 0.24), metallic=0.32, roughness=0.5)
 
 # ── Caisse : ecran lumineux (boitier et plateau dans dark_metal) ──
-reg_display = gb(0.38, 0.012, 0.24, 0.95, -2.204, 1.34) | mat("reg_display", color=(0.35, 0.78, 0.98), emissive=(0.30, 0.74, 0.96), emissive_strength=1.3, roughness=0.3)
+reg_display = [
+  gb(0.38, 0.012, 0.24, 0.95, -2.276, 1.34),
+  gb(1.40, 0.03, 0.065, -4.75, 3.585, 2.815), gb(1.40, 0.03, 0.065, -2.35, 3.585, 2.815),
+  gb(0.88, 0.03, 0.05, -4.49, 3.585, 2.620), gb(0.88, 0.03, 0.05, -2.61, 3.585, 2.620),
+  cyl(0.085, 0.03, segs=12, axis=y, at=[(-5.52, -3.585, 2.8475), (-1.58, -3.585, 2.8475), (-5.00, -3.585, 2.645), (-2.10, -3.585, 2.645)]),
+] | mat("reg_display", color=(0.35, 0.78, 0.98), emissive=(0.30, 0.74, 0.96), emissive_strength=1.3, roughness=0.3)
 
 # ── Ornements dores : motifs des cadres et medaillon du tapis rond ──
 art_gold = [
@@ -110,23 +96,21 @@ art_gold = [
   cyl(0.26, 0.012, segs=24, at=(-2.45, -1.05, 0.022)),
 ] | mat("art_gold", color=(0.89, 0.69, 0.30), metallic=0.5, roughness=0.4)
 
-# ── Orange : liseré d'enseigne, rayures des tapis, plaque de porte de service ──
+# ── Orange : liseré d'enseigne, rayures des tapis ──
 sign_orange = [
-  gb(4.48, 0.06, 0.075, 0, -4.35, 3.0175),
+  gb(4.48, 0.06, 0.075, -3.55, 3.57, 2.3675),
   gb(2.8, 0.06, 0.010, 0, -3.66, 0.012), gb(2.8, 0.06, 0.010, 0, -3.10, 0.012),
-  gb(0.40, 0.03, 0.11, -3.70, -4.095, 2.04),
 ] | mat("sign_orange", color=(0.98, 0.58, 0.16), roughness=0.53)
 
-# ── Vitrages (fenetres ouest + imposte de la porte de service) ──
+# ── Vitrages (fenêtres ouest) ──
 win_glass = [
   gb(0.02, 0.42, 1.10, -6.82, 1.05, 1.03), gb(0.02, 0.42, 1.10, -6.82, 1.55, 1.03),
   gb(0.02, 0.42, 1.10, -6.82, -1.45, 1.03), gb(0.02, 0.42, 1.10, -6.82, -0.95, 1.03),
-  gb(0.46, 0.04, 0.40, -3.70, -4.095, 1.52),
 ] | mat("win_glass", color=(0.62, 0.82, 0.95), metallic=0.25, roughness=0.12)
 
 # ── Eclairage chaud : ampoules d'enseigne et reglette du mur d'outils ──
 warm_glow = [
-  sphere(0.045, segs=10, rings=6, at=[(2.30, 4.265, 3.06), (2.30, 4.265, 3.78), (-2.30, 4.265, 3.06), (-2.30, 4.265, 3.78)]),
-  sphere(0.032, segs=10, rings=6, at=[(-1.35, 4.252, 3.875), (-0.68, 4.252, 3.875), (0.0, 4.252, 3.875), (0.68, 4.252, 3.875), (1.35, 4.252, 3.875)]),
+  gb(0.34, 0.42, 0.075, 1.48, -4.04, 0.74), gb(0.34, 0.42, 0.075, -1.48, -4.04, 0.74),
+  extrude2d([(0.00, 0.33), (-0.24, -0.02), (-0.04, -0.02), (-0.12, -0.31), (0.25, 0.08), (0.04, 0.08), (0.15, 0.33)], 0, 0.03) | rot(90, 0, 0) | move(-3.55, -3.57, 2.80),
   gb(3.9, 0.05, 0.05, 2.65, 3.695, 2.72),
 ] | mat("warm_glow", color=(1.0, 0.92, 0.70), emissive=(1.0, 0.86, 0.56), emissive_strength=1.75, roughness=0.37)

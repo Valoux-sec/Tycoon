@@ -5,6 +5,8 @@ extends "res://scripts/world_atmosphere.gd"
 ## Le socle est dans world_base.gd, la boutique et l'extérieur dans world_shell.gd,
 ## les pièces et le mobilier dans world_rooms.gd, l'ambiance dans world_atmosphere.gd.
 
+const ShopActivity := preload("res://scripts/shop_activity.gd")
+var activity := ShopActivity.new()
 var _frame_actors: Array = []
 var _frame_actors_valid: bool = false
 var _seen_customers: Dictionary = {}
@@ -46,6 +48,7 @@ func setup(p_game: TycoonGame) -> void:
 	_build_environment()
 	_build_camera()
 	_build_shop_shell()
+	_room_module("reception").build_waiting_area(self, self)
 	_build_cash_desk_extras()
 	_build_shop_level_extras()
 	_build_room_colliders()
@@ -61,7 +64,7 @@ func setup(p_game: TycoonGame) -> void:
 	game.grid_debug_toggled.connect(_on_grid_debug_toggled)
 	game.customer_added.connect(_on_customer_added)
 	game.customer_removed.connect(_on_customer_removed)
-	game.repair_paid.connect(_on_repair_paid)
+	game.delivery_paid.connect(activity.on_delivery_paid)
 	game.room_updated.connect(_on_room_updated)
 	game.room_item_installed.connect(_on_room_item_installed)
 	game.bench_added.connect(_on_bench_added)
@@ -71,6 +74,7 @@ func setup(p_game: TycoonGame) -> void:
 	game.game_reset.connect(_on_game_reset)
 	game.state_changed.connect(_on_state_changed)
 	_refresh_actor_obstacles(true)
+	activity.sync(self)
 
 func _is_portrait_layout() -> bool:
 	if is_inside_tree():
@@ -79,7 +83,11 @@ func _is_portrait_layout() -> bool:
 	return true
 
 func _camera_fit() -> float:
-	return PORTRAIT_CAMERA_FIT if _is_portrait_layout() else 1.0
+	if not _is_portrait_layout():
+		return 1.0
+	# Conserver la largeur du cadrage 9:16 sur les écrans plus allongés.
+	var size := get_viewport().get_visible_rect().size
+	return PORTRAIT_CAMERA_FIT * maxf(1.0, size.y * 9.0 / (maxf(1.0, size.x) * 16.0))
 
 func _build_camera() -> void:
 	cam = Camera3D.new()
@@ -126,22 +134,19 @@ func set_panel_inset(pixels: float, bottom_pixels: float = 0.0) -> void:
 	if _focus_room_id != "":
 		focus_room(_focus_room_id)
 
+func _ground_delta(pixels: Vector2, height: float) -> Vector3:
+	# Une unité verticale à l'écran couvre plus de sol qu'une unité horizontale
+	# à cause de la plongée. Inverser la projection orthographique sur le plan XZ.
+	var axes := _ground_axes()
+	var scale := height / maxf(1.0, get_viewport().get_visible_rect().size.y)
+	var slope := absf(cam.global_basis.z.y)
+	return (axes[1] * pixels.x - axes[0] * (pixels.y / slope)) * scale
+
 func _framed_camera_target(base_point: Vector3, zoom_t: float) -> Vector3:
-	## Cible caméra pour cadrer un point au sol dans la zone visible : panneau latéral à
-	## droite en paysage, feuille basse en portrait (la scène est décalée ou remontée).
-	var portrait := _is_portrait_layout()
-	var vis_h := ISO_VIEW_HEIGHT * zoom_t * _camera_fit()
-	var view_h := maxf(1.0, get_viewport().get_visible_rect().size.y)
-	var shift := (0.0 if portrait else (_panel_inset / view_h) * vis_h)
-	var lift := 0.0
-	if portrait and _panel_bottom_inset > 0.0:
-		var lift_px := maxf(0.0, (_panel_bottom_inset - TOP_BAR_INSET_PX) * 0.5)
-		lift = (lift_px / view_h) * vis_h
-	var screen_right := Vector3(ISO_OFFSET.z, 0.0, -ISO_OFFSET.x).normalized()
-	var screen_down := Vector3(ISO_OFFSET.x, 0.0, ISO_OFFSET.z).normalized()
-	var target := _clamp_cam_xz(base_point + screen_right * shift + screen_down * lift)
-	target.y = CAM_PAN_Y
-	return target
+	var offset := Vector2(_panel_inset * 0.5, 0.0)
+	if _is_portrait_layout() and _panel_bottom_inset > 0.0:
+		offset.y = (_panel_bottom_inset - TOP_BAR_INSET_PX) * 0.5
+	return _clamp_cam_xz(base_point + _ground_delta(offset, ISO_VIEW_HEIGHT * zoom_t * _camera_fit()))
 
 func focus_room(room_id: String) -> void:
 	var room := game.room_def(room_id)
@@ -152,7 +157,7 @@ func focus_room(room_id: String) -> void:
 	var zoom_t := 0.86 if is_base else 0.66
 	if _is_portrait_layout():
 		zoom_t = PORTRAIT_ROOM_ZOOM_MAIN if is_base else PORTRAIT_ROOM_ZOOM_OTHER
-	var base := Vector3(room.pos.x, 0.5, room.pos.y + 0.15)
+	var base := Vector3(room.pos.x, 1.4 if is_base else 0.8, room.pos.y)
 	cam_focus_target = _framed_camera_target(base, zoom_t)
 	cam_zoom_target = zoom_t
 	_set_floor_focus(room_id)
@@ -230,12 +235,19 @@ func _sync_benches() -> void:
 		var tier := game.bench_tier(bench_key)
 		bv.set_tier(game.bench_tier_index(bench_key), str(tier.name), tier.color)
 
+var _worker_indices := {}
+
 func _sync_workers() -> void:
 	if game == null:
 		return
 	var desired: Dictionary = {}
+	var counts := {"tech": 0, "cashier": 0}
+	_worker_indices.clear()
 	for emp in game.employees:
 		desired[str(emp.id)] = emp
+		var role := "cashier" if emp.role_type == "cashier" else "tech"
+		_worker_indices[str(emp.id)] = counts[role]
+		counts[role] += 1
 	if game.bench_staff.values().has(GameContent.FREE_AGENT):
 		desired[GameContent.FREE_AGENT] = game._free_agent_employee()
 	for id in workers.keys():
@@ -257,6 +269,7 @@ func _sync_workers() -> void:
 			node = CharacterVisual.new("tech", emp_hash % 997, emp_hash % 3 == 0)
 		characters_root.add_child(node)
 		node.set_light_tint(_character_tint)
+		_ensure_character_fill(node)
 		var info := _worker_target(id)
 		node.global_position = info.target
 		node.rotation.y = PI if (not bool(info.is_cashier) and not bool(info.busy) and str(info.bench_id) != "") else 0.0
@@ -266,21 +279,9 @@ func _worker_target(id: String) -> Dictionary:
 	var emp := game.employee_by_id(id)
 	if emp.is_empty():
 		return {"target": GameContent.WORKER_IDLE_POINT, "bench_id": "", "busy": false, "is_cashier": false}
+	var tidx := int(_worker_indices.get(id, 0))
 	if str(emp.role_type) == "cashier":
-		var cashiers := game.cashier_employees()
-		var idx := 0
-		for i in cashiers.size():
-			if cashiers[i].get("id", "") == id:
-				idx = i
-				break
-		return {"target": GameContent.cashier_stand_point(idx), "bench_id": "", "busy": game.is_employee_busy(id), "is_cashier": true}
-	var tidx := 0
-	if id != GameContent.FREE_AGENT:
-		var techs := game.tech_employees()
-		for i in techs.size():
-			if techs[i].get("id", "") == id:
-				tidx = i
-				break
+		return {"target": GameContent.cashier_stand_point(tidx), "bench_id": "", "busy": game.is_employee_busy(id), "is_cashier": true}
 	var busy := game.is_employee_busy(id)
 	var bench_id := game._assigned_bench_of(id)
 	if busy:
@@ -311,13 +312,14 @@ func _ensure_customer_visual(cust: Dictionary, inside: bool) -> Dictionary:
 	var node := CharacterVisual.new("customer", seed_v, bool(cust.get("female", false)))
 	customers_root.add_child(node)
 	node.set_light_tint(_character_tint)
+	_ensure_character_fill(node)
 	if inside:
 		var info := game.customer_target_info(cust)
 		node.global_position = info.point
 		var seat_idx := int(cust.get("place", {}).get("index", 0))
 		node.rotation.y = customer_facing_yaw(bool(info.seated), seat_idx)
 	else:
-		node.global_position = Vector3(GameContent.SPAWN_OUTSIDE.x + rng.randf_range(-2.2, 2.2), 0.0, GameContent.SPAWN_OUTSIDE.z)
+		node.global_position = Vector3(GameContent.SPAWN_OUTSIDE.x + rng.randf_range(-1.7, 1.7), 0.0, GameContent.SPAWN_OUTSIDE.z)
 		# Arrivée depuis le sud : regard tourné vers le hall et la boutique (+Z).
 		node.rotation.y = PI
 	var entry := {"node": node, "entered": inside}
@@ -346,6 +348,7 @@ func _on_bench_added(_bench_id: String) -> void:
 	_sync_benches()
 	_configure_connectivity_anchors()
 	_refresh_actor_obstacles()
+	activity.sync(self)
 
 func _on_bench_updated(_bench_id: String) -> void:
 	_sync_benches()
@@ -365,10 +368,12 @@ func _on_room_updated(room_id: String) -> void:
 			var node := _build_room_node(room)
 			rooms_root.add_child(node)
 			room_nodes[room_id] = node
+			_apply_room_lighting(_time_params)
 	_sync_room_passages()
 	_sync_benches()
 	_update_seats_visibility()
 	_refresh_actor_obstacles()
+	activity.sync(self)
 	_refresh_grid_world()
 
 # ─────────────────── Aperçu d'un module : fantôme de la fiche pièce ───────────────────
@@ -415,6 +420,10 @@ func set_module_preview(room_id: String, item_id: String) -> void:
 		var light := raw_light as Light3D
 		if light != null:
 			light.visible = false
+	# Mesurer le mobilier une fois, avant de le déplacer dans le monde.
+	var bounds := GlbFit.aabb_in_parent(ghost)
+	var marker := Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z)
+	ghost.set_meta("marker_position", marker)
 	var lp: Vector2 = item.local
 	if room_id == "reception":
 		ghost.position = Vector3(lp.x, 0.02, lp.y)
@@ -447,12 +456,19 @@ func _make_module_ghost_material(accent: Color) -> ShaderMaterial:
 	mat.set_shader_parameter("outline_color", Color(0.94, 1.0, 1.0, 0.96))
 	mat.set_shader_parameter("outline_power", 1.9)
 	mat.set_shader_parameter("outline_strength", 0.9)
+	mat.set_shader_parameter("module_preview", true)
 	mat.set_shader_parameter("pulse_amount", 0.16)
 	mat.set_shader_parameter("pulse_speed", 2.6)
 	return mat
 
 func get_module_preview_ghost() -> Node3D:
 	return _module_preview_ghost
+
+func module_preview_screen_position() -> Vector2:
+	if not is_instance_valid(_module_preview_ghost) or cam == null:
+		return Vector2.INF
+	var top: Vector3 = _module_preview_ghost.get_meta("marker_position")
+	return cam.unproject_position(_module_preview_ghost.to_global(top))
 
 func get_module_preview_room_id() -> String:
 	return _module_preview_room_id
@@ -487,13 +503,7 @@ func _on_customer_removed(cust: Dictionary, _reason: String) -> void:
 	node.remove_meta("entering")
 	node.set_meta("leaving", true)
 	# La perte de réputation du client est déjà annoncée par le toast HUD de TycoonGame.
-	leaving_customers.append({"node": node, "stage": 0, "timer": 0.0, "exit_x": rng.randf_range(-6.0, 6.0)})
-
-func _on_repair_paid(_bench_id: String, payout: float, rep: float, _xp: int, _customer_name: String, _device_name: String) -> void:
-	## Les gains de réparation restent lisibles en HUD 2D (notification), sans texte 3D flottant.
-	if game == null:
-		return
-	game._toast("Réparation : +%d € · +%s rép." % [int(round(payout)), game.fmt_num(rep, 1)], "reward")
+	leaving_customers.append({"node": node, "stage": 0, "timer": 0.0, "exit_x": rng.randf_range(-6.0, -1.0)})
 
 func _on_game_reset() -> void:
 	clear_module_preview()
@@ -516,6 +526,7 @@ func _on_game_reset() -> void:
 	_sync_all_customers(true)
 	reset_camera()
 	_refresh_actor_obstacles(true)
+	activity.sync(self)
 	# Nouvelle partie / chargement : état appliqué immédiatement, sans fondu.
 	_reset_atmosphere_transitions()
 	if game != null:
@@ -942,9 +953,7 @@ func _apply_camera_pan(screen_delta: Vector2) -> void:
 	## Pan écran (souris, doigt ou pincement) converti dans le plan du sol isométrique.
 	if cam == null or screen_delta.length_squared() < 0.000001:
 		return
-	var axes := _ground_axes()
-	cam_focus_target -= axes[1] * screen_delta.x * 0.03 * cam_zoom
-	cam_focus_target += axes[0] * screen_delta.y * 0.03 * cam_zoom
+	cam_focus_target -= _ground_delta(screen_delta, cam.size)
 	_clamp_cam_target()
 	_cancel_camera_focus()
 
@@ -1039,7 +1048,6 @@ func _clamp_cam_xz(point: Vector3) -> Vector3:
 
 func _clamp_cam_target() -> void:
 	cam_focus_target = _clamp_cam_xz(cam_focus_target)
-	cam_focus_target.y = CAM_PAN_Y
 
 func _try_pick_room(screen_pos: Vector2) -> void:
 	if cam == null:
@@ -1100,17 +1108,20 @@ func _process(delta: float) -> void:
 	_process_time_transition(delta)
 	var actor_delta := delta * clampf(game_speed, 0.1, 8.0)
 	_process_camera(delta)
-	_refresh_actor_obstacles()
+	# Les signaux de la simulation invalident déjà la grille lors d'une construction.
 	_collect_frame_actors()
 	_frame_actors_valid = true
 	_process_workers(actor_delta)
 	_process_customers(actor_delta)
 	_process_leaving(actor_delta)
+	activity.step(self, actor_delta)
 	_frame_actors_valid = false
 	_process_benches()
 
 func _floor_y_at(x: float, z: float) -> float:
 	## Hauteur du sol sous (x, z) : Accueil de base à 0, pièces annexes surélevées à 0,11.
+	if z < GameContent.DOOR_WALL_Z:
+		return GameContent.LOUNGE_FLOOR if GameContent.LOUNGE_BOUNDS.has_point(Vector2(x, z)) else 0.05
 	if absf(x) <= 7.05 and absf(z) <= 4.05:
 		return 0.0
 	if game != null:
@@ -1175,7 +1186,16 @@ func _refresh_actor_obstacles(force: bool = false) -> void:
 func _build_actor_obstacles() -> Array:
 	## Murs des 8 pièces intérieures (avec porte et passages logiques), comptoir,
 	## mobilier fixe et acheté des annexes, et établis annexes débloqués.
-	var out: Array = [ACTOR_COUNTER_RECT]
+	# L'allée centrale du salon est accessible depuis le parvis. Les assises
+	# sont au bord des deux rangées, hors de la zone de collision des dossiers.
+	var lounge := GameContent.LOUNGE_BOUNDS
+	var out: Array = [
+		ACTOR_COUNTER_RECT,
+		Rect2(lounge.position, Vector2(lounge.size.x, 0.36)),
+		Rect2(lounge.position.x, lounge.end.y - 0.36, lounge.size.x, 0.36),
+		Rect2(lounge.end.x - 0.15, lounge.position.y, 0.15, lounge.size.y),
+		Rect2(2.28, -6.73, 0.46, 0.46), Rect2(2.28, -9.37, 0.46, 0.46),
+	]
 	var gaps_by_room: Dictionary = {}
 	for room in game.c.rooms:
 		if bool(room.get("exterior", false)):
@@ -1737,15 +1757,15 @@ func _separate_actor(node: CharacterVisual, next: Vector3, desired_dir: Vector3 
 		_collect_frame_actors()
 	for raw_other in _frame_actors:
 		var other: CharacterVisual = raw_other
-		if other == node or not is_instance_valid(other) or other.has_meta("leaving") or other.has_meta("entering"):
-			continue
-		if other.has_meta("actor_ghosted") and bool(other.get_meta("actor_ghosted", false)):
+		if other == node or not is_instance_valid(other):
 			continue
 		var op := other.global_position
 		var dx := next.x - op.x
 		var dz := next.z - op.z
 		var d2 := dx * dx + dz * dz
 		if d2 >= ACTOR_MIN_DIST * ACTOR_MIN_DIST:
+			continue
+		if other.has_meta("leaving") or other.has_meta("entering") or bool(other.get_meta("actor_ghosted", false)):
 			continue
 		var d := sqrt(d2)
 		var away := Vector3(dx / d, 0.0, dz / d) if d > 0.001 else Vector3(1.0, 0.0, 0.0)
@@ -1772,6 +1792,17 @@ func _move_character(node: CharacterVisual, target: Vector3, delta: float, speed
 	if not is_instance_valid(node):
 		return true
 	var pos := node.global_position
+	# Les acteurs déjà à destination n'ont besoin ni d'une recherche de chemin
+	# ni d'écritures de métadonnées à chaque image.
+	if pos.x == target.x and pos.z == target.z:
+		if int(node.get_meta("rest_generation", -1)) == _nav_generation and node.get_meta("rest_pos", Vector3.INF) == pos:
+			return true
+		if not _nav_point_blocked(Vector2(target.x, target.z)):
+			var rest := Vector3(pos.x, _floor_y_at(pos.x, pos.z), pos.z)
+			node.global_position = rest
+			node.set_meta("rest_pos", rest)
+			node.set_meta("rest_generation", _nav_generation)
+			return true
 	var flat_pos := Vector3(pos.x, 0.0, pos.z)
 	var flat_target := Vector3(target.x, 0.0, target.z)
 	var target_changed := false
@@ -1966,7 +1997,7 @@ func _process_workers(delta: float) -> void:
 				working = true
 				donut = true
 				prog = float(task.progress)
-		node.animate(delta, not arrived, working, false, 4.0)
+		node.animate_in_view(cam, delta, not arrived, working, false, 4.0)
 		node.set_donut(prog, col, donut)
 
 func customer_facing_yaw(seated: bool, seat_idx: int) -> float:
@@ -1974,7 +2005,11 @@ func customer_facing_yaw(seated: bool, seat_idx: int) -> float:
 	# -PI/2 = sièges du rang ouest face à l'est, 0 = rangée nord face au sud.
 	if not seated:
 		return PI
-	return -PI * 0.5 if seat_idx < 7 else 0.0
+	return PI if _seat_faces_north(seat_idx) else 0.0
+
+func _seat_faces_north(seat_idx: int) -> bool:
+	var seats := game._seat_targets if game != null else GameContent.seat_points()
+	return seat_idx >= 0 and seat_idx < seats.size() and seats[seat_idx].facing == "north"
 
 func _process_customers(delta: float) -> void:
 	_seen_customers.clear()
@@ -1988,24 +2023,28 @@ func _process_customers(delta: float) -> void:
 		if not is_instance_valid(node):
 			customer_vis.erase(cust.id)
 			continue
+		var tinfo: Dictionary = game.customer_target_info(cust)
 		if not bool(entry.entered):
-			var at_lobby := _move_character(node, GameContent.LOBBY_POINT, delta, 3.55)
-			node.animate(delta, true, false, false, 3.55)
+			# Les clients attendus à l'extérieur vont directement à leur place.
+			var approach: Vector3 = tinfo.point if tinfo.point.z < GameContent.DOOR_WALL_Z else GameContent.LOBBY_POINT
+			var at_lobby := _move_character(node, approach, delta, 3.55)
+			node.animate_in_view(cam, delta, true, false, false, 3.55)
 			node.set_donut(0.0, Color.WHITE, false)
 			game.set_customer_at_counter(str(cust.id), false)
 			if at_lobby:
 				entry.entered = true
 				node.remove_meta("entering")
 			continue
-		var tinfo: Dictionary = game.customer_target_info(cust)
 		var arrived := _customer_walk(node, tinfo.point, delta, 3.55)
 		var seated := arrived and bool(tinfo.seated)
 		game.set_customer_at_counter(str(cust.id), arrived and bool(tinfo.get("counter", false)))
 		if arrived:
 			var seat_idx := int(cust.get("place", {}).get("index", 0))
 			var face_yaw := customer_facing_yaw(seated, seat_idx)
+			if not seated and not tinfo.counter:
+				face_yaw = -PI * 0.5
 			node.rotation.y = lerp_angle(node.rotation.y, face_yaw, clampf(delta * 9.0, 0.0, 1.0))
-		node.animate(delta, not arrived, false, seated, 3.55)
+		node.animate_in_view(cam, delta, not arrived, false, seated, 3.55)
 		node.set_donut(0.0, Color.WHITE, false)
 	# Client retiré sans signal (sécurité)
 	for id in customer_vis.keys():
@@ -2020,16 +2059,20 @@ func _process_leaving(delta: float) -> void:
 			leaving_customers.remove_at(i)
 			continue
 		entry.timer = float(entry.timer) + delta
+		if float(entry.timer) > 11.0:
+			node.queue_free()
+			leaving_customers.remove_at(i)
+			continue
 		if int(entry.stage) == 0:
 			var at_lobby := _customer_walk(node, GameContent.LOBBY_POINT, delta, 3.75)
-			node.animate(delta, true, false, false, 3.75)
+			node.animate_in_view(cam, delta, true, false, false, 3.75)
 			if at_lobby:
 				entry.stage = 1
 		else:
 			var exit_target := Vector3(float(entry.exit_x), 0.0, GameContent.EXIT_OUTSIDE.z)
 			var at_exit := _move_character(node, exit_target, delta, 3.95)
-			node.animate(delta, not at_exit, false, false, 3.95)
-			if at_exit or float(entry.timer) > 11.0:
+			node.animate_in_view(cam, delta, not at_exit, false, false, 3.95)
+			if at_exit:
 				node.queue_free()
 				leaving_customers.remove_at(i)
 

@@ -54,35 +54,54 @@ func build_lot(world, root: Node3D, look: Dictionary) -> void:
 	for i in 2:
 		world._flat_box(root, Vector3(0.10, 0.014, 0.20), Vector3(1.34 + float(i) * 0.22, 0.125, -1.30), white, null, "DockDropArrowTip_%d" % i, Vector3(0, 45.0 if i == 0 else -45.0, 0))
 	# Trottoir sud et bordures.
-	_build_sidewalk(world, root, Vector3(0.0, 0.11, -3.56), 13.1, 0.22, "DockSidewalkS")
+	_build_sidewalk(world, root, Vector3(3.2, 0.11, -3.56), 6.7, 0.22, "DockSidewalkS")
+	_build_access_road(world, root, accent)
 	# Camionnette de livraison à l'ouest, transpalette et caisses.
-	_add_delivery_van(world, root, Vector3(-4.55, 0.11, -1.30), 90.0, accent, "DockDeliveryVan")
-	_add_hand_truck(world, root, Vector3(-1.22, 0.11, 0.72), 24.0, Color(0.72, 0.32, 0.24), Color(0.30, 0.33, 0.37), accent, "DockHandTruck")
-	_add_crate_stack(world, root, Vector3(-5.82, 0.11, 2.04), accent, "DockCrateStackNW")
-	_add_crate_stack(world, root, Vector3(-6.18, 0.11, 1.12), accent, "DockCrateStackW")
+	_add_delivery_van(world, root, Vector3(-3.60, 0.115, 0.15), 180.0, accent, "DockDeliveryVan")
+	_add_hand_truck(world, root, Vector3(0.62, 0.11, 1.00), 24.0, Color(0.72, 0.32, 0.24), Color(0.30, 0.33, 0.37), accent, "DockHandTruck")
+	_add_crate_stack(world, root, Vector3(-2.87, 0.27, 3.08), accent, "DockCrateStackNW")
+	_add_crate_stack(world, root, Vector3(-4.22, 0.27, 3.08), accent, "DockCrateStackW")
 	# Casiers à colis le long du bord est.
 	_add_parcel_lockers(world, root, Vector3(6.34, 0.11, -1.72), accent, "DockParcelLockers")
 	# Table de tri au sud-est avec colis, ruban adhésif et imprimante d'étiquettes.
 	_add_packing_table(world, root, Vector3(5.28, 0.11, -3.08), accent, "DockPackingTable")
 	# Jardinières, panneau, totem, corbeille et lampadaires.
-	add_lot_planter(world, root, -2.42, -3.24, 1.18, 0.44, Color(0.25, 0.60, 0.36), 0, "DockPlanterSW")
 	add_lot_planter(world, root, 1.55, -3.24, 0.94, 0.44, Color(0.25, 0.60, 0.36), 1, "DockPlanterS")
 	add_lot_planter(world, root, 6.26, 3.18, 0.62, 0.60, Color(0.24, 0.58, 0.38), 2, "DockPlanterNE")
-	for i in 4:
-		_add_flower_cluster(root, Vector3(-2.82 + float(i) * 0.26, 0.35, -3.24), [Color(0.92, 0.46, 0.36), Color(0.94, 0.78, 0.32), Color(0.94, 0.62, 0.72), Color(0.86, 0.86, 0.90)][i], i)
 	for i in 3:
 		_add_flower_cluster(root, Vector3(1.28 + float(i) * 0.26, 0.35, -3.24), [Color(0.94, 0.78, 0.32), Color(0.92, 0.46, 0.36), Color(0.76, 0.54, 0.86)][i], i + 4)
-	_add_delivery_sign(world, root, Vector3(-0.55, 0.11, -3.25), accent, "DockSign")
-	_add_info_totem(world, root, Vector3(-3.28, 0.11, -3.08), accent, "DockInfoTotem")
+	_add_delivery_sign(world, root, Vector3(0.25, 0.11, -3.25), accent, "DockSign")
+	_add_info_totem(world, root, Vector3(0.32, 0.11, -1.24), accent, "DockInfoTotem")
 	_add_litter_bin(root, Vector3(3.42, 0.11, -3.12), Color(0.24, 0.30, 0.34), accent, "DockBin")
-	add_lot_lamp(world, root, -1.42, 1.72, accent, "DockLampW")
+	add_lot_lamp(world, root, -1.42, 2.92, accent, "DockLampW")
 	add_lot_lamp(world, root, 6.14, 0.18, accent, "DockLampE")
 	# Petits colis égarés près du quai.
-	_add_loose_parcel(world, root, Vector3(0.42, 0.11, 0.72), accent, 14.0, 0, "DockLooseParcelA")
+	_add_loose_parcel(world, root, Vector3(0.75, 0.11, 0.10), accent, 14.0, 0, "DockLooseParcelA")
 	_add_loose_parcel(world, root, Vector3(4.96, 0.11, -0.58), accent, -18.0, 1, "DockLooseParcelB")
 
+func _build_access_road(world, root: Node3D, accent: Color) -> void:
+	var road := Node3D.new()
+	road.name = "DeliveryAccess"
+	root.add_child(road)
+	# Le revêtement passe au-dessus du trottoir. Seul le quai débloqué
+	# possède une voie vers la limite sud de la carte.
+	PropFactory.box(road, Vector3(6.6, 0.22, 22.38), Vector3(-3.6, 0.0, -14.85), Color(0.205, 0.257, 0.31))
+	for side in [-1, 1]:
+		PropFactory.box(road, Vector3(0.16, 0.05, 22.38), Vector3(-3.6 + side * 3.24, 0.12, -14.85), Color(0.61, 0.69, 0.70))
+		world._flat_box(road, Vector3(0.08, 0.01, 22.30), Vector3(-3.6 + side * 3.06, 0.116, -14.85), accent, null, "RoadEdge")
+	for i in 11:
+		world._flat_box(road, Vector3(0.08, 0.01, 0.84), Vector3(-3.60, 0.116, -4.43 - i * 2.0), Color(0.85, 0.86, 0.84), null, "RoadCenter")
+	world._add_floor_chevrons(road, Vector3(-5.4, 0, -6.6), Vector3.BACK, 3, accent, "Arrival", 0.63, 0.124)
+	world._add_floor_chevrons(road, Vector3(-1.8, 0, -5.3), Vector3.FORWARD, 3, accent, "Departure", 0.63, 0.124)
+	var parcel := Node3D.new()
+	parcel.name = "DockTransfer"
+	parcel.visible = false
+	root.add_child(parcel)
+	PropFactory.box(parcel, Vector3(0.64, 0.48, 0.58), Vector3(0, 0.24, 0), Color(0.75, 0.49, 0.24))
+	PropFactory.box(parcel, Vector3(0.14, 0.50, 0.60), Vector3(0, 0.24, 0), Color(1.0, 0.83, 0.51))
+
 func accent_light_positions() -> Array:
-	return [Vector3(1.7, 2.45, 2.60), Vector3(-1.42, 2.4, 1.72), Vector3(6.14, 2.4, 0.18)]
+	return [Vector3(1.7, 2.45, 2.60), Vector3(-1.42, 2.4, 2.92), Vector3(6.14, 2.4, 0.18)]
 
 func _add_dock_canopy(world, root: Node3D, accent: Color) -> void:
 	var frame := Color(0.22, 0.26, 0.30)
@@ -195,8 +214,13 @@ func _add_delivery_van(world, root: Node3D, pos: Vector3, yaw_deg: float, accent
 	# Roues avant et arrière.
 	for sx in [-1.18, 1.10]:
 		for sz in [-1.0, 1.0]:
-			PropFactory.cyl(van, 0.34, 0.34, 0.20, Vector3(float(sx), 0.34, float(sz) * 0.82), Color(0.10, 0.11, 0.13), Vector3(90, 0, 0), null, 18, node_name + "_Tire")
-			PropFactory.cyl(van, 0.18, 0.18, 0.215, Vector3(float(sx), 0.34, float(sz) * 0.825), Color(0.62, 0.65, 0.68), Vector3(90, 0, 0), null, 14, node_name + "_Rim")
+			var axle := Node3D.new()
+			axle.position = Vector3(float(sx), 0.34, float(sz) * 0.82)
+			axle.set_meta("axle", true)
+			van.add_child(axle)
+			PropFactory.cyl(axle, 0.34, 0.34, 0.20, Vector3.ZERO, Color(0.10, 0.11, 0.13), Vector3(90, 0, 0), null, 12, node_name + "_Tire")
+			PropFactory.cyl(axle, 0.18, 0.18, 0.22, Vector3.ZERO, Color(0.62, 0.65, 0.68), Vector3(90, 0, 0), null, 10, node_name + "_Rim")
+			PropFactory.box(axle, Vector3(0.27, 0.055, 0.022), Vector3(0, 0, float(sz) * 0.114), dark)
 	# Boucliers, phares, feux, plaque et gyrophare.
 	for sx in [-1.0, 1.0]:
 		PropFactory.box(van, Vector3(0.13, 0.20, 1.70), Vector3(float(sx) * 1.94, 0.50, 0), dark, Vector3.ZERO, null, node_name + "_Bumper")

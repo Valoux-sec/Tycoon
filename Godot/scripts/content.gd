@@ -29,12 +29,22 @@ const WEATHER_RAIN := "rain"
 const WEATHER_FOG := "fog"
 const WEATHER_STORM := "storm"
 
+# Le quai est autonome. Seul le tarif change, la cadence reste prévisible.
+const DELIVERY_TIERS := [
+	{"cost": 0.0, "payout": 30.0},
+	{"cost": 2000.0, "payout": 60.0},
+	{"cost": 5500.0, "payout": 100.0},
+	{"cost": 11000.0, "payout": 160.0},
+]
+const PARKING_PATIENCE := 5.0
+const LOUNGE_BOUNDS := Rect2(2.15, -9.60, 6.10, 3.60)
+const LOUNGE_FLOOR := 0.095
 const LOBBY_POINT := Vector3(0.0, 0.0, -5.1)
 const DOOR_WALL_Z := -4.0
 const DOOR_CORRIDOR_HALF_WIDTH := 0.8
 const DOOR_OUTSIDE := Vector3(0.0, 0.0, -4.68)
 const DOOR_INSIDE := Vector3(0.0, 0.0, -3.78)
-const SPAWN_OUTSIDE := Vector3(3.4, 0.0, -7.2)
+const SPAWN_OUTSIDE := Vector3(0.0, 0.0, -9.5)
 const EXIT_OUTSIDE := Vector3(-4.2, 0.0, -7.2)
 const WORKER_IDLE_POINT := Vector3(-1.6, 0.0, 1.6)
 
@@ -231,17 +241,17 @@ static func _room_look(floor_alt: Color, wall: Color, trim: Color, light: Color,
 
 static func _rooms() -> Array:
 	return [
-		{"id": "main_workshop", "name": "Atelier principal", "description": "L'Atelier à construire à gauche de l'Accueil : il reprend les étais 1 à 3 et les réparations quittent alors l'Accueil.", "theme": "Réparation", "pos": Vector2(14, 0), "shop_level": 1, "cost": 1200.0, "rep": 20.0, "required_room": "reception", "required_level": 0, "player_level": 1, "exterior": false, "slots": ["bench_1", "bench_2", "bench_3"], "floor": Color(0.23, 0.27, 0.33), "accent": Color(0.20, 0.62, 0.82), "look": _room_look(Color(0.29, 0.34, 0.41), Color(0.40, 0.46, 0.53), Color(0.28, 0.62, 0.78), Color(1.0, 0.90, 0.76), 0.62)},
+		{"id": "main_workshop", "name": "Atelier principal", "description": "Les établis 1 à 3 et leurs techniciens quittent l’Accueil pour cet atelier.", "theme": "Réparation", "pos": Vector2(14, 0), "shop_level": 1, "cost": 1200.0, "rep": 20.0, "required_room": "reception", "required_level": 0, "player_level": 1, "exterior": false, "slots": ["bench_1", "bench_2", "bench_3"], "floor": Color(0.23, 0.27, 0.33), "accent": Color(0.20, 0.62, 0.82), "look": _room_look(Color(0.29, 0.34, 0.41), Color(0.40, 0.46, 0.53), Color(0.28, 0.62, 0.78), Color(1.0, 0.90, 0.76), 0.62)},
 		{"id": "reception", "name": "Accueil", "description": "Pièce de départ hybride : les clients y sont accueillis et les réparations y restent jusqu'à la construction de l'Atelier.", "theme": "Client", "pos": Vector2(0, 0), "shop_level": 0, "cost": 0.0, "rep": 0.0, "required_room": "", "required_level": 0, "player_level": 0, "exterior": false, "slots": [], "floor": Color(0.20, 0.28, 0.32), "accent": Color(0.25, 0.75, 0.85), "look": _room_look(Color(0.27, 0.37, 0.41), Color(0.66, 0.73, 0.76), Color(0.30, 0.68, 0.76), Color(1.0, 0.92, 0.80), 0.68)},
 		{"id": "storage", "name": "Réserve", "description": "Débloque les établis 4 à 6.", "theme": "Stockage", "pos": Vector2(0, 8), "shop_level": 2, "cost": 2500.0, "rep": 100.0, "required_room": "", "required_level": 0, "player_level": 2, "exterior": false, "slots": ["bench_4", "bench_5", "bench_6"], "floor": Color(0.28, 0.26, 0.22), "accent": Color(0.85, 0.58, 0.25), "look": _room_look(Color(0.34, 0.31, 0.26), Color(0.63, 0.58, 0.50), Color(0.84, 0.62, 0.32), Color(1.0, 0.86, 0.66), 0.60)},
 		{"id": "laboratory", "name": "Laboratoire", "description": "Débloque les établis 7 à 10.", "theme": "Technologie avancée", "pos": Vector2(14, 8), "shop_level": 3, "cost": 7000.0, "rep": 500.0, "required_room": "storage", "required_level": 2, "player_level": 4, "exterior": false, "slots": ["bench_7", "bench_8", "bench_9", "bench_10"], "floor": Color(0.16, 0.24, 0.33), "accent": Color(0.30, 0.80, 1.00), "look": _room_look(Color(0.23, 0.33, 0.43), Color(0.52, 0.62, 0.70), Color(0.36, 0.76, 0.90), Color(0.84, 0.94, 1.0), 0.64)},
-		{"id": "office", "name": "Bureau", "description": "Améliore les revenus des contrats et débloque des équipements de gestion.", "theme": "Administration", "pos": Vector2(0, 24), "shop_level": 3, "cost": 9000.0, "rep": 800.0, "required_room": "reception", "required_level": 2, "player_level": 3, "exterior": false, "slots": [], "floor": Color(0.26, 0.22, 0.18), "accent": Color(0.80, 0.60, 0.35), "look": _room_look(Color(0.33, 0.28, 0.22), Color(0.69, 0.61, 0.51), Color(0.84, 0.66, 0.38), Color(1.0, 0.88, 0.70), 0.62)},
+		{"id": "office", "name": "Bureau", "description": "Améliore les revenus des contrats et débloque des équipements de gestion.", "theme": "Administration", "pos": Vector2(0, 24), "shop_level": 3, "cost": 9000.0, "rep": 800.0, "required_room": "showroom", "required_level": 0, "player_level": 3, "exterior": false, "slots": [], "floor": Color(0.26, 0.22, 0.18), "accent": Color(0.80, 0.60, 0.35), "look": _room_look(Color(0.33, 0.28, 0.22), Color(0.69, 0.61, 0.51), Color(0.84, 0.66, 0.38), Color(1.0, 0.88, 0.70), 0.62)},
 		{"id": "premium_lab", "name": "Salle premium", "description": "Débloque les établis 11 et 12.", "theme": "Réparation haut de gamme", "pos": Vector2(14, 16), "shop_level": 4, "cost": 16000.0, "rep": 1200.0, "required_room": "laboratory", "required_level": 2, "player_level": 5, "exterior": false, "slots": ["bench_11", "bench_12"], "floor": Color(0.24, 0.18, 0.30), "accent": Color(0.90, 0.55, 0.95), "look": _room_look(Color(0.32, 0.25, 0.40), Color(0.46, 0.40, 0.56), Color(0.80, 0.68, 0.90), Color(0.93, 0.86, 1.0), 0.68)},
-		{"id": "showroom", "name": "Salle d'exposition", "description": "Une vitrine prestigieuse pour la réputation de l'atelier.", "theme": "Prestige", "pos": Vector2(0, 16), "shop_level": 4, "cost": 14000.0, "rep": 1400.0, "required_room": "premium_lab", "required_level": 2, "player_level": 6, "exterior": false, "slots": [], "floor": Color(0.28, 0.24, 0.16), "accent": Color(0.95, 0.75, 0.30), "look": _room_look(Color(0.37, 0.32, 0.22), Color(0.76, 0.71, 0.60), Color(0.93, 0.77, 0.40), Color(1.0, 0.91, 0.74), 0.72)},
+		{"id": "showroom", "name": "Salle d'exposition", "description": "Les visiteurs découvrent vos appareils sur le chemin du Bureau.", "theme": "Prestige", "pos": Vector2(0, 16), "shop_level": 3, "cost": 5000.0, "rep": 300.0, "required_room": "storage", "required_level": 0, "player_level": 3, "exterior": false, "slots": [], "floor": Color(0.28, 0.24, 0.16), "accent": Color(0.95, 0.75, 0.30), "look": _room_look(Color(0.37, 0.32, 0.22), Color(0.76, 0.71, 0.60), Color(0.93, 0.77, 0.40), Color(1.0, 0.91, 0.74), 0.72)},
 		{"id": "break_room", "name": "Salle de pause", "description": "Un espace détente qui améliore la patience et la satisfaction.", "theme": "Pause", "pos": Vector2(14, 24), "shop_level": 4, "cost": 12000.0, "rep": 1600.0, "required_room": "premium_lab", "required_level": 2, "player_level": 7, "exterior": false, "slots": [], "floor": Color(0.30, 0.25, 0.20), "accent": Color(0.85, 0.58, 0.28), "look": _room_look(Color(0.38, 0.32, 0.25), Color(0.74, 0.66, 0.54), Color(0.86, 0.62, 0.34), Color(1.0, 0.86, 0.66), 0.66)},
-		{"id": "parking_part_1", "name": "Parking — partie 1", "description": "Premier emplacement de stationnement.", "theme": "Parking", "pos": Vector2(-28, 0), "shop_level": 1, "cost": 1500.0, "rep": 30.0, "required_room": "", "required_level": 0, "player_level": 1, "exterior": true, "slots": [], "floor": Color(0.20, 0.22, 0.25), "accent": Color(0.25, 0.70, 0.90), "look": _room_look(Color(0.27, 0.30, 0.35), Color(0.36, 0.40, 0.45), Color(0.92, 0.86, 0.70), Color(1.0, 0.92, 0.80), 0.50)},
-		{"id": "parking_part_2", "name": "Parking — partie 2", "description": "Second emplacement de stationnement.", "theme": "Parking", "pos": Vector2(-14, 8), "shop_level": 2, "cost": 2500.0, "rep": 120.0, "required_room": "parking_part_1", "required_level": 0, "player_level": 2, "exterior": true, "slots": [], "floor": Color(0.20, 0.22, 0.25), "accent": Color(0.25, 0.70, 0.90), "look": _room_look(Color(0.28, 0.31, 0.31), Color(0.38, 0.43, 0.41), Color(0.56, 0.82, 0.74), Color(0.94, 0.97, 0.92), 0.50)},
-		{"id": "delivery_zone", "name": "Zone de livraison", "description": "Espace extérieur de réception des colis.", "theme": "Livraison", "pos": Vector2(-14, 0), "shop_level": 2, "cost": 3000.0, "rep": 150.0, "required_room": "", "required_level": 0, "player_level": 2, "exterior": true, "slots": [], "floor": Color(0.24, 0.24, 0.25), "accent": Color(0.95, 0.62, 0.18), "look": _room_look(Color(0.42, 0.44, 0.45), Color(0.54, 0.56, 0.58), Color(0.96, 0.68, 0.24), Color(1.0, 0.92, 0.80), 0.52)},
+		{"id": "parking_part_1", "name": "Parking — partie 1", "description": "Le stationnement facilite les arrivées et augmente la patience des clients.", "theme": "Parking", "pos": Vector2(-28, 0), "shop_level": 1, "cost": 1500.0, "rep": 30.0, "required_room": "", "required_level": 0, "player_level": 1, "exterior": true, "slots": [], "floor": Color(0.20, 0.22, 0.25), "accent": Color(0.25, 0.70, 0.90), "look": _room_look(Color(0.27, 0.30, 0.35), Color(0.36, 0.40, 0.45), Color(0.92, 0.86, 0.70), Color(1.0, 0.92, 0.80), 0.50)},
+		{"id": "parking_part_2", "name": "Parking — partie 2", "description": "Les places supplémentaires augmentent encore la patience des clients.", "theme": "Parking", "pos": Vector2(-14, 8), "shop_level": 2, "cost": 2500.0, "rep": 120.0, "required_room": "parking_part_1", "required_level": 0, "player_level": 2, "exterior": true, "slots": [], "floor": Color(0.20, 0.22, 0.25), "accent": Color(0.25, 0.70, 0.90), "look": _room_look(Color(0.28, 0.31, 0.31), Color(0.38, 0.43, 0.41), Color(0.56, 0.82, 0.74), Color(0.94, 0.97, 0.92), 0.50)},
+		{"id": "delivery_zone", "name": "Zone de livraison", "description": "Les camions rapportent automatiquement de l’argent à chaque déchargement.", "theme": "Livraison", "pos": Vector2(-14, 0), "shop_level": 2, "cost": 3000.0, "rep": 150.0, "required_room": "", "required_level": 0, "player_level": 2, "exterior": true, "slots": [], "floor": Color(0.24, 0.24, 0.25), "accent": Color(0.95, 0.62, 0.18), "look": _room_look(Color(0.42, 0.44, 0.45), Color(0.54, 0.56, 0.58), Color(0.96, 0.68, 0.24), Color(1.0, 0.92, 0.80), 0.52)},
 	]
 
 static func _room_item(id: String, name: String, desc: String, cost: float, effect: String, type: String, x: float, z: float, scale: Vector3, color: Color) -> Dictionary:
@@ -270,7 +280,7 @@ static func _room_items() -> Dictionary:
 			_room_item("reception_counter", "Comptoir d'accueil", "Le point central de la prise en charge client.", 1000.0, "+3 places d'attente", "counter", 2.75, 1.15, Vector3(1.4, 1, 1), Color(0.18, 0.42, 0.58)),
 			_room_item("reception_seats", "Zone d'attente", "Des sièges confortables pour les clients.", 650.0, "+2 places d'attente", "chair", -4.55, 0.95, Vector3(1, 1, 1), Color(0.30, 0.35, 0.42)),
 			_room_item("reception_register", "Caisse", "Accélère la gestion des paiements.", 1200.0, "+10 % vitesse de réception", "monitor", 2.35, -1.55, Vector3(1, 1, 1), Color(0.15, 0.70, 0.65)),
-			_room_item("reception_decor", "Décoration d'accueil", "Une ambiance plus chaleureuse.", 500.0, "+20 réputation, +2 % satisfaction", "plant", 4.1, -1.2, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
+			_room_item("reception_decor", "Décoration d'accueil", "Une ambiance plus chaleureuse.", 500.0, "+20 réputation, +2 % satisfaction", "plant", 6.20, -1.85, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"laboratory": [
 			_room_item("lab_diagnostic", "Poste de diagnostic", "Analyse les appareils complexes.", 2200.0, "+15 % qualité de réparation", "machine", -4.75, 3.10, Vector3(1.2, 1.2, 1.2), Color(0.18, 0.58, 0.82)),
@@ -339,28 +349,30 @@ static func _room_bonuses() -> Dictionary:
 
 # ───────────────────────────── Points du monde ─────────────────────────────
 
+# Les indices des places sont stables pendant toute la partie. Le canapé
+# d'accueil conserve deux places, les dix autres sont dans le salon du parvis.
 static func seat_points() -> Array:
-	## Mêmes 12 emplacements que les chaises : 7 le long du mur ouest, 2 sur le canapé
-	## du coin salon et 3 chaises au nord, de part et d'autre de l'ouverture vers la Réserve.
 	return seat_chairs()
 
 static func seat_chairs() -> Array:
 	var chairs: Array = []
-	for i in 7:
-		chairs.append({"pos": Vector3(-6.25, 0.0, -2.5 + i * 0.85), "facing": "east"})
-	for x in [-4.65, -3.35]:
-		chairs.append({"pos": Vector3(x, 0.0, 3.15), "facing": "south", "on_sofa": true})
-	for x in [-2.45, -1.45, 1.45]:
-		chairs.append({"pos": Vector3(x, 0.0, 3.30), "facing": "south"})
+	# Les trois premières places ouvrent le salon dès le Garage.
+	for i in 10:
+		var back := i % 2 == 0
+		chairs.append({
+			"pos": Vector3(3.30 + floori(i / 2.0) * 0.98, LOUNGE_FLOOR, -6.68 if back else -8.92),
+			"facing": "south" if back else "north", "lounge": true
+		})
+		if i < 2:
+			chairs.append({"pos": Vector3(-4.65 + 1.30 * i, 0.0, 2.92), "facing": "south", "on_sofa": true})
 	return chairs
 
 static func queue_points() -> Array:
-	## File en ligne droite le long du comptoir, côté caisse : le premier point est au
-	## guichet, les suivants reculent vers l'est sans croiser la porte d'entrée.
+	# En face du salon, pour ne masquer ni les personnes assises ni l'entrée.
 	return [
-		Vector3(0.95, 0.0, -3.45), Vector3(1.77, 0.0, -3.45),
-		Vector3(2.59, 0.0, -3.45), Vector3(3.41, 0.0, -3.45),
-		Vector3(4.23, 0.0, -3.45), Vector3(5.05, 0.0, -3.45),
+		Vector3(-2.40, 0.05, -5.19), Vector3(-3.23, 0.05, -5.19),
+		Vector3(-4.06, 0.05, -5.19), Vector3(-4.89, 0.05, -5.19),
+		Vector3(-5.72, 0.05, -5.19), Vector3(-6.55, 0.05, -5.19),
 	]
 
 static func counter_service_point(slot: int = 0) -> Vector3:

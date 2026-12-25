@@ -226,6 +226,7 @@ func _build_interior_rects() -> Array:
 	var out: Array = []
 	if game == null or game.c.is_empty():
 		return out
+	out.append(GameContent.LOUNGE_BOUNDS)
 	for room in game.c.rooms:
 		if bool(room.get("exterior", false)):
 			continue
@@ -388,6 +389,8 @@ func _build_ground_wetness() -> void:
 	if puddle_shader != null:
 		for i in PUDDLE_DEFS.size():
 			var def: Dictionary = PUDDLE_DEFS[i]
+			if is_inside_interior(def.pos.x, def.pos.y):
+				continue
 			var mi := MeshInstance3D.new()
 			mi.name = "Puddle_%02d" % i
 			var plane := PlaneMesh.new()

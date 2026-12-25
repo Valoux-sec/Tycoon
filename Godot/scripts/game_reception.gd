@@ -199,7 +199,7 @@ func _tick_phone(delta: float) -> void:
 		phone_timer = maxf(0.0, phone_timer - delta)
 		if phone_timer > 0.0:
 			return
-	if not has_customer_capacity():
+	if not has_customer_capacity() or not _can_accept_arrival():
 		return
 	if not _has_idle_cashier():
 		return

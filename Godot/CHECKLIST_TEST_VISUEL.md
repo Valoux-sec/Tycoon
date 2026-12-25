@@ -6,7 +6,7 @@ Cocher chaque ligne après observation réelle ; noter toute anomalie avec la sa
 ## 0. Préparation et contrôles automatiques
 
 - [ ] Lancer le scan éditeur headless (`--headless --path Godot --editor --quit`) : aucune erreur de parsing, aucune référence `res://` cassée.
-- [ ] Lancer le smoke test (`res://tests/smoke_test.gd`) et le test de grille (`res://tests/grid_placement_test.gd`) : 0 échec, vraie sauvegarde `user://savegame.json` inchangée (comparer le hash avant/après).
+- [ ] Exécuter `res://tests/smoke_test.gd`, `res://tests/grid_placement_test.gd` et `res://tests/activity_test.gd` avec le profil de test. Vérifier l’absence d’erreur et de fichier temporaire, ainsi que l’intégrité de la sauvegarde du joueur.
 - [ ] Vérifier que `Godot/CHECKLIST_TEST_VISUEL.md` reste hors export (`exclude_filter` ou absence de `export_files`).
 - [ ] Ouvrir le projet dans l'éditeur : la scène principale se charge sans erreur ni avertissement critique dans la console.
 
@@ -21,9 +21,12 @@ Cocher chaque ligne après observation réelle ; noter toute anomalie avec la sa
 
 ## 2. Boutique et atelier principal
 
-- [ ] La coque `map_shop` (ou son repli procédural) est alignée sur le parvis ; porte, auvent, enseigne et comptoir sont lisibles.
+- [ ] Le seuil lumineux de `map_shop` et de son repli procédural est aligné sur le parvis. En vue initiale, la façade basse laisse voir les deux côtés du comptoir.
 - [ ] L'enseigne reste lisible en isométrique et ne masque pas le comptoir ; les étoiles de niveau et les ailes dorées n'apparaissent qu'aux paliers prévus.
-- [ ] Les 12 chaises d'attente, les 3 plantes, le distributeur et la fontaine à eau sont présents, sans chevauchement ni passage à travers le comptoir.
+- [ ] Vérifier les deux sièges du canapé et les dix chaises du salon à pleine capacité. Les clients s’assoient sans traverser le mobilier. La file de six personnes reste sur le parvis, du côté opposé au salon.
+- [ ] Vérifier les allers-retours entre chaque place et le comptoir, y compris au moment d’une construction. Le magasinier, les visiteurs et les piétons circulent dans les espaces ouverts.
+- [ ] Observer le camion arriver par la route, tourner, déposer son colis et repartir par la voie opposée. Le solde est crédité à la fin du déchargement. Le quai accepte trois améliorations et le minuteur survit à la reprise.
+- [ ] Dans l’Accueil, la plante laisse le deuxième établi libre et les clients accèdent au comptoir.
 - [ ] Les trois paliers d'établi sont visuellement distincts (Basique sans extra, Pro avec tiroir/bacs/étagère, Expert avec loupe, extraction de fumée, oscilloscope).
 - [ ] Les tapis et marquages au sol ne scintillent pas et ne projettent pas d'ombre.
 
@@ -31,7 +34,7 @@ Cocher chaque ligne après observation réelle ; noter toute anomalie avec la sa
 
 Pour chaque salle : vérifier l'état verrouillé (panneau bleu nuit, aucun meuble de jeu visible), puis déverrouiller et vérifier l'identité, les modules achetés et les collisions visuelles.
 
-- [ ] `reception` : comptoir structurant, file d'attente fluide, accueil lisible depuis l'entrée.
+- [ ] Construire `main_workshop` après avoir vérifié son aperçu. Les trois premiers établis y sont transférés depuis l’Accueil.
 - [ ] `showroom` : sol valorisant, présentoirs sur socles, éclairage d'accent discret, grande visibilité.
 - [ ] `office` : bureaux ordonnés, rangements, plante, lumière neutre-chaude.
 - [ ] `laboratory` : sol technique clair, mobilier de recherche lisible, lumière plus fraîche.
@@ -74,11 +77,15 @@ Pour chaque salle : vérifier l'état verrouillé (panneau bleu nuit, aucun meub
 
 ## 7. HUD et panneaux
 
-- [ ] Barre supérieure : badge de niveau doré + pastille/ruban « Niveau » en haut à gauche, panneau argent + revenu du jour (« / jour »), panneau étoile + clients, panneau horloge + date du jour, engrenage bleu à droite ; notifications en pastilles capsule bleu nuit à liseré ambre sous la barre (icône ronde « ! », message, « (−12 rép.). » corail, chevron).
-- [ ] Barre de navigation basse : six boutons carrés bleu nuit à liseré bleu clair, icône colorée (marteau, boutique, équipiers, planchette, barres, caddie) et libellé blanc — `Construction`, `Boutique`, `Employés`, `Contrats` (pastille rouge = nombre de contrats en cours, masquée à 0), `Statistiques`, `Équipements` ; un second appui referme le panneau, le bouton du panneau ouvert est en surbrillance ; le menu et la fiche pièce s'arrêtent au-dessus de la barre ; `Statistiques` ouvre le panneau des chiffres clés (12 tuiles), fermé par X, `Échap` ou clic extérieur.
+- [ ] La barre supérieure regroupe le niveau, les soldes, la réputation, les clients, la date et les réglages. Le solde passe brièvement au vert à l’encaissement. Les avertissements restent lisibles sous la barre.
+- [ ] Les six raccourcis partagent une barre basse. Le raccourci actif est surligné, les contrats en cours ont un compteur et un second appui ferme la vue active. Les panneaux laissent la barre accessible.
 - [ ] Clic sur le badge de niveau : la page NIVEAU s'ouvre avec le grand badge circulaire centré (lunette bleu-gris, piste à crans, liseré doré, disque bleu nuit, « LVL » et numéro dorés, arc en dégradé turquoise → bleu à tête lumineuse étoilée, or au niveau max) suivi de l'XP du niveau, l'XP totale, l'XP restante et le bonus de vitesse ; fermeture par croix, clic extérieur ou `Échap`. Ligne `AIDE` dans GESTION DE LA PARTIE : commandes, vitesses ×1/×2/×4, cadeau du jour, recentrer la caméra.
-- [ ] Menu à 5 onglets (`BOUTIQUE`, `ÉTABLIS`, `ÉQUIPEMENTS`, `CONTRATS`, `SYSTÈME`), sans onglet supplémentaire ni onglet EMPLOYÉS.
-- [ ] Fiche pièce : le personnel s'embauche au même endroit que les modules (Accueil : accueil & caissiers + techniciens hybrides tant que l'Atelier n'est pas construit ; Atelier principal : techniciens), confirmation en deux temps dans la fiche.
+- [ ] Les cinq onglets tiennent sur une ligne. Le menu Boutique laisse l’Accueil visible et le défilement d’une liste longue ne déclenche aucun achat.
+- [ ] Vérifier que le compte à rebours continue dans Contrats et que le raccourci Employés affiche le personnel en premier.
+- [ ] La fiche montre le prix ou l’état de chaque module. Un repère suit le fantôme lors des déplacements et disparaît après l’achat ou la fermeture de la fiche.
+- [ ] Les boutons Personnel et Modules permutent les vues de l’Accueil et de l’Atelier principal. Les techniciens sont gérés dans l’Accueil jusqu’à la construction de l’Atelier. Changer de vue annule la confirmation et efface le fantôme.
+- [ ] Vérifier que les établis au niveau maximum occupent une seule ligne et que les autres restent améliorables séparément.
+- [ ] Dans les réglages, tester le volume, la coupure et la réactivation des sons. Vérifier la persistance du volume et l’espacement des effets d’encaissement à vitesse ×4.
 - [ ] Panneau de pièce : aperçu 720×300 net et non vide pour chacune des 10 salles ; `parking_part_1` et `parking_part_2` sont visuellement différents.
 - [ ] Panneau GESTION DE LA PARTIE : « Enregistrer la partie » (`ENREGISTRER`) et « Réinitialiser la partie » (`RÉINITIALISER`) ; `RÉINITIALISER` affiche la confirmation « Réinitialiser la partie ? » (avertissement, « Cette action est irréversible. », `ANNULER` / `EFFACER ET RECOMMENCER`) ; un second clic sur `RÉINITIALISER` n'efface rien.
 - [ ] Textes secondaires lisibles (≥ 12 px, contraste ≥ 4,5:1), focus clavier/manette visible sur tous les boutons.
@@ -87,8 +94,8 @@ Pour chaque salle : vérifier l'état verrouillé (panneau bleu nuit, aucun meub
 ## 8. Aperçus de salles, export et propreté
 
 - [ ] Générer les aperçus avec `godot --path Godot --rendering-driver vulkan --script res://tools/room_preview_gen.gd` : 10 images 720×300 rendues, 10 uniques, code de sortie 0.
-- [ ] Vérifier que chaque PNG de `assets/ui/room_previews/` fait 720×300, n'est pas vide et s'affiche dans le panneau CONSTRUIRE.
-- [ ] Vérifier `export_presets.cfg` : les 10 aperçus et les 11 pictogrammes de sol originaux `assets/ui/room_icons/*.png` sont dans `export_files` (129 entrées) ; aucune entrée `assets/apk_game/` ni `apk_asset_library.gd` ; aucun shader `character_pose.gdshader` ; `ApkGallery`, `apk_gallery.gd`, `tests/*`, `tools/*` et `apk_local/*` n'y sont pas.
+- [ ] Vérifier que les dix aperçus exportés dans `assets/ui/room_previews/` font 720×300, sont distincts et s’affichent dans le panneau CONSTRUIRE.
+- [ ] Vérifier `export_presets.cfg` : les trois sons WAV, les 10 aperçus et les 11 pictogrammes de sol originaux `assets/ui/room_icons/*.png` sont dans `export_files` ; aucune entrée `assets/apk_game/` ni `apk_asset_library.gd` ; aucun shader `character_pose.gdshader` ; `ApkGallery`, `apk_gallery.gd`, `tests/*`, `tools/*` et `apk_local/*` n'y sont pas.
 - [ ] Personnages : tous viennent de `CharacterKit` (rig modulaire original, aucun GLB APK de personnage) ; tenues de rôle lisibles (technicien : gilet jaune + casque blanc + badge ; gérant : polo orange + casquette + badge ; caissier : tenue crème + tablier vert + casque micro), coiffures variées, lunettes, barbes et sacs, clignement des yeux, animation de marche/assise/travail sans déformation.
 - [ ] Vérifier qu'aucun fichier de cache (`Godot/.godot/`, `Godot/tmp/`, `user://`) ni capture temporaire n'est suivi par Git.
 - [ ] Noter explicitement dans le compte rendu que `assets/apk_game/` reste présent sur disque (112 GLB dont 29 `ch_*`, 47 PNG sources conservés, non exportés et non chargés ; risque juridique documenté dans `CREDITS.md`) tant que la validation utilisateur n'a pas autorisé sa suppression complète.

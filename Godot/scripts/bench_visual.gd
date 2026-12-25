@@ -80,7 +80,9 @@ func _build() -> void:
 	PropFactory.box(self, Vector3(0.28, 0.035, 0.17), Vector3(0.48, 1.925, -0.27), Color.WHITE, Vector3.ZERO, lamp_mat)
 	# Voyant d'état
 	led_mat = PropFactory.unique_mat(Color(0.45, 0.5, 0.55), 0.0)
-	PropFactory.sphere(self, 0.035, Vector3(-0.58, 1.86, 0.29), Color.WHITE, Vector3.ONE, led_mat)
+	led_mat.emission_enabled = true
+	led_mat.emission_energy_multiplier = 0.0
+	PropFactory.sphere(self, 0.048, Vector3(-0.58, 1.84, 0.285), Color.WHITE, Vector3.ONE, led_mat, "StatusLight")
 	# Petit clavier / tournevis décoratifs
 	PropFactory.box(self, Vector3(0.30, 0.025, 0.16), Vector3(-0.42, 1.008, 0.16), Color(0.16, 0.18, 0.22), Vector3(0, 12, 0))
 	PropFactory.box(self, Vector3(0.035, 0.03, 0.26), Vector3(-0.62, 1.012, -0.1), Color(0.9, 0.75, 0.25), Vector3(0, -25, 0))
@@ -115,8 +117,8 @@ func _build_pro_gear(pro: Node3D) -> void:
 	PropFactory.box(pro, Vector3(0.30, 0.045, 0.20), Vector3(-0.54, 1.03, 0.20), dark, Vector3.ZERO, null, "ProScrewTray")
 	PropFactory.box(pro, Vector3(0.26, 0.012, 0.16), Vector3(-0.54, 1.055, 0.20), COL_GOLD_BENCH, Vector3.ZERO, null, "ProScrewTrayInset")
 	PropFactory.box(pro, Vector3(0.26, 0.04, 0.36), Vector3(-0.72, 1.16, 0.12), metal, Vector3.ZERO, null, "ProShelf")
-	PropFactory.box(pro, Vector3(0.20, 0.14, 0.28), Vector3(-0.72, 1.26, 0.12), Color(0.28, 0.55, 0.85), Vector3.ZERO, null, "ProPartsBinBlue")
-	PropFactory.box(pro, Vector3(0.20, 0.14, 0.28), Vector3(-0.72, 1.44, 0.12), Color(0.85, 0.60, 0.25), Vector3.ZERO, null, "ProPartsBinGold")
+	PropFactory.box(pro, Vector3(0.20, 0.14, 0.28), Vector3(-0.72, 1.25, 0.12), Color(0.28, 0.55, 0.85), Vector3.ZERO, null, "ProPartsBinBlue")
+	PropFactory.box(pro, Vector3(0.20, 0.14, 0.28), Vector3(-0.72, 1.39, 0.12), Color(0.85, 0.60, 0.25), Vector3.ZERO, null, "ProPartsBinGold")
 
 func _build_expert_gear(expert: Node3D) -> void:
 	## Expert : loupe binoculaire, extraction de fumée et oscilloscope avec sonde lumineuse.
@@ -129,15 +131,31 @@ func _build_expert_gear(expert: Node3D) -> void:
 	PropFactory.cyl(expert, 0.09, 0.09, 0.036, Vector3(-0.52, 1.36, -0.30), Color.WHITE, Vector3(90, 0, 0), PropFactory.unique_mat(Color(0.62, 0.9, 1.0, 0.5), 0.4), 16, "ExpertMagnifierLens")
 	# Bras d'extraction de fumée et hotte au-dessus du plan (côté gauche).
 	PropFactory.cyl(expert, 0.026, 0.03, 0.96, Vector3(-0.60, 1.50, 0.34), metal, Vector3.ZERO, null, 8, "ExpertFumeExtractorPost")
-	PropFactory.box(expert, Vector3(0.50, 0.04, 0.04), Vector3(-0.42, 1.98, 0.18), metal, Vector3.ZERO, null, "ExpertFumeExtractorArm")
-	PropFactory.cyl(expert, 0.14, 0.05, 0.16, Vector3(-0.22, 1.88, 0.02), dark, Vector3.ZERO, null, 14, "ExpertFumeExtractorHood")
+	PropFactory.box(expert, Vector3(0.50, 0.04, 0.04), Vector3(-0.41, 1.98, 0.18), metal, Vector3(0, 40, 0), null, "ExpertFumeExtractorArm")
+	PropFactory.cyl(expert, 0.05, 0.14, 0.16, Vector3(-0.22, 1.88, 0.02), dark, Vector3.ZERO, null, 14, "ExpertFumeExtractorHood")
 	PropFactory.cyl(expert, 0.10, 0.10, 0.02, Vector3(-0.22, 1.795, 0.02), Color.WHITE, Vector3.ZERO, tier_led_mat, 14, "ExpertFumeExtractorLight")
 	# Oscilloscope, sonde et antenne lumineuse (côté droit, devant la loupe).
 	PropFactory.box(expert, Vector3(0.38, 0.28, 0.22), Vector3(0.54, 1.15, 0.16), Color(0.12, 0.15, 0.20), Vector3.ZERO, null, "ExpertOscilloscope")
-	PropFactory.box(expert, Vector3(0.28, 0.18, 0.02), Vector3(0.54, 1.17, 0.045), Color.WHITE, Vector3.ZERO, tier_led_mat, "ExpertOscilloscopeScreen")
+	var screen := PropFactory.box(expert, Vector3(0.29, 0.18, 0.02), Vector3(0.54, 1.16, 0.045), Color(0.02, 0.12, 0.17), Vector3.ZERO, null, "ExpertOscilloscopeScreen")
+	_add_scope_trace(screen)
 	PropFactory.box(expert, Vector3(0.38, 0.04, 0.24), Vector3(0.54, 1.30, 0.16), COL_GOLD_BENCH, Vector3.ZERO, null, "ExpertOscilloscopeTop")
 	PropFactory.cyl(expert, 0.018, 0.022, 0.28, Vector3(0.68, 1.46, 0.20), metal, Vector3.ZERO, null, 8, "ExpertOscilloscopeProbe")
 	PropFactory.sphere(expert, 0.05, Vector3(0.68, 1.63, 0.20), Color.WHITE, Vector3.ONE, PropFactory.mat(Color(0.5, 0.95, 1.0), 2.2), "ExpertOscilloscopeProbeLight")
+
+func _add_scope_trace(screen: MeshInstance3D) -> void:
+	# Un ruban continu sur la face de l'écran produit une courbe lisible en gros plan.
+	var trace := ImmediateMesh.new()
+	trace.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 33:
+		var t := float(i) / 32.0
+		var y := 0.048 * sin(t * TAU * 2.0)
+		trace.surface_add_vertex(Vector3(0.25 * (t - 0.5), y - 0.009, 0))
+		trace.surface_add_vertex(Vector3(0.25 * (t - 0.5), y + 0.009, 0))
+	trace.surface_end()
+	var glow := PropFactory.unique_mat(Color(0.16, 0.98, 0.78), 1.25, 0.7, true)
+	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var curve := PropFactory.add_mesh(screen, trace, Vector3(0, 0, -0.012), Color.WHITE, Vector3.ZERO, glow, "Trace")
+	curve.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func set_tier(idx: int, _tier_name: String, color: Color) -> void:
 	if idx == _tier_idx:

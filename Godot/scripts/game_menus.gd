@@ -81,23 +81,19 @@ func _wage_total_label(role_type: String) -> String:
 func _rows_shop() -> Array:
 	var rows: Array = []
 	var cur: Dictionary = game.current_shop()
-	rows.append(_section("BOUTIQUE ACTUELLE"))
-	rows.append(_info_row("%s — niveau %d / %d" % [cur.name, game.shop_level_index + 1, game.c.shop_levels.size()], "%s max · %s max · %s max · %s d'attente" % [game._plur(int(cur.max_benches), "établi"), game._plur(game.max_technicians(), "technicien"), game._plur(game.max_cashiers(), "caissier"), game._plur(game.active_seats(), "place")]))
+	rows.append(_info_row("%s — niveau %d / %d" % [cur.name, game.shop_level_index + 1, game.c.shop_levels.size()], "%s · %s · %s · %s d'attente" % [game._plur(int(cur.max_benches), "établi"), game._plur(game.max_technicians(), "technicien"), game._plur(game.max_cashiers(), "caissier"), game._plur(game.active_seats(), "place")]))
 	var nxt: Dictionary = game.next_shop()
-	if nxt.is_empty():
-		rows.append(_locked_row("shop_max", "Niveau maximum atteint", "Votre atelier est au sommet de son développement.", "", "Niveau max"))
-	else:
-		rows.append(_section("PROCHAIN LOCAL"))
+	if not nxt.is_empty():
 		var unlocked_room: Dictionary = game.get_room_unlocked_at_shop(game.shop_level_index + 1)
 		var nxt_seats: int = game.active_seats_for_shop(nxt)
 		var nxt_cashiers := mini(int(nxt.max_cashiers), int(game.cash_desk().max_cashiers))
 		var nxt_tech_cap: int = game.max_technicians_for_shop(nxt)
 		var subtitle := "%s · %s · %s · %s" % [game._plur(int(nxt.max_benches), "établi"), game._plur(nxt_tech_cap, "technicien"), game._plur(nxt_cashiers, "caissier"), game._plur(nxt_seats, "place")]
 		if not unlocked_room.is_empty():
-			subtitle = "Nouvelle pièce : « %s » (achat séparé) · %s" % [unlocked_room.name, subtitle]
+			subtitle = "%s (achat séparé) · %s" % [unlocked_room.name, subtitle]
 		var can_act: bool = game.money >= float(nxt.cost) and game.reputation >= float(nxt.rep)
 		var reason := _missing_reason(float(nxt.cost), float(nxt.rep))
-		rows.append(_action_row("shop_upgrade", "Passer à : %s" % nxt.name, subtitle, "Rép. %d · %s" % [int(nxt.rep), game.fmt_money(float(nxt.cost))], Callable(game, "upgrade_shop"), can_act, reason, {"button": "AMÉLIORER"}))
+		rows.append(_action_row("shop_upgrade", "Passer à %s" % nxt.name, subtitle, "Rép. %d · %s" % [int(nxt.rep), game.fmt_money(float(nxt.cost))], Callable(game, "upgrade_shop"), can_act, reason, {"button": "AMÉLIORER"}))
 	return rows
 
 func _rows_workbenches() -> Array:
@@ -105,18 +101,18 @@ func _rows_workbenches() -> Array:
 	rows.append(_section("ÉTABLIS (%d / %d max)" % [game.bench_levels.size(), game.max_benches()]))
 	var next_slot: Dictionary = game.next_free_bench_slot()
 	var new_cost := float(game.c.new_bench_cost)
+	var finished := PackedStringArray()
 	for slot in game.c.bench_slots:
 		var sid := str(slot.id)
 		if game.bench_levels.has(sid):
 			var lvl: int = game.bench_tier_index(sid)
-			var tier: Dictionary = game.c.bench_tiers[lvl]
 			var nxt: Dictionary = game.next_bench_tier(sid)
 			if nxt.is_empty():
-				rows.append(_locked_row("bench_max_" + sid, "%s — %s" % [slot.label, tier.name], "Niv. %d/%d · vitesse ×%s · %s" % [lvl + 1, game.c.bench_tiers.size(), game.fmt_num(float(tier.speed), 2), _quality_delta_text(float(tier.quality) - 1.0)], "", "Niveau max"))
+				finished.append(sid.trim_prefix("bench_"))
 			else:
 				var cost := float(nxt.cost)
 				var sub := "Niv. %d → %d · vitesse ×%s · %s" % [lvl + 1, lvl + 2, game.fmt_num(float(nxt.speed), 2), _quality_delta_text(float(nxt.quality) - 1.0)]
-				rows.append(_action_row("bench_upgrade_" + sid, "Améliorer %s → %s" % [slot.label, nxt.name], sub, game.fmt_money(cost), Callable(game, "upgrade_workbench").bind(sid), game.money >= cost, "Fonds insuffisants.", {"button": "AMÉLIORER"}))
+				rows.append(_action_row("bench_upgrade_" + sid, "%s → %s" % [slot.label, nxt.name], sub, game.fmt_money(cost), Callable(game, "upgrade_workbench").bind(sid), game.money >= cost, "Fonds insuffisants.", {"button": "AMÉLIORER"}))
 		elif not next_slot.is_empty() and sid == str(next_slot.id):
 			if game.bench_levels.size() >= game.max_benches():
 				rows.append(_locked_row("bench_buy", "Nouvel établi basique", "Capacité maximale de la boutique atteinte.", game.fmt_money(new_cost), "Bloqué"))
@@ -130,8 +126,13 @@ func _rows_workbenches() -> Array:
 				var can_act: bool = room_ok and game.money >= new_cost
 				var reason := "Débloquez d'abord la pièce « %s »." % str(active_room.get("name", active_room_id)) if not room_ok else "Fonds insuffisants."
 				rows.append(_action_row("bench_buy", "Acheter un nouvel établi basique", sub, game.fmt_money(new_cost), Callable(game, "purchase_workbench"), can_act, reason, {"button": "ACHETER"}))
-	if game.bench_levels.size() == game.c.bench_slots.size():
-		rows.append(_info_row("Tous les emplacements sont occupés", "%s au maximum." % game._plur(game.c.bench_slots.size(), "établi")))
+	if not finished.is_empty():
+		var tier: Dictionary = game.c.bench_tiers.back()
+		var title: String = game._plur(finished.size(), "établi") + " au niveau maximum"
+		if finished.size() < game.bench_levels.size():
+			title += " · n° " + ", ".join(finished)
+		var detail := "%s · vitesse ×%s · %s" % [tier.name, game.fmt_num(float(tier.speed), 2), _quality_delta_text(float(tier.quality) - 1.0)]
+		rows.append(_locked_row("bench_max", title, detail, "", "Niveau max"))
 	return rows
 
 func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int = 1) -> void:
@@ -157,7 +158,7 @@ func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int =
 		row["maxed"] = false
 	else:
 		row = {
-			"type": "row", "key": prefix + "max_" + eid, "title": "%s — grade maximal" % who, "subtitle": sub,
+			"type": "row", "key": prefix + "max_" + eid, "title": who, "subtitle": sub,
 			"price": "", "state": "action", "button": "GRADE MAX", "can_act": false, "reason": "",
 			"action": Callable(), "active": false, "danger": false, "no_autosave": false, "maxed": true,
 		}
@@ -261,6 +262,9 @@ func _rows_tools() -> Array:
 			rows.append(_action_row("tool_" + str(d.id), d.name, sub, game.fmt_money(float(d.cost)), Callable(game, "purchase_tool").bind(str(d.id)), game.money >= float(d.cost), "Fonds insuffisants.", {"button": "ACHETER"}))
 	return rows
 
+static func active_contract_text(host, def: Dictionary, data: Dictionary) -> String:
+	return "%s · Progression %d/%d · Reste : %s" % [def.description, int(data.progress), int(def.required), host.fmt_duration(float(data.remaining))]
+
 func _rows_contracts() -> Array:
 	## Mission unique : les contrats. Trois récompenses : argent, réputation, XP.
 	var rows: Array = [_section("MISSIONS — CONTRATS")]
@@ -275,7 +279,7 @@ func _rows_contracts() -> Array:
 		var reward_txt := "Récompense : %s · +%d rép. · +%d XP" % [game.fmt_money(float(reward.money)), int(round(float(reward.rep))), int(reward.xp)]
 		if game.contracts_active.has(cid):
 			var data: Dictionary = game.contracts_active[cid]
-			var row := _locked_row("contract_active_" + cid, str(def.title), "%s · Progression %d/%d · Reste : %s" % [def.description, int(data.progress), int(def.required), game.fmt_duration(float(data.remaining))], reward_txt, "En cours")
+			var row := _locked_row("contract_active_" + cid, str(def.title), active_contract_text(game, def, data), reward_txt, "En cours")
 			row["contract_id"] = cid
 			row["contract_progress"] = int(data.progress)
 			row["contract_required"] = int(def.required)
@@ -285,7 +289,8 @@ func _rows_contracts() -> Array:
 		else:
 			var sub := "%s · Durée : %s · %s" % [def.description, game.fmt_duration(float(def.time)), reward_txt]
 			available.append(_action_row("contract_" + cid, def.title, sub, "Rép. %d · Gratuit" % int(def.rep_req), Callable(game, "start_contract").bind(cid), game.reputation >= float(def.rep_req), "Réputation insuffisante (%s/%d)." % [game.fmt_num(game.reputation, 1), int(def.rep_req)], {"button": "ACTIVER"}))
-	rows.append(_info_row("Un seul système de missions", "Activez un contrat, réparez les appareils demandés dans le temps imparti, puis recevez argent, réputation et XP."))
+	if not available.is_empty() and active_rows.is_empty():
+		rows.append(_info_row("Contrats de réparation", "Activez un contrat et réparez les appareils demandés avant la fin du délai pour gagner de l’argent, de la réputation et de l’XP."))
 	rows.append_array(active_rows)
 	rows.append_array(available)
 	rows.append_array(locked)

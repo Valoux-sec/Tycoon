@@ -488,6 +488,8 @@ func _add_room_lighting(root: Node3D, look: Dictionary, accent: Color, rid: Stri
 	l.light_color = light_col.lerp(accent.lightened(0.20), 0.15)
 	l.light_energy = float(look.get("light_energy", 0.62))
 	l.omni_range = 10.0
+	l.omni_attenuation = 0.68
+	l.light_specular = 0.30
 	l.shadow_enabled = false
 	root.add_child(l)
 	var trim: Color = look.get("trim", accent)
@@ -830,8 +832,7 @@ func _add_wall_screen(root: Node3D, x: float, y: float, w: float, h: float, glow
 	_flat_box(root, Vector3(w + 0.16, h + 0.16, 0.06), Vector3(x, y, 3.68), Color(0.11, 0.13, 0.16), null, node_name + "_Frame")
 	_flat_box(root, Vector3(w, h, 0.075), Vector3(x, y, 3.645), glow, PropFactory.mat(glow, 0.9, 0.3), node_name)
 
-func _make_back_console(root: Node3D, x: float, z: float, w: float, d: float, h: float, body: Color, top: Color, accent: Color, prefix: String) -> void:
-	var base_y := 0.12
+func _make_back_console(root: Node3D, x: float, z: float, w: float, d: float, h: float, body: Color, top: Color, accent: Color, prefix: String, base_y: float = 0.12) -> void:
 	PropFactory.box(root, Vector3(w, h - 0.06, d), Vector3(x, base_y + (h - 0.06) * 0.5, z), body, Vector3.ZERO, null, prefix + "_Body")
 	PropFactory.box(root, Vector3(w + 0.08, 0.06, d + 0.06), Vector3(x, base_y + h - 0.03, z), top, Vector3.ZERO, null, prefix + "_Top")
 	_flat_box(root, Vector3(w * 0.9, 0.035, 0.03), Vector3(x, base_y + h - 0.17, z - d * 0.5 - 0.02), accent, null, prefix + "_Trim")

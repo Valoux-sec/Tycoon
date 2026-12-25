@@ -9,7 +9,7 @@ extends SceneTree
 ## Les sauvegardes sont isolées : fichier dédié user://capture_save.json, supprimé au début
 ## et à la fin (la vraie sauvegarde user://savegame.json n'est jamais touchée). APPDATA peut
 ## aussi être redirigé pour un isolement complet.
-## Produit 73 vues : ambiances et météo (brouillard jour, crépuscule et nuit), gros plans,
+## Produit 74 vues : ambiances et météo (brouillard jour, crépuscule et nuit), gros plans,
 ## paliers d'établi (Basique, Pro, Expert), panneaux de pièce (dont verrouillé et module
 ## sélectionné), HUD portrait (5 onglets : BOUTIQUE, ÉTABLIS, ÉQUIPEMENTS, CONTRATS,
 ## SYSTÈME) et personnel embauché dans la fiche pièce (Accueil), aide/vitesse,
@@ -24,7 +24,7 @@ extends SceneTree
 
 const CAPTURE_WIDTH := 720
 const CAPTURE_HEIGHT := 1280
-const EXPECTED_SHOTS := 73
+const EXPECTED_SHOTS := 74
 const GALLERY_CENTER := Vector3(14.0, 0.07, 12.0)
 const ISO_RIGHT := Vector3(-0.70710678, 0.0, -0.70710678)
 const ISO_BACK := Vector3(-0.70710678, 0.0, 0.70710678)
@@ -62,7 +62,9 @@ func _run() -> void:
 	_capture_viewport.size = Vector2i(CAPTURE_WIDTH, CAPTURE_HEIGHT)
 	_capture_viewport.own_world_3d = true
 	_capture_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_capture_viewport.msaa_3d = Viewport.MSAA_2X
+	_capture_viewport.msaa_3d = root.msaa_3d
+	_capture_viewport.screen_space_aa = root.screen_space_aa
+	_capture_viewport.use_debanding = root.use_debanding
 	_capture_viewport.handle_input_locally = false
 	root.add_child(_capture_viewport)
 	_scene = load("res://scenes/Main.tscn").instantiate()
@@ -171,18 +173,18 @@ func _run() -> void:
 	await _wait(0.2)
 	hud._set_menu_open(false)
 	await _wait(0.4)
-	# Personnel de l'Accueil : embauche et gestion dans la fiche de la pièce, sous les modules.
-	hud.open_room("reception")
+	# Personnel de l'Accueil : embauche et gestion dans la fiche de la pièce, dans la vue équipe.
+	hud.open_room("reception", true)
 	await _wait(0.9)
 	hud.room_scroll.scroll_vertical = 99999
 	await _wait(0.4)
 	await _shot("13_panneau_accueil_personnel")
 	hud._close_room_panel()
 	await _wait(0.5)
-	# Panneau de pièce avec un module sélectionné (chaise technicien), puis aide et vitesse.
-	hud.open_room("main_workshop")
+	# L'Accueil est la seule pièce déjà construite au départ.
+	hud.open_room("reception")
 	await _wait(0.9)
-	hud._on_room_tab_selected("chair")
+	hud._on_room_tab_selected("reception_seats")
 	await _wait(0.4)
 	await _shot("42_panneau_module_selectionne")
 	hud._close_room_panel()
@@ -293,13 +295,14 @@ func _run() -> void:
 	await _focus_and_shot(Vector3(6.5, 0.5, 10.0), 1.55, "26_boutique_complete_jour")
 	hud.root.visible = false
 	await _focus_and_shot(Vector3(-0.9, 0.5, 5.8), 1.75, "27_grande_vue_complexe")
-	await _focus_and_shot(Vector3(14.0, 0.8, 0.0), 0.82, "66_accueil_ensemble")
-	await _focus_and_shot(Vector3(0.4, 0.9, -0.6), 0.62, "28_equipe_atelier")
-	await _focus_and_shot(Vector3(3.4, 1.0, 0.4), 0.30, "29_zoom_technicien")
+	await _focus_and_shot(Vector3(0.0, 0.8, 0.0), 0.92, "66_accueil_ensemble")
+	await _focus_and_shot(Vector3(14.0, 0.9, 0.0), 0.88, "28_equipe_atelier")
+	var bench_pos := game.slot_world_pos("bench_1")
+	await _focus_and_shot(Vector3(bench_pos.x, 1.0, bench_pos.y - 0.4), 0.30, "29_zoom_technicien")
 	await _inject_customers(10)
 	await _wait(1.2)
 	await _focus_and_shot(Vector3(-0.2, 0.78, -2.5), 0.38, "30_zoom_caisse")
-	await _focus_and_shot(Vector3(-4.7, 0.9, -0.2), 0.42, "31_clients_attente")
+	await _focus_and_shot(Vector3(4.6, 0.9, -7.2), 0.57, "31_clients_attente")
 	world.reset_camera()
 	hud.root.visible = true
 	await _wait(0.9)
@@ -340,6 +343,8 @@ func _run() -> void:
 		["delivery_zone", "50_panneau_zone_livraison"],
 	]
 	for rp in room_panels:
+		if rp[0] == "delivery_zone":
+			game.delivery_elapsed = 27.1
 		hud.open_room(str(rp[0]))
 		await _wait(0.9)
 		await _shot(str(rp[1]))
@@ -361,10 +366,14 @@ func _run() -> void:
 	hud._switch_tab("tools")
 	await _wait(0.3)
 	await _shot("58_menu_equipements_complete")
-	# Fiche de l'Accueil à l'état complet : accueil & caissiers, puis techniciens hybrides.
+	# Fiche de l'Accueil à l'état complet, puis statistiques.
 	hud._set_menu_open(false)
+	hud._open_stats_panel()
+	await _wait(0.3)
+	await _shot("57_statistiques")
+	hud._close_stats_panel()
 	await _wait(0.4)
-	hud.open_room("reception")
+	hud.open_room("reception", true)
 	await _wait(0.9)
 	hud.room_scroll.scroll_vertical = 99999
 	await _wait(0.4)
@@ -560,14 +569,14 @@ func _focus_and_shot(point: Vector3, zoom_level: float, shot_name: String) -> vo
 func _capture_bench_tiers() -> void:
 	## Trois vues du même établi, même cadrage exact et sans personnage ni appareil :
 	## seuls le palier (Basique, Pro, Expert), sa couleur et ses équipements changent.
-	## Un BenchVisual temporaire est posé à l'emplacement réel de bench_1 (Atelier
-	## principal) ; les établis et personnages de la partie sont masqués le temps des vues.
+	## Un BenchVisual temporaire reprend la position réelle de bench_1 dans l'Accueil.
 	var slot := game.slot_def("bench_1")
 	if slot.is_empty():
 		_stage_errors.append("emplacement bench_1 introuvable pour les vues de palier")
 		return
-	var floor_y := 0.0 if str(slot.get("gating_room", "")) == "main_workshop" else 0.11
-	var bench_pos := Vector3(slot.pos.x, floor_y, slot.pos.y)
+	var floor_y := game.slot_floor_y("bench_1")
+	var pos := game.slot_world_pos("bench_1")
+	var bench_pos := Vector3(pos.x, floor_y, pos.y)
 	var benches_visible := world.benches_root.visible
 	var characters_visible := world.characters_root.visible
 	var customers_visible := world.customers_root.visible
@@ -741,15 +750,14 @@ func _stage_full_shop() -> void:
 		game.add_full_reputation()
 		for room in game.c.rooms:
 			var rid := str(room.id)
-			if rid != "main_workshop" and not game.unlocked_rooms.has(rid) and game.can_unlock_room(rid):
+			if not game.unlocked_rooms.has(rid) and game.can_unlock_room(rid):
 				_must(game.unlock_room(rid), "déblocage " + rid)
 			if game.unlocked_rooms.has(rid):
 				while game.can_purchase_room_item(rid):
 					_must(game.purchase_room_item(rid), "module " + rid)
 	for room in game.c.rooms:
 		var rid := str(room.id)
-		if rid != "main_workshop":
-			_must(game.unlocked_rooms.has(rid), "pièce verrouillée " + rid)
+		_must(game.unlocked_rooms.has(rid), "pièce verrouillée " + rid)
 		_must(game.get_room_progress(rid) == game.get_room_max_progress(rid), "modules incomplets " + rid)
 	game.add_full_money()
 	game.add_full_reputation()

@@ -1,5 +1,5 @@
 class_name TycoonGame
-extends "res://scripts/game_reception.gd"
+extends "res://scripts/game_delivery.gd"
 ## Simulation du tycoon Godot 4.8 : boucle client → diagnostic → réparation → paiement →
 ## investissement → agrandissement. Trois ressources : argent, réputation et expérience.
 ## L'état et l'initialisation sont dans game_core.gd, la sauvegarde/migration dans
@@ -93,7 +93,8 @@ func total_satisfaction_bonus() -> float:
 	return _room_bonus("satisfaction")
 
 func total_patience_bonus() -> float:
-	return _room_bonus("patience")
+	var parking := int(unlocked_rooms.has("parking_part_1")) + int(unlocked_rooms.has("parking_part_2"))
+	return _room_bonus("patience") + parking * GameContent.PARKING_PATIENCE
 
 func total_speed_bonus() -> float:
 	var b := 0.0
@@ -646,6 +647,10 @@ func room_benefit_tags(room_id: String) -> Array:
 	var room := room_def(room_id)
 	if room.is_empty():
 		return []
+	if room_id == "delivery_zone":
+		return [{"kind": "contract_money", "label": "+%s toutes les %s · automatique" % [fmt_money(TycoonEconomy.delivery_income(0)), fmt_duration(TycoonEconomy.DELIVERY_INTERVAL)]}]
+	if room_id.begins_with("parking_part_"):
+		return [{"kind": "patience", "label": "+%s de patience par client" % fmt_duration(GameContent.PARKING_PATIENCE)}]
 	var found: Dictionary = {}
 	for raw in room_build_items(room_id):
 		var item: Dictionary = raw
@@ -1034,6 +1039,7 @@ func tick(delta: float) -> void:
 	_tick_warranty(delta)
 	_tick_contracts(delta)
 	_tick_salaries(delta)
+	_advance_deliveries(delta)
 
 # ───────────────────────────── Actions système ─────────────────────────────
 
@@ -1070,6 +1076,10 @@ func add_full_reputation() -> bool:
 	_notify()
 	_toast("Réputation au plafond (%d) (test)." % int(MAX_REPUTATION), "reward")
 	return true
+
+func save_after_action() -> void:
+	if not save_game():
+		_toast("Action effectuée, mais la sauvegarde a échoué.", "warning")
 
 func manual_save() -> bool:
 	if save_game():
@@ -1155,30 +1165,21 @@ func apply_offline_progress(saved_at: float) -> bool:
 	if saved_at <= 0.0:
 		return false
 	var elapsed := maxf(0.0, Time.get_unix_time_from_system() - saved_at)
-	if elapsed < TycoonEconomy.OFFLINE_MIN_SECONDS:
+	if elapsed <= 0.0:
 		return false
 	var staffed := staffed_bench_count()
 	var reward := TycoonEconomy.offline_rewards(elapsed, staffed)
 	var capped := minf(elapsed, TycoonEconomy.OFFLINE_CAP_SECONDS)
 	# Les échéances des contrats actifs s'écoulent d'abord pendant l'absence :
 	# un contrat expiré ne peut plus être validé par les réparations hors ligne.
-	var expired_contracts := 0
-	for id in contracts_active.keys():
-		if not contracts_active.has(id):
-			continue
-		var contract_data: Dictionary = contracts_active[id]
-		contract_data.remaining = float(contract_data.remaining) - capped
-		if float(contract_data.remaining) <= 0.0:
-			contracts_active.erase(id)
-			expired_contracts += 1
-			_toast("Contrat expiré : %s." % contract_by_id(str(id)).get("title", str(id)), "warning")
-	if reward.is_empty():
-		if expired_contracts > 0:
-			_notify()
-			return true
-		return false
-	var repairs := int(reward.get("repairs", 0))
+	var contracts_advanced := not contracts_active.is_empty()
+	_tick_contracts(elapsed)
 	var money_before := money
+	var trips := _advance_deliveries(capped, true)
+	if reward.is_empty() and trips == 0:
+		# La fraction de tournée déjà parcourue doit aussi survivre à la reprise.
+		return contracts_advanced or unlocked_rooms.has("delivery_zone")
+	var repairs := int(reward.get("repairs", 0))
 	var rep_before := reputation
 	var xp_before := xp
 	var level_before := level
@@ -1188,13 +1189,15 @@ func apply_offline_progress(saved_at: float) -> bool:
 		clients_served += 1
 		_report_contract_progress("")
 	var offline_contracts := contracts_completed.size() - contracts_before
-	_add_money_no_notify(float(reward.money))
-	_add_rep_no_notify(float(reward.reputation))
-	_add_xp_no_notify(int(reward.xp), false)
+	if repairs > 0:
+		_add_money_no_notify(float(reward.money))
+		_add_rep_no_notify(float(reward.reputation))
+		_add_xp_no_notify(int(reward.xp), false)
 	var offline_money := maxf(0.0, money - money_before)
 	var offline_rep := maxf(0.0, reputation - rep_before)
 	var offline_xp := maxi(0, xp - xp_before)
 	last_offline_summary = {
+		"deliveries": trips, "delivery_money": TycoonEconomy.delivery_income(delivery_level, trips),
 		"repairs": repairs, "clients": repairs, "money": offline_money, "reputation": offline_rep,
 		"contracts": offline_contracts, "xp": offline_xp, "elapsed": capped, "staffed_benches": staffed,
 	}
@@ -1204,6 +1207,8 @@ func apply_offline_progress(saved_at: float) -> bool:
 		var offline_bonus_pct := int(round(player_level_speed_bonus() * 100.0))
 		level_suffix = " · Niveau %d%s (+%d %% vitesse)" % [level, " max" if player_level_is_maxed() else "", offline_bonus_pct]
 	_pending_offline_text = "Hors ligne (%s) : %s · +%s · +%s rép. · +%d XP%s" % [duration, _plur(repairs, "réparation"), fmt_money(offline_money), fmt_num(offline_rep, 1), offline_xp, level_suffix]
+	if trips > 0:
+		_pending_offline_text += " · " + _plur(trips, "livraison")
 	offline_report.emit(_pending_offline_text)
 	return true
 

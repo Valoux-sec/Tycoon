@@ -337,6 +337,8 @@ func _build_save_data() -> Dictionary:
 		"daily_streak": daily_streak,
 		"day_income": day_income,
 		"day_income_day": day_income_day,
+		"delivery_level": delivery_level,
+		"delivery_elapsed": delivery_elapsed,
 		"weather": weather,
 		"time_of_day": time_of_day,
 		"ops": clean_ops,
@@ -533,6 +535,12 @@ func _is_valid_ops(raw_ops) -> bool:
 func _is_valid_save_data(parsed: Dictionary) -> bool:
 	if not bool(parsed.get("godot_port", false)):
 		return false
+	var tier = parsed.get("delivery_level", 0)
+	var elapsed = parsed.get("delivery_elapsed", 0.0)
+	if not _is_nonnegative_integer(tier) or float(tier) >= GameContent.DELIVERY_TIERS.size():
+		return false
+	if not _is_finite_number(elapsed) or float(elapsed) < 0.0 or float(elapsed) >= TycoonEconomy.DELIVERY_INTERVAL:
+		return false
 	var raw_version = parsed.get("save_version")
 	if not _is_nonnegative_integer(raw_version) or not _is_finite_number(raw_version) or float(raw_version) != floorf(float(raw_version)):
 		return false
@@ -720,6 +728,16 @@ func _apply_loaded_data(data: Dictionary) -> bool:
 	for raw_room in data.get("unlocked_rooms", []):
 		if not room_def(str(raw_room)).is_empty():
 			unlocked_rooms[str(raw_room)] = true
+	# Les anciennes parties pouvaient acheter un Bureau entièrement isolé.
+	# Ouvrir seulement les salles manquantes sur le chemin existant, sans
+	# facturer de travaux ni accorder leurs modules ou leurs récompenses.
+	if unlocked_rooms.has("office") and not unlocked_rooms.has("break_room"):
+		if not unlocked_rooms.has("showroom"):
+			unlocked_rooms["showroom"] = true
+			_loaded_with_changes = true
+		if not unlocked_rooms.has("storage") and not unlocked_rooms.has("premium_lab"):
+			unlocked_rooms["storage"] = true
+			_loaded_with_changes = true
 	room_items = {}
 	var saved_room_items = data.get("room_items", {})
 	if typeof(saved_room_items) == TYPE_DICTIONARY:
@@ -876,6 +894,12 @@ func _apply_loaded_data(data: Dictionary) -> bool:
 	else:
 		# Sauvegardes antérieures : ancien masque cumulable pluie / brouillard / orage.
 		weather = GameContent.weather_from_legacy_mask(int(data.get("weather_mask", 0)))
+	if unlocked_rooms.has("delivery_zone"):
+		delivery_level = int(data.get("delivery_level", 0))
+		delivery_elapsed = float(data.get("delivery_elapsed", 0.0))
+	else:
+		delivery_level = 0
+		delivery_elapsed = 0.0
 	var tod := str(data.get("time_of_day", "day"))
 	time_of_day = tod if ["day", "dusk", "night"].has(tod) else "day"
 	placed_objects = []

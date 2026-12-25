@@ -8,10 +8,17 @@ extends "res://scripts/hud_menu.gd"
 const WEEKDAYS_FR := ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."]
 const MONTHS_FR := ["", "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 
+const ShopAudio := preload("res://scripts/shop_audio.gd")
+var sound: ShopAudio
+
 func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	game = p_game
 	world = p_world
 	layer = 5
+	sound = ShopAudio.new()
+	sound.name = "ShopAudio"
+	add_child(sound)
+	sound.setup(game)
 	root = Control.new()
 	root.name = "HudRoot"
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -35,6 +42,8 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	game.toast_card_requested.connect(_on_toast_card)
 	game.save_recovery_required.connect(_on_save_recovery_required)
 	game.state_changed.connect(_on_state_changed)
+	game.repair_paid.connect(_pulse_income.unbind(6))
+	game.delivery_paid.connect(_pulse_income.unbind(1))
 	game.room_updated.connect(_on_room_updated)
 	game.game_reset.connect(_on_game_reset)
 	game.offline_report.connect(_on_offline_report)
@@ -43,10 +52,9 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 
 func _bar_panel_sb() -> StyleBoxFlat:
 	## Panneau bleu pétrole arrondi de la barre supérieure (liseré plus clair, ombre douce).
-	var sb := _sb(C_BAR_PANEL, C_BAR_PANEL_EDGE, 1, 16, 0.0, true)
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.26)
-	sb.shadow_size = 5
-	sb.shadow_offset = Vector2(0, 2)
+	var sb := _sb(Color.TRANSPARENT, C_BAR_PANEL_EDGE, 0, 0, 0.0)
+	sb.border_width_left = 1
+	sb.border_color = C_BAR_PANEL_EDGE
 	sb.content_margin_left = 11.0
 	sb.content_margin_right = 11.0
 	sb.content_margin_top = 4.0
@@ -62,8 +70,7 @@ func _bar_glyph(kind: String, height: float, color: Color, node_name: String = "
 func _bar_value_label(text: String, size: int, color: Color) -> Label:
 	## Chiffre de la barre supérieure : gras, contour sombre discret, comme les compteurs du jeu.
 	var l := _mk_bold_label(text, size, color)
-	l.add_theme_constant_override("outline_size", 4)
-	l.add_theme_color_override("font_outline_color", Color(0.03, 0.08, 0.15, 0.75))
+	l.add_theme_constant_override("outline_size", 0)
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return l
 
@@ -80,16 +87,13 @@ func _build_gear_button() -> Button:
 	var bg := C_BAR_GEAR
 	var edge := C_BAR_GEAR_EDGE
 	var normal := _btn_sb(bg, edge, true, 0.0, 0.0, 14)
-	normal.set_border_width_all(3)
-	normal.shadow_color = Color(0.0, 0.0, 0.0, 0.28)
-	normal.shadow_size = 4
-	normal.shadow_offset = Vector2(0, 2)
+	normal.set_border_width_all(1)
 	btn.add_theme_stylebox_override("normal", normal)
 	var hover := _btn_sb(bg.lightened(0.12), edge, true, 0.0, 0.0, 14)
-	hover.set_border_width_all(3)
+	hover.set_border_width_all(1)
 	btn.add_theme_stylebox_override("hover", hover)
 	var pressed := _btn_sb(bg.darkened(0.14), edge, true, 0.0, 0.0, 14)
-	pressed.set_border_width_all(3)
+	pressed.set_border_width_all(1)
 	btn.add_theme_stylebox_override("pressed", pressed)
 	var focus := _btn_sb(bg, C_WHITE_WARM, true, 0.0, 0.0, 14)
 	focus.set_border_width_all(3)
@@ -98,7 +102,7 @@ func _build_gear_button() -> Button:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	btn.add_child(center)
-	var icon := HudGlyph.new("gear", C_WHITE, 28.0)
+	var icon := HudGlyph.new("gear", C_WHITE, 32.0)
 	icon.name = "Icon_gear"
 	icon.hole_color = bg
 	center.add_child(icon)
@@ -124,10 +128,9 @@ func _nav_button_sb(active: bool, state: String = "normal") -> StyleBoxFlat:
 			bg = bg.lightened(0.10)
 		"pressed":
 			bg = bg.darkened(0.14)
-	var sb := _sb(bg, edge, 3, 15, 0.0, true)
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.30)
-	sb.shadow_size = 5
-	sb.shadow_offset = Vector2(0, 2)
+	var sb := _sb(bg, edge, 0, 12, 0.0)
+	if active:
+		sb.border_width_bottom = 3
 	return sb
 
 func _style_nav_button(btn: Button, active: bool) -> void:
@@ -137,6 +140,7 @@ func _style_nav_button(btn: Button, active: bool) -> void:
 	btn.add_theme_stylebox_override("hover_pressed", _nav_button_sb(active, "pressed"))
 	var focus_sb := _nav_button_sb(active, "normal")
 	focus_sb.border_color = C_CYAN_SOFT
+	focus_sb.set_border_width_all(1)
 	btn.add_theme_stylebox_override("focus", focus_sb)
 
 func _build_bottom_nav() -> void:
@@ -144,9 +148,15 @@ func _build_bottom_nav() -> void:
 	## libellé blanc (Construction → ÉTABLIS, Boutique → BOUTIQUE, Employés → fiche de la pièce
 	## du personnel, Contrats → CONTRATS avec pastille du nombre de contrats en cours,
 	## Statistiques → panneau STATISTIQUES, Équipements → ÉQUIPEMENTS). Un second appui referme.
+	var base := Panel.new()
+	base.name = "NavigationBackground"
+	base.mouse_filter = Control.MOUSE_FILTER_STOP
+	base.add_theme_stylebox_override("panel", _sb(C_NAV_BTN, C_BAR_PANEL_EDGE, 1, 19, 0.0, true))
+	root.add_child(base)
+	_place(base, Control.PRESET_BOTTOM_WIDE, 7, -(NAV_BOTTOM_MARGIN + NAV_BAR_HEIGHT + 5), -7, -NAV_BOTTOM_MARGIN + 5)
 	bottom_nav = HBoxContainer.new()
 	bottom_nav.name = "BottomNav"
-	bottom_nav.add_theme_constant_override("separation", 10)
+	bottom_nav.add_theme_constant_override("separation", 3)
 	bottom_nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bottom_nav)
 	_place(bottom_nav, Control.PRESET_BOTTOM_WIDE, 12, -(NAV_BOTTOM_MARGIN + NAV_BAR_HEIGHT), -12, -NAV_BOTTOM_MARGIN)
@@ -169,9 +179,9 @@ func _build_bottom_nav() -> void:
 		icon_wrap.offset_left = 0.0
 		icon_wrap.offset_right = 0.0
 		icon_wrap.offset_top = 8.0
-		icon_wrap.offset_bottom = 60.0
+		icon_wrap.offset_bottom = 51.0
 		btn.add_child(icon_wrap)
-		var icon := NavIcon.new(str(raw_item[2]), 52.0)
+		var icon := NavIcon.new(str(raw_item[2]), 36.0)
 		icon.name = "NavIcon"
 		icon_wrap.add_child(icon)
 		var lbl := _mk_bold_label(str(raw_item[1]), 14, C_NAV_TEXT)
@@ -181,8 +191,8 @@ func _build_bottom_nav() -> void:
 		lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		lbl.offset_left = 2.0
 		lbl.offset_right = -2.0
-		lbl.offset_top = -27.0
-		lbl.offset_bottom = -6.0
+		lbl.offset_top = -31.0
+		lbl.offset_bottom = -10.0
 		btn.add_child(lbl)
 		if key == "contracts":
 			contracts_badge = PanelContainer.new()
@@ -217,6 +227,7 @@ func _on_nav_pressed(key: String) -> void:
 	## ouvert sur cette cible.
 	if game == null or is_modal_open():
 		return
+	sound.play("click")
 	hide_tutorial_pointer()
 	match key:
 		"build":
@@ -229,10 +240,10 @@ func _on_nav_pressed(key: String) -> void:
 			_nav_toggle_menu_tab("tools")
 		"staff":
 			var rid := _nav_staff_room_id()
-			if room_panel != null and room_panel.visible and current_room_id == rid:
+			if room_panel != null and room_panel.visible and _show_staff and current_room_id == rid:
 				_close_room_panel()
 			else:
-				open_room(rid)
+				open_room(rid, true)
 		"stats":
 			_toggle_stats_panel()
 	_refresh_bottom_nav()
@@ -256,7 +267,7 @@ func _refresh_bottom_nav() -> void:
 	var flags := {
 		"build": menu_visible and active_tab == "workbenches",
 		"shop": menu_visible and active_tab == "shop",
-		"staff": room_panel != null and room_panel.visible and current_room_id == _nav_staff_room_id(),
+		"staff": room_panel != null and room_panel.visible and _show_staff and current_room_id == _nav_staff_room_id(),
 		"contracts": menu_visible and active_tab == "contracts",
 		"stats": stats_open and stats_panel != null and stats_panel.visible,
 		"tools": menu_visible and active_tab == "tools",
@@ -272,15 +283,12 @@ func _refresh_bottom_nav() -> void:
 			_style_nav_button(nav_buttons[k] as Button, bool(flags.get(k, false)))
 
 func _build_top_bar() -> void:
-	## Barre supérieure en trois panneaux bleu pétrole (la barre basse est l'autre HUD permanent) : badge de
-	## niveau doré (anneau or, numéro, ruban « Niveau », clic = page de niveau) tout à gauche ;
-	## panneau pièce + argent et graphique + revenu du jour (« / jour ») ; panneau étoile
-	## (réputation) et clients (personnes) ; panneau horloge orange + heure et date du jour ;
-	## engrenage bleu vif (gestion de la partie : enregistrer, réinitialiser, aide) à droite.
-	## Seule autre barre permanente : la barre de navigation basse (voir _build_bottom_nav).
+	## Une barre commune laisse la vue libre entre les groupes de compteurs.
 	top_bar = PanelContainer.new()
 	top_bar.name = "TopBar"
-	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var top_style := _sb(C_BAR_PANEL, C_BAR_PANEL_EDGE, 1, 18, 0.0, true)
+	top_style.content_margin_right = 10.0
+	top_bar.add_theme_stylebox_override("panel", top_style)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_bar)
 	_place(top_bar, Control.PRESET_TOP_WIDE, 8, 8, -8, 94)
@@ -290,7 +298,7 @@ func _build_top_bar() -> void:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(bar)
 
-	# ── Badge de niveau : ruban bleu, anneau doré, numéro or, pastille « Niveau » ──
+	# ── Niveau et progression ──
 	level_panel = Control.new()
 	level_panel.name = "LevelBadge"
 	level_panel.custom_minimum_size = Vector2(88, 86)
@@ -302,53 +310,31 @@ func _build_top_bar() -> void:
 	level_panel.gui_input.connect(_on_level_chip_input)
 	level_chip = level_panel
 	bar.add_child(level_panel)
-	var tails := HudGlyph.new("ribbon_tails", C_BADGE_TAIL, 24.0)
-	tails.name = "LevelRibbonTails"
-	tails.custom_minimum_size = Vector2(58, 24)
-	tails.position = Vector2(15, 79)
-	tails.size = Vector2(58, 24)
-	level_panel.add_child(tails)
-	xp_ring = XpRingBadge.new(80.0)
+	xp_ring = XpRingBadge.new(60.0)
 	xp_ring.name = "XpRing"
 	xp_ring.show_number = false
-	xp_ring.position = Vector2(4, 0)
-	xp_ring.size = Vector2(80, 80)
+	xp_ring.position = Vector2(14, 3)
+	xp_ring.size = Vector2(60, 60)
 	xp_ring.tooltip_text = "Niveau 1 — progression d'expérience"
 	xp_ring.mouse_entered.connect(_on_level_chip_entered)
 	xp_ring.mouse_exited.connect(_hide_level_tip)
 	xp_ring.pressed.connect(_toggle_level_page)
 	level_panel.add_child(xp_ring)
-	level_label = _mk_bold_label("1", 40, C_BADGE_GOLD)
+	level_label = _mk_bold_label("1", 29, C_BADGE_GOLD)
 	level_label.name = "LevelLabel"
-	level_label.position = Vector2(4, 0)
-	level_label.size = Vector2(80, 80)
+	level_label.position = Vector2(14, 3)
+	level_label.size = Vector2(60, 60)
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	level_label.add_theme_constant_override("outline_size", 6)
 	level_label.add_theme_color_override("font_outline_color", Color(0.075, 0.140, 0.250, 0.95))
 	level_panel.add_child(level_label)
-	var ribbon := PanelContainer.new()
-	ribbon.name = "LevelRibbon"
-	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ribbon_sb := _sb(C_BADGE_RIBBON, C_BADGE_RIBBON_EDGE, 2, 13, 0.0, true)
-	ribbon_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.28)
-	ribbon_sb.shadow_size = 3
-	ribbon_sb.shadow_offset = Vector2(0, 1)
-	ribbon_sb.content_margin_left = 6.0
-	ribbon_sb.content_margin_right = 6.0
-	ribbon_sb.content_margin_top = 1.0
-	ribbon_sb.content_margin_bottom = 1.0
-	ribbon.add_theme_stylebox_override("panel", ribbon_sb)
-	ribbon.position = Vector2(0, 61)
-	ribbon.size = Vector2(88, 29)
-	level_panel.add_child(ribbon)
-	var ribbon_lbl := _mk_bold_label("Niveau", 19, C_WHITE)
+	var ribbon_lbl := _mk_label("Niveau", 14, C_BAR_MUTED)
 	ribbon_lbl.name = "LevelRibbonLabel"
+	ribbon_lbl.position = Vector2(0, 60)
+	ribbon_lbl.size = Vector2(88, 20)
 	ribbon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ribbon_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ribbon_lbl.add_theme_constant_override("outline_size", 4)
-	ribbon_lbl.add_theme_color_override("font_outline_color", Color(0.045, 0.115, 0.225, 0.95))
-	ribbon.add_child(ribbon_lbl)
+	level_panel.add_child(ribbon_lbl)
 
 	# ── Panneau argent : pièce + argent, graphique + revenu du jour ──
 	money_panel = PanelContainer.new()
@@ -372,7 +358,7 @@ func _build_top_bar() -> void:
 	mrow.add_theme_constant_override("separation", 8)
 	mrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mv.add_child(mrow)
-	mrow.add_child(_bar_glyph("coin", 40.0, C_BAR_INCOME, "Icon_coin"))
+	mrow.add_child(_bar_glyph("coin", 32.0, C_BAR_INCOME, "Icon_coin"))
 	money_label = _bar_value_label("0", 30, C_WHITE)
 	money_label.name = "MoneyLabel"
 	mrow.add_child(money_label)
@@ -408,7 +394,7 @@ func _build_top_bar() -> void:
 	grow1.add_theme_constant_override("separation", 8)
 	grow1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gv.add_child(grow1)
-	var star_icon := _bar_glyph("star", 38.0, C_BAR_GOLD, "Icon_star")
+	var star_icon := _bar_glyph("star", 31.0, C_BAR_GOLD, "Icon_star")
 	star_icon.custom_minimum_size.x = 44.0
 	grow1.add_child(star_icon)
 	rep_label = _bar_value_label("0", 28, C_WHITE)
@@ -419,7 +405,7 @@ func _build_top_bar() -> void:
 	grow2.add_theme_constant_override("separation", 8)
 	grow2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gv.add_child(grow2)
-	var people_icon := _bar_glyph("people", 33.0, C_BAR_PEOPLE, "Icon_people")
+	var people_icon := _bar_glyph("people", 27.0, C_BAR_PEOPLE, "Icon_people")
 	people_icon.custom_minimum_size.x = 44.0
 	grow2.add_child(people_icon)
 	clients_label = _bar_value_label("0", 23, C_WHITE)
@@ -448,7 +434,7 @@ func _build_top_bar() -> void:
 	crow.alignment = BoxContainer.ALIGNMENT_CENTER
 	crow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cv.add_child(crow)
-	crow.add_child(_bar_glyph("clock_filled", 36.0, C_BAR_ORANGE, "Icon_clock"))
+	crow.add_child(_bar_glyph("clock_filled", 26.0, C_BAR_ORANGE, "Icon_clock"))
 	clock_label = _bar_value_label("00:00", 28, C_WHITE)
 	clock_label.name = "ClockLabel"
 	crow.add_child(clock_label)
@@ -560,16 +546,7 @@ func _build_help_popup() -> void:
 	help_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	help_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(help_title)
-	var close_b := Button.new()
-	close_b.name = "HelpCloseButton"
-	close_b.text = "X"
-	close_b.custom_minimum_size = Vector2(32, 28)
-	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close_b.focus_mode = Control.FOCUS_NONE
-	close_b.tooltip_text = "Fermer l'aide (Échap)"
-	_style_button(close_b, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color(0.72, 0.88, 1.0, 0.9), 12, 7, 1)
-	close_b.pressed.connect(_close_help_popup)
-	head.add_child(close_b)
+	head.add_child(_mk_close_button("HelpCloseButton", "Fermer l'aide", _close_help_popup))
 	var help_lbl := _mk_label("CLIC GAUCHE   Inspecter une pièce\nCLIC DROIT / ZQSD / FLÈCHES   Déplacer la caméra\nMOLETTE   Zoomer\nÉCHAP   Fermer", 12, C_MUTED, true)
 	help_lbl.add_theme_constant_override("line_spacing", 3)
 	vb.add_child(help_lbl)
@@ -670,16 +647,7 @@ func _build_settings_panel() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	var close_b := Button.new()
-	close_b.name = "SettingsCloseButton"
-	close_b.text = "X"
-	close_b.custom_minimum_size = Vector2(30, 28)
-	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close_b.focus_mode = Control.FOCUS_NONE
-	close_b.tooltip_text = "Fermer la gestion de la partie (Échap)"
-	_style_button(close_b, Color(0.09, 0.19, 0.36, 0.6), C_MGMT_TEXT, Color(0.45, 0.62, 0.82, 0.7), 12, 7, 1)
-	close_b.pressed.connect(_close_settings_panel)
-	header.add_child(close_b)
+	header.add_child(_mk_close_button("SettingsCloseButton", "Fermer la gestion de la partie", _close_settings_panel))
 	vb.add_child(_mgmt_separator(9.0, 1.0))
 	var settings_body := VBoxContainer.new()
 	settings_body.name = "SettingsBody"
@@ -697,6 +665,8 @@ func _build_settings_panel() -> void:
 	var help_row := _build_settings_action_row("InfoButton", "info", C_TILE_HELP_BG, C_TILE_HELP, "Aide et commandes", "Commandes, vitesse du jeu, cadeau du jour et recentrer la caméra.", "AIDE", false, _on_settings_help_pressed)
 	settings_body.add_child(help_row[0] as Control)
 	info_button = help_row[1] as Button
+	settings_body.add_child(_mgmt_separator(0.0, 0.0))
+	_build_sound_row(settings_body)
 	# Confirmation de suppression : carte dédiée sous la carte, visible une fois RÉINITIALISER pressé.
 	settings_confirm_slot = MarginContainer.new()
 	settings_confirm_slot.name = "SettingsConfirmSlot"
@@ -778,6 +748,43 @@ func _mgmt_separator(top: float, bottom: float) -> MarginContainer:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_child(line)
 	return m
+
+func _build_sound_row(parent: Container) -> void:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 56
+	row.add_theme_constant_override("separation", 16)
+	parent.add_child(row)
+	row.add_child(_mk_bold_label("Effets sonores", 16, C_MGMT_TEXT))
+	var slider := HSlider.new()
+	slider.name = "EffectsVolume"
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.custom_minimum_size.y = 40
+	slider.step = 5
+	slider.value = sound.volume
+	row.add_child(slider)
+	var mute := Button.new()
+	mute.name = "SoundMute"
+	mute.custom_minimum_size = Vector2(102, 40)
+	mute.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_style_button(mute, C_NAVY_BTN, C_BAR_INCOME, C_BTN_BORDER, 15)
+	row.add_child(mute)
+	var refresh := func():
+		slider.set_value_no_signal(sound.volume)
+		mute.text = "Muet" if sound.volume == 0 else "%d %%" % sound.volume
+		mute.tooltip_text = "Réactiver le son" if sound.volume == 0 else "Couper le son"
+	refresh.call()
+	mute.pressed.connect(func():
+		sound.toggle_mute()
+		refresh.call()
+		sound.play("click"))
+	slider.value_changed.connect(func(value: float):
+		sound.set_volume(int(value))
+		refresh.call()
+		sound.play("click"))
+	slider.drag_ended.connect(func(changed: bool):
+		if changed:
+			sound.play("click"))
 
 func _build_settings_action_row(node_name: String, glyph_kind: String, tile_bg: Color, glyph_color: Color, title: String, subtitle: String, button_text: String, danger: bool, action: Callable) -> Array:
 	## Ligne de la gestion de partie : tuile d'icône, titre + sous-titre, bouton à droite.
@@ -940,14 +947,7 @@ func _build_level_page() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	level_page_close_button = Button.new()
-	level_page_close_button.name = "LevelPageCloseButton"
-	level_page_close_button.text = "X"
-	level_page_close_button.custom_minimum_size = Vector2(30, 28)
-	level_page_close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	level_page_close_button.tooltip_text = "Fermer la page de niveau (Échap)"
-	_style_button(level_page_close_button, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color(0.72, 0.88, 1.0, 0.9), 12, 7, 1)
-	level_page_close_button.pressed.connect(_close_level_page)
+	level_page_close_button = _mk_close_button("LevelPageCloseButton", "Fermer la page de niveau", _close_level_page)
 	header.add_child(level_page_close_button)
 	var body := VBoxContainer.new()
 	body.name = "LevelPageBody"
@@ -1079,7 +1079,7 @@ func _open_menu_tab(tab: String) -> void:
 		return
 	hide_tutorial_pointer()
 	_close_help_popup()
-	var wanted := tab if ["shop", "workbenches", "tools", "contracts", "system"].has(tab) else "shop"
+	var wanted := tab if tab_buttons.has(tab) else "shop"
 	active_tab = wanted
 	if menu_open and menu_panel.visible:
 		_clear_armed()
@@ -1093,20 +1093,20 @@ func _open_menu_tab(tab: String) -> void:
 
 # ───────────────────────────── Statistiques (barre du bas) ─────────────────────────────
 
-## Tuiles du panneau STATISTIQUES : [clé, libellé].
+## Chaque tuile associe un libellé et une icône à la valeur de la simulation.
 const STATS_TILES := [
-	["money", "ARGENT"],
-	["rep", "RÉPUTATION"],
-	["level", "NIVEAU"],
-	["xp", "XP TOTALE"],
-	["clients", "CLIENTS SERVIS"],
-	["repairs", "RÉPARATIONS"],
-	["contracts_done", "CONTRATS TERMINÉS"],
-	["contracts_active", "CONTRATS EN COURS"],
-	["staff", "EMPLOYÉS"],
-	["benches", "ÉTABLIS"],
-	["rooms", "PIÈCES DÉBLOQUÉES"],
-	["satisfaction", "SATISFACTION"],
+	["money", "ARGENT", "coin", C_MINT],
+	["rep", "RÉPUTATION", "star", C_GOLD],
+	["level", "NIVEAU", "level", C_GOLD],
+	["xp", "XP TOTALE", "bolt", C_CYAN_SOFT],
+	["clients", "CLIENTS SERVIS", "people", C_CYAN_SOFT],
+	["repairs", "RÉPARATIONS", "tab_tools", C_ORANGE],
+	["contracts_done", "CONTRATS TERMINÉS", "check", C_MINT],
+	["contracts_active", "CONTRATS EN COURS", "clock", C_ORANGE],
+	["staff", "EMPLOYÉS", "tab_employees", C_MINT],
+	["benches", "ÉTABLIS", "tab_workbenches", C_PET_GOLD],
+	["rooms", "PIÈCES DÉBLOQUÉES", "room_reception", C_CYAN_SOFT],
+	["satisfaction", "SATISFACTION", "star", C_MINT],
 ]
 
 func _build_stats_panel() -> void:
@@ -1131,16 +1131,7 @@ func _build_stats_panel() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	var close_b := Button.new()
-	close_b.name = "StatsCloseButton"
-	close_b.text = "X"
-	close_b.custom_minimum_size = Vector2(30, 28)
-	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close_b.focus_mode = Control.FOCUS_NONE
-	close_b.tooltip_text = "Fermer les statistiques (Échap)"
-	_style_button(close_b, Color(0.09, 0.19, 0.36, 0.6), C_MGMT_TEXT, Color(0.45, 0.62, 0.82, 0.7), 12, 7, 1)
-	close_b.pressed.connect(_close_stats_panel)
-	header.add_child(close_b)
+	header.add_child(_mk_close_button("StatsCloseButton", "Fermer les statistiques", _close_stats_panel))
 	vb.add_child(_mgmt_separator(9.0, 9.0))
 	stats_grid = GridContainer.new()
 	stats_grid.name = "StatsGrid"
@@ -1161,12 +1152,17 @@ func _build_stats_panel() -> void:
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stats_grid.add_child(tile)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 13)
+		tile.add_child(row)
+		row.add_child(HudGlyph.new(str(raw_tile[2]), raw_tile[3], 31.0))
 		var tv := VBoxContainer.new()
 		tv.add_theme_constant_override("separation", 1)
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tile.add_child(tv)
-		tv.add_child(_mk_label(str(raw_tile[1]), 12, C_MGMT_SUB))
-		var val := _mk_bold_label("—", 17, C_MGMT_TEXT)
+		row.add_child(tv)
+		tv.add_child(_mk_label(str(raw_tile[1]), 13, C_MGMT_SUB))
+		var val := _mk_bold_label("—", 19, C_MGMT_TEXT)
 		val.name = "StatValue"
 		tv.add_child(val)
 		stats_value_labels[key] = val
@@ -1293,6 +1289,9 @@ func _bb_escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 
 func _on_toast(text: String, kind: String = "info") -> void:
+	if game != null and text == game._pending_offline_text and not game.last_offline_summary.is_empty():
+		# La fenêtre de retour détaille déjà ces revenus.
+		return
 	## Notification simple : pastille de sa catégorie (ATTENTION, SUCCÈS, RÉCOMPENSE, INFORMATION).
 	var k := _toast_kind(kind)
 	_on_toast_card(str(k[3]), text, "", kind)
@@ -1392,7 +1391,6 @@ func _set_menu_open(open: bool) -> void:
 		_close_stats_panel()
 		_close_daily_popup()
 	menu_panel.visible = open
-	menu_panel.offset_top = MENU_TOP_OFFSET
 	if not open:
 		_menu_dirty = false
 	if open:
@@ -1419,7 +1417,7 @@ func _on_home_pressed() -> void:
 	if world != null:
 		world.reset_camera()
 
-func open_room(room_id: String) -> void:
+func open_room(room_id: String, staff_first: bool = false) -> void:
 	if game == null or game.room_def(room_id).is_empty():
 		return
 	_hide_level_tip()
@@ -1430,7 +1428,9 @@ func open_room(room_id: String) -> void:
 	_close_stats_panel()
 	if menu_open:
 		_set_menu_open(false)
+	_clear_armed()
 	current_room_id = room_id
+	_show_staff = staff_first
 	_room_armed = ""
 	_room_selected_item = ""
 	_refresh_room_panel()
@@ -1516,7 +1516,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_set_menu_open(false)
 				get_viewport().set_input_as_handled()
 			elif room_panel != null and room_panel.visible:
-				if confirm_key != "":
+				if _room_armed != "":
+					_room_armed = ""
+					_refresh_room_panel(true)
+				elif confirm_key != "":
 					_cancel_armed()
 				else:
 					_close_room_panel()
@@ -1524,9 +1527,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ───────────────────────────── Rafraîchissements ─────────────────────────────
 
+var _income_flash := 0.0
+
+func _pulse_income() -> void:
+	_income_flash = 0.55
+	money_label.add_theme_color_override("font_color", C_BAR_INCOME)
+
 func _process(delta: float) -> void:
+	if _income_flash > 0.0:
+		_income_flash -= delta
+		if _income_flash <= 0.0:
+			money_label.add_theme_color_override("font_color", C_WHITE)
 	if game == null:
 		return
+	if world != null and room_panel.visible:
+		_update_module_marker()
 	if _tutorial_active:
 		_place_tutorial()
 		_tutorial_elapsed += delta
@@ -1537,7 +1552,11 @@ func _process(delta: float) -> void:
 		_bar_accum = 0.0
 		_refresh_clock()
 		_refresh_clients()
+		if room_panel.visible:
+			_update_room_activity()
 		_refresh_daily_button()
+		if menu_open and active_tab == "contracts":
+			_refresh_contract_timers()
 	_menu_refresh_cooldown = maxf(0.0, _menu_refresh_cooldown - delta)
 	if menu_open and _menu_dirty and _menu_refresh_cooldown <= 0.0:
 		# Ne pas reconstruire les lignes pendant un clic maintenu : le bouton serait détruit
@@ -1564,6 +1583,7 @@ func _on_room_updated(room_id: String) -> void:
 		_refresh_room_panel()
 
 func _on_game_reset() -> void:
+	hide_tutorial_pointer()
 	_clear_armed()
 	_ui_dirty = false
 	_menu_dirty = false
@@ -1600,8 +1620,7 @@ func _refresh_all(include_menu_rows: bool = true) -> void:
 		_refresh_stats_panel()
 	if room_panel != null and room_panel.visible:
 		if _room_panel_signature() != _room_panel_sig:
-			# Rafraîchissement en place : on garde le défilement de la fiche (le personnel
-			# est sous les modules). Ouvrir une pièce repart du haut via open_room().
+			# Garder le défilement pendant une mise à jour de la fiche déjà ouverte.
 			_refresh_room_panel(true)
 	if menu_open:
 		if include_menu_rows:
@@ -1698,8 +1717,6 @@ func _refresh_top_bar() -> void:
 	_refresh_daily_button()
 	if level_page_open:
 		_refresh_level_page()
-	if menu_money_label != null:
-		menu_money_label.text = game.fmt_money(game.money)
 	_refresh_bottom_nav()
 
 func _set_speed(mult: float) -> void:
@@ -1766,7 +1783,7 @@ func hide_tutorial_pointer(step: String = "") -> void:
 		tutorial_hint.visible = false
 
 func _start_boutique_tutorial() -> void:
-	if game == null or money_panel == null:
+	if game == null or money_panel == null or game.shop_level_index > 0 or game.clients_served > 0:
 		return
 	if menu_open or settings_open or level_page_open or is_modal_open() or (room_panel != null and room_panel.visible):
 		return

@@ -6,6 +6,7 @@ signal state_changed
 signal customer_added(customer: Dictionary)
 signal customer_removed(customer: Dictionary, reason: String)
 signal repair_paid(bench_id: String, payout: float, rep: float, xp: int, customer_name: String, device_name: String)
+signal delivery_paid(amount: float)
 signal room_updated(room_id: String)
 signal room_item_installed(room_id: String, item_id: String)
 signal bench_added(bench_id: String)
@@ -100,6 +101,8 @@ var daily_streak: int = 0
 # Revenu net du jour calendaire (gains − achats et salaires), affiché dans la barre du haut.
 var day_income: float = 0.0
 var day_income_day: int = -1
+var delivery_level: int = 0
+var delivery_elapsed: float = 0.0
 
 # Employés et clients
 var employees: Array = []
@@ -177,6 +180,8 @@ func _init_fresh_state() -> void:
 	daily_streak = 0
 	day_income = 0.0
 	day_income_day = _today_number()
+	delivery_level = 0
+	delivery_elapsed = 0.0
 	last_offline_summary = {}
 	employees = []
 	customers = []
@@ -246,7 +251,7 @@ func _group_number(s: String) -> String:
 	var neg := s.begins_with("-")
 	if neg:
 		s = s.substr(1)
-	var parts := s.split(".")
+	var parts := s.split(",")
 	var head := parts[0]
 	var out := ""
 	while head.length() > 3:

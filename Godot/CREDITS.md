@@ -20,6 +20,13 @@ attribution non obligatoire mais appréciée).
 
 Les textes de licence d'origine sont conservés dans chaque dossier.
 
+## Effets sonores
+
+Les clics, les pièces et le dépôt du colis proviennent d'une prise originale
+générée avec Sound pour ce jeu. Les trois effets ont été découpés, filtrés
+et ajustés en volume avec de courts fondus. Le jeu utilise les fichiers
+WAV mono à 24 kHz de `assets/audio/`.
+
 ## Assets Sculta (« sculpta »)
 
 - Les 9 modèles GLB de `assets/sculpta/` (`map_shop`, `room_shell`, `room_locked`,

@@ -20,15 +20,14 @@ const ISO_CAM_DISTANCE := 44.0
 const ISO_VIEW_HEIGHT := 21.0
 ## Format vertical : la hauteur orthographique est élargie pour garder une largeur
 ## de scène utile sur un écran portrait (sinon la pièce de 14 m est coupée).
-const PORTRAIT_CAMERA_FIT := 1.65
-const PORTRAIT_ROOM_ZOOM_MAIN := 0.94
-const PORTRAIT_ROOM_ZOOM_OTHER := 0.88
-const CAM_HOME_TARGET := Vector3(0.8, 0.5, 0.9)
+const PORTRAIT_CAMERA_FIT := 1.52
+const PORTRAIT_ROOM_ZOOM_MAIN := 1.0
+const PORTRAIT_ROOM_ZOOM_OTHER := 0.96
+const CAM_HOME_TARGET := Vector3(0.25, 0.9, -0.25)
 const CAM_ZOOM_MIN := 0.10
 const CAM_ZOOM_MAX := 1.8
 const CAM_BOUNDS_MIN := Vector3(-44.0, 0.0, -24.0)
 const CAM_BOUNDS_MAX := Vector3(39.0, 3.5, 38.0)
-const CAM_PAN_Y := 0.5
 
 const COL_WALL := Color(0.68, 0.76, 0.84)
 const COL_WALL_DARK := Color(0.40, 0.48, 0.58)
@@ -57,7 +56,7 @@ const ACTOR_MAX_STEP := 0.18
 const ACTOR_COUNTER_RECT := Rect2(-1.64, -2.72, 3.28, 0.70)
 ## Navigation : grille de pas (m) et emprise couverte (8 pièces intérieures + extérieur sud).
 const ACTOR_NAV_CELL := 0.25
-const ACTOR_NAV_BOUNDS := Rect2(-9.0, -8.0, 32.0, 37.0)
+const ACTOR_NAV_BOUNDS := Rect2(-9.0, -10.75, 32.0, 39.75)
 ## Pièces intérieures : demi-emprise 14 × 8 m ; la collision commence sur la face interne
 ## visible des murs (coque Sculta room_shell : ±6,80 / ±3,80) et fait 0,40 m entre deux
 ## pièces voisines (double paroi visuelle).
@@ -238,27 +237,25 @@ func _make_chair(pos: Vector3, facing: String) -> Node3D:
 	root.add_to_group(GridManager.GRID_OBSTACLE_GROUP)
 	root.position = pos
 	var yaw := 90.0 if facing == "east" else 180.0
-	var sculpted := SC.fitted("waiting_chair", 0.0, 0.0, 0.92, yaw)
+	# Le bassin est à 45 cm et le genou se plie 23 cm en avant.
+	# Le coussin s'arrête 12 cm devant l'ancre pour laisser passer les mollets.
+	var seat := Node3D.new()
+	seat.position = Vector3(-0.17, 0.0, 0.0) if facing == "east" else Vector3(0.0, 0.0, 0.17)
+	root.add_child(seat)
+	var sculpted := SC.fitted("waiting_chair", 0.0, 0.0, 0.85, yaw)
 	if sculpted != null:
-		# Assise decalee vers le mur : le point de siege reste au bord du coussin.
-		sculpted.position = Vector3(-0.15, 0.0, 0.0) if facing == "east" else Vector3(0.0, 0.0, 0.0)
-		root.add_child(sculpted)
+		seat.scale.y = 0.77
+		seat.add_child(sculpted)
 		return root
-	# Repli procédural original si le GLB Sculta manque.
+	# Repli procédural dans le même repère que le modèle Sculta.
+	seat.rotation_degrees.y = yaw
 	var col := Color(0.22, 0.31, 0.42)
 	var cushion := Color(0.29, 0.42, 0.56)
-	if facing == "east":
-		PropFactory.box(root, Vector3(0.58, 0.09, 0.54), Vector3(0.22, 0.46, 0), cushion)
-		PropFactory.box(root, Vector3(0.08, 0.58, 0.58), Vector3(-0.08, 0.76, 0), col)
+	PropFactory.box(seat, Vector3(0.58, 0.09, 0.54), Vector3(0, 0.34, 0.02), cushion)
+	PropFactory.box(seat, Vector3(0.58, 0.46, 0.08), Vector3(0, 0.57, -0.24), col)
+	for dx in [-0.24, 0.24]:
 		for dz in [-0.22, 0.22]:
-			PropFactory.box(root, Vector3(0.06, 0.45, 0.06), Vector3(-0.02, 0.22, dz), col.darkened(0.25))
-			PropFactory.box(root, Vector3(0.06, 0.45, 0.06), Vector3(0.44, 0.22, dz), col.darkened(0.25))
-	else:
-		PropFactory.box(root, Vector3(0.58, 0.09, 0.54), Vector3(0, 0.46, -0.22), cushion)
-		PropFactory.box(root, Vector3(0.60, 0.58, 0.08), Vector3(0, 0.76, 0.02), col)
-		for dx in [-0.24, 0.24]:
-			PropFactory.box(root, Vector3(0.06, 0.45, 0.06), Vector3(dx, 0.22, -0.42), col.darkened(0.25))
-			PropFactory.box(root, Vector3(0.06, 0.45, 0.06), Vector3(dx, 0.22, -0.02), col.darkened(0.25))
+			PropFactory.box(seat, Vector3(0.06, 0.30, 0.06), Vector3(dx, 0.15, dz), col.darkened(0.25))
 	return root
 
 func _make_potted_plant(color: Color, sc: float = 1.0, variant: int = 0) -> Node3D:

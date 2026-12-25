@@ -92,7 +92,7 @@ et aperçus sont conservés dans `sculpta/`.
 | Couche | Source | Pièces | Poids | Contenu |
 | --- | --- | ---: | ---: | --- |
 | `map_ground` | `sculpta/map_ground.sculta` | 40 | 219 Ko | Prairie, route, bordures basses, caniveaux, drains, trottoirs dallés (nord coupé au bateau), marquage (passage piéton, arrêts, flèches), parvis continu de la boutique et de l'Accueil (sans tapis ni liseré d'entrée vitrée), rampe unique devant les parkings et la livraison, socle continu du complexe en trois blocs (coin nord-ouest en pelouse). |
-| `map_shop` | `sculpta/map_shop.sculta` | 20 | 216 Ko | Boutique : sol damier, murs et boiseries, porte et porte de service, enseigne et auvent, comptoir et caisse, tapis, mur d'outils, horloge, cadres et fenêtres. Recette compacte : 20 primitives / 20 matériaux. |
+| `map_shop` | `sculpta/map_shop.sculta` | 18 | 174 Ko | Accueil avec façade basse, seuil lumineux, enseigne au fond, damier, comptoir, caisse et tapis. Le modèle compte 3 618 triangles et 18 matériaux. |
 | `map_street` | `sculpta/map_street.sculta` | 38 | 209 Ko | 11 réverbères (7 nord, 4 sud), bancs, corbeilles, bornes d'incendie, boîte aux lettres, abribus (auvent, verrière, plan, pub), panneau BUS, bacs à fleurs. |
 | `map_greenery` | `sculpta/map_greenery.sculta` | 46 | 0,98 Mo | Arbres, haies, buissons, rochers, massifs, fosses d'arbres, bacs à fleurs du trottoir et du parvis (plus d'allée entre les modules du complexe). Régénérable avec `python sculpta/tools/gen_greenery.py` depuis la racine. |
 | `map_skyline` | `sculpta/map_skyline.sculta` | 47 | 72 Ko | Immeubles lointains en silhouette (hors zone de jeu). |

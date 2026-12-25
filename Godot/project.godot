@@ -31,6 +31,11 @@ window/vsync/vsync_mode=1
 # Cible : desktop Windows Forward+ (portrait 720×1280). MSAA 4× reste abordable à cette
 # résolution ; FXAA lisse les arêtes fines des barres UI 3D sans flouter le HUD 2D.
 renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d.mobile=1
+lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/positional_shadow/atlas_size.mobile=1024
 anti_aliasing/quality/msaa_3d=2
 anti_aliasing/quality/screen_space_aa=1
 anti_aliasing/quality/use_debanding=true

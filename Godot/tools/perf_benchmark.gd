@@ -564,15 +564,14 @@ func _stage_full_shop() -> void:
 		game.add_full_reputation()
 		for room in game.c.rooms:
 			var rid := str(room.id)
-			if rid != "main_workshop" and not game.unlocked_rooms.has(rid) and game.can_unlock_room(rid):
+			if not game.unlocked_rooms.has(rid) and game.can_unlock_room(rid):
 				_must(game.unlock_room(rid), "déblocage " + rid)
 			if game.unlocked_rooms.has(rid):
 				while game.can_purchase_room_item(rid):
 					_must(game.purchase_room_item(rid), "module " + rid)
 	for room in game.c.rooms:
 		var rid := str(room.id)
-		if rid != "main_workshop":
-			_must(game.unlocked_rooms.has(rid), "pièce verrouillée " + rid)
+		_must(game.unlocked_rooms.has(rid), "pièce verrouillée " + rid)
 		_must(game.get_room_progress(rid) == game.get_room_max_progress(rid), "modules incomplets " + rid)
 	game.add_full_money()
 	game.add_full_reputation()

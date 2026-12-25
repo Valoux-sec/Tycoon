@@ -32,9 +32,9 @@ const C_GHOST := Color(0.085, 0.145, 0.21)
 const C_NAVY_BTN := Color(0.09, 0.14, 0.24)
 const C_BTN_BORDER := Color(0.20, 0.30, 0.46)
 ## Panneau « GESTION DE LA PARTIE » (engrenage) et sa confirmation de réinitialisation.
-const C_MGMT_BG := Color(0.110, 0.227, 0.420)
-const C_MGMT_BORDER := Color(0.290, 0.482, 0.710)
-const C_MGMT_LINE := Color(0.235, 0.369, 0.573)
+const C_MGMT_BG := Color("193347")
+const C_MGMT_BORDER := Color("304d5e")
+const C_MGMT_LINE := Color("28495e")
 const C_MGMT_TEXT := Color(0.957, 0.976, 1.0)
 const C_MGMT_SUB := Color(0.718, 0.812, 0.918)
 const C_MGMT_DANGER_BORDER := Color(0.761, 0.357, 0.306)
@@ -51,20 +51,20 @@ const C_MGMT_RED_CONFIRM := Color(0.620, 0.267, 0.263)
 ## blanc, message et valeur (corail si négative ou néfaste), chevron.
 const C_TOAST_BG := Color(0.114, 0.149, 0.247)
 const C_TOAST_TEXT := Color(0.945, 0.957, 0.976)
-const C_TOAST_NEG := Color(0.941, 0.333, 0.184)
+const C_TOAST_NEG := Color(1.0, 0.51, 0.40)
 const C_TOAST_AMBER := Color(0.945, 0.702, 0.275)
 const C_TOAST_CHEVRON := Color(0.580, 0.650, 0.760)
 ## Barre de navigation basse : boutons carrés bleu nuit à liseré bleu clair, icône colorée et
 ## libellé blanc ; la barre flotte au-dessus du monde, marge basse 10 px. Pastille rouge des
 ## contrats : contraste ≥ 4,5:1 avec le chiffre blanc.
-const C_NAV_BTN := Color(0.063, 0.259, 0.451)
-const C_NAV_BTN_EDGE := Color(0.337, 0.588, 0.816)
-const C_NAV_BTN_ACTIVE := Color(0.106, 0.376, 0.627)
-const C_NAV_BTN_EDGE_ACTIVE := Color(0.620, 0.840, 0.990)
+const C_NAV_BTN := Color("102535")
+const C_NAV_BTN_EDGE := Color("243d4c")
+const C_NAV_BTN_ACTIVE := Color("1c4852")
+const C_NAV_BTN_EDGE_ACTIVE := Color("68ddca")
 const C_NAV_TEXT := Color(0.925, 0.953, 0.992)
 const C_NAV_BADGE := Color(0.84, 0.14, 0.12)
 const C_NAV_BADGE_EDGE := Color(1.0, 0.980, 0.960)
-const NAV_BAR_HEIGHT := 92.0
+const NAV_BAR_HEIGHT := 84.0
 const NAV_BOTTOM_MARGIN := 10.0
 ## Espace réservé sous les panneaux (menu, fiche pièce) au-dessus de la barre basse.
 const NAV_TOP_OFFSET := -(NAV_BOTTOM_MARGIN + NAV_BAR_HEIGHT + 8.0)
@@ -76,14 +76,14 @@ const TOAST_KINDS := {
 	"warning": [C_TOAST_AMBER, C_BAR_ORANGE, "bang", "ATTENTION"],
 }
 ## Palette Prison Empire Tycoon (session de jeu réelle, base référentielle/_extraits/prison_empire_live).
-const C_PET_NAVY := Color(0.129, 0.188, 0.290)
-const C_PET_CARD := Color(0.094, 0.157, 0.259)
-const C_PET_DARK := Color(0.031, 0.063, 0.094)
-const C_PET_BLUE := Color(0.322, 0.541, 0.808)
-const C_PET_BLUE_DARK := Color(0.224, 0.349, 0.612)
-const C_PET_ROOM_BG := Color(0.173, 0.314, 0.557)
-const C_PET_GREEN := Color(0.161, 0.729, 0.192)
-const C_PET_GREEN_LIGHT := Color(0.420, 0.714, 0.259)
+const C_PET_NAVY := Color("193347")
+const C_PET_CARD := Color("162e40")
+const C_PET_DARK := Color("081d28")
+const C_PET_BLUE := Color("85c6d6")
+const C_PET_BLUE_DARK := Color("203e51")
+const C_PET_ROOM_BG := Color("102535")
+const C_PET_GREEN := Color("69ddbd")
+const C_PET_GREEN_LIGHT := Color("81decd")
 const C_PET_RED := Color(0.851, 0.145, 0.153)
 const C_PET_RED_VIF := Color(1.0, 0.173, 0.192)
 const C_PET_ORANGE := Color(0.906, 0.475, 0.063)
@@ -92,10 +92,10 @@ const C_PET_TEXT := Color(0.886, 0.984, 1.0)
 const C_PET_BLUE_SOFT := Color(0.690, 0.835, 0.965)
 const C_PET_SUBTEXT := Color(0.88, 0.94, 1.0)
 const C_PET_BUBBLE := Color(0.918, 0.965, 1.0)
-const C_PET_TAB_SELECTED := Color(0.737, 0.902, 1.0)
-const C_PET_TAB_OWNED := Color(0.310, 0.580, 0.870)
-const C_PET_TAB_LOCKED := Color(0.070, 0.133, 0.230)
-const C_PET_TILE_LIGHT := Color(0.871, 0.969, 1.0)
+const C_PET_TAB_SELECTED := Color("98e7d8")
+const C_PET_TAB_OWNED := Color("1d4655")
+const C_PET_TAB_LOCKED := Color("1a3447")
+const C_PET_TILE_LIGHT := Color("caeee9")
 const C_PET_TILE_ICON := Color(0.08, 0.20, 0.34)
 const C_PET_PORTRAIT_TECH := Color(0.16, 0.30, 0.52)
 const C_PET_PORTRAIT_CASHIER := Color(0.13, 0.32, 0.24)
@@ -103,18 +103,18 @@ const MENU_REFRESH_INTERVAL := 0.25
 const LEVEL_TIP_TEXT_WIDTH := 330.0
 const MENU_TOP_OFFSET := 100.0
 # Barre supérieure : panneaux bleu pétrole, compteurs, badge de niveau doré et engrenage bleu.
-const C_BAR_PANEL := Color(0.078, 0.212, 0.314)
-const C_BAR_PANEL_EDGE := Color(0.125, 0.310, 0.435)
-const C_BAR_INCOME := Color(0.180, 0.840, 0.360)
+const C_BAR_PANEL := Color("102535")
+const C_BAR_PANEL_EDGE := Color("2c4354")
+const C_BAR_INCOME := Color("70e3bf")
 const C_BAR_ORANGE := Color(0.976, 0.580, 0.170)
 const C_BAR_MUTED := Color(0.620, 0.730, 0.850)
 const C_BAR_GOLD := Color(0.980, 0.790, 0.270)
 const C_BAR_PEOPLE := Color(0.560, 0.800, 0.980)
-const C_BAR_GEAR := Color(0.106, 0.549, 0.980)
-const C_BAR_GEAR_EDGE := Color(0.055, 0.165, 0.290)
+const C_BAR_GEAR := Color("203d51")
+const C_BAR_GEAR_EDGE := Color("304f61")
 ## Badge de niveau : anneau et numéro or, disque et contour bleu nuit, pastille et ruban bleu.
 const C_BADGE_GOLD := Color(0.965, 0.815, 0.300)
-const C_BADGE_GOLD_DARK := Color(0.620, 0.455, 0.130)
+const C_BADGE_GOLD_DARK := Color("446176")
 const C_BADGE_DISC := Color(0.078, 0.153, 0.280)
 const C_BADGE_EDGE := Color(0.063, 0.145, 0.255)
 const C_BADGE_RIBBON := Color(0.055, 0.161, 0.298)
@@ -134,10 +134,10 @@ const TABS := [
 ]
 
 const TAB_ICONS := {
-	"shop": ["tab_shop", C_GOLD],
+	"shop": ["nav_shop", C_GOLD],
 	"workbenches": ["tab_workbenches", C_CYAN],
 	"tools": ["tab_tools", C_CYAN],
-	"contracts": ["tab_contracts", C_GOLD],
+	"contracts": ["nav_contracts", C_GOLD],
 	"system": ["gear", C_MUTED],
 }
 
@@ -160,15 +160,14 @@ class HudGlyph extends Control:
 		var r := minf(size.x, size.y) * 0.5
 		match kind:
 			"coin":
-				## Pièce verte : anneau et pastille, disque sombre et symbole « $ ».
 				draw_circle(c, r, color.darkened(0.34))
 				draw_circle(c, r * 0.90, color)
 				draw_circle(c, r * 0.66, color.darkened(0.62))
 				draw_arc(c, r * 0.68, 0.0, TAU, 28, color.lightened(0.30), maxf(1.4, r * 0.12), true)
 				var font := ThemeDB.fallback_font
 				var fs := maxi(8, int(r * 1.20))
-				var ts := font.get_string_size("$", HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-				draw_string(font, Vector2(c.x - ts.x * 0.5, c.y + ts.y * 0.30), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color.lightened(0.55))
+				var ts := font.get_string_size("€", HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+				draw_string(font, Vector2(c.x - ts.x * 0.5, c.y + ts.y * 0.28), "€", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color.lightened(0.55))
 			"star":
 				var pts := PackedVector2Array()
 				for i in 10:
@@ -189,14 +188,16 @@ class HudGlyph extends Control:
 					hl.append(c + Vector2(-r * 0.14, -r * 0.16) + Vector2(cos(ang), sin(ang)) * rad)
 				draw_colored_polygon(hl, Color(1, 1, 1, 0.22))
 			"people", "tab_employees":
-				var back := color.darkened(0.34)
-				draw_circle(Vector2(c.x + r * 0.34, c.y - r * 0.26), r * 0.32, back)
-				draw_circle(Vector2(c.x + r * 0.36, c.y + r * 0.50), r * 0.50, back)
-				draw_rect(Rect2(c.x + r * 0.06, c.y + r * 0.48, r * 0.62, r * 0.50), back)
-				draw_circle(Vector2(c.x - r * 0.20, c.y - r * 0.36), r * 0.38, color.darkened(0.22))
-				draw_circle(Vector2(c.x - r * 0.20, c.y - r * 0.36), r * 0.31, color)
-				draw_circle(Vector2(c.x - r * 0.20, c.y + r * 0.44), r * 0.58, color.darkened(0.22))
-				draw_circle(Vector2(c.x - r * 0.20, c.y + r * 0.42), r * 0.49, color)
+				for i in 2:
+					var x := 0.39 if i == 0 else -0.29
+					var k := 0.8 if i == 0 else 1.0
+					var tint := color.darkened(0.30) if i == 0 else color
+					var head := c + Vector2(x, -0.39 * k) * r
+					draw_circle(head, r * 0.36 * k, tint, true, -1.0, true)
+					var shoulders := Rect2(c + Vector2(x - 0.58 * k, 0.10) * r, Vector2(1.16 * k, 0.66 * k) * r)
+					draw_rect(shoulders.grow_individual(-r * 0.26 * k, 0, -r * 0.26 * k, 0), tint)
+					for side in [-1, 1]:
+						draw_circle(shoulders.get_center() + Vector2(float(side) * 0.26, 0) * r * k, r * 0.32 * k, tint, true, -1.0, true)
 			"level":
 				for i in 2:
 					var y := c.y - r * 0.42 + float(i) * r * 0.62
@@ -224,12 +225,18 @@ class HudGlyph extends Control:
 				draw_circle(Vector2(c.x - r * 0.26, c.y - r * 0.70), r * 0.10, Color(0, 0, 0, 0.25))
 				draw_circle(Vector2(c.x + r * 0.26, c.y - r * 0.70), r * 0.10, Color(0, 0, 0, 0.25))
 			"gear":
+				var teeth := PackedVector2Array()
 				for i in 8:
 					var ang := TAU * float(i) / 8.0
-					draw_circle(c + Vector2(cos(ang), sin(ang)) * r * 0.72, r * 0.24, color.darkened(0.25))
-				draw_circle(c, r * 0.78, color.darkened(0.25))
-				draw_circle(c, r * 0.64, color)
-				draw_circle(c, r * 0.30, hole_color)
+					teeth.append(c + Vector2.from_angle(ang - 0.24) * r * 0.73)
+					teeth.append(c + Vector2.from_angle(ang - 0.15) * r)
+					teeth.append(c + Vector2.from_angle(ang + 0.15) * r)
+					teeth.append(c + Vector2.from_angle(ang + 0.24) * r * 0.73)
+				draw_colored_polygon(teeth, color)
+				teeth.append(teeth[0])
+				draw_polyline(teeth, color, 1.0, true)
+				draw_circle(c, r * 0.42, color.darkened(0.24), true, -1.0, true)
+				draw_circle(c, r * 0.33, hole_color, true, -1.0, true)
 			"check":
 				var pts := PackedVector2Array([c + Vector2(-r * 0.62, r * 0.02), c + Vector2(-r * 0.18, r * 0.46), c + Vector2(r * 0.68, -r * 0.48)])
 				draw_polyline(pts, color.darkened(0.3), maxf(4.0, r * 0.5), true)
@@ -312,6 +319,11 @@ class HudGlyph extends Control:
 				var fs_w := maxi(8, int(r * 1.20))
 				var ts_w := font_w.get_string_size("!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_w)
 				draw_string(font_w, Vector2(c.x - ts_w.x * 0.5, c.y + ts_w.y * 0.52), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_w, Color.WHITE)
+			"module_marker":
+				var arrow := PackedVector2Array([c + Vector2(-0.88, -0.48) * r, c + Vector2(0, -0.23) * r, c + Vector2(0.88, -0.48) * r, c + Vector2(0, 0.60) * r])
+				draw_colored_polygon(arrow, color)
+				arrow.append(arrow[0])
+				draw_polyline(arrow, Color(0.06, 0.14, 0.24), 2.8, true)
 			"arrow_down":
 				## Flèche orange (bulle de tutoriel).
 				var ad := PackedVector2Array([c + Vector2(-r * 0.78, -r * 0.50), c + Vector2(r * 0.78, -r * 0.50), c + Vector2(0.0, r * 0.78)])
@@ -353,8 +365,8 @@ class HudGlyph extends Control:
 				draw_rect(Rect2(c.x - r * 0.64, c.y - r * 0.52, r * 1.28, r * 0.54), color)
 				for gi in 2:
 					draw_rect(Rect2(c.x - r * 0.48 + float(gi) * r * 0.58, c.y + r * 0.14, r * 0.38, r * 0.22), color.lightened(0.20))
-				draw_circle(c + Vector2(-r * 0.38, c.y + r * 0.52), r * 0.14, color.lightened(0.35))
-				draw_circle(c + Vector2(r * 0.38, c.y + r * 0.52), r * 0.14, color.lightened(0.35))
+				draw_circle(c + Vector2(-r * 0.38, r * 0.52), r * 0.12, color.lightened(0.35))
+				draw_circle(c + Vector2(r * 0.38, r * 0.52), r * 0.12, color.lightened(0.35))
 			"cabinet":
 				draw_rect(Rect2(c.x - r * 0.62, c.y - r * 0.80, r * 1.24, r * 1.62), color.darkened(0.25))
 				draw_rect(Rect2(c.x - r * 0.50, c.y - r * 0.68, r * 1.00, r * 0.56), color)
@@ -400,6 +412,23 @@ class HudGlyph extends Control:
 				var trend := PackedVector2Array([c + Vector2(-r * 0.72, r * 0.06), c + Vector2(-r * 0.20, -r * 0.34), c + Vector2(r * 0.10, -r * 0.12), c + Vector2(r * 0.66, -r * 0.68)])
 				draw_polyline(trend, color, maxf(2.0, r * 0.18), true)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.72, -r * 0.76), c + Vector2(r * 0.34, -r * 0.66), c + Vector2(r * 0.62, -r * 0.38)]), color)
+			"sun":
+				draw_circle(c, r * 0.46, color, true, -1.0, true)
+				for i in 8:
+					var ray := Vector2.from_angle(i * TAU / 8.0) * r
+					draw_line(c + ray * 0.63, c + ray * 0.94, color, r * 0.16, true)
+			"rain", "fog":
+				draw_circle(c + Vector2(-0.49, -0.15) * r, r * 0.35, color, true, -1.0, true)
+				draw_circle(c + Vector2(-0.02, -0.36) * r, r * 0.50, color, true, -1.0, true)
+				draw_circle(c + Vector2(0.46, -0.16) * r, r * 0.36, color, true, -1.0, true)
+				draw_rect(Rect2(c + Vector2(-0.50, -0.17) * r, Vector2(0.96, 0.37) * r), color)
+				if kind == "rain":
+					for x in [-0.38, 0.04, 0.46]:
+						var drops := c + Vector2(x, 0.36) * r
+						draw_line(drops, drops + Vector2(-0.15, 0.45) * r, color, r * 0.16, true)
+				else:
+					for y in [0.42, 0.76]:
+						draw_line(c + Vector2(-0.66, y) * r, c + Vector2(0.66, y) * r, color, r * 0.14, true)
 			"sleep":
 				## Croissant de lune (mode nuit / horloge).
 				draw_arc(c + Vector2(-r * 0.08, 0.0), r * 0.68, 0.42, PI * 1.58, 24, color, maxf(2.2, r * 0.34), true)
@@ -472,211 +501,51 @@ class ToastBadge extends Control:
 ## Icônes couleur de la barre de navigation basse : dessins vectoriels originaux (aucune
 ## texture externe). Grille de dessin 46 × 46 (zone utile 3..43), adaptée à la taille réelle.
 class NavIcon extends Control:
-	const OUTLINE := Color(0.055, 0.118, 0.212)
-	const STEEL := Color(0.878, 0.925, 0.980)
-	const STEEL_LIGHT := Color(0.965, 0.980, 1.0)
-	const STEEL_SHADE := Color(0.620, 0.735, 0.870)
-	const WOOD := Color(0.960, 0.670, 0.180)
-	const WOOD_LIGHT := Color(1.0, 0.810, 0.380)
-	const RED := Color(0.914, 0.250, 0.190)
-	const WHITE := Color(0.973, 0.980, 0.992)
-	const SHOP_BODY := Color(0.835, 0.895, 0.960)
-	const SHOP_BASE := Color(0.560, 0.670, 0.800)
-	const SKY := Color(0.290, 0.710, 0.960)
-	const SKY_LIGHT := Color(0.560, 0.845, 1.0)
-	const SKIN := Color(0.960, 0.970, 0.990)
-	const GREEN := Color(0.243, 0.722, 0.420)
-	const TEAL := Color(0.235, 0.690, 0.660)
-	const BLUE := Color(0.250, 0.690, 0.950)
-	const ORANGE := Color(0.949, 0.560, 0.165)
-	const RED_TORSO := Color(0.894, 0.345, 0.235)
-	const APRON := Color(0.170, 0.255, 0.420)
-	const GOLD := Color(0.867, 0.650, 0.255)
-	const GOLD_LIGHT := Color(0.965, 0.745, 0.290)
-	const PAPER := Color(0.957, 0.973, 0.990)
-	const PAPER_EDGE := Color(0.655, 0.745, 0.845)
-	const PAPER_LINE := Color(0.420, 0.600, 0.780)
-	const BAR_GREEN := Color(0.247, 0.745, 0.337)
-	const BAR_GREEN_L := Color(0.600, 0.900, 0.600)
-	const BAR_YELLOW := Color(0.953, 0.710, 0.196)
-	const BAR_YELLOW_L := Color(1.0, 0.855, 0.470)
-	const BAR_PURPLE := Color(0.647, 0.420, 0.867)
-	const BAR_PURPLE_L := Color(0.800, 0.620, 0.960)
-	const CART := Color(0.878, 0.933, 0.992)
-	const CART_FILL := Color(0.420, 0.620, 0.860)
+	# Les six tracés utilisent le même repère 32 × 32 et deux tons.
+	const INK := Color("e2f0f7")
+	const ACCENT := Color("71e4cd")
+	var kind: String
 
-	var kind: String = "nav_build"
-	var _k: float = 1.0
-	var _o: Vector2 = Vector2.ZERO
-
-	func _init(p_kind: String, icon_size: float = 46.0) -> void:
+	func _init(p_kind: String, icon_size: float = 36.0) -> void:
 		kind = p_kind
-		custom_minimum_size = Vector2(icon_size, icon_size)
-		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		custom_minimum_size = Vector2.ONE * icon_size
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func _pt(x: float, y: float) -> Vector2:
-		return _o + Vector2(x, y) * _k
-
-	func _tx(pts: PackedVector2Array) -> PackedVector2Array:
-		var out := PackedVector2Array()
-		for p in pts:
-			out.append(_o + p * _k)
-		return out
-
-	func _rrect(x: float, y: float, w: float, h: float, rad: float, fill: Color, border: Color = Color(0, 0, 0, 0), bw: float = 0.0) -> void:
-		## Rectangle arrondi (StyleBoxFlat) : remplissage et contour optionnels.
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = fill
-		sb.set_corner_radius_all(int(round(rad * _k)))
-		if bw > 0.0 and border.a > 0.001:
-			sb.border_color = border
-			sb.set_border_width_all(maxi(1, int(round(bw * _k))))
-		draw_style_box(sb, Rect2(_o + Vector2(x, y) * _k, Vector2(w, h) * _k))
-
-	func _circ(x: float, y: float, rad: float, fill: Color, border: Color = Color(0, 0, 0, 0), bw: float = 0.0) -> void:
-		if bw > 0.0 and border.a > 0.001:
-			draw_circle(_pt(x, y), (rad + bw) * _k, border)
-		draw_circle(_pt(x, y), rad * _k, fill)
-
-	func _poly(pts: PackedVector2Array, fill: Color, border: Color = Color(0, 0, 0, 0), bw: float = 0.0) -> void:
-		var out := _tx(pts)
-		draw_colored_polygon(out, fill)
-		if bw > 0.0 and border.a > 0.001 and out.size() >= 3:
-			var closed := PackedVector2Array(out)
-			closed.append(out[0])
-			draw_polyline(closed, border, maxf(1.0, bw * _k), true)
-
-	func _stroke(pts: PackedVector2Array, color: Color, width: float, round_caps: bool = true) -> void:
-		var out := _tx(pts)
-		if out.size() < 2:
-			return
-		var w := width * _k
-		draw_polyline(out, color, w, true)
-		for i in range(1, out.size()):
-			if round_caps or i < out.size() - 1:
-				draw_circle(out[i], w * 0.5, color)
-		if round_caps:
-			draw_circle(out[0], w * 0.5, color)
+	func _line(points: PackedVector2Array, tint: Color = INK, thickness: float = 2.2) -> void:
+		draw_polyline(points, tint, thickness, true)
 
 	func _draw() -> void:
-		var s := minf(size.x, size.y)
-		if s < 4.0:
-			return
-		_k = s / 40.0
-		_o = (size - Vector2(s, s)) * 0.5 - Vector2(3.0, 3.0) * _k
+		var factor := minf(size.x, size.y) / 32.0
+		draw_set_transform((size - Vector2.ONE * 32.0 * factor) / 2.0, 0, Vector2.ONE * factor)
 		match kind:
+			"nav_build":
+				_line([Vector2(5, 28), Vector2(18, 15)], ACCENT, 4)
+				_line([Vector2(8, 8), Vector2(13, 4), Vector2(18, 4), Vector2(29, 15), Vector2(24, 20), Vector2(13, 9), Vector2(8, 8)])
 			"nav_shop":
-				_draw_shop()
+				_line([Vector2(5, 14), Vector2(5, 27), Vector2(27, 27), Vector2(27, 14)])
+				_line([Vector2(13, 27), Vector2(13, 19), Vector2(19, 19), Vector2(19, 27)])
+				_line([Vector2(3, 11), Vector2(7, 5), Vector2(25, 5), Vector2(29, 11), Vector2(3, 11)], ACCENT)
+				for i in 3:
+					draw_arc(Vector2(7.5 + i * 8.5, 11), 4.25, 0, PI, 16, ACCENT, 2, true)
 			"nav_staff":
-				_draw_staff()
+				for x in [6, 26]:
+					draw_circle(Vector2(x, 12), 3.2, INK, false, 2, true)
+					draw_arc(Vector2(x, 24), 5, PI, TAU, 15, INK, 2, true)
+				draw_circle(Vector2(16, 9), 4.4, ACCENT, false, 2.3, true)
+				draw_arc(Vector2(16, 26), 8, PI, TAU, 20, ACCENT, 2.6, true)
 			"nav_contracts":
-				_draw_contracts()
+				_line([Vector2(10, 6), Vector2(6, 6), Vector2(6, 28), Vector2(26, 28), Vector2(26, 6), Vector2(22, 6)])
+				draw_rect(Rect2(11, 3, 10, 6), INK, false, 2.2, true)
+				_line([Vector2(11, 18), Vector2(15, 22), Vector2(22, 14)], ACCENT, 2.7)
 			"nav_stats":
-				_draw_stats()
+				_line([Vector2(3, 28), Vector2(29, 28)])
+				for i in 3:
+					draw_rect(Rect2(5 + i * 8.5, 17 - i * 6, 5, 7 + i * 6), ACCENT if i == 2 else INK)
 			"nav_cart":
-				_draw_cart()
-			_:
-				_draw_build()
-
-	func _draw_build() -> void:
-		## Marteau : manche en bois et tête d'acier (panne à gauche, face à droite).
-		var h0 := Vector2(12.4, 36.2)
-		var h1 := Vector2(24.2, 19.4)
-		draw_line(_pt(h0.x, h0.y), _pt(h1.x, h1.y), OUTLINE, 8.8 * _k, true)
-		_circ(h0.x, h0.y, 4.4, OUTLINE)
-		draw_line(_pt(h0.x, h0.y), _pt(h1.x, h1.y), WOOD, 5.8 * _k, true)
-		_circ(h0.x, h0.y, 2.9, WOOD)
-		draw_line(_pt(h0.x - 1.0, h0.y - 0.6), _pt(h1.x - 1.0, h1.y - 0.6), WOOD_LIGHT, 1.4 * _k, true)
-		_poly(PackedVector2Array([Vector2(23.4, 10.4), Vector2(19.2, 8.6), Vector2(14.2, 9.0), Vector2(10.4, 12.6), Vector2(14.8, 14.0), Vector2(19.8, 13.4), Vector2(22.6, 15.0)]), STEEL, OUTLINE, 1.5)
-		_poly(PackedVector2Array([Vector2(22.6, 9.4), Vector2(29.8, 11.4), Vector2(28.2, 20.2), Vector2(20.8, 18.0)]), STEEL, OUTLINE, 1.5)
-		_poly(PackedVector2Array([Vector2(28.6, 11.6), Vector2(35.4, 14.0), Vector2(33.4, 22.8), Vector2(26.8, 20.2)]), STEEL_LIGHT, OUTLINE, 1.5)
-		draw_line(_pt(28.2, 13.2), _pt(26.6, 19.4), STEEL_SHADE, maxf(1.0, 1.3 * _k), true)
-		draw_line(_pt(30.2, 12.6), _pt(33.8, 13.9), Color(1.0, 1.0, 1.0, 0.8), maxf(1.0, 1.1 * _k), true)
-
-	func _draw_shop() -> void:
-		## Boutique : auvent rouge et blanc à festons, façade claire, vitrine et porte vitrée.
-		_rrect(5.0, 8.6, 36.0, 9.6, 1.2, OUTLINE)
-		var stripes := [6.0, 12.8, 19.6, 26.4, 33.2]
-		for raw_x in stripes:
-			_circ(float(raw_x) + 3.4, 18.0, 4.3, OUTLINE)
-		for i in stripes.size():
-			var x0: float = float(stripes[i])
-			var col: Color = RED if i % 2 == 0 else WHITE
-			draw_rect(Rect2(_o + Vector2(x0, 9.8) * _k, Vector2(6.8, 8.4) * _k), col)
-			_circ(x0 + 3.4, 18.2, 3.4, col)
-		_rrect(9.4, 22.2, 27.2, 17.8, 1.8, SHOP_BODY, OUTLINE, 1.5)
-		_rrect(10.4, 37.4, 25.2, 2.2, 0.8, SHOP_BASE)
-		_rrect(12.2, 25.0, 6.8, 10.8, 1.3, WHITE)
-		_rrect(13.3, 26.1, 4.6, 8.6, 0.7, SKY)
-		_rrect(21.6, 25.2, 12.6, 8.8, 1.3, WHITE)
-		_rrect(22.8, 26.4, 10.2, 6.4, 0.7, SKY_LIGHT)
-		draw_line(_pt(24.2, 28.0), _pt(27.2, 28.0), Color(1.0, 1.0, 1.0, 0.75), maxf(1.0, 1.1 * _k), true)
-
-	func _draw_staff() -> void:
-		## Équipiers de gauche et de droite (plus petits, derrière), puis le chef d'équipe au centre.
-		_rrect(6.4, 29.2, 11.8, 10.4, 3.4, RED_TORSO, OUTLINE, 1.5)
-		_rrect(9.9, 30.8, 4.8, 8.8, 1.2, APRON)
-		_circ(12.2, 23.8, 5.2, OUTLINE)
-		_circ(12.2, 22.7, 4.3, TEAL)
-		_circ(12.2, 25.0, 3.4, SKIN)
-		draw_line(_pt(8.6, 24.7), _pt(15.8, 24.7), TEAL.darkened(0.25), maxf(1.0, 1.5 * _k), true)
-		_rrect(27.8, 29.2, 11.8, 10.4, 3.4, GREEN, OUTLINE, 1.5)
-		_rrect(31.3, 30.8, 4.8, 8.8, 1.2, APRON)
-		_circ(33.8, 23.8, 5.2, OUTLINE)
-		_circ(33.8, 22.7, 4.3, BLUE)
-		_circ(33.8, 25.0, 3.4, SKIN)
-		draw_line(_pt(30.2, 24.7), _pt(37.4, 24.7), BLUE.darkened(0.25), maxf(1.0, 1.5 * _k), true)
-		_rrect(15.2, 27.8, 15.6, 12.8, 3.8, ORANGE, OUTLINE, 1.7)
-		_rrect(19.6, 29.6, 6.8, 11.0, 1.6, APRON)
-		_circ(23.0, 21.4, 6.6, OUTLINE)
-		_circ(23.0, 20.2, 5.3, GREEN)
-		_circ(23.0, 23.2, 4.2, SKIN)
-		draw_line(_pt(17.9, 22.9), _pt(28.1, 22.9), GREEN.darkened(0.25), maxf(1.2, 1.9 * _k), true)
-
-	func _draw_contracts() -> void:
-		## Planchette dorée, feuille blanche, pince et trois lignes cochées.
-		_rrect(11.2, 9.4, 23.6, 30.8, 2.6, GOLD, OUTLINE, 1.6)
-		_rrect(13.8, 12.8, 18.4, 24.6, 1.2, PAPER, PAPER_EDGE, 1.0)
-		_rrect(17.2, 6.6, 11.6, 7.4, 2.2, GOLD_LIGHT, OUTLINE, 1.6)
-		_rrect(21.2, 8.6, 3.6, 2.2, 1.1, Color(1.0, 0.905, 0.640))
-		var rows: Array = [[18.6, BLUE, 8.2], [24.4, GREEN, 6.2], [30.2, GREEN, 8.2]]
-		for raw in rows:
-			var ry: float = float(raw[0])
-			var col: Color = raw[1]
-			var lw: float = float(raw[2])
-			_stroke(PackedVector2Array([Vector2(16.0, ry - 0.2), Vector2(17.5, ry + 1.3), Vector2(20.2, ry - 1.7)]), col, 2.0)
-			_rrect(21.8, ry - 1.05, lw, 2.1, 1.05, PAPER_LINE)
-
-	func _draw_stats() -> void:
-		## Trois barres arrondies (verte, jaune, violette) sur un socle sombre.
-		_rrect(9.0, 36.4, 28.0, 2.6, 1.3, Color(0.035, 0.125, 0.235, 0.85))
-		_rrect(10.6, 21.8, 7.0, 15.4, 2.2, BAR_GREEN, OUTLINE, 1.4)
-		_rrect(11.8, 23.0, 4.6, 1.6, 0.8, BAR_GREEN_L)
-		_rrect(19.4, 15.4, 7.0, 21.8, 2.2, BAR_YELLOW, OUTLINE, 1.4)
-		_rrect(20.6, 16.6, 4.6, 1.6, 0.8, BAR_YELLOW_L)
-		_rrect(28.2, 9.6, 7.0, 27.6, 2.2, BAR_PURPLE, OUTLINE, 1.4)
-		_rrect(29.4, 10.8, 4.6, 1.6, 0.8, BAR_PURPLE_L)
-
-	func _draw_cart() -> void:
-		## Caddie clair : panier quadrillé, bras et poignée, rail et deux roues.
-		var basket := PackedVector2Array([Vector2(15.2, 14.6), Vector2(40.2, 14.6), Vector2(36.4, 29.0), Vector2(19.2, 29.0)])
-		_poly(basket, CART_FILL)
-		var edge := PackedVector2Array([Vector2(15.2, 14.6), Vector2(40.2, 14.6), Vector2(36.4, 29.0), Vector2(19.2, 29.0), Vector2(15.2, 14.6)])
-		draw_polyline(_tx(edge), CART, maxf(1.6, 2.2 * _k), true)
-		for t in [0.25, 0.5, 0.75]:
-			var fx: float = lerpf(15.2, 40.2, float(t))
-			var bx: float = lerpf(19.2, 36.4, float(t))
-			draw_line(_pt(fx, 15.8), _pt(bx, 27.8), CART, maxf(1.2, 1.5 * _k), true)
-		draw_line(_pt(17.4, 21.8), _pt(38.1, 21.8), CART, maxf(1.2, 1.5 * _k), true)
-		_stroke(PackedVector2Array([Vector2(9.6, 9.8), Vector2(14.2, 9.8), Vector2(18.8, 31.2)]), CART, 2.6)
-		_circ(9.4, 9.8, 1.9, CART)
-		_stroke(PackedVector2Array([Vector2(18.8, 31.2), Vector2(21.6, 34.8), Vector2(37.6, 34.8)]), CART, 2.4)
-		for raw_w in [23.0, 35.4]:
-			var wx: float = float(raw_w)
-			_circ(wx, 39.0, 3.3, CART)
-			_circ(wx, 39.0, 1.5, CART_FILL)
+				_line([Vector2(2, 5), Vector2(6, 5), Vector2(10, 21), Vector2(25, 21), Vector2(29, 10), Vector2(8, 10)])
+				_line([Vector2(13, 15), Vector2(23, 15)], ACCENT)
+				for x in [12, 23]:
+					draw_circle(Vector2(x, 26), 2.4, ACCENT, true, -1.0, true)
 
 ## Rond d'expérience du HUD : un disque bleu nuit, un seul anneau de progression
 ## (cyan, or au niveau maximum) et le numéro de niveau au centre. Clic ou
@@ -797,7 +666,7 @@ class XpRingBadge extends Control:
 		var edge_w := maxf(1.6, radius * 0.05)
 		draw_circle(c + Vector2(0.0, radius * 0.045), radius, Color(0.0, 0.0, 0.0, 0.26))
 		draw_circle(c, radius, C_BADGE_EDGE)
-		var ring_w := radius * 0.20
+		var ring_w := radius * 0.125
 		var ring_r := radius - edge_w - ring_w * 0.5
 		var gold := C_BADGE_GOLD
 		if _down:
@@ -1170,7 +1039,6 @@ var _save_warning_error_visible: bool = false
 var _bg_focus_saved: Dictionary = {}
 var _daily_style_key: String = ""
 var menu_panel: PanelContainer
-var menu_money_label: Label
 var tab_buttons: Dictionary = {}
 var menu_scroll: ScrollContainer
 var rows_box: VBoxContainer
@@ -1181,7 +1049,6 @@ var confirm_ok: Button
 var room_panel: PanelContainer
 var room_icon: HudGlyph
 var room_title: Label
-var room_progress_bar: ProgressBar
 var room_scroll: ScrollContainer
 var room_body: VBoxContainer
 var room_header: PanelContainer
@@ -1308,7 +1175,7 @@ func _btn_sb(bg: Color, border: Color, has_border: bool, pad_x: float, pad_y: fl
 	sb.bg_color = bg
 	if has_border:
 		sb.border_color = border
-		sb.set_border_width_all(2)
+		sb.set_border_width_all(1)
 	sb.set_corner_radius_all(radius)
 	sb.content_margin_left = pad_x
 	sb.content_margin_right = pad_x
@@ -1337,7 +1204,7 @@ func _style_pet_button(btn: Button, kind: String, pad_x: float = 12.0, pad_y: fl
 	for color_key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		btn.add_theme_color_override(color_key, fg)
 	var bg := C_PET_GREEN
-	var border := Color(0.49, 0.91, 0.52)
+	var border := C_PET_GREEN
 	match kind:
 		"red":
 			bg = Color(0.62, 0.11, 0.12)
@@ -1346,7 +1213,7 @@ func _style_pet_button(btn: Button, kind: String, pad_x: float = 12.0, pad_y: fl
 			bg = C_PET_ORANGE
 			border = Color(1.0, 0.82, 0.55)
 		"disabled":
-			bg = Color(0.16, 0.25, 0.40)
+			bg = Color(0.15, 0.25, 0.32)
 			border = C_PET_BLUE_DARK
 		"owned":
 			bg = Color(0.11, 0.40, 0.20)
@@ -1364,17 +1231,29 @@ func _style_pet_button(btn: Button, kind: String, pad_x: float = 12.0, pad_y: fl
 func _style_button(btn: Button, bg: Color, fg: Color, border: Color = Color(0, 0, 0, 0), font_size: int = 13, pad_x: float = 12.0, pad_y: float = 6.0) -> void:
 	var has_border := border.a > 0.001
 	btn.add_theme_stylebox_override("normal", _btn_sb(bg, border, has_border, pad_x, pad_y))
-	btn.add_theme_stylebox_override("hover", _btn_sb(bg.lightened(0.14), border, has_border, pad_x, pad_y))
-	btn.add_theme_stylebox_override("pressed", _btn_sb(bg.darkened(0.16), border, has_border, pad_x, pad_y))
-	btn.add_theme_stylebox_override("focus", _btn_sb(bg.lightened(0.06), C_CYAN_SOFT, true, pad_x, pad_y))
+	var light_text := fg.get_luminance() > bg.get_luminance()
+	btn.add_theme_stylebox_override("hover", _btn_sb(bg.darkened(0.08) if light_text else bg.lightened(0.10), C_CYAN_SOFT, has_border, pad_x, pad_y))
+	btn.add_theme_stylebox_override("pressed", _btn_sb(bg.darkened(0.18) if light_text else bg.lightened(0.18), border, has_border, pad_x, pad_y))
+	btn.add_theme_stylebox_override("focus", _btn_sb(Color.TRANSPARENT, C_GOLD, true, pad_x, pad_y))
 	btn.add_theme_stylebox_override("disabled", _btn_sb(Color(0.15, 0.21, 0.31, 0.95), Color(0.28, 0.38, 0.52), true, pad_x, pad_y))
 	btn.add_theme_color_override("font_color", fg)
-	btn.add_theme_color_override("font_hover_color", fg.lightened(0.18) if fg.v < 0.5 else fg.darkened(0.12))
+	btn.add_theme_color_override("font_hover_color", fg)
 	btn.add_theme_color_override("font_pressed_color", fg)
 	btn.add_theme_color_override("font_focus_color", fg)
 	btn.add_theme_color_override("font_hover_pressed_color", fg)
 	btn.add_theme_color_override("font_disabled_color", Color(0.88, 0.92, 0.98))
 	btn.add_theme_font_size_override("font_size", font_size)
+
+func _mk_close_button(node_name: String, tip: String, on_close: Callable) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = "×"
+	button.custom_minimum_size = Vector2(40, 40)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.tooltip_text = tip + " (Échap)"
+	_style_button(button, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, C_PET_BLUE_SOFT, 22, 7, 1)
+	button.pressed.connect(on_close)
+	return button
 
 func _bold_font() -> Font:
 	## Police par défaut épaissie : la police embarquée n'a pas de variante grasse.

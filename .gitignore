@@ -1,6 +1,7 @@
 # Projet Godot 4.8 — cache éditeur et fichiers locaux
 Godot/.godot/
 Godot/tmp/
+Godot/android/
 Godot/Godot/
 Godot/*.tmp
 Godot/*.log

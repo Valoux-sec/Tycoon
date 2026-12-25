@@ -2,6 +2,10 @@ extends "res://scripts/game_contracts.gd"
 ## Clients de TycoonGame : places d'accueil, apparition, patience, avis, file de réparation,
 ## encaissement, perte de client et requêtes sur les tâches en cours.
 
+# Géométrie immuable lue par chaque client à chaque image.
+var _seat_targets := GameContent.seat_points()
+var _queue_targets := GameContent.queue_points()
+
 # ───────────────────────────── Places d'accueil ─────────────────────────────
 
 func active_seats_for_shop(shop: Dictionary) -> int:
@@ -78,7 +82,16 @@ func free_queue_spots() -> int:
 	return maxi(0, QUEUE_SPOTS - queue_occupancy())
 
 func has_customer_capacity() -> bool:
-	return free_seats() > 0 or free_queue_spots() > 0
+	return customers.size() < QUEUE_SPOTS or free_queue_spots() > 0 or free_seats() > 0
+
+func _can_accept_arrival() -> bool:
+	# Un appareil en traitement et un en attente par établi en service.
+	# Un hôte peut déjà préparer le dossier suivant. Les appels patientent
+	# comme les passants. Les demandes en cours restent dans la boutique.
+	if customers.size() < 2:
+		return true
+	var pending_limit := 2 * staffed_bench_count() + hired_cashier_count()
+	return customers.size() < pending_limit
 
 func _place_key(kind: String, index: int) -> String:
 	return "%s:%d" % [kind, index]
@@ -313,10 +326,10 @@ func customer_target_info(cust: Dictionary) -> Dictionary:
 	var kind := str(p.get("kind", "queue"))
 	var idx := int(p.get("index", 0))
 	if kind == "seat":
-		var seats := GameContent.seat_points()
+		var seats := _seat_targets
 		var seat: Dictionary = seats[clampi(idx, 0, seats.size() - 1)]
 		return {"point": seat.pos, "seated": true, "counter": false}
-	var qp := GameContent.queue_points()
+	var qp := _queue_targets
 	return {"point": qp[clampi(idx, 0, qp.size() - 1)], "seated": false, "counter": false}
 
 # ───────────────────────────── File de réparation ─────────────────────────────
@@ -482,7 +495,7 @@ func _tick_spawn(delta: float) -> void:
 	if not has_customer_capacity():
 		return
 	spawn_timer -= delta
-	if spawn_timer > 0.0:
+	if spawn_timer > 0.0 or not _can_accept_arrival():
 		return
 	if try_spawn_customer(true):
 		spawn_timer = current_spawn_interval()
@@ -527,6 +540,9 @@ func is_device_unlocked(_device: Dictionary) -> bool:
 
 func has_any_staffed_bench() -> bool:
 	return false
+
+func staffed_bench_count() -> int:
+	return 0
 
 func is_bench_staffed(_bench_id: String) -> bool:
 	return false

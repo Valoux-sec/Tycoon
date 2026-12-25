@@ -116,7 +116,7 @@ Règles complémentaires :
 - **Grille logique :** `data/grid/grid_config.tres` fixe `cell_size = 1.0` et `grid_origin = Vector2(-35, -4)`. Toute nouvelle dimension de grille se lit depuis cette ressource ; les constantes 14 × 8 m encore répétées dans `world_rooms.gd`, `world_base.gd` et `weather_system.gd` sont un héritage à résorber.
 - **Emprise d'une salle :** 14,0 m (X) × 8,0 m (Z), soit 14 × 8 cases de 1 m. Le sol `room_shell.glb` mesure 14,0 × 8,0 m (hauteur 1,739 m, bas à `y = −0,10 m` pour la plinthe volontairement enterrée) ; son damier est composé de 8 × 4 carreaux (1,56 × 1,76 m espacés de 1,70 × 1,90 m) dans le repli procédural de `world_rooms.gd`.
 - **Pivot des objets posés :** bas du maillage à `y = 0` et empreinte centrée en X/Z (tolérance mesurée ≤ 0,035 m sur les 6 props Sculta). Les coques de carte (`map_shop`, `room_shell`, `room_locked`) gardent leur plinthe sous `y = 0` ; ne pas les « corriger » sans mettre à jour leur placage.
-- **Coque boutique `map_shop.glb` :** 14,6 × 4,035 × 9,5839 m, centre Z = −0,592 m, bas `y = −0,105 m` ; c'est une couche de carte brute (`SC.raw`), pas un prop à recentrer.
+- La coque `map_shop.glb` mesure 14,6 × 3,385 × 8,52 m. Le centre en Z est à −0,06 m et le bas à −0,105 m. Conserver ses coordonnées monde avec `SC.raw`.
 - **Orientation :** dans `BuildingData`, la façade et les cellules d'accès sont au **sud (`+Z`)** à rotation 0°. Pour tout nouveau modèle, la convention Godot est **avant = −Z**. Les modèles existants qui regardent `+Z` sont retournés par un lacet de 180° dans le code d'assemblage (`fitted`/`boxed`/`_create_room_item_base`). Les personnages originaux (`CharacterKit`) regardent directement vers −Z. Ne jamais corriger cette orientation dans les données `.tres` sans mettre à jour les appels correspondants et sans contrôle visuel.
 - **Collision :** primitives simples (`BoxShape3D`, `CylinderShape3D`) ou convexe simple uniquement ; jamais de collision trimesh sur un objet dynamique ou répété.
 
@@ -124,7 +124,7 @@ Règles complémentaires :
 
 | GLB | Taille X × Y × Z (m) | Bas | Centre XZ | Triangles | Primitives / matériaux |
 |---|---|---|---|---|---|
-| `map_shop.glb` | 14,6 × 4,035 × 9,5839 | −0,105 | (0 ; −0,592) | 4 556 | 20 / 20 |
+| `map_shop.glb` | 14,6 × 3,385 × 8,52 | −0,105 | (0 ; −0,06) | 3 618 | 18 / 18 |
 | `room_shell.glb` | 14,0 × 1,739 × 8,0 | −0,10 | (0 ; 0) | 548 | 10 / 7 |
 | `room_locked.glb` | 14,0 × 1,739 × 8,0 | −0,10 | (0 ; 0) | 180 | 8 / 4 |
 | `premium_bench.glb` | 1,72 × 1,83 × 0,97 | 0 | (0 ; 0,005) | 952 | 11 / 11 |
@@ -140,10 +140,10 @@ Mesure globale de départ : 158 GLB, 46 032 triangles, 70 298 sommets (Phase 0).
 
 - Prop simple (chaise, petite déco) : **≤ 300 triangles**, **≤ 4 primitives**, **≤ 4 matériaux**.
 - Mobilier principal (établi, présentoir, machine) : **≤ 1 000 triangles**, **≤ 4 primitives**, **≤ 4 matériaux** ; plafond toléré 8 primitives / 8 matériaux après justification mesurée.
-- Coque de salle / boutique : privilégier un petit nombre de matériaux partagés par palette. Les quatre GLB Sculta les plus fragmentés ont été compactés par famille de matériau : `map_shop.glb` (20 primitives / 20 matériaux, 4 556 triangles), `premium_bench.glb` (11 / 11, 952 triangles), `showcase_pedestal.glb` (7 / 7, 656 triangles), `vending_machine.glb` (8 / 8, 388 triangles). `premium_bench.glb` reste à 11 / 11, au-dessus du plafond 8 / 8 : exception documentée, chaque matériau porte une finition ou un rôle distinct (laque et tapis recolorés au runtime, panneau de fond statique hors palette, acier, bois, or et outils chauds, outils métal, accent rouge, bacs bleus, LED chaude, écran cyan) dont la fusion dégraderait le rendu ou la recoloration.
+- Coque de salle / boutique : privilégier un petit nombre de matériaux partagés par palette. Les quatre GLB Sculta les plus fragmentés ont été compactés par famille de matériau : `map_shop.glb` (18 primitives / 18 matériaux, 3 618 triangles), `premium_bench.glb` (11 / 11, 952 triangles), `showcase_pedestal.glb` (7 / 7, 656 triangles), `vending_machine.glb` (8 / 8, 388 triangles). `premium_bench.glb` reste à 11 / 11, au-dessus du plafond 8 / 8 : exception documentée, chaque matériau porte une finition ou un rôle distinct (laque et tapis recolorés au runtime, panneau de fond statique hors palette, acier, bois, or et outils chauds, outils métal, accent rouge, bacs bleus, LED chaude, écran cyan) dont la fusion dégraderait le rendu ou la recoloration.
 - Ne pas ajouter un GLB sans avoir mesuré tri/sommets/primitives/matériaux et vérifié les budgets ci-dessus.
 - Toute scène avec objets répétés (végétation, plots, marquages) utilise `MultiMeshInstance3D` ou un pool de maillages/matériaux partagés.
-- **État après refonte :** les 112 GLB `apk_game` (dont les gros `P006_building_brick_pallet.glb` 81 Ko et `lawmaker_car_1.glb` 66 Ko) et leurs 6 atlas ne sont ni chargés ni exportés. Les budgets actuels ne portent que sur les 9 GLB Sculta, les 37 GLB Kenney et la géométrie procédurale. Les cas Sculta de fragmentation des matériaux (`map_shop.glb`, `premium_bench.glb`, `showcase_pedestal.glb`, `vending_machine.glb`) ont été compactés par famille de matériau (89 → 46 primitives et 67 → 46 matériaux pour ces quatre modèles) ; leur géométrie reste légère (≤ 4 556 triangles, une instance chacun ou par salle).
+- **État après refonte :** les 112 GLB `apk_game` (dont les gros `P006_building_brick_pallet.glb` 81 Ko et `lawmaker_car_1.glb` 66 Ko) et leurs 6 atlas ne sont ni chargés ni exportés. Les budgets actuels ne portent que sur les 9 GLB Sculta, les 37 GLB Kenney et la géométrie procédurale. Les cas Sculta de fragmentation des matériaux (`map_shop.glb`, `premium_bench.glb`, `showcase_pedestal.glb`, `vending_machine.glb`) ont été compactés par famille de matériau (89 → 44 primitives et 67 → 44 matériaux pour ces quatre modèles) ; leur géométrie reste légère (≤ 3 618 triangles, une instance chacun ou par salle).
 
 ---
 
@@ -168,20 +168,22 @@ Principe : **un seul pipeline visuel par famille**. Ordre de priorité cible : *
 | Canapés, tables, bureaux, rangements | Kenney Furniture Kit remappé (`loungeSofa`, `loungeDesignSofa`, `tableCloth`, `table`, `desk`, `kitchenCabinet`, `bookcaseClosed*`, `chairDesk`, `cardboardBox*`) → procédural | **Conforme après refonte** : Kenney prioritaire dans `_create_room_item_base`, aucun APK |
 | Postes informatiques / caisse | Kenney `desk` + `computerScreen` + `computerKeyboard` → procédural | **Conforme après refonte** : `_make_kenney_workstation` / postes procéduraux, aucun APK ; la caisse garde son pipeline dédié `monitor` / `reception_register` |
 | Machines de laboratoire | Procédural lisible (`_make_lab_machine`, `_make_microscope`) | **Conforme après refonte** : aucun APK |
-| Personnages | Base originale modulaire `CharacterKit` (primitives `PropFactory`, palettes partagées, modules nommés, squelette à pivots animé par `CharacterVisual`) | **Conforme** : 5 rôles (gérant, technicien, caissier, client, piéton), variantes homme/femme, coiffures et accessoires ; les 29 GLB APK `ch_*` ne sont plus chargés ni exportés (conservés sur disque) |
+| Personnages | Base originale modulaire `CharacterKit` (volumes low poly de `faceted_mesh.gd`, maillages et palettes partagés, modules nommés, squelette à pivots animé par `CharacterVisual`) | **Conforme** : 5 rôles (gérant, technicien, caissier, client, piéton), variantes homme/femme, coiffures et accessoires ; les 29 GLB APK `ch_*` ne sont plus chargés ni exportés (conservés sur disque) |
 | Végétation extérieure | Kenney Nature Kit remappé, regroupé en `MultiMeshInstance3D` | **Conforme après refonte** : lots MultiMesh, aucun arbre APK |
 | Extérieur (route, trottoirs, socle) | Procédural `world_shell.gd` + accessoires sobres | Conforme ; limiter le bruit visuel |
 | HUD / icônes | Dessins vectoriels procéduraux (`HudGlyph`, `HudPortrait`, `PointingHand`), boutons `StyleBoxFlat` ; pictogrammes de sol blancs originaux `assets/ui/room_icons/*.png` | **Conforme après refonte** : 40 sprites et 6 atlas APK remplacés, aucune texture d'interface APK chargée |
 
 ### 5.1 Structure de la map, des salles et des scènes
 
-- **Salles différenciées :** les 10 salles annexes (hors Atelier principal, construit par `world_shell.gd`) possèdent chacune leur module dédié dans `scripts/rooms/` (architecture, décor, lumière d'appoint, marquages et, pour les extérieurs, dalle et mobilier propres) et leur thème `look` dans `content.gd`. Les 10 aperçus `assets/ui/room_previews/*.png` (720 × 300) sont générés depuis ces salles et sont distincts deux à deux (vérifié par le smoke test).
-- **Map boutique :** la coque reste un `map_shop.glb` unique (216 Ko, 4 556 triangles, 20 primitives / 20 matériaux, une seule instance), complété par les scripts `world_shell.gd` et `world_base.gd` ; ce choix garde une seule source de vérité pour la coque et évite une scène de niveau lourde. Les modifications de la boutique se font dans `world_shell.gd` (décor, comptoir, enseigne, extérieur).
+- Les dix pièces à construire ont leur propre module dans `scripts/rooms/` et leur thème `look` dans `content.gd`. Le générateur `tools/room_preview_gen.gd` rend dix aperçus distincts de 720 × 300, avec les établis à leur emplacement définitif. L’Accueil est déjà ouvert au démarrage.
+- La coque de l’Accueil utilise une instance de `map_shop.glb` (174 Ko, 3 618 triangles, 18 primitives et 18 matériaux). La façade basse laisse le comptoir visible et l’enseigne est fixée au mur du fond. Modifier la recette `sculpta/map_shop.sculta` et son repli dans `world_shell.gd` ensemble. `room_reception.gd` aménage le salon sur le parvis, en face de la file. Le canapé reste dans l’Accueil. Les points d’attente sont définis par `GameContent` et partagés avec la navigation.
+- `shop_activity.gd` anime les passages dans les pièces ouvertes, les piétons des parkings et le trajet du camion. L’unique horloge de `game_delivery.gd` pilote la position du véhicule, le dépôt du colis, le compte à rebours et le versement. La scène ne crée aucun gain.
+- Les barres et les fiches du HUD partagent un fond bleu nuit. Le turquoise signale les actions et les gains. Les modules et le personnel s’affichent séparément dans une même fiche. Les montants restent visibles lorsque le son est coupé.
 - **Scènes :** `Main.tscn` reste une racine mince ; le monde est construit par script (`main.gd` → `shop_world.gd` → `world_*.gd`), sans scène `.tscn` de niveau, conformément à `AGENTS.md`. Les points d'édition sont `world_atmosphere.gd` (rendu et lumière), `scripts/rooms/<id>.gd` (salles), `content.gd` (données et palettes) et `scripts/rooms/room_module.gd` (socle commun).
 
 ### 5.2 Exceptions de style tolérées
 
-- Les **personnages** viennent tous de `CharacterKit` (style chibi stylisé, primitives et palettes partagées) : ne pas réintroduire de GLB `ch_*` ni mélanger leurs anciens accessoires.
+- Les **personnages** viennent tous de `CharacterKit` (style chibi low poly, visages à facettes, coiffures sculptées et genoux articulés) : ne pas réintroduire de GLB `ch_*` ni mélanger leurs anciens accessoires.
 - **État après refonte** : les salles n'utilisent plus de coque APK ; leur identité vient du thème `look` de `content.gd` et de `_build_room_architecture` (boiseries accueil/bureau/pause, niches et podium showroom, panneaux et vitrines labo/premium, rayonnages réserve, quai livraison, marquages/numérotation/ombrière parkings). L'extérieur n'utilise plus de props APK ; la végétation Kenney est regroupée en `MultiMeshInstance3D`. Tous les anciens props APK (boutique, cadres, fenêtres, distributeur, outils d'établi) sont remplacés par des modèles procéduraux originaux ou Sculta ; aucun asset APK n'est chargé ni exporté.
 - Les **sources `.sculta`** et les GLB exportés vivent dans `sculpta/` et `Godot/assets/sculpta/`. La double graphie `sculta` (outil, skill, binaire) / `sculpta` (dossier, classe `SculptaAssetLibrary`) est volontaire et documentée dans `AGENTS.md` : ne pas renommer les dossiers.
 
@@ -189,7 +191,7 @@ Principe : **un seul pipeline visuel par famille**. Ordre de priorité cible : *
 
 ## 6. Éclairage et rendu — cible sobre
 
-**État après refonte (`world_atmosphere.gd`, `project.godot`) :** Forward+, MSAA 4× + FXAA, debanding, ombre directionnelle 4096, ACES (exposition 1,0, blanc 1,15), saturation **1,10**, contraste 1,04, glow 0,30 / bloom 0,035 / seuil 1,12, SSAO conservé, fog atmosphérique léger activé (densité 0,0024 le jour), soleil en 4 splits / 85 m / blur 1,8 avec bias 0,04, 1 `OmniLight3D` par salle (sans ombre) + appoints sobres showroom/labos.
+Le rendu Forward+ utilise MSAA 4×, FXAA et debanding. `world_atmosphere.gd` règle ACES à une exposition de 1,0 et un blanc de 2,45, la saturation à 1,10 et le contraste à 1,04. Le glow a une intensité de 0,30, un bloom de 0,012 et un seuil de 1,12. La densité du brouillard de jour est de 0,0011. Le SSAO est actif et les éclairages des salles restent sans ombres dynamiques.
 
 **Cible :**
 
@@ -197,7 +199,7 @@ Principe : **un seul pipeline visuel par famille**. Ordre de priorité cible : *
 - **Saturation :** ramener `adjustment_saturation` dans une plage **1,05–1,12** (au lieu de 1,28).
 - **Bloom / glow :** intensité ≤ 0,30, bloom ≤ 0,05, seuil ≥ 1,10 ; les émissions sont réservées aux écrans, voyants et lampes.
 - **Fog :** activer un brouillard atmosphérique **très léger** en bordure de map pour séparer avant-plan et arrière-plan, sans laver les intérieurs ; la météo dédiée (`weather_system.gd`) reste maîtresse de la pluie et de la brume.
-- **Soleil :** `DirectionalLight3D` principal chaud-neutre, 4 splits, distance 85 m, blur 1,4 ; vérifier l'absence de shadow acne et de peter-panning après changement d'angle. Pas de deuxième soleil dynamique.
+- Le soleil utilise une seule projection orthographique de 4 096 px sur 85 m, avec un flou de 1,35 et un biais de 0,04. Vérifier les ombres au sol et au pied du mobilier aux deux extrêmes de zoom.
 - **Lumières locales :** **1 `OmniLight3D` principal par salle maximum** (portée 10 m, énergie ≈ 0,5–0,7, sans ombre) + au plus **1 accent** par salle (showroom, laboratoire, salle premium, enseigne). Pas de lumière d'accent dans les parkings et la zone de livraison ; les lampadaires restent partagés.
 - **Teinte des lumières de salle :** mélange mesuré actuel `Color(1.0, 0.90, 0.76).lerp(accent.lightened(0.25), 0.25)`. Conserver ce principe : base chaude + 25 % d'accent de salle, sans dépasser 0,35 pour les salles techniques (laboratoire, salle premium) afin de garder une lumière lisible.
 - **Ombres de contact :** privilégier un décal doux ou un disque radial sous le mobilier et les personnages si la portée des ombres dynamiques est limitée ; ne pas empiler les décals.

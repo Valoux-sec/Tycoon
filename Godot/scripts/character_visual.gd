@@ -18,6 +18,7 @@ var rig: Node3D
 var head_root: Node3D
 var arm_pivots: Array = []
 var leg_pivots: Array = []
+var knee_pivots: Array[Node3D] = []
 var donut: MeshInstance3D
 var donut_mat: ShaderMaterial
 var kit_modules: Array = []
@@ -26,7 +27,11 @@ var _walk_time: float = 0.0
 var _was_moving: bool = false
 var _idle_time: float = 0.0
 var _blink_time: float = 0.0
+var _eyes_closed := false
 var _donut_visible: bool = false
+var _donut_color := Color.TRANSPARENT
+var _donut_fill := -1.0
+var _pose_delta := 0.0
 var _seed: int = 0
 var _light_tint: Color = Color.WHITE
 var _walk_omega: float = 10.5
@@ -71,15 +76,31 @@ func get_light_tint() -> Color:
 	return _light_tint
 
 func set_donut(progress: float, color: Color, show: bool) -> void:
-	if not show and not _donut_visible:
+	if donut == null or (not show and not _donut_visible):
 		return
-	_donut_visible = show
-	if donut == null:
-		return
-	donut.visible = show
+	if show != _donut_visible:
+		_donut_visible = show
+		donut.visible = show
 	if show and donut_mat != null:
-		donut_mat.set_shader_parameter("progress", clampf(progress, 0.0, 1.0))
-		donut_mat.set_shader_parameter("fill_color", color)
+		var fill := snappedf(clampf(progress, 0.0, 1.0), 0.0025)
+		if _donut_fill != fill:
+			_donut_fill = fill
+			donut_mat.set_shader_parameter("progress", fill)
+		if color != _donut_color:
+			_donut_color = color
+			donut_mat.set_shader_parameter("fill_color", color)
+
+func animate_in_view(camera: Camera3D, delta: float, moving: bool, working: bool, seated: bool, speed: float) -> void:
+	# Seuls les pivots sont ralentis. La navigation, les services et les
+	# encaissements sont simulés à chaque image, même hors champ.
+	_pose_delta += delta
+	if _pose_delta < (0.016 if moving else 0.033):
+		return
+	if camera != null and not camera.is_position_in_frustum(global_position + Vector3.UP):
+		_pose_delta = minf(_pose_delta, 0.12)
+		return
+	animate(_pose_delta, moving, working, seated, speed)
+	_pose_delta = 0.0
 
 func animate(delta: float, moving: bool, working: bool, seated: bool, speed: float = -1.0) -> void:
 	_idle_time += delta
@@ -98,6 +119,13 @@ func animate(delta: float, moving: bool, working: bool, seated: bool, speed: flo
 		_walk_time += delta * _walk_omega
 	var k := clampf(delta * 10.0, 0.0, 1.0)
 	var ky := clampf(delta * 12.0, 0.0, 1.0)
+	# La jambe qui avance se plie pendant le pas. Sur le siège, les pieds
+	# retombent sous les genoux au lieu de suivre l'angle des cuisses.
+	var swing := cos(_walk_time) if moving else 0.0
+	for i in knee_pivots.size():
+		var bend := 1.39 if seated and not moving else 0.40 * maxf(0.0, -swing if i == 0 else swing)
+		var knee := knee_pivots[i]
+		knee.rotation.x = lerp_angle(knee.rotation.x, -bend, ky)
 	if moving:
 		var s := sin(_walk_time)
 		var kw := clampf(delta * 16.0, 0.0, 1.0)
@@ -105,24 +133,24 @@ func animate(delta: float, moving: bool, working: bool, seated: bool, speed: flo
 		# la position assise, le travail ou l'attente.
 		arm_pivots[0].rotation.x = lerp_angle(arm_pivots[0].rotation.x, s * 0.72, kw)
 		arm_pivots[1].rotation.x = lerp_angle(arm_pivots[1].rotation.x, -s * 0.72, kw)
-		leg_pivots[0].rotation.x = lerp_angle(leg_pivots[0].rotation.x, -s * 0.70, kw)
-		leg_pivots[1].rotation.x = lerp_angle(leg_pivots[1].rotation.x, s * 0.70, kw)
+		leg_pivots[0].rotation.x = lerp_angle(leg_pivots[0].rotation.x, -s * _stride_amp, kw)
+		leg_pivots[1].rotation.x = lerp_angle(leg_pivots[1].rotation.x, s * _stride_amp, kw)
 		rig.position.y = lerpf(rig.position.y, absf(s) * 0.05, ky)
 		rig.rotation.z = lerp_angle(rig.rotation.z, s * 0.03, k)
 		if head_root != null:
-			head_root.rotation.x = lerp_angle(head_root.rotation.x, 0.03, k)
+			head_root.rotation.x = lerp_angle(head_root.rotation.x, 0.06, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, -s * 0.035, k)
 	elif seated:
-		rig.position.y = lerpf(rig.position.y, -0.15, ky)
+		rig.position.y = lerpf(rig.position.y, -0.07, ky)
 		rig.rotation.z = lerp_angle(rig.rotation.z, 0.0, k)
 		# Le modèle regarde vers -Z local : une rotation X positive amène jambes et bras vers l'avant.
 		for i in leg_pivots.size():
-			leg_pivots[i].rotation.x = lerp_angle(leg_pivots[i].rotation.x, 1.18, clampf(delta * 12.0, 0.0, 1.0))
+			leg_pivots[i].rotation.x = lerp_angle(leg_pivots[i].rotation.x, 1.53, ky)
 		for i in arm_pivots.size():
 			var a := 0.52 + (0.12 if i == 0 else -0.12)
 			arm_pivots[i].rotation.x = lerp_angle(arm_pivots[i].rotation.x, a, k)
 		if head_root != null:
-			head_root.rotation.x = lerp_angle(head_root.rotation.x, 0.04, k)
+			head_root.rotation.x = lerp_angle(head_root.rotation.x, 0.085, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, 0.03 if int(_seed) % 2 == 0 else -0.03, k * 0.5)
 	elif working:
 		rig.position.y = lerpf(rig.position.y, sin(_idle_time * 7.0) * 0.018, ky)
@@ -147,7 +175,7 @@ func animate(delta: float, moving: bool, working: bool, seated: bool, speed: flo
 		for p in leg_pivots:
 			p.rotation.x = lerp_angle(p.rotation.x, 0.0, clampf(delta * 8.0, 0.0, 1.0))
 		if head_root != null:
-			head_root.rotation.x = lerp_angle(head_root.rotation.x, sin(_idle_time * 1.6 + float(_seed % 7)) * 0.03, k)
+			head_root.rotation.x = lerp_angle(head_root.rotation.x, 0.07 + sin(_idle_time * 1.6 + float(_seed % 7)) * 0.03, k)
 			head_root.rotation.z = lerp_angle(head_root.rotation.z, sin(_idle_time * 1.1 + float(_seed % 5)) * 0.03, k)
 	if donut != null and _donut_visible:
 		donut.position.y = DONUT_HEIGHT + (0.16 if seated else 0.0)
@@ -155,10 +183,11 @@ func animate(delta: float, moving: bool, working: bool, seated: bool, speed: flo
 func _process(delta: float) -> void:
 	_blink_time += delta
 	var cycle := fmod(_blink_time + float(_seed % 7) * 0.41, 3.6)
-	var eye_scale := 0.14 if cycle < 0.11 else 1.0
-	for eye in _eye_roots:
-		if is_instance_valid(eye):
-			eye.scale.y = eye_scale
+	if _eyes_closed != (cycle < 0.11):
+		_eyes_closed = not _eyes_closed
+		for eye in _eye_roots:
+			if is_instance_valid(eye):
+				eye.scale.y = 0.14 if _eyes_closed else 1.0
 	if donut == null or not donut.visible:
 		return
 	var cam := get_viewport().get_camera_3d()
