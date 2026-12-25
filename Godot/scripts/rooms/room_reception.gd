@@ -1,20 +1,20 @@
 extends "res://scripts/rooms/room_module.gd"
 ## Accueil : lambris et banque d'accueil, plaque lumineuse, file d'attente, salon d'attente.
-## Le pictogramme au sol garde sa position historique.
+## L'Accueil étant la pièce de base (coque map_shop à porte unique), aucun tapis ni
+## guide d'entrée peint n'est ajouté ici : cela créerait une seconde entrée visuelle.
 
 func build_architecture(world, root: Node3D, look: Dictionary, accent: Color) -> void:
 	var trim: Color = look.get("trim", accent)
 	var rec_wood := Color(0.52, 0.43, 0.32)
-	world._add_wall_panel(root, 1.8, 0.98, 5.4, 0.92, rec_wood.darkened(0.12), trim.darkened(0.28), "ReceptionSlatWall")
+	# Lambris de part et d'autre de l'ouverture nord (x ≈ 0) vers la Réserve.
+	world._add_wall_panel(root, -4.1, 0.98, 4.6, 0.92, rec_wood.darkened(0.12), trim.darkened(0.28), "ReceptionSlatWallWest")
+	world._add_wall_panel(root, 3.4, 0.98, 4.2, 0.92, rec_wood.darkened(0.12), trim.darkened(0.28), "ReceptionSlatWall")
 	for i in 6:
-		world._flat_box(root, Vector3(0.10, 0.90, 0.03), Vector3(-0.55 + float(i) * 0.94, 0.98, 3.625), rec_wood.lightened(0.08), null, "ReceptionSlat_%d" % i)
-	world._add_wall_panel(root, 1.8, 1.30, 2.35, 0.42, Color(0.12, 0.18, 0.21), trim.lightened(0.15), "ReceptionSignPlaque", 3.60)
-	world._flat_box(root, Vector3(1.45, 0.07, 0.03), Vector3(1.8, 1.34, 3.565), trim, PropFactory.mat(trim, 0.7, 0.4), "ReceptionSignGlow")
-	world._make_back_console(root, 1.8, 3.34, 3.5, 0.52, 0.86, Color(0.18, 0.25, 0.29), Color(0.66, 0.50, 0.32), trim, "ReceptionConsole")
-	world._floor_paint(root, 1.55, 1.5, 0.0, -2.95, trim.darkened(0.42), "ReceptionEntranceMat")
-	world._floor_paint(root, 1.25, 1.2, 0.0, -2.95, trim.darkened(0.58), "ReceptionEntranceMatInset")
-	for sx in [-1.0, 1.0]:
-		world._floor_paint(root, 0.10, 4.0, float(sx) * 2.55, -1.15, trim.darkened(0.30), "ReceptionGuideLine")
+		world._flat_box(root, Vector3(0.10, 0.90, 0.03), Vector3(1.65 + float(i) * 0.62, 0.98, 3.625), rec_wood.lightened(0.08), null, "ReceptionSlat_%d" % i)
+	# Plaque et banque d'accueil décalées à l'est du passage nord.
+	world._add_wall_panel(root, 3.4, 1.30, 2.10, 0.42, Color(0.12, 0.18, 0.21), trim.lightened(0.15), "ReceptionSignPlaque", 3.60)
+	world._flat_box(root, Vector3(1.30, 0.07, 0.03), Vector3(3.4, 1.34, 3.565), trim, PropFactory.mat(trim, 0.7, 0.4), "ReceptionSignGlow")
+	world._make_back_console(root, 3.4, 3.50, 2.8, 0.50, 0.86, Color(0.18, 0.25, 0.29), Color(0.66, 0.50, 0.32), trim, "ReceptionConsole")
 	world._make_queue_post(root, Vector3(-2.7, 0.125, -2.85), trim, 0)
 	world._make_queue_post(root, Vector3(-0.5, 0.125, -2.85), trim, 1)
 	world._make_queue_post(root, Vector3(1.7, 0.125, -2.85), trim, 2)

@@ -9,6 +9,7 @@ const SC := preload("res://scripts/sculpta_asset_library.gd")
 ## Configuration propre de la grille logique (cell_size, grid_origin), indépendante du sol.
 const GRID_CONFIG: GridConfig = preload("res://data/grid/grid_config.tres")
 const SELECTION_SHADER := preload("res://shaders/selection_outline.gdshader")
+const MODULE_GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
 ## Demi-largeur (m) de l'ouverture logique de façade devant la porte d'entrée.
 const GRID_ENTRANCE_OPENING_HALF_M := 3.0
 
@@ -63,34 +64,42 @@ const ACTOR_NAV_BOUNDS := Rect2(-9.0, -8.0, 32.0, 37.0)
 const ACTOR_ROOM_HALF := Vector2(7.0, 4.0)
 const ACTOR_INTERIOR_HALF := Vector2(6.80, 3.80)
 const ACTOR_WALL_THICKNESS := 0.40
-## Ouverture de façade devant la porte d'entrée de l'Atelier principal.
+## Ouverture de façade devant la porte d'entrée de l'Accueil (pièce de base).
 const ACTOR_ENTRANCE_HALF_WIDTH := 1.55
-## Passages logiques entre pièces intérieures (aucune porte percée dans la carte) :
-## point = milieu du mur partagé, dir = de la pièce a vers la pièce b.
+## Passages logiques entre toutes les pièces intérieures adjacentes du complexe
+## (grille 2 colonnes x 4 rangées) : point = milieu du mur partagé, dir = de la
+## pièce a vers la pièce b. Chaque passage n'est ouvert que si ses deux pièces le sont.
 const ACTOR_PASSAGE_HALF_WIDTH := 0.9
 const ACTOR_WAYPOINT_OFFSET := 0.45
 const ACTOR_PASSAGES: Array = [
-	{"a": "main_workshop", "b": "storage", "point": Vector2(0.0, 4.0), "dir": Vector2(0.0, 1.0)},
+	{"a": "reception", "b": "main_workshop", "point": Vector2(7.0, 0.0), "dir": Vector2(1.0, 0.0)},
 	{"a": "storage", "b": "laboratory", "point": Vector2(7.0, 8.0), "dir": Vector2(1.0, 0.0)},
+	{"a": "showroom", "b": "premium_lab", "point": Vector2(7.0, 16.0), "dir": Vector2(1.0, 0.0)},
+	{"a": "office", "b": "break_room", "point": Vector2(7.0, 24.0), "dir": Vector2(1.0, 0.0)},
+	{"a": "reception", "b": "storage", "point": Vector2(0.0, 4.0), "dir": Vector2(0.0, 1.0)},
+	{"a": "main_workshop", "b": "laboratory", "point": Vector2(14.0, 4.0), "dir": Vector2(0.0, 1.0)},
+	{"a": "storage", "b": "showroom", "point": Vector2(0.0, 12.0), "dir": Vector2(0.0, 1.0)},
 	{"a": "laboratory", "b": "premium_lab", "point": Vector2(14.0, 12.0), "dir": Vector2(0.0, 1.0)},
+	{"a": "showroom", "b": "office", "point": Vector2(0.0, 20.0), "dir": Vector2(0.0, 1.0)},
+	{"a": "premium_lab", "b": "break_room", "point": Vector2(14.0, 20.0), "dir": Vector2(0.0, 1.0)},
 ]
 ## Emprise au sol (demi-largeurs) des établis, du mobilier fixe et du mobilier acheté.
 const ACTOR_BENCH_HALF := Vector2(0.80, 0.42)
 const ACTOR_ITEM_HALF_SIZES := {
 	"workbench": Vector2(0.80, 0.42),
-	"storage_shelves": Vector2(0.95, 0.30), "storage_boxes": Vector2(0.85, 0.85),
+	"storage_shelves": Vector2(0.95, 0.30), "storage_boxes": Vector2(0.90, 0.95),
 	"storage_worktable": Vector2(0.87, 0.45), "storage_inventory": Vector2(0.51, 0.30),
-	"lab_diagnostic": Vector2(0.48, 0.42), "lab_oscilloscope": Vector2(0.68, 0.43),
+	"lab_diagnostic": Vector2(0.48, 0.42), "lab_oscilloscope": Vector2(0.68, 0.36),
 	"lab_cleanroom": Vector2(0.87, 0.45),
 	"premium_bench": Vector2(0.92, 0.45), "premium_microscope": Vector2(0.38, 0.34),
 	"premium_decor": Vector2(0.34, 0.34),
 	"reception_counter": Vector2(1.25, 0.36), "reception_seats": Vector2(0.42, 0.42),
-	"reception_register": Vector2(0.68, 0.43), "reception_decor": Vector2(0.34, 0.34),
-	"office_desk": Vector2(0.94, 0.46), "office_computer": Vector2(0.68, 0.43),
+	"reception_register": Vector2(0.68, 0.36), "reception_decor": Vector2(0.34, 0.34),
+	"office_desk": Vector2(0.94, 0.46), "office_computer": Vector2(0.95, 0.36),
 	"office_decor": Vector2(0.34, 0.34),
-	"break_sofa": Vector2(1.03, 0.49), "break_table": Vector2(1.20, 0.50),
+	"break_sofa": Vector2(1.03, 0.49), "break_table": Vector2(1.22, 0.55),
 	"break_coffee": Vector2(0.52, 0.44), "break_plant": Vector2(0.34, 0.34),
-	"showcase_pedestal": Vector2(0.80, 0.56), "showcase_lighting": Vector2.ZERO,
+	"showcase_pedestal": Vector2(0.80, 0.56), "showcase_lighting": Vector2(0.26, 0.26),
 	"showcase_plants": Vector2(0.34, 0.34),
 }
 const ACTOR_ITEM_HALF_DEFAULTS := {
@@ -99,15 +108,47 @@ const ACTOR_ITEM_HALF_DEFAULTS := {
 	"machine": Vector2(0.55, 0.48), "chair": Vector2(0.38, 0.38), "plant": Vector2(0.34, 0.34),
 	"counter": Vector2(1.20, 0.36), "light": Vector2.ZERO,
 }
-## Mobilier fixe des annexes : [x local, z local, demi-largeur x, demi-profondeur z].
+## Mobilier fixe des pièces : [x local, z local, demi-largeur x, demi-profondeur z].
+## Reprend les meubles réellement construits par les modules de salle et la base
+## map_shop ; les milieux de murs (ouvertures de passage) restent toujours libres.
 const ACTOR_ROOM_FIXED_OBSTACLES := {
-	"storage": [[3.40, 3.52, 0.87, 0.30], [5.30, 3.52, 0.87, 0.30]],
-	"laboratory": [],
-	"premium_lab": [[4.00, 3.30, 2.12, 0.32]],
-	"reception": [[1.80, 3.34, 1.77, 0.28], [-4.00, 3.05, 0.98, 0.48], [-4.00, 1.95, 0.50, 0.33], [-5.95, 2.65, 0.27, 0.27]],
-	"showroom": [[-5.30, 0.60, 0.36, 0.36]],
-	"office": [[0.80, 3.36, 1.32, 0.28], [6.10, 2.95, 0.54, 0.31], [-6.00, 2.80, 0.27, 0.27]],
-	"break_room": [[2.45, 3.36, 1.47, 0.31], [5.85, 3.12, 0.48, 0.46], [4.62, 3.15, 0.25, 0.27], [-6.00, 2.75, 0.27, 0.27]],
+	"reception": [[5.52, 3.36, 0.58, 0.40], [6.35, -3.35, 0.27, 0.27], [3.40, 3.50, 1.40, 0.25], [-4.00, 1.95, 0.46, 0.29]],
+	"main_workshop": [
+		[-6.10, 3.25, 0.55, 0.36], [6.10, 3.25, 0.55, 0.36],
+		[-6.05, -3.12, 0.28, 0.28], [6.05, -3.12, 0.28, 0.28],
+	],
+	"storage": [
+		[3.40, 3.52, 0.87, 0.31], [5.30, 3.52, 0.87, 0.31], [6.34, -2.42, 0.28, 0.82],
+		[-2.65, -2.72, 0.60, 0.50], [3.08, -2.72, 0.60, 0.50],
+		[-5.95, -2.62, 0.58, 0.34], [-5.85, 1.68, 0.32, 0.50],
+		[-5.95, 2.55, 0.45, 0.40], [-5.15, 3.05, 0.34, 0.32], [2.32, -0.95, 0.46, 0.28],
+	],
+	"laboratory": [
+		[-3.35, -2.42, 1.18, 0.50],
+		[6.28, 2.47, 0.30, 0.72], [6.28, -2.48, 0.30, 0.72],
+		[-2.86, 2.58, 0.50, 0.32], [-6.38, -2.30, 0.28, 0.28],
+		[-1.65, -3.20, 0.20, 0.20], [-6.00, 2.80, 0.28, 0.28],
+	],
+	"premium_lab": [
+		[4.02, 3.30, 2.12, 0.32],
+		[4.55, -2.96, 1.05, 0.50], [4.55, -1.92, 0.50, 0.30], [5.96, -2.55, 0.24, 0.24],
+		[-2.72, 2.66, 0.53, 0.31], [6.32, -2.20, 0.28, 0.54],
+		[-6.00, 2.75, 0.28, 0.28], [6.24, 2.58, 0.28, 0.28],
+	],
+	"showroom": [
+		[-4.72, -2.96, 0.82, 0.31], [4.72, -2.96, 0.82, 0.31],
+		[-5.42, 1.86, 0.36, 0.36], [-2.92, 2.72, 0.50, 0.27],
+		[-6.02, 2.78, 0.30, 0.30], [6.18, 2.98, 0.30, 0.30],
+		[-1.55, -1.62, 0.12, 0.12], [-1.55, 1.06, 0.12, 0.12],
+		[1.55, -1.62, 0.12, 0.12], [1.55, 1.06, 0.12, 0.12],
+	],
+	"office": [
+		[0.80, 3.36, 1.32, 0.30], [6.10, 2.95, 0.55, 0.32], [-6.00, 2.80, 0.30, 0.30],
+	],
+	"break_room": [
+		[2.45, 3.36, 1.49, 0.32], [5.85, 3.12, 0.50, 0.48], [4.62, 3.15, 0.26, 0.28],
+		[-6.00, 2.75, 0.30, 0.30],
+	],
 }
 
 var game: TycoonGame
@@ -120,6 +161,11 @@ var cam_zoom_target: float = 1.0
 var _focus_room_id: String = ""
 var _panel_inset: float = 0.0
 var _panel_bottom_inset: float = 0.0
+## Aperçu d'installation : fantôme translucide du module non installé sélectionné
+## dans la fiche pièce (avant achat).
+var _module_preview_room_id: String = ""
+var _module_preview_item_id: String = ""
+var _module_preview_ghost: Node3D
 var _character_tint: Color = Color.WHITE
 var dragging: bool = false
 var input_locked: bool = false
@@ -132,6 +178,7 @@ var benches_root: Node3D
 var customers_root: Node3D
 var rooms_root: Node3D
 var props_root: Node3D
+var module_preview_root: Node3D
 var exterior_root: Node3D
 var weather_root: Node3D
 var weather: WeatherSystem

@@ -139,7 +139,8 @@ func configure_from_content(content: Dictionary, unlocked_rooms: Dictionary, p_c
 		if start.x < 0 or start.y < 0 or rect.end.x > cols or rect.end.y > rows:
 			config_warnings.append("La pièce %s sort de l'emprise de la grille logique." % room_id)
 		var zone_type := "exterior" if bool(room.get("exterior", false)) else "interior"
-		var floor_y := 0.0 if room_id == "main_workshop" else 0.11
+		# L'Accueil de base est au sol de la coque boutique (0) ; les annexes sont surélevées.
+		var floor_y := 0.0 if room_id == "reception" else 0.11
 		add_zone(room_id, rect, zone_type, unlocked_rooms.has(room_id), ALL_ROTATIONS, floor_y)
 
 

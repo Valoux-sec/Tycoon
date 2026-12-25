@@ -1,7 +1,7 @@
 class_name GameMenus
 extends RefCounted
-## Construit les lignes des 6 onglets du menu à partir de l'état de TycoonGame.
-## Le HUD consomme ces lignes sans recalculer d'économie.
+## Construit les lignes des 5 onglets du menu et le personnel d'une pièce (fiche pièce)
+## à partir de l'état de TycoonGame. Le HUD consomme ces lignes sans recalculer d'économie.
 
 var game
 
@@ -33,10 +33,24 @@ func get_menu_rows(tab: String) -> Array:
 	match tab:
 		"shop": return _rows_shop()
 		"workbenches": return _rows_workbenches()
-		"employees": return _rows_employees()
 		"tools": return _rows_tools()
 		"contracts": return _rows_contracts()
 		"system": return _rows_system()
+	return []
+
+func room_staff_rows(room_id: String) -> Array:
+	## Personnel de la pièce, dans sa fiche comme les modules : accueil & caissiers dans
+	## l'Accueil, techniciens dans l'Atelier principal. Tant que l'Atelier n'est pas
+	## construit, les établis 1 à 3 sont hybrides dans l'Accueil : les techniciens s'y
+	## embauchent aussi.
+	match room_id:
+		"reception":
+			var rows: Array = _rows_staff_cashiers()
+			if not game.unlocked_rooms.has("main_workshop"):
+				rows.append_array(_rows_staff_technicians(true))
+			return rows
+		"main_workshop":
+			return _rows_staff_technicians(false)
 	return []
 
 func _missing_reason(cost: float, rep_req: float) -> String:
@@ -107,11 +121,14 @@ func _rows_workbenches() -> Array:
 			if game.bench_levels.size() >= game.max_benches():
 				rows.append(_locked_row("bench_buy", "Nouvel établi basique", "Capacité maximale de la boutique atteinte.", game.fmt_money(new_cost), "Bloqué"))
 			else:
-				var gating: Dictionary = game.room_def(str(slot.gating_room))
+				var active_room_id: String = game.slot_room_id(sid)
+				var active_room: Dictionary = game.room_def(active_room_id)
 				var room_ok: bool = game.is_room_unlocked_for_slot(sid)
-				var sub := "Emplacement dans : %s" % gating.name
+				var sub := "Emplacement dans : %s" % str(active_room.get("name", active_room_id))
+				if active_room_id == "reception" and not game.unlocked_rooms.has("main_workshop"):
+					sub += " (hybride, en attendant l'Atelier)"
 				var can_act: bool = room_ok and game.money >= new_cost
-				var reason := "Débloquez d'abord la pièce « %s »." % gating.name if not room_ok else "Fonds insuffisants."
+				var reason := "Débloquez d'abord la pièce « %s »." % str(active_room.get("name", active_room_id)) if not room_ok else "Fonds insuffisants."
 				rows.append(_action_row("bench_buy", "Acheter un nouvel établi basique", sub, game.fmt_money(new_cost), Callable(game, "purchase_workbench"), can_act, reason, {"button": "ACHETER"}))
 	if game.bench_levels.size() == game.c.bench_slots.size():
 		rows.append(_info_row("Tous les emplacements sont occupés", "%s au maximum." % game._plur(game.c.bench_slots.size(), "établi")))
@@ -157,10 +174,13 @@ func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int =
 	row["secondary_no_autosave"] = false
 	rows.append(row)
 
-func _rows_employees() -> Array:
+func _rows_staff_technicians(hybrid: bool = false) -> Array:
+	## Techniciens : cartes des employés (promotion + licenciement) et carte d'embauche.
 	var rows: Array = []
 	var tech_cap: int = game.max_technicians()
 	rows.append(_section("TECHNICIENS (%d / %d) · %s" % [game.hired_tech_count(), tech_cap, _wage_total_label("technician")]))
+	if hybrid:
+		rows.append(_info_row("Établis hybrides dans l'Accueil", "Les établis 1 à 3 et leurs techniciens rejoignent l'Atelier principal quand il est construit."))
 	var tech_ord := 0
 	for emp in game.tech_employees():
 		tech_ord += 1
@@ -182,6 +202,11 @@ func _rows_employees() -> Array:
 		var tech_hire := _action_row("tech_hire", "Embaucher un %s" % base_tech.name, sub, "", Callable(game, "hire_technician").bind(str(base_tech.id)), true, "", {"button": "EMBAUCHER"})
 		tech_hire.merge(base_meta)
 		rows.append(tech_hire)
+	return rows
+
+func _rows_staff_cashiers() -> Array:
+	## Accueil & caissiers : amélioration de la caisse, cartes des employés et embauche.
+	var rows: Array = []
 	rows.append(_section("ACCUEIL & CAISSIERS (%d / %d) · %s" % [game.hired_cashier_count(), game.max_cashiers(), _wage_total_label("cashier")]))
 	var nxt_desk: Dictionary = game.next_cash_desk()
 	if nxt_desk.is_empty():

@@ -9,7 +9,8 @@ func _build_room_panel() -> void:
 	room_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(room_panel)
 	# Panneau en feuille basse pleine largeur, comme la fiche « CELLULE 101 » de PET.
-	_place(room_panel, Control.PRESET_BOTTOM_WIDE, 12, -532, -12, -12)
+	# Feuille basse au-dessus de la barre de navigation (NAV_TOP_OFFSET), hauteur de départ 520 px.
+	_place(room_panel, Control.PRESET_BOTTOM_WIDE, 12, NAV_TOP_OFFSET - 520.0, -12, NAV_TOP_OFFSET)
 	room_panel.visible = false
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -130,7 +131,37 @@ func _room_panel_signature() -> String:
 		if iid == sel_id and not has_it:
 			sel_can_buy = game.can_purchase_room_item(rid, iid)
 	var can_buy := not nxt.is_empty() and game.money >= float(nxt.get("cost", 0.0))
-	return "%s|unlocked|%d|%s|%s|buy:%s|owned:%s|sel:%s" % [rid, owned, str(nxt.get("id", "")), str(can_buy), str(sel_can_buy), owned_sig, sel_id]
+	return "%s|unlocked|%d|%s|%s|buy:%s|owned:%s|sel:%s|staff:%s" % [rid, owned, str(nxt.get("id", "")), str(can_buy), str(sel_can_buy), owned_sig, sel_id, _room_staff_signature(rid)]
+
+func _room_staff_signature(rid: String) -> String:
+	## Résumé stable du personnel de la pièce : effectifs, grades, salaires, statut, action
+	## possible et action armée. Sans montant ni raison variables (pas de reconstruction à
+	## chaque variation d'argent).
+	var sig := "armed:" + confirm_key
+	for raw_row in game.get_room_staff_rows(rid):
+		var row: Dictionary = raw_row
+		var key := str(row.get("key", ""))
+		if key == "":
+			continue
+		sig += ";%s|%s|%s|%s|%s|%s" % [key, str(row.get("title", "")), str(row.get("subtitle", "")), str(row.get("state", "")), str(row.get("status", "")), str(row.get("can_act", ""))]
+	return sig
+
+func _validate_staff_armed(rid: String) -> void:
+	## Confirmation d'employé armée dans la fiche : valide tant que sa ligne existe et
+	## reste réalisable (employé encore présent, fonds suffisants pour la promotion).
+	if confirm_key == "" or _room_armed != "":
+		return
+	var still_valid := false
+	for raw_row in game.get_room_staff_rows(rid):
+		var row: Dictionary = raw_row
+		if str(row.get("secondary_key", "")) == confirm_key:
+			still_valid = true
+			break
+		if str(row.get("key", "")) == confirm_key:
+			still_valid = bool(row.get("can_act", false)) and str(row.get("state", "action")) != "locked"
+			break
+	if not still_valid:
+		_clear_armed()
 
 func _validate_room_armed(rid: String) -> void:
 	## Une action armée reste armée tant qu'elle vise cette pièce et reste possible.
@@ -147,6 +178,16 @@ func _validate_room_armed(rid: String) -> void:
 	else:
 		_room_armed = ""
 
+func _sync_module_preview(rid: String, unlocked: bool) -> void:
+	## Fantôme d'aperçu : le module non installé sélectionné dans la fiche pièce s'affiche en
+	## transparence dans la pièce (avant achat) ; un module installé n'a pas de fantôme.
+	if world == null:
+		return
+	if not unlocked:
+		world.clear_module_preview()
+		return
+	world.set_module_preview(rid, _room_effective_selection(rid))
+
 func _refresh_room_panel(keep_scroll: bool = false) -> void:
 	if game == null or room_body == null:
 		return
@@ -156,7 +197,10 @@ func _refresh_room_panel(keep_scroll: bool = false) -> void:
 		return
 	var rid := current_room_id
 	_validate_room_armed(rid)
+	if game.unlocked_rooms.has(rid):
+		_validate_staff_armed(rid)
 	var sv := room_scroll.scroll_vertical if (keep_scroll and room_scroll != null) else 0
+	var focus_key := _room_focus_key() if keep_scroll else ""
 	_room_panel_sig = _room_panel_signature()
 	var unlocked: bool = game.unlocked_rooms.has(rid)
 	if room_icon != null:
@@ -191,10 +235,54 @@ func _refresh_room_panel(keep_scroll: bool = false) -> void:
 	else:
 		# Panneau de pièce = uniquement l'interface de modules façon PET (carte + rangée de tuiles).
 		_build_unlocked_room_content(room)
+	_sync_module_preview(rid, unlocked)
 	if room_scroll != null:
 		room_scroll.set_deferred("scroll_vertical", sv if keep_scroll else 0)
+	if focus_key != "":
+		_restore_room_focus.call_deferred(focus_key)
 	_room_fit_token += 1
 	_fit_room_panel_to_content.call_deferred(_room_fit_token)
+
+func _room_focus_key() -> String:
+	## Décrit le bouton focalisé dans la fiche (« Row_<clé>|Bouton ») pour le restaurer après
+	## reconstruction (armement puis confirmation d'un employé au clavier).
+	if not is_inside_tree() or room_body == null:
+		return ""
+	var n: Node = get_viewport().gui_get_focus_owner()
+	if n == null or not room_body.is_ancestor_of(n):
+		return ""
+	var btn_name := str(n.name) if n is Button else ""
+	var row_name := ""
+	var p: Node = n.get_parent()
+	while p != null and p != room_body:
+		if str(p.name).begins_with("Row_"):
+			row_name = str(p.name)
+			break
+		p = p.get_parent()
+	if row_name == "":
+		return ""
+	return row_name + "|" + btn_name
+
+func _restore_room_focus(key: String) -> void:
+	if room_body == null or not room_panel.visible:
+		return
+	var parts := key.split("|")
+	var row := room_body.find_child(parts[0], true, false)
+	if row == null:
+		return
+	var target: Button = null
+	if parts.size() > 1 and parts[1] != "":
+		var same := row.find_child(parts[1], true, false) as Button
+		if same != null and same.is_visible_in_tree() and not same.disabled:
+			target = same
+	if target == null:
+		for btn_raw in row.find_children("*", "Button", true, false):
+			var b := btn_raw as Button
+			if b != null and b.is_visible_in_tree() and not b.disabled:
+				target = b
+				break
+	if target != null:
+		target.grab_focus()
 
 func _fit_room_panel_to_content(token: int) -> void:
 	## Ajuste la hauteur de la feuille basse au contenu (onglets + fiche), sans grand vide bleu.
@@ -211,10 +299,11 @@ func _fit_room_panel_to_content(token: int) -> void:
 	var panel_h := clampf(body_h + head_h + 38.0, 240.0, 580.0)
 	room_panel.offset_left = 12.0
 	room_panel.offset_right = -12.0
-	room_panel.offset_bottom = -12.0
-	room_panel.offset_top = -panel_h
+	room_panel.offset_bottom = NAV_TOP_OFFSET
+	room_panel.offset_top = NAV_TOP_OFFSET - panel_h
 	if world != null and current_room_id != "" and world._is_portrait_layout() and world._focus_room_id == current_room_id:
-		world.set_panel_inset(0.0, panel_h)
+		# La feuille est remontée au-dessus de la barre basse : l'inclinaison suit son bord haut.
+		world.set_panel_inset(0.0, -room_panel.offset_top)
 
 func _room_benefit_style(kind: String, rid: String) -> Array:
 	match kind:
@@ -448,6 +537,9 @@ func _on_room_tab_selected(item_id: String) -> void:
 	if game == null or current_room_id == "":
 		return
 	_room_armed = ""
+	if confirm_key != "":
+		# Une confirmation de personnel en attente est annulée quand on change de module.
+		_clear_armed()
 	_room_selected_item = item_id
 	_refresh_room_panel(true)
 
@@ -469,6 +561,19 @@ func _build_unlocked_room_content(room: Dictionary) -> void:
 	var sel := _room_item_def(defs, _room_selected_item)
 	_build_room_module_card(rid, sel)
 	_build_room_module_row(rid, defs, owned)
+	_build_room_staff_block(rid)
+
+func _build_room_staff_block(rid: String) -> void:
+	## Personnel de la pièce, au même endroit que les modules : l'embauche, la promotion et
+	## le licenciement se font ici, dans la fiche de la pièce où travaillent les employés.
+	var staff_rows: Array = game.get_room_staff_rows(rid)
+	if staff_rows.is_empty():
+		return
+	var staff_box := VBoxContainer.new()
+	staff_box.name = "RoomStaffBox"
+	staff_box.add_theme_constant_override("separation", 5)
+	room_body.add_child(staff_box)
+	_build_rows_into(staff_box, staff_rows, true, true)
 
 func _room_stat_style(kind: String) -> Array:
 	## Icône et couleur des pastilles d'effet de la bande sombre (façon stats PET).
@@ -695,6 +800,8 @@ func _on_unlock_pressed(room_id: String) -> void:
 		return
 	var key := "unlock:" + room_id
 	if _room_armed != key:
+		if confirm_key != "":
+			_clear_armed()
 		_room_armed = key
 		_refresh_room_panel()
 		return
@@ -716,6 +823,8 @@ func _on_buy_item_pressed(room_id: String, item_id: String = "") -> void:
 		return
 	var key := "buy:" + room_id
 	if _room_armed != key:
+		if confirm_key != "":
+			_clear_armed()
 		_room_armed = key
 		_refresh_room_panel()
 		return
@@ -737,10 +846,16 @@ func _close_room_panel() -> void:
 	current_room_id = ""
 	_room_panel_sig = ""
 	_room_armed = ""
+	if confirm_key != "":
+		_clear_armed()
 	_room_selected_item = ""
 	room_tabs.clear()
 	room_buy_button = null
+	if world != null:
+		# Fin de l'inspection : le fantôme du module sélectionné disparaît aussi.
+		world.clear_module_preview()
 	if was_open and world != null:
 		# Fin de l'inspection : on revient à la vue d'ensemble de l'atelier.
 		world.set_panel_inset(0.0)
 		world.reset_camera()
+	_refresh_bottom_nav()

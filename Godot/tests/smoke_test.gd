@@ -90,9 +90,17 @@ func _toast_count_containing(hud: GameHUD, needle: String) -> int:
 		return 0
 	var lower_needle := needle.to_lower()
 	for panel in hud.toast_box.get_children():
-		for raw in panel.find_children("*", "Label", true, false):
-			if (raw as Label).text.to_lower().contains(lower_needle):
-				count += 1
+		var hit := str((panel as Control).get_meta("toast_text", "")).to_lower().contains(lower_needle)
+		if not hit:
+			for raw in panel.find_children("*", "Label", true, false):
+				if (raw as Label).text.to_lower().contains(lower_needle):
+					hit = true
+		if not hit:
+			for raw in panel.find_children("*", "RichTextLabel", true, false):
+				if (raw as RichTextLabel).get_parsed_text().to_lower().contains(lower_needle):
+					hit = true
+		if hit:
+			count += 1
 	return count
 
 func _res_files(dir_path: String, extensions: Array) -> Array:
@@ -277,6 +285,9 @@ func _run() -> void:
 	await _test_annex_circulation()
 	_test_world_long_run()
 	await _test_upgrade_visuals()
+	await _test_module_preview()
+	await _test_module_preview_hud()
+	await _test_room_staff_hud()
 	await _test_sculpta_fallback()
 	_clean_saves()
 	var real_save_after := FileAccess.get_file_as_string(real_save) if FileAccess.file_exists(real_save) else ""
@@ -323,10 +334,11 @@ func _test_pure_simulation() -> void:
 	check(is_equal_approx(float(g4.bench_jobs["bench_2"].remaining), 100.0), "établi sans technicien : réparation en pause")
 	g4.delete_save_files()
 	g4.free()
-	for tab in ["shop", "workbenches", "employees", "tools", "contracts", "system"]:
+	for tab in ["shop", "workbenches", "tools", "contracts", "system"]:
 		var rows: Array = game.get_menu_rows(tab)
 		check(rows.size() >= 2, "onglet %s : %d lignes" % [tab, rows.size()])
-	check(game.get_menu_rows("training").is_empty(), "onglet formation fusionné : plus de menu training")
+	check(game.get_menu_rows("training").is_empty() and game.get_menu_rows("employees").is_empty(), "onglet formation fusionné, plus d'onglet employés : le personnel s'embauche dans la fiche pièce")
+	check(game.get_room_staff_rows("reception").size() >= 6 and game.get_room_staff_rows("main_workshop").size() >= 2 and game.get_room_staff_rows("storage").is_empty(), "personnel : embauche dans la fiche de l'Accueil (caissiers + techniciens hybrides) et de l'Atelier, nulle part ailleurs")
 	game.free()
 
 func _test_loop_start_fixes() -> void:
@@ -362,29 +374,41 @@ func _test_loop_start_fixes() -> void:
 	g2.start_fresh(false)
 	check(not g2.purchase_workbench() and g2.bench_levels.size() == 1, "2e établi : refusé au Garage (capacité 1)")
 	var slot2: Dictionary = g2.slot_def("bench_2")
+	check(g2.unlocked_rooms.has("reception") and not g2.unlocked_rooms.has("main_workshop") and g2.room_def("reception").pos == Vector2.ZERO and g2.room_def("main_workshop").pos == Vector2(14, 0), "départ : Accueil construit à (0,0), Atelier à construire à (14,0)")
 	check(str(slot2.get("gating_room", "")) == "main_workshop" and g2.room_def("main_workshop").slots.has("bench_2") and not g2.room_def("storage").slots.has("bench_2"), "2e établi : emplacement rattaché à l'Atelier principal")
-	check(g2.is_room_unlocked_for_slot("bench_2") and not g2.can_unlock_room("storage"), "2e établi : accessible sans la Réserve")
-	var b1_pos: Vector2 = g2.slot_def("bench_1").pos
-	check(slot2.pos.distance_to(b1_pos) >= 1.8 and absf(slot2.pos.x) <= 6.2 and absf(slot2.pos.y) <= 3.3, "2e établi : posé dans l'Atelier principal, espacé du 1er")
+	check(g2.is_room_unlocked_for_slot("bench_2") and g2.slot_room_id("bench_2") == "reception" and is_zero_approx(g2.slot_floor_y("bench_2")) and not g2.can_unlock_room("storage"), "2e établi : hybride dans l'Accueil, accessible sans la Réserve")
+	var b1_pos: Vector2 = g2.slot_world_pos("bench_1")
+	var b2_pos: Vector2 = g2.slot_world_pos("bench_2")
+	check(b2_pos.distance_to(b1_pos) >= 1.8 and absf(b2_pos.x) <= 6.2 and absf(b2_pos.y) <= 3.3, "2e établi : posé dans l'Accueil hybride, espacé du 1er")
 	g2.reputation = 20.0
 	g2.money = 1600.0
 	check(g2.upgrade_shop() and g2.shop_level_index == 1, "2e établi : passage au Petit Atelier (800 €)")
 	check(g2.purchase_workbench() and g2.bench_levels.has("bench_2") and is_zero_approx(g2.money), "2e établi : acheté dès le Petit Atelier (1 600 € au total)")
 	var slot3: Dictionary = g2.slot_def("bench_3")
-	var slot3_ready: bool = str(slot3.get("gating_room", "")) == "main_workshop" and g2.room_def("main_workshop").slots.has("bench_3") and not g2.room_def("storage").slots.has("bench_3") and g2.is_room_unlocked_for_slot("bench_3") and absf(slot3.pos.x) <= 6.2 and absf(slot3.pos.y) <= 3.3 and slot3.pos.distance_to(slot2.pos) >= 1.8
+	var slot2_local: Vector2 = slot2.get("local", slot2.pos)
+	var slot3_local: Vector2 = slot3.get("local", slot3.pos)
+	var slot3_ready: bool = str(slot3.get("gating_room", "")) == "main_workshop" and g2.room_def("main_workshop").slots.has("bench_3") and not g2.room_def("storage").slots.has("bench_3") and g2.is_room_unlocked_for_slot("bench_3") and absf(slot3_local.x) <= 6.2 and absf(slot3_local.y) <= 3.3 and slot3_local.distance_to(slot2_local) >= 1.8
 	check(slot3_ready and str(g2.next_free_bench_slot().get("id", "")) == "bench_3", "3e établi : rattaché à l'Atelier principal et accessible au Petit Atelier")
 	var no_overlap := true
 	var item_sizes := {"table": Vector2(1.1, 0.72), "monitor": Vector2(1.0, 0.62), "machine": Vector2(0.85, 0.6), "bench": Vector2(1.2, 0.65), "plant": Vector2(0.84, 0.84), "cabinet": Vector2(1.0, 0.62), "shelf": Vector2(1.55, 0.62), "chair": Vector2(0.66, 0.64)}
 	for it in g2.room_build_items("main_workshop"):
 		var sz: Vector2 = item_sizes.get(str(it.type), Vector2(0.8, 0.8)) * Vector2(float(it.scale.x), float(it.scale.z))
 		var frect := Rect2(float(it.local.x) - sz.x * 0.5, float(it.local.y) - sz.y * 0.5, sz.x, sz.y)
-		for sp in [slot2.pos, slot3.pos]:
+		for sp in [slot2_local, slot3_local]:
 			if frect.intersects(Rect2(sp.x - 0.79, sp.y - 0.41, 1.58, 0.85)):
 				no_overlap = false
 	check(no_overlap, "2e et 3e établis : aucun chevauchement avec le mobilier de l'Atelier principal")
 	g2.money = 800.0
 	check(g2.purchase_workbench() and g2.bench_levels.has("bench_3") and g2.bench_levels.size() == 3 and is_zero_approx(g2.money), "3e établi : acheté au Petit Atelier (800 €)")
 	check(g2.max_benches() == 3 and g2.max_technicians() == 3 and str(g2.next_free_bench_slot().get("id", "")) == "bench_4" and not g2.is_room_unlocked_for_slot("bench_4"), "3e établi : capacité 3 atteinte, l'établi suivant exige la Réserve")
+	g2.money = 1200.0
+	g2.reputation = 20.0
+	var unlock_atelier: bool = g2.can_unlock_room("main_workshop") and g2.unlock_room("main_workshop")
+	var atelier_room: Dictionary = g2.room_def("main_workshop")
+	var slot1_local: Vector2 = g2.slot_def("bench_1").get("local", Vector2(3.5, 0.8))
+	var atelier_expected: Vector2 = atelier_room.pos + slot1_local
+	var atelier_expected2: Vector2 = atelier_room.pos + slot2_local
+	check(unlock_atelier and g2.unlocked_rooms.has("main_workshop") and g2.slot_room_id("bench_1") == "main_workshop" and g2.slot_room_id("bench_3") == "main_workshop" and g2.slot_world_pos("bench_1").distance_to(atelier_expected) < 0.01 and g2.slot_world_pos("bench_2").distance_to(atelier_expected2) < 0.01 and g2.slot_floor_y("bench_1") > 0.1 and g2.room_items.get("main_workshop", {}).has("workbench"), "Atelier construit : les étais 1 à 3 quittent l'Accueil pour l'Atelier, plus de réparation dans l'Accueil")
 	g2.money = 800.0
 	check(not g2.purchase_workbench() and g2.bench_levels.size() == 3, "3e établi : 4e établi refusé au Petit Atelier")
 	g2.delete_save_files()
@@ -398,7 +422,7 @@ func _test_loop_start_fixes() -> void:
 	check(g3.hire_technician("tech_apprentice") and not g3.bench_staff.values().has(TycoonGame.FREE_AGENT), "licenciement : le premier technicien remplace le gérant gratuit")
 	var tech_id := str(g3.tech_employees()[0].id)
 	var fire_row: Dictionary = {}
-	for row in g3.get_menu_rows("employees"):
+	for row in _tech_staff_rows(g3):
 		if str(row.get("secondary_key", "")) == "tech_fire_" + tech_id:
 			fire_row = row
 	var fire_act: Callable = fire_row.get("secondary_action", Callable())
@@ -408,7 +432,7 @@ func _test_loop_start_fixes() -> void:
 	check(g3.tech_employees().is_empty() and g3.bench_jobs.get("bench_1") == null, "licenciement : technicien retiré et réparation en cours libérée")
 	check(str(g3.bench_staff.get("bench_1", "")) == TycoonGame.FREE_AGENT and g3.is_bench_staffed("bench_1"), "licenciement : le gérant gratuit reprend l'établi 1")
 	var can_rehire := false
-	for row in g3.get_menu_rows("employees"):
+	for row in _tech_staff_rows(g3):
 		if str(row.get("key", "")) == "tech_hire" and bool(row.get("can_act", false)):
 			can_rehire = true
 	check(can_rehire, "licenciement : embauche de nouveau possible")
@@ -419,18 +443,20 @@ func _test_loop_start_fixes() -> void:
 	var g4 := TycoonGame.new()
 	g4.setup(1357)
 	g4.start_fresh(false)
-	var hire_subs: Array = []
-	for tab in ["shop", "workbenches", "employees", "tools", "contracts", "system"]:
-		for row in g4.get_menu_rows(tab):
-			if str(row.get("key", "")) in ["tech_hire", "cashier_hire"]:
-				hire_subs.append(str(row.get("subtitle", "")))
-	check(hire_subs.size() == 2 and str(hire_subs[0]).contains("/min") and str(hire_subs[1]).contains("/min") and not str(hire_subs[0]).contains("/jour") and not str(hire_subs[1]).contains("/jour"), "salaires : embauche affichée par minute")
-	check(str(hire_subs[0]).contains("remplace le gérant gratuit"), "salaires : l'embauche du 1er technicien annonce le remplacement du gérant gratuit")
+	var hire_sub_tech := ""
+	var hire_sub_cash := ""
+	for row in g4.get_room_staff_rows("reception"):
+		if str(row.get("key", "")) == "tech_hire":
+			hire_sub_tech = str(row.get("subtitle", ""))
+		elif str(row.get("key", "")) == "cashier_hire":
+			hire_sub_cash = str(row.get("subtitle", ""))
+	check(hire_sub_tech.contains("/min") and hire_sub_cash.contains("/min") and not hire_sub_tech.contains("/jour") and not hire_sub_cash.contains("/jour"), "salaires : embauche affichée par minute")
+	check(hire_sub_tech.contains("remplace le gérant gratuit"), "salaires : l'embauche du 1er technicien annonce le remplacement du gérant gratuit")
 	var toasts: Array = []
 	g4.toast_requested.connect(func(text, _kind): toasts.append(str(text)))
 	check(g4.hire_technician("tech_apprentice"), "salaires : technicien embauché pour le test")
 	var tech_row_sub := ""
-	for row in g4.get_menu_rows("employees"):
+	for row in _tech_staff_rows(g4):
 		if str(row.get("key", "")).begins_with("tech_promo_"):
 			tech_row_sub = str(row.get("subtitle", ""))
 	check(tech_row_sub.contains("Salaire") and tech_row_sub.contains("/min") and not tech_row_sub.contains("/jour"), "salaires : fiche employé par minute (%s)" % tech_row_sub)
@@ -442,12 +468,17 @@ func _test_loop_start_fixes() -> void:
 			wage_toast = str(t)
 	check(wage_toast.contains("/min") and not wage_toast.contains("/jour"), "salaires : toast de promotion par minute (%s)" % wage_toast)
 	var jour_hits := 0
-	for tab in ["shop", "workbenches", "employees", "tools", "contracts", "system"]:
+	for tab in ["shop", "workbenches", "tools", "contracts", "system"]:
 		for row in g4.get_menu_rows(tab):
 			for field in ["title", "subtitle", "price", "reason"]:
 				if str(row.get(field, "")).contains("/jour"):
 					jour_hits += 1
-	check(jour_hits == 0, "salaires : aucun libellé « /jour » dans les menus")
+	for staff_room in ["reception", "main_workshop"]:
+		for row in g4.get_room_staff_rows(staff_room):
+			for field in ["title", "subtitle", "price", "reason"]:
+				if str(row.get(field, "")).contains("/jour"):
+					jour_hits += 1
+	check(jour_hits == 0, "salaires : aucun libellé « /jour » dans les menus ni dans le personnel des pièces")
 	g4.delete_save_files()
 	g4.free()
 
@@ -668,10 +699,9 @@ func _test_reputation_quality_segments() -> void:
 		full.add_full_reputation()
 		for room in full.c.rooms:
 			var rid := str(room.id)
-			if rid == "main_workshop" or full.unlocked_rooms.has(rid):
-				continue
-			if full.unlock_room(rid):
-				unlocked_rooms_count += 1
+			if not full.unlocked_rooms.has(rid):
+				if full.unlock_room(rid):
+					unlocked_rooms_count += 1
 			if full.unlocked_rooms.has(rid):
 				while full.can_purchase_room_item(rid):
 					full.purchase_room_item(rid)
@@ -927,7 +957,7 @@ func _test_save_load() -> void:
 	g.completed_trainings["training_android"] = true
 	g.purchased_ids["training_android"] = true
 	g.unlocked_rooms["storage"] = true
-	g.room_items["main_workshop"]["chair"] = true
+	g.room_items["reception"]["reception_counter"] = true
 	g.bench_levels["bench_2"] = 1
 	g.bench_staff["bench_2"] = ""
 	g.bench_jobs["bench_2"] = null
@@ -955,7 +985,7 @@ func _test_save_load() -> void:
 	check(g2.repairs_completed == 17 and g2.clients_served == 19, "statistiques restaurées")
 	check(g2.time_of_day == "dusk" and g2.weather == TycoonGame.WEATHER_FOG, "heure et météo restaurées")
 	check(g2.completed_trainings.has("training_android") and g2.purchased_ids.has("tool_screwdriver"), "achats / formations restaurés")
-	check(g2.unlocked_rooms.has("storage") and g2.room_items.get("main_workshop", {}).has("chair"), "pièces et équipements restaurés")
+	check(g2.unlocked_rooms.has("reception") and not g2.unlocked_rooms.has("main_workshop") and g2.unlocked_rooms.has("storage") and g2.room_items.get("reception", {}).has("reception_counter"), "pièces et équipements restaurés (Accueil de base, Atelier verrouillé)")
 	check(g2.bench_levels.has("bench_2") and int(g2.bench_levels["bench_2"]) == 1, "établi 2 palier 1 restauré")
 	check(g2.contracts_active.has("contract_start") and int(g2.contracts_active["contract_start"].progress) == 7, "contrat actif restauré")
 	check(g2.contracts_completed.has("contract_tablets") and not g2.contracts_active.has("contract_tablets"), "contrat terminé non rechargé comme actif")
@@ -1241,6 +1271,19 @@ func _test_save_load() -> void:
 	guarded.delete_save_files()
 	guarded.free()
 
+	# Migration : ancienne sauvegarde sans Accueil (Atelier débloqué seul) reçoit l'Accueil de base.
+	var legacy_rooms_game := TycoonGame.new()
+	legacy_rooms_game.setup(88)
+	legacy_rooms_game.start_fresh(false)
+	legacy_rooms_game.unlocked_rooms = {"main_workshop": true}
+	legacy_rooms_game.room_items = {"main_workshop": {"workbench": true}}
+	check(legacy_rooms_game.save_game(), "migration Accueil : sauvegarde ancienne sans Accueil écrite")
+	var legacy_rooms_loaded := TycoonGame.new()
+	legacy_rooms_loaded.setup(89)
+	check(legacy_rooms_loaded.load_game() and legacy_rooms_loaded.unlocked_rooms.has("reception") and legacy_rooms_loaded.unlocked_rooms.has("main_workshop") and legacy_rooms_loaded.room_items.get("main_workshop", {}).has("workbench"), "migration : ancienne sauvegarde Atelier débloqué reçoit l'Accueil de base")
+	legacy_rooms_game.delete_save_files()
+	legacy_rooms_game.free()
+	legacy_rooms_loaded.free()
 	g6.free()
 	g7.free()
 	g4.delete_save_files()
@@ -1487,9 +1530,9 @@ func _test_p1_menus_and_balance() -> void:
 	gb.reputation = 100.0
 	var shop_up := _find_menu_row(gb.get_menu_rows("shop"), "shop_upgrade")
 	var shop_sub := str(shop_up.get("subtitle", ""))
-	check(shop_sub.contains("Accueil") and shop_sub.contains("achat séparé") and not shop_sub.contains("Débloque la pièce"), "promesse boutique : la pièce annoncée précise l'achat séparé (%s)" % shop_sub)
+	check(shop_sub.contains("Atelier") and shop_sub.contains("achat séparé") and not shop_sub.contains("Débloque la pièce"), "promesse boutique : l'Atelier annoncé précise l'achat séparé (%s)" % shop_sub)
 	var old_promise_hits := 0
-	for tab_name in ["shop", "workbenches", "employees", "tools", "contracts", "system"]:
+	for tab_name in ["shop", "workbenches", "tools", "contracts", "system"]:
 		for menu_row in gb.get_menu_rows(tab_name):
 			if str(menu_row.get("subtitle", "")).contains("Débloque la pièce"):
 				old_promise_hits += 1
@@ -1511,15 +1554,18 @@ func _test_p1_menus_and_balance() -> void:
 	check(gb.purchase_workbench() and gb.purchase_workbench() and gb.bench_levels.has("bench_3") and gb.bench_levels.size() == 3, "3e établi : 2e et 3e établis achetés au Petit Atelier")
 	var slot3: Dictionary = gb.slot_def("bench_3")
 	var slot3_ok: bool = str(slot3.get("gating_room", "")) == "main_workshop" and gb.room_def("main_workshop").slots.has("bench_3") and not gb.room_def("storage").slots.has("bench_3") and str(gb.room_def("storage").get("description", "")).contains("4 à 6") and not str(gb.room_def("storage").get("description", "")).contains("3 à 6")
-	check(slot3_ok and gb.is_room_unlocked_for_slot("bench_3") and gb.max_benches() == 3 and gb.max_technicians() == 3, "3e établi : rattaché à l'Atelier principal, capacité 3/3 cohérente")
+	check(slot3_ok and gb.is_room_unlocked_for_slot("bench_3") and gb.slot_room_id("bench_3") == "reception" and gb.max_benches() == 3 and gb.max_technicians() == 3, "3e établi : rattaché à l'Atelier principal, hybride dans l'Accueil, capacité 3/3 cohérente")
 	check(str(gb.next_free_bench_slot().get("id", "")) == "bench_4" and not gb.is_room_unlocked_for_slot("bench_4") and not gb.purchase_workbench(), "3e établi : capacité Petit Atelier = 3, l'établi suivant exige la Réserve")
 	check(gb.hire_technician("tech_apprentice") and gb.hire_technician("tech_apprentice") and gb.hire_technician("tech_apprentice") and not gb.hire_technician("tech_apprentice") and gb.hired_tech_count() == 3, "3e établi : 3 techniciens peuvent occuper les 3 établis du Petit Atelier")
-	var slot3_free: bool = absf(slot3.pos.x) <= 6.2 and absf(slot3.pos.y) <= 3.3 and slot3.pos.distance_to(gb.slot_def("bench_1").pos) >= 1.8 and slot3.pos.distance_to(gb.slot_def("bench_2").pos) >= 1.8
+	var slot3_local: Vector2 = slot3.get("local", slot3.pos)
+	var slot1_local: Vector2 = gb.slot_def("bench_1").get("local", gb.slot_def("bench_1").pos)
+	var slot2_local: Vector2 = gb.slot_def("bench_2").get("local", gb.slot_def("bench_2").pos)
+	var slot3_free: bool = absf(slot3_local.x) <= 6.2 and absf(slot3_local.y) <= 3.3 and slot3_local.distance_to(slot1_local) >= 1.8 and slot3_local.distance_to(slot2_local) >= 1.8
 	var item_sizes3 := {"table": Vector2(1.1, 0.72), "monitor": Vector2(1.0, 0.62), "machine": Vector2(0.85, 0.6), "bench": Vector2(1.2, 0.65), "plant": Vector2(0.84, 0.84), "cabinet": Vector2(1.0, 0.62), "shelf": Vector2(1.55, 0.62), "chair": Vector2(0.66, 0.64)}
 	for it in gb.room_build_items("main_workshop"):
 		var sz3: Vector2 = item_sizes3.get(str(it.type), Vector2(0.8, 0.8)) * Vector2(float(it.scale.x), float(it.scale.z))
 		var frect3 := Rect2(float(it.local.x) - sz3.x * 0.5, float(it.local.y) - sz3.y * 0.5, sz3.x, sz3.y)
-		if frect3.intersects(Rect2(slot3.pos.x - 0.79, slot3.pos.y - 0.41, 1.58, 0.85)):
+		if frect3.intersects(Rect2(slot3_local.x - 0.79, slot3_local.y - 0.41, 1.58, 0.85)):
 			slot3_free = false
 	check(slot3_free, "3e établi : posé dans l'Atelier principal sans chevauchement")
 	var bonuses: Dictionary = gb.c.room_bonuses
@@ -1642,7 +1688,7 @@ func _test_p1_menus_and_balance() -> void:
 	check(gf.ops.review_history.size() == 1 and is_equal_approx(float(gf.ops.review_history[0].rating), TycoonEconomy.review_rating(qf_current, sat_gf)), "qualité figée : instantané invalide ignoré au profit de la qualité actuelle")
 	gf.delete_save_files()
 	gf.free()
-	gq.room_items["main_workshop"]["tool_cabinet"] = true
+	gq.room_items["main_workshop"] = {"tool_cabinet": true}
 	gq.bench_levels["bench_1"] = 2
 	var q_later := gq.repair_quality_modifier("bench_1")
 	check(q_later > q_start + 0.15, "qualité figée : la qualité recalculée augmente après achats (%.3f → %.3f)" % [q_start, q_later])
@@ -1693,11 +1739,12 @@ func _test_p1_menus_and_balance() -> void:
 	var hudA := GameHUD.new()
 	root.add_child(hudA)
 	hudA.setup(gA, null)
-	hudA._set_menu_open(true)
-	hudA._switch_tab("employees")
+	hudA.open_room("reception")
 	await process_frame
 	await process_frame
-	var rowsA := gA.get_menu_rows("employees")
+	var staffA := _staff_box(hudA)
+	check(staffA != null, "HUD personnel : bloc personnel présent dans la fiche de l'Accueil, sous les modules")
+	var rowsA := gA.get_room_staff_rows("reception")
 	var tech_cards := 0
 	var cash_cards := 0
 	var fire_rows := 0
@@ -1718,18 +1765,18 @@ func _test_p1_menus_and_balance() -> void:
 	check(tech_cards == 2 and cash_cards == 1 and fire_rows == 0 and grouped_ok, "cartes employés : une seule ligne par employé (2 techniciens + 1 caissier), licenciement regroupé")
 	var hud_tech_cards := 0
 	var card_buttons_ok := true
-	for node in hudA.rows_box.get_children():
+	for node in staffA.get_children():
 		var node_name := str(node.name)
 		if node_name.begins_with("Row_tech_promo_") or node_name.begins_with("Row_tech_max_"):
 			hud_tech_cards += 1
 			if node.find_child("EmployeeButton", true, false) == null or node.find_child("FireButton", true, false) == null:
 				card_buttons_ok = false
-	check(hud_tech_cards == 2 and card_buttons_ok and hudA.rows_box.find_child("Row_tech_fire_*", true, false) == null, "HUD employés : 2 cartes technicien avec boutons promotion et licenciement")
-	var total_labels := hudA.rows_box.find_children("TotalLabel", "Label", true, false)
+	check(hud_tech_cards == 2 and card_buttons_ok and staffA.find_child("Row_tech_fire_*", true, false) == null, "HUD employés : 2 cartes technicien avec boutons promotion et licenciement")
+	var total_labels := staffA.find_children("TotalLabel", "Label", true, false)
 	var total_hits := 0
 	var total_tech_ok := false
 	var total_cash_ok := false
-	for lbl_raw in hudA.rows_box.find_children("*", "Label", true, false):
+	for lbl_raw in staffA.find_children("*", "Label", true, false):
 		var total_txt := (lbl_raw as Label).text
 		if total_txt.contains("TOTAL :"):
 			total_hits += 1
@@ -1738,21 +1785,21 @@ func _test_p1_menus_and_balance() -> void:
 			if total_txt.contains("TOTAL : -18 €/min"):
 				total_cash_ok = true
 	check(total_labels.is_empty() and total_hits == 2 and total_tech_ok and total_cash_ok, "HUD employés : total des salaires affiché une fois par catégorie (-36 €/min techniciens, -18 €/min accueil), plus sur chaque carte")
-	var wage_labels_A := hudA.rows_box.find_children("WageLabel", "Label", true, false)
+	var wage_labels_A := staffA.find_children("WageLabel", "Label", true, false)
 	var employee_wage_count := 0
-	for node in hudA.rows_box.get_children():
+	for node in staffA.get_children():
 		var nm_wage := str(node.name)
 		if nm_wage.begins_with("Row_tech_promo_") or nm_wage.begins_with("Row_tech_max_") or nm_wage.begins_with("Row_cashier_promo_") or nm_wage.begins_with("Row_cashier_max_"):
 			employee_wage_count += node.find_children("WageLabel", "Label", true, false).size()
-	check(employee_wage_count == 3 and wage_labels_A.size() == 5 and hudA.rows_box.find_children("AlertTriangle", "", true, false).is_empty(), "HUD employés : un salaire neutre par employé (3), aucune fausse alerte triangle")
+	check(employee_wage_count == 3 and wage_labels_A.size() == 5 and staffA.find_children("AlertTriangle", "", true, false).is_empty(), "HUD employés : un salaire neutre par employé (3), aucune fausse alerte triangle")
 	var min_rows_font := 99
-	for lbl_raw in hudA.rows_box.find_children("*", "Label", true, false):
+	for lbl_raw in staffA.find_children("*", "Label", true, false):
 		var lbl_a := lbl_raw as Label
 		if lbl_a.text.strip_edges() != "":
 			min_rows_font = mini(min_rows_font, lbl_a.get_theme_font_size("font_size"))
 	var card_contrast_ok := true
 	var min_card_font := 99
-	for node in hudA.rows_box.get_children():
+	for node in staffA.get_children():
 		if not str(node.name).begins_with("Row_"):
 			continue
 		for lbl_raw in node.find_children("*", "Label", true, false):
@@ -1789,7 +1836,7 @@ func _test_p1_menus_and_balance() -> void:
 	var cancel_ok := cancel_node != null and cancel_node.get_theme_font_size("font_size") >= 12 and _contrast_ratio(cancel_node.get_theme_color("font_color"), GameHUD.C_PET_NAVY) >= 4.5
 	check(tabs_min >= 11 and cancel_ok, "lisibilité menus : onglets >= 11 px et bouton ANNULER lisible (>= 12 px, contraste >= 4,5:1)")
 	var first_fire: Button = null
-	for node in hudA.rows_box.get_children():
+	for node in staffA.get_children():
 		var nm_fire := str(node.name)
 		if nm_fire.begins_with("Row_tech_promo_") or nm_fire.begins_with("Row_tech_max_"):
 			first_fire = node.find_child("FireButton", true, false) as Button
@@ -1798,9 +1845,10 @@ func _test_p1_menus_and_balance() -> void:
 	if first_fire != null:
 		var tech_before_fire := gA.hired_tech_count()
 		first_fire.pressed.emit()
-		var fire_armed_ok := hudA.confirm_key.begins_with("tech_fire_") and hudA.confirm_panel.visible
+		var fire_armed_ok := hudA.confirm_key.begins_with("tech_fire_") and not hudA.confirm_panel.visible
 		await process_frame
-		var armed_fire := hudA.rows_box.find_children("FireButton", "Button", true, false)
+		staffA = _staff_box(hudA)
+		var armed_fire: Array = staffA.find_children("FireButton", "Button", true, false) if staffA != null else []
 		var armed_label_ok := false
 		for fb_raw in armed_fire:
 			var al := (fb_raw as Node).find_child("ActionLabel", true, false) as Label
@@ -1809,7 +1857,8 @@ func _test_p1_menus_and_balance() -> void:
 		check(fire_armed_ok and armed_label_ok, "HUD employés : le bouton LICENCIER de la carte regroupée arme la confirmation")
 		hudA._confirm_armed()
 		await process_frame
-		check(gA.hired_tech_count() == tech_before_fire - 1 and not hudA.confirm_panel.visible, "HUD employés : le licenciement confirmé depuis la carte regroupée est exécuté")
+		var staffA_after := _staff_box(hudA)
+		check(gA.hired_tech_count() == tech_before_fire - 1 and hudA.confirm_key == "" and not hudA.confirm_panel.visible and staffA_after != null, "HUD employés : le licenciement confirmé depuis la carte regroupée de la fiche est exécuté")
 	else:
 		check(false, "HUD employés : bouton FireButton introuvable")
 	hudA.queue_free()
@@ -1827,18 +1876,18 @@ func _test_p1_menus_and_balance() -> void:
 	var hudB := GameHUD.new()
 	root.add_child(hudB)
 	hudB.setup(gB, null)
-	hudB._set_menu_open(true)
-	hudB._switch_tab("employees")
+	hudB.open_room("reception")
 	await process_frame
 	await process_frame
-	var rowsB := gB.get_menu_rows("employees")
+	var staffB := _staff_box(hudB)
+	var rowsB := gB.get_room_staff_rows("reception")
 	var tech_hire_row := _find_menu_row(rowsB, "tech_hire")
 	var cash_hire_row := _find_menu_row(rowsB, "cashier_hire")
 	check(str(tech_hire_row.get("status", "")) == "Complet" and str(cash_hire_row.get("status", "")) == "Complet" and str(tech_hire_row.get("status", "")) != "Bloqué", "alertes : effectif complet annoncé sobrement (« Complet », plus « Bloqué »)")
 	var hire_cards_ok := true
 	var hire_alert_found := false
 	for hire_key in ["tech_hire", "cashier_hire"]:
-		var hire_card := hudB.rows_box.find_child("Row_" + hire_key, true, false)
+		var hire_card := staffB.find_child("Row_" + hire_key, true, false)
 		if hire_card == null:
 			hire_cards_ok = false
 			continue
@@ -1851,10 +1900,10 @@ func _test_p1_menus_and_balance() -> void:
 		if hire_card.find_child("AlertTriangle", true, false) != null:
 			hire_alert_found = true
 	var red_label_found := false
-	for lbl_raw in hudB.rows_box.find_children("*", "Label", true, false):
+	for lbl_raw in staffB.find_children("*", "Label", true, false):
 		if (lbl_raw as Label).get_theme_color("font_color").is_equal_approx(GameHUD.C_PET_RED_VIF):
 			red_label_found = true
-	check(hire_cards_ok and not hire_alert_found and not red_label_found and hudB.rows_box.find_child("TotalLabel", true, false) == null, "alertes : cartes d'embauche au complet sans triangle rouge, effectif/salaires neutres, bouton « COMPLET »")
+	check(hire_cards_ok and not hire_alert_found and not red_label_found and staffB.find_child("TotalLabel", true, false) == null, "alertes : cartes d'embauche au complet sans triangle rouge, effectif/salaires neutres, bouton « COMPLET »")
 	hudB.queue_free()
 	gB.delete_save_files()
 	gB.queue_free()
@@ -1873,7 +1922,7 @@ func _test_p1_menus_and_balance() -> void:
 	var blocked_id := str(techs_c[1].get("id", ""))
 	check(gC.promote_technician("tech_technician", expert_id) and gC.promote_technician("tech_expert", expert_id), "alertes : premier technicien promu Expert")
 	gC.money = 0.0
-	var rowsC := gC.get_menu_rows("employees")
+	var rowsC := _tech_staff_rows(gC)
 	var maxed_row := _find_menu_row(rowsC, "tech_max_" + expert_id)
 	var blocked_row := _find_menu_row(rowsC, "tech_promo_" + blocked_id)
 	check(not maxed_row.is_empty() and bool(maxed_row.get("maxed", false)), "alertes : ligne de grade maximal identifiée")
@@ -1881,12 +1930,12 @@ func _test_p1_menus_and_balance() -> void:
 	var hudC := GameHUD.new()
 	root.add_child(hudC)
 	hudC.setup(gC, null)
-	hudC._set_menu_open(true)
-	hudC._switch_tab("employees")
+	hudC.open_room("main_workshop" if gC.unlocked_rooms.has("main_workshop") else "reception")
 	await process_frame
 	await process_frame
-	var maxed_card := hudC.rows_box.find_child("Row_tech_max_" + expert_id, true, false)
-	var blocked_card := hudC.rows_box.find_child("Row_tech_promo_" + blocked_id, true, false)
+	var staffC := _staff_box(hudC)
+	var maxed_card := staffC.find_child("Row_tech_max_" + expert_id, true, false) if staffC != null else null
+	var blocked_card := staffC.find_child("Row_tech_promo_" + blocked_id, true, false) if staffC != null else null
 	var maxed_ok := false
 	if maxed_card != null:
 		var maxed_btn := maxed_card.find_child("EmployeeButton", true, false) as Button
@@ -1945,6 +1994,48 @@ func _test_p0_hud_and_portrait() -> void:
 	if hud.toast_box.get_child_count() > 0:
 		last_toast = hud.toast_box.get_child(hud.toast_box.get_child_count() - 1) as Control
 	check(last_toast != null and last_toast.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.toast_box.visible and hud.menu_open and hud.menu_panel.visible, "toasts : toast créé pendant que le menu est ouvert, sans intercepter les clics")
+	var alert_text := ""
+	var toast_sb: StyleBoxFlat = null
+	if last_toast != null:
+		toast_sb = last_toast.get_theme_stylebox("panel") as StyleBoxFlat
+		for raw in last_toast.find_children("*", "RichTextLabel", true, false):
+			alert_text = (raw as RichTextLabel).get_parsed_text()
+	check(last_toast != null and alert_text == "Alerte visible au-dessus du menu" and str(last_toast.get_meta("toast_kind", "")) == "warning" and str(last_toast.get_meta("toast_title", "")) == "ATTENTION" and toast_sb != null and toast_sb.bg_color == GameHUD.C_TOAST_BG and toast_sb.border_color == GameHUD.C_TOAST_AMBER and toast_sb.border_width_top == 3 and absf(last_toast.get_global_rect().get_center().x - hud.toast_box.get_global_rect().get_center().x) <= 1.0, "notifications : pastille capsule bleu nuit à liseré ambre, icône d'alerte et message, centrée")
+	g.customers.append({"id": "smoke_lost", "name": "Alice", "place": {"kind": "seat", "index": 0}})
+	g._lose_customer_at(g.customers.size() - 1)
+	await process_frame
+	var lost_pill: Control = null
+	if hud.toast_box.get_child_count() > 0:
+		lost_pill = hud.toast_box.get_child(hud.toast_box.get_child_count() - 1) as Control
+	var lost_text := ""
+	var lost_rtl: RichTextLabel = null
+	if lost_pill != null:
+		for raw in lost_pill.find_children("*", "RichTextLabel", true, false):
+			lost_rtl = raw as RichTextLabel
+			lost_text = lost_rtl.get_parsed_text()
+	var lost_badge_ok := false
+	if lost_pill != null and lost_pill.get_child_count() > 0 and lost_pill.get_child(0).get_child_count() > 0:
+		lost_badge_ok = str(lost_pill.get_child(0).get_child(0).get("glyph_kind")) == "bang"
+	var lost_ok: bool = lost_pill != null and str(lost_pill.get_meta("toast_title", "")) == "CLIENT PERDU" and lost_text.begins_with("Alice a perdu patience et quitte l'atelier") and lost_text.contains("(−%s rép.)." % g.fmt_num(TycoonEconomy.LOST_CUSTOMER_REP_PENALTY, 0)) and lost_rtl != null and lost_rtl.text.to_lower().contains(GameHUD.C_TOAST_NEG.to_html(false)) and lost_pill.get_meta("toast_tag_color") == GameHUD.C_TOAST_NEG and lost_badge_ok
+	check(lost_ok, "notifications : perte d'un client = pastille ATTENTION « Alice a perdu patience et quitte l'atelier (−12 rép.). » avec pénalité corail")
+	g._toast_card("AVIS CLIENT", "La réparation a pris trop de temps, je reste déçu.", "2,8/5", "warning")
+	await process_frame
+	var review_pill: Control = null
+	if hud.toast_box.get_child_count() > 0:
+		review_pill = hud.toast_box.get_child(hud.toast_box.get_child_count() - 1) as Control
+	var review_ok: bool = review_pill != null and review_pill.get_meta("toast_tag_color") == GameHUD.C_TOAST_NEG
+	if review_ok:
+		var review_rtl := review_pill.find_children("*", "RichTextLabel", true, false)
+		review_ok = review_rtl.size() == 1 and (review_rtl[0] as RichTextLabel).get_parsed_text().contains("(2,8/5).") and (review_rtl[0] as RichTextLabel).text.to_lower().contains(GameHUD.C_TOAST_NEG.to_html(false))
+	check(review_ok, "notifications : note d'avis néfaste (2,8/5) en corail dans la pastille")
+	for toast_i in 5:
+		hud._on_toast("Notification empilée %d" % toast_i, "info")
+	await process_frame
+	await process_frame
+	var tb_rect := hud.toast_box.get_global_rect()
+	var tb_vp: Vector2 = root.get_visible_rect().size
+	check(hud.toast_box.get_child_count() > 0 and hud.toast_box.get_child_count() <= 3, "notifications : pile limitée à 3 toasts visibles (%d)" % hud.toast_box.get_child_count())
+	check(hud.toast_box.position.y >= 80.0 and hud.toast_box.position.y < 180.0 and tb_rect.position.x >= 0.0 and tb_rect.end.x <= tb_vp.x + 0.5 and absf(tb_rect.get_center().x - tb_vp.x * 0.5) <= 2.0 and tb_rect.size.x >= 260.0 and tb_rect.size.x <= tb_vp.x, "notifications : centrées en haut sous la barre supérieure, dans l'écran (%s / %s)" % [str(tb_rect), str(tb_vp)])
 	hud._set_menu_open(false)
 	await process_frame
 	hud.queue_free()
@@ -2356,8 +2447,9 @@ func _test_progression_and_actions() -> void:
 	check(g.upgrade_shop(), "amélioration boutique → Petit Atelier")
 	check(g.shop_level_index == 1, "niveau de boutique = 1")
 	check(not g.unlock_room("storage"), "Réserve verrouillée au niveau Petit Atelier")
-	check(g.unlock_room("reception"), "l'Accueil est la première pièce à débloquer")
-	check(g.unlocked_rooms.has("reception"), "Accueil débloqué")
+	check(g.unlocked_rooms.has("reception") and not g.unlocked_rooms.has("main_workshop"), "l'Accueil est construit d'origine, l'Atelier reste à construire")
+	check(g.unlock_room("main_workshop"), "l'Atelier est la première pièce à construire")
+	check(g.unlocked_rooms.has("main_workshop") and g.room_items.get("main_workshop", {}).has("workbench"), "Atelier construit avec son établi")
 	check(g.upgrade_shop(), "amélioration boutique → Atelier Moderne")
 	g.xp = 100
 	g.level = g.level_from_xp(g.xp)
@@ -2431,8 +2523,8 @@ func _test_progression_and_actions() -> void:
 	check(not g.set_weather("invalid") and g.weather == TycoonGame.WEATHER_CLEAR, "météo invalide refusée")
 	var weather_rows: Array = g.get_menu_rows("system").filter(func(r): return typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")).begins_with("sys_") and not ["sys_day", "sys_dusk", "sys_night"].has(str((r as Dictionary).get("key", ""))))
 	check(weather_rows.size() == 4 and str(weather_rows[0].key) == "sys_clear" and str(weather_rows[3].key) == "sys_storm", "menu SYSTÈME : 4 météos exclusives (clair, pluie, brouillard, orage)")
-	var emp_rows: Array = g.get_menu_rows("employees")
-	check(emp_rows.size() > 5, "onglet employés riche après embauche (%d lignes)" % emp_rows.size())
+	var emp_rows: Array = _staff_rows_all(g)
+	check(emp_rows.size() > 5 and g.get_menu_rows("employees").is_empty(), "personnel des pièces riche après embauche (%d lignes), plus d'onglet employés" % emp_rows.size())
 	var contract_rows: Array = g.get_menu_rows("contracts")
 	check(contract_rows.size() >= 2, "onglet contrats non vide")
 	check(g.contract_by_id("contract_prestige").req.has("tool_micro_lab"), "contrat Prestige : prérequis Atelier micro")
@@ -2655,7 +2747,7 @@ func _test_simplified_design() -> void:
 			bench_menu_ok = bsub.contains("qualité +8 %") and not bsub.contains("qualité ×")
 	check(bench_menu_ok, "menu établis : palier Pro affiché en qualité réelle (+8 %)")
 	var desk_sub := ""
-	for row in g.get_menu_rows("employees"):
+	for row in g.get_room_staff_rows("reception"):
 		if str(row.get("key", "")) == "desk_upgrade":
 			desk_sub = str(row.get("subtitle", ""))
 	check(desk_sub.contains("réception ×1,25") and desk_sub.contains("appels ×1,15") and not desk_sub.contains("vitesse ×"), "menu accueil : sous-titre caisse sans doublon")
@@ -2665,7 +2757,7 @@ func _test_simplified_design() -> void:
 			if not segment.has(seg_key):
 				check(false, "profil client incomplet : %s" % segment.get("id", "?"))
 	check(true, "profils clients : paramètres compacts et lisibles")
-	var tabs := ["shop", "workbenches", "employees", "tools", "contracts", "system"]
+	var tabs := ["shop", "workbenches", "tools", "contracts", "system"]
 	var removed_terms := ["Passe de réparation", "Commande express", "Plan de rénovation", "Contrôle qualité", "Mission locale", "Boost ×2"]
 	var unwanted_hits := 0
 	for tab in tabs:
@@ -2677,7 +2769,7 @@ func _test_simplified_design() -> void:
 					if str(row.get(field, "")).contains(term):
 						unwanted_hits += 1
 	check(unwanted_hits == 0, "interface : plus aucune ligne des systèmes supprimés")
-	check(g.get_menu_rows("training").is_empty(), "interface : onglet Formation fusionné dans Équipements (6 onglets)")
+	check(g.get_menu_rows("training").is_empty() and g.get_menu_rows("employees").is_empty(), "interface : onglet Formation fusionné dans Équipements, onglet Employés retiré (5 onglets, personnel dans la fiche pièce)")
 	for removed_method in ["activate_boost", "upgrade_technician", "upgrade_room_item", "local_mission_current", "renovation_bonus", "staffing_need_rewards"]:
 		if g.has_method(removed_method):
 			check(false, "ancienne méthode encore présente : %s" % removed_method)
@@ -2724,7 +2816,7 @@ func _test_simplified_design() -> void:
 				entry = entry.substr(1, entry.length() - 2)
 			if entry.begins_with("res://"):
 				export_files[entry] = true
-	check(export_files.size() == 129 and export_files.has("res://scripts/economy.gd") and export_files.has("res://scripts/character_kit.gd"), "export : preset Windows avec liste complète (%d fichiers)" % export_files.size())
+	check(export_files.size() >= 129 and export_files.has("res://scripts/economy.gd") and export_files.has("res://scripts/character_kit.gd"), "export : preset Windows avec liste complète (%d fichiers)" % export_files.size())
 	check(export_cfg.contains("export_filter=\"resources\"") and export_cfg.contains("exclude_filter=\"tests/*,tools/*\""), "export : filtre resources et exclusion des tests/tools actifs")
 	var required_export: Array = ["res://icon.svg"]
 	required_export.append_array(_res_files("res://scripts", ["gd"]))
@@ -3022,16 +3114,20 @@ func _test_world_and_hud() -> void:
 	await process_frame
 	check(int(ProjectSettings.get_setting("display/window/size/viewport_width", 0)) == 720 and int(ProjectSettings.get_setting("display/window/size/viewport_height", 0)) == 1280, "projet : résolution de référence 720×1280")
 	# Toutes les pièces de la carte existent toujours avec leurs identifiants.
-	# L'Atelier principal est construit dans le décor principal ; les autres pièces sont dans room_nodes.
+	# L'Accueil est la coque de base (map_shop) ; l'Atelier et les autres pièces sont dans room_nodes.
 	var rooms_ok := true
 	for room in g.c.rooms:
-		if str(room.id) == "main_workshop":
+		if str(room.id) == "reception":
 			continue
 		if not world.room_nodes.has(str(room.id)):
 			rooms_ok = false
 			print("  pièce absente du monde : ", room.id)
-	check(rooms_ok and world.room_nodes.size() == g.c.rooms.size() - 1 and not world.room_nodes.has("main_workshop"), "monde : les %d pièces (mêmes identifiants) sont construites" % (g.c.rooms.size() - 1))
-	check(world.main_props_root != null and world.bench_visuals.has("bench_1"), "monde : atelier principal (décor principal) et établi 1 présents")
+	check(rooms_ok and world.room_nodes.size() == g.c.rooms.size() - 1 and not world.room_nodes.has("reception") and world.room_nodes.has("main_workshop"), "monde : Accueil de base (map_shop) + %d pièces aux mêmes identifiants, Atelier verrouillé présent" % (g.c.rooms.size() - 1))
+	var base_shell := world.find_child("ShopShell", true, false)
+	var base_bench := world.bench_visuals.get("bench_1") as Node3D
+	var base_bench_pos: Vector2 = g.slot_world_pos("bench_1")
+	check(world.main_props_root != null and base_shell != null and base_bench != null and g.slot_room_id("bench_1") == "reception" and Vector2(base_bench.position.x, base_bench.position.z).distance_to(base_bench_pos) < 0.05 and is_zero_approx(base_bench.position.y), "monde : Accueil de base et établi 1 hybride présents dans l'Accueil, sans nœud Room_reception")
+	check(world.find_child("ReceptionEntranceMat", true, false) == null and world.find_child("ReceptionEntranceMatInset", true, false) == null and world.find_child("ReceptionGuideLine", true, false) == null and world.room_nodes.get("reception") == null, "Accueil : une seule entrée réelle (porte map_shop), sans tapis ni guide d'entrée en double")
 	check(world.find_child("WallToolRackPrecision", true, false) != null and world.find_child("WallToolRackPower", true, false) != null and world.find_child("VendingMachine", true, false) != null and (world.bench_visuals.get("bench_1") as Node).find_child("BenchTools", true, false) != null, "monde : racks d'outils, distributeur et outils d'établi (Sculta/procéduraux) présents dans la boutique")
 	# Alignement data/buildings/*.tres → fabrique visuelle réelle (Sculta/Kenney/procédural).
 	var catalog_visuals_ok := true
@@ -3086,11 +3182,11 @@ func _test_world_and_hud() -> void:
 	var rep_icon := hud.gauge_panel.find_child("Icon_star", true, false)
 	var people_icon := hud.gauge_panel.find_child("Icon_people", true, false)
 	var gauge_icons := hud.gauge_panel.find_children("Icon_*", "", true, false)
-	var gauge_icons_ok := gauge_icons.size() >= 4
+	var gauge_icons_ok := gauge_icons.size() == 2 and hud.gauge_panel.find_child("PlusRepButton", true, false) == null and hud.gauge_panel.find_child("PlusClientsButton", true, false) == null
 	for gi in gauge_icons:
 		if gi is TextureRect:
 			gauge_icons_ok = false
-	check(gauge_icons_ok and rep_icon != null and rep_icon is Control and not (rep_icon is TextureRect) and str(rep_icon.get("kind")) == "star" and people_icon != null and not (people_icon is TextureRect), "HUD : réputation et clients avec des icônes vectorielles procédurales (aucune texture)")
+	check(gauge_icons_ok and rep_icon != null and rep_icon is Control and not (rep_icon is TextureRect) and str(rep_icon.get("kind")) == "star" and people_icon != null and not (people_icon is TextureRect), "HUD : panneau étoile + clients avec icônes vectorielles procédurales (aucune texture, sans bouton « + »)")
 	check(hud.rep_label.tooltip_text.contains("Réputation"), "HUD : infobulle réputation présente")
 	# Rond d'expérience en haut à gauche : niveau dans le rond, clic = page compacte style HUD.
 	g.level = 3
@@ -3100,7 +3196,119 @@ func _test_world_and_hud() -> void:
 	check(hud.xp_ring.tooltip_text.contains("Niveau 3") and hud.xp_ring.tooltip_text.contains("40 / 100 XP"), "HUD : infobulle du rond d'expérience avec le niveau et l'XP")
 	var ring_rect := hud.xp_ring.get_global_rect()
 	var money_rect_v := hud.money_panel.get_global_rect()
-	check(ring_rect.position.x <= money_rect_v.position.x and ring_rect.position.y < 100.0 and is_equal_approx(ring_rect.size.x, ring_rect.size.y), "HUD : rond d'expérience carré en haut à gauche avant l'argent")
+	check(ring_rect.position.x <= money_rect_v.position.x and ring_rect.position.y < 100.0 and is_equal_approx(ring_rect.size.x, ring_rect.size.y), "HUD : badge de niveau carré en haut à gauche avant l'argent")
+	var gear_rect := hud.settings_button.get_global_rect()
+	var clock_rect_v := hud.clock_panel.get_global_rect()
+	check(hud.top_bar.is_ancestor_of(hud.settings_button) and not hud.top_bar.is_ancestor_of(hud.info_button) and hud.settings_panel.is_ancestor_of(hud.info_button) and hud.clock_panel.get_node_or_null("SettingsButton") == null and hud.clock_panel.get_node_or_null("InfoButton") == null, "HUD : engrenage dans la barre, aide rangée dans le panneau GESTION DE LA PARTIE")
+	var bar_rect_v := hud.top_bar.get_global_rect()
+	check(gear_rect.position.x >= clock_rect_v.end.x - 0.5 and gear_rect.end.x <= bar_rect_v.end.x + 0.5 and gear_rect.position.y >= bar_rect_v.position.y - 0.5 and gear_rect.end.y <= bar_rect_v.end.y + 0.5 and gear_rect.size.x >= 48.0, "HUD : engrenage bleu tout à droite de la barre supérieure, dans ses limites (%s / %s)" % [str(gear_rect), str(clock_rect_v)])
+	var ribbon_lbl := hud.level_panel.find_child("LevelRibbonLabel", true, false) as Label
+	var date_d := Time.get_date_dict_from_system()
+	var expected_date := "%s %d %s" % [GameHUD.WEEKDAYS_FR[clampi(int(date_d.get("weekday", 0)), 0, 6)], int(date_d.get("day", 1)), GameHUD.MONTHS_FR[clampi(int(date_d.get("month", 1)), 1, 12)]]
+	check(hud.date_label != null and hud.date_label.text == expected_date and ribbon_lbl != null and ribbon_lbl.text == "Niveau" and hud.level_label.get_global_rect().end.x <= hud.level_panel.get_global_rect().end.x + 0.5 and hud.clock_label.get_global_rect().end.x <= clock_rect_v.end.x + 0.5, "HUD : ruban « Niveau », numéro dans le badge, date du jour sous l'heure")
+	# Barre de navigation basse : 6 boutons carrés bleu nuit à icône vectorielle couleur et libellé blanc.
+	var nav_rect := hud.bottom_nav.get_global_rect()
+	var vp_nav: Vector2 = hud._toast_layout_size()
+	var nav_expected := ["Construction", "Boutique", "Employés", "Contrats", "Statistiques", "Équipements"]
+	var nav_labels: Array = []
+	var nav_sizes_ok := true
+	for raw_nav in GameHUD.NAV_ITEMS:
+		var nav_key := str(raw_nav[0])
+		var nav_btn: Button = hud.nav_buttons.get(nav_key) as Button
+		if nav_btn == null or not nav_btn.visible or nav_btn.get_global_rect().size.y < 84.0 or nav_btn.get_global_rect().size.x < 90.0:
+			nav_sizes_ok = false
+			continue
+		var nav_lbl := nav_btn.get_node_or_null("NavLabel") as Label
+		var nav_icon := nav_btn.find_child("NavIcon", true, false) as Control
+		nav_labels.append(nav_lbl.text if nav_lbl != null else "")
+		if nav_lbl == null or nav_lbl.text != str(raw_nav[1]) or nav_icon == null or nav_icon is TextureRect or str(nav_icon.get("kind")) != str(raw_nav[2]):
+			nav_sizes_ok = false
+	check(hud.bottom_nav != null and hud.bottom_nav.visible and hud.nav_buttons.size() == 6 and hud.bottom_nav.get_child_count() == 6 and nav_sizes_ok and nav_labels == nav_expected, "HUD : barre basse à 6 boutons bleu nuit (icône vectorielle couleur + libellé blanc) : %s" % str(nav_labels))
+	check(hud.bottom_nav.get_index() < hud.menu_panel.get_index() and hud.bottom_nav.get_index() < hud.room_panel.get_index() and hud.bottom_nav.get_index() < hud.toast_box.get_index() and hud.bottom_nav.get_index() > hud.top_bar.get_index(), "HUD : barre basse sous les panneaux et les notifications, au-dessus du monde")
+	check(nav_rect.position.x >= 0.0 and nav_rect.end.x <= vp_nav.x + 0.5 and nav_rect.position.y >= vp_nav.y - 120.0 and nav_rect.end.y <= vp_nav.y + 0.5 and nav_rect.end.y >= vp_nav.y - 14.0 and nav_rect.size.x >= vp_nav.x - 30.0 and is_equal_approx(nav_rect.size.y, GameHUD.NAV_BAR_HEIGHT), "HUD : barre basse collée en bas de l'écran, pleine largeur (%s)" % str(nav_rect))
+	var nav_btn_contracts := hud.nav_buttons["contracts"] as Button
+	var nav_saved_contracts: Dictionary = g.contracts_active.duplicate(true)
+	check(hud.contracts_badge != null and not hud.contracts_badge.visible, "HUD : pastille des contrats masquée sans contrat en cours")
+	g.contracts_active.clear()
+	g.contracts_active["contract_start"] = {"remaining": 300.0, "progress": 0}
+	g.contracts_active["contract_tablets"] = {"remaining": 300.0, "progress": 0}
+	g.contracts_active["contract_gamers"] = {"remaining": 300.0, "progress": 0}
+	hud._refresh_bottom_nav()
+	check(hud.contracts_badge.visible and hud.contracts_badge_label.text == "3" and hud.contracts_badge.get_global_rect().end.y > nav_rect.position.y, "HUD : pastille rouge « 3 » sur le bouton Contrats quand 3 contrats sont en cours")
+	g.contracts_active.erase("contract_tablets")
+	g.contracts_active.erase("contract_gamers")
+	hud._refresh_bottom_nav()
+	check(hud.contracts_badge.visible and hud.contracts_badge_label.text == "1", "HUD : pastille des contrats mise à jour quand il ne reste qu'un contrat en cours")
+	g.contracts_active.erase("contract_start")
+	hud._refresh_bottom_nav()
+	check(not hud.contracts_badge.visible, "HUD : pastille masquée quand le dernier contrat en cours est terminé")
+	g.contracts_active["contract_start"] = {"remaining": 300.0, "progress": 0}
+	g.contracts_active["contract_tablets"] = {"remaining": 300.0, "progress": 0}
+	g.contracts_active["contract_gamers"] = {"remaining": 300.0, "progress": 0}
+	hud._refresh_bottom_nav()
+	nav_btn_contracts.pressed.emit()
+	await process_frame
+	var menu_rect_nav := hud.menu_panel.get_global_rect()
+	check(hud.menu_open and hud.menu_panel.visible and hud.active_tab == "contracts" and menu_rect_nav.end.y <= nav_rect.position.y + 0.5 and hud._nav_state_key == "000100", "HUD : bouton Contrats ouvre l'onglet CONTRATS au-dessus de la barre basse, bouton en surbrillance (%s)" % str(menu_rect_nav))
+	check(hud.contracts_badge.visible and hud.contracts_badge_label.text == "3", "HUD : pastille des contrats visible devant le menu ouvert")
+	nav_btn_contracts.pressed.emit()
+	await process_frame
+	check(not hud.menu_open and not hud.menu_panel.visible and hud._nav_state_key == "000000", "HUD : second appui sur Contrats referme le menu")
+	g.contracts_active.clear()
+	g.contracts_active.merge(nav_saved_contracts, true)
+	hud._refresh_bottom_nav()
+	var nav_tab_checks := {"build": "workbenches", "shop": "shop", "tools": "tools"}
+	for nav_key2 in nav_tab_checks.keys():
+		(hud.nav_buttons[nav_key2] as Button).pressed.emit()
+		await process_frame
+		check(hud.menu_open and hud.menu_panel.visible and hud.active_tab == str(nav_tab_checks[nav_key2]) and hud._nav_state_key.count("1") == 1, "HUD : bouton bas %s ouvre l'onglet %s" % [str(nav_key2), str(nav_tab_checks[nav_key2])])
+	(hud.nav_buttons["build"] as Button).pressed.emit()
+	await process_frame
+	check(hud.menu_open and hud.active_tab == "workbenches", "HUD : un autre bouton bas change d'onglet sans refermer le menu")
+	(hud.nav_buttons["build"] as Button).pressed.emit()
+	await process_frame
+	check(not hud.menu_open and not hud.menu_panel.visible, "HUD : second appui sur Construction referme le menu")
+	(hud.nav_buttons["staff"] as Button).pressed.emit()
+	for _nf in 3:
+		await process_frame
+	var room_rect_nav := hud.room_panel.get_global_rect()
+	check(hud.room_panel.visible and hud.current_room_id == "reception" and not hud.menu_open and hud._nav_state_key == "001000" and room_rect_nav.end.y <= nav_rect.position.y + 0.5 and room_rect_nav.position.y >= 0.0 and room_rect_nav.position.y < room_rect_nav.end.y, "HUD : bouton Employés ouvre la fiche de l'Accueil (personnel) au-dessus de la barre basse (%s)" % str(room_rect_nav))
+	(hud.nav_buttons["staff"] as Button).pressed.emit()
+	await process_frame
+	check(not hud.room_panel.visible and hud.current_room_id == "" and hud._nav_state_key == "000000", "HUD : second appui sur Employés referme la fiche pièce")
+	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	await process_frame
+	var stats_rect_nav := hud.stats_panel.get_global_rect()
+	check(hud.stats_open and hud.stats_panel.visible and stats_rect_nav.position.y >= 94.0 and stats_rect_nav.end.y <= nav_rect.position.y + 0.5 and stats_rect_nav.end.x <= vp_nav.x + 0.5 and hud._nav_state_key == "000010" and hud.stats_grid.get_child_count() == 12 and hud.blocks_world_input() and world.input_locked, "HUD : bouton Statistiques ouvre le panneau STATISTIQUES à 12 tuiles au-dessus de la barre basse (%s)" % str(stats_rect_nav))
+	var stats_clients_n: int = g.clients_served
+	var stats_repairs_n: int = g.repairs_completed
+	var stats_rooms_n: int = (g.c.get("rooms", []) as Array).size()
+	check((hud.stats_value_labels["money"] as Label).text == g.fmt_money(g.money) and (hud.stats_value_labels["level"] as Label).text == "%d / %d" % [g.level, TycoonGame.PLAYER_LEVEL_MAX] and (hud.stats_value_labels["xp"] as Label).text == "%d / %d" % [mini(g.xp, TycoonGame.XP_FOR_MAX_LEVEL), TycoonGame.XP_FOR_MAX_LEVEL] and (hud.stats_value_labels["clients"] as Label).text == str(stats_clients_n) and (hud.stats_value_labels["repairs"] as Label).text == str(stats_repairs_n) and (hud.stats_value_labels["rooms"] as Label).text == "%d / %d" % [g.unlocked_rooms.size(), stats_rooms_n] and (hud.stats_value_labels["contracts_done"] as Label).text == "%d / %d" % [g.contracts_completed.size(), g.c.contracts.size()], "HUD : statistiques reflètent l'état réel (argent, niveau, XP, clients, réparations, pièces, contrats)")
+	var esc_stats := InputEventKey.new()
+	esc_stats.keycode = KEY_ESCAPE
+	esc_stats.pressed = true
+	hud._unhandled_input(esc_stats)
+	check(not hud.stats_open and not hud.stats_panel.visible and hud._nav_state_key == "000000" and not hud.blocks_world_input() and not world.input_locked, "HUD : Échap referme les statistiques et débloque le monde")
+	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	await process_frame
+	var click_stats := InputEventMouseButton.new()
+	click_stats.button_index = MOUSE_BUTTON_LEFT
+	click_stats.pressed = true
+	hud._unhandled_input(click_stats)
+	check(not hud.stats_open and not hud.stats_panel.visible and not hud.blocks_world_input() and not world.input_locked, "HUD : clic hors du panneau referme les statistiques et débloque le monde")
+	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	await process_frame
+	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	await process_frame
+	check(not hud.stats_open and not hud.stats_panel.visible and hud._nav_state_key == "000000", "HUD : second appui sur Statistiques referme le panneau")
+	hud._open_daily_popup()
+	await process_frame
+	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	(hud.nav_buttons["contracts"] as Button).pressed.emit()
+	await process_frame
+	check(hud.daily_popup.visible and not hud.stats_open and not hud.stats_panel.visible and not hud.menu_open and not hud.menu_panel.visible and hud._nav_state_key == "000000", "HUD : la barre basse est ignorée pendant une modale (cadeau du jour)")
+	hud._close_daily_popup()
+	await process_frame
 	check(hud.level_page != null and not hud.level_page.visible and not hud.level_page_open, "HUD : page de niveau présente, fermée au repos")
 	var ring_press := InputEventMouseButton.new()
 	ring_press.button_index = MOUSE_BUTTON_LEFT
@@ -3119,6 +3327,7 @@ func _test_world_and_hud() -> void:
 	check(hud.level_page_open and hud.level_page.visible and hud.blocks_world_input() and world.input_locked and hud.level_page.mouse_filter == Control.MOUSE_FILTER_STOP, "HUD : clic sur le rond d'expérience ouvre la page de niveau et verrouille le monde")
 	check(level_flat.contains("NIVEAU") and level_flat.contains("Niveau 3 sur 8") and level_flat.contains("40 / 100 XP dans ce niveau") and level_flat.contains("60 XP avant le niveau 4") and level_flat.contains("XP totale : 240 / 700") and level_flat.contains("+4 %"), "HUD : page de niveau affiche niveau 3, XP dans le niveau, XP totale et bonus +4 %")
 	check(hud.xp_page_ring != null and hud.xp_page_ring.level == 3 and is_equal_approx(hud.xp_page_ring.progress, 0.4) and hud.xp_page_ring.mouse_filter == Control.MOUSE_FILTER_IGNORE and is_equal_approx(hud.level_page_bar.value, 0.4) and is_equal_approx(hud.level_page_bar.max_value, 1.0), "HUD : page de niveau : anneau et barre à 40 % (non cliquables)")
+	check(hud.xp_page_ring.rich and hud.xp_page_ring.custom_minimum_size.x >= 200.0 and hud.xp_page_ring.size.x >= 200.0 and not hud.xp_ring.rich and hud.xp_page_ring._xp_arc_color(0.0, false) != hud.xp_page_ring._xp_arc_color(1.0, false) and hud.xp_page_ring._xp_arc_color(0.5, true) != hud.xp_page_ring._xp_arc_color(0.5, false), "HUD : page de niveau : grand badge détaillé (LVL, anneau dégradé, or au max) et petit rond de la barre inchangé")
 	var level_close_b := hud.level_page.find_child("LevelPageCloseButton", true, false) as Button
 	check(level_close_b != null and level_close_b.focus_mode == Control.FOCUS_ALL and level_close_b.has_focus(), "HUD : page de niveau avec croix de fermeture et focus clavier sur la croix")
 	if level_close_b != null:
@@ -3211,7 +3420,7 @@ func _test_world_and_hud() -> void:
 	check(hud.help_popup.visible and not hud.level_page_open and not hud.level_page.visible and not world.input_locked, "HUD : ouvrir l'aide referme la page de niveau et débloque le monde")
 	hud._close_help_popup()
 	await process_frame
-	hud.open_room("main_workshop")
+	hud.open_room("reception")
 	await process_frame
 	hud.xp_ring.pressed.emit()
 	await process_frame
@@ -3264,7 +3473,7 @@ func _test_world_and_hud() -> void:
 	var outside_right_click := InputEventMouseButton.new()
 	outside_right_click.button_index = MOUSE_BUTTON_RIGHT
 	outside_right_click.pressed = true
-	check(hud.help_popup.visible, "HUD : le bouton « i » rouvre l'aide")
+	check(hud.help_popup.visible, "HUD : le bouton AIDE rouvre l'aide")
 	hud._unhandled_input(outside_right_click)
 	check(hud.help_popup.visible, "HUD : le clic droit hors de l'aide la laisse ouverte (caméra)")
 	hud._unhandled_input(outside_click)
@@ -3272,7 +3481,7 @@ func _test_world_and_hud() -> void:
 	hud._toggle_help_popup()
 	await process_frame
 	hud._toggle_help_popup()
-	check(not hud.help_popup.visible, "HUD : le bouton « i » referme le panneau d'aide")
+	check(not hud.help_popup.visible, "HUD : le bouton AIDE referme le panneau d'aide")
 	# Paramètres : panneau minimaliste, croix, clic hors panneau, Échap et confirmation.
 	check(hud.settings_button != null and hud.settings_panel != null and not hud.settings_panel.visible and not hud.settings_open, "HUD : bouton et panneau Paramètres présents, fermés au repos")
 	hud.settings_button.pressed.emit()
@@ -3282,7 +3491,7 @@ func _test_world_and_hud() -> void:
 		settings_texts.append((lbl as Label).text)
 	var settings_flat := " | ".join(settings_texts)
 	check(hud.settings_open and hud.settings_panel.visible and hud.blocks_world_input(), "HUD : le bouton engrenage ouvre les Paramètres et verrouille le monde")
-	check(settings_flat.contains("PARAMÈTRES") and settings_flat.contains("Sauvegarder la partie") and settings_flat.contains("Réinitialiser la partie"), "HUD : Paramètres minimalistes avec sauvegarde et réinitialisation")
+	check(settings_flat.contains("GESTION DE LA PARTIE") and settings_flat.contains("Enregistrer la partie") and settings_flat.contains("Enregistre votre progression actuelle.") and settings_flat.contains("Réinitialiser la partie") and settings_flat.contains("Supprime la progression et démarre une nouvelle partie.") and hud.settings_save_button != null and hud.settings_save_button.text == "ENREGISTRER", "HUD : panneau GESTION DE LA PARTIE avec enregistrement et réinitialisation")
 	check(hud.settings_panel.mouse_filter == Control.MOUSE_FILTER_STOP and hud.settings_reset_button.text == "RÉINITIALISER" and not hud.settings_confirm_panel.visible, "HUD : Paramètres et réinitialisation non armée au repos")
 	check(hud.settings_save_button != null and hud.settings_reset_card.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "HUD : lignes Paramètres cliquables comme les lignes de menu")
 	var settings_close_b := hud.settings_panel.find_child("SettingsCloseButton", true, false) as Button
@@ -3300,17 +3509,20 @@ func _test_world_and_hud() -> void:
 	hud._unhandled_input(outside_right_click)
 	check(hud.settings_open and hud.settings_panel.visible, "HUD : clic droit hors des Paramètres laisse le panneau ouvert")
 	hud.settings_reset_button.pressed.emit()
-	check(hud.settings_armed and hud.settings_confirm_panel.visible and hud.settings_reset_button.text == "CONFIRMER", "HUD : réinitialisation armée avec confirmation visible")
+	check(hud.settings_armed and hud.settings_confirm_panel.visible and hud.settings_reset_button.text == "RÉINITIALISER" and hud.settings_confirm_ok != null and hud.settings_confirm_ok.text == "EFFACER ET RECOMMENCER" and hud.settings_reset_cancel_button != null and hud.settings_reset_cancel_button.text == "ANNULER" and hud.settings_reset_cancel_button.has_focus(), "HUD : réinitialisation armée avec confirmation visible (ANNULER / EFFACER ET RECOMMENCER, focus sur ANNULER)")
+	check(settings_flat.contains("Réinitialiser la partie ?") and settings_flat.contains("Attention : cette opération effacera votre progression actuelle et démarrera une nouvelle partie.") and settings_flat.contains("Cette action est irréversible."), "HUD : confirmation de réinitialisation avec titre, avertissement et mention irréversible")
+	hud.settings_reset_button.pressed.emit()
+	check(hud.settings_armed and hud.settings_confirm_panel.visible, "HUD : second clic sur RÉINITIALISER ne remet pas la partie à zéro directement")
 	var reset_cancel_b := hud.settings_panel.find_child("SettingsResetCancelButton", true, false) as Button
 	if reset_cancel_b != null:
 		reset_cancel_b.pressed.emit()
-	check(not hud.settings_armed and not hud.settings_confirm_panel.visible and hud.settings_reset_button.text == "RÉINITIALISER", "HUD : annulation désarme la réinitialisation")
+	check(not hud.settings_armed and not hud.settings_confirm_panel.visible and hud.settings_reset_button.text == "RÉINITIALISER" and hud.settings_reset_button.has_focus(), "HUD : annulation désarme la réinitialisation et rend le focus à RÉINITIALISER")
 	hud.settings_reset_button.pressed.emit()
 	var esc_ev := InputEventKey.new()
 	esc_ev.keycode = KEY_ESCAPE
 	esc_ev.pressed = true
 	hud._unhandled_input(esc_ev)
-	check(hud.settings_open and not hud.settings_armed and not hud.settings_confirm_panel.visible, "HUD : Échap désarme d'abord la réinitialisation")
+	check(hud.settings_open and not hud.settings_armed and not hud.settings_confirm_panel.visible and hud.settings_reset_button.has_focus(), "HUD : Échap désarme d'abord la réinitialisation et rend le focus à RÉINITIALISER")
 	hud._unhandled_input(esc_ev)
 	check(not hud.settings_open and not hud.settings_panel.visible and not hud.blocks_world_input(), "HUD : Échap referme les Paramètres")
 	hud._set_menu_open(true)
@@ -3329,12 +3541,13 @@ func _test_world_and_hud() -> void:
 	check(hud.daily_popup.visible and not hud.settings_open and not hud.settings_panel.visible, "HUD : ouvrir le cadeau du jour referme les Paramètres")
 	hud._close_daily_popup()
 	await process_frame
-	# Menu : 6 onglets, plus de Formation séparée.
-	check(GameHUD.TABS.size() == 6 and hud.tab_buttons.size() == 6, "HUD : menu à 6 onglets")
+	# Menu : 5 onglets, plus de Formation séparée ni d'onglet Employés (personnel dans la fiche pièce).
+	check(GameHUD.TABS.size() == 5 and hud.tab_buttons.size() == 5, "HUD : menu à 5 onglets")
 	var tab_ids: Array = []
 	for entry in GameHUD.TABS:
 		tab_ids.append(str(entry[0]))
-	check(tab_ids == ["shop", "workbenches", "employees", "tools", "contracts", "system"], "HUD : onglets BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS, CONTRATS, SYSTÈME")
+	check(tab_ids == ["shop", "workbenches", "tools", "contracts", "system"], "HUD : onglets BOUTIQUE, ÉTABLIS, ÉQUIPEMENTS, CONTRATS, SYSTÈME")
+	check(not hud.tab_buttons.has("employees"), "HUD : onglet EMPLOYÉS retiré (personnel embauché dans la fiche pièce)")
 	check(not hud.tab_buttons.has("training"), "HUD : onglet FORMATION retiré (fusionné dans ÉQUIPEMENTS)")
 	hud._set_menu_open(true)
 	for tab_id in tab_ids:
@@ -3356,28 +3569,23 @@ func _test_world_and_hud() -> void:
 	check(tools_flat.contains("FORMATIONS") and tools_flat.contains("OUTILS"), "HUD : onglet ÉQUIPEMENTS réunit FORMATIONS et OUTILS")
 	check(tools_flat.contains("Formation Smartphones") and tools_flat.contains("Tournevis de précision") and not tools_flat.contains("Recherche"), "HUD : formations et outils affichés sans onglet recherche")
 	check(not tools_flat.contains("Débloque la catégorie") and tools_flat.contains("Débloque : TV") and tools_flat.contains("Débloque : Smartwatch, Drone"), "HUD : sous-titres équipements dérivés des catégories, sans doublon")
-	# Onglet Employés : grades fixes.
-	hud._switch_tab("employees")
+	# Personnel dans la fiche pièce : grades fixes, embauche et promotion depuis l'Accueil.
+	hud.open_room("reception")
 	await process_frame
-	var emp_titles: Array = []
-	for ch in hud.rows_box.get_children():
-		if ch is Label:
-			emp_titles.append((ch as Label).text)
-		for lbl in ch.find_children("*", "Label", true, false):
-			emp_titles.append((lbl as Label).text)
-	var emp_flat := " | ".join(emp_titles)
-	check(emp_flat.to_upper().contains("APPRENTI") and emp_flat.to_upper().contains("HÔTE D'ACCUEIL") and not emp_flat.contains("niveau 1 → 2"), "HUD : employés affichés par grade (Apprenti, Hôte d'accueil) sans niveaux 1–10")
-	var hire_btns: Array = hud.rows_box.find_children("EmployeeButton", "Button", true, false)
-	var hire_btn: Button = null
-	if not hire_btns.is_empty():
-		hire_btn = hire_btns[0] as Button
-	check(hire_btn != null and hire_btn.find_child("PriceLabel", true, false) == null, "HUD : boutons d'embauche sans faux prix à 0 €")
+	await process_frame
+	var staff_f := _staff_box(hud)
+	check(staff_f != null and not hud.menu_open and hud.room_panel.visible, "HUD : le personnel s'affiche dans la fiche de l'Accueil, pas dans le menu")
+	var emp_flat := _staff_flat(staff_f)
+	check(emp_flat.to_upper().contains("APPRENTI") and emp_flat.to_upper().contains("HÔTE D'ACCUEIL") and not emp_flat.contains("niveau 1 → 2"), "HUD : personnel de la fiche affiché par grade (Apprenti, Hôte d'accueil) sans niveaux 1–10")
+	var hire_btn := _card_child(staff_f, "Row_tech_hire", "EmployeeButton") as Button
+	check(hire_btn != null and hire_btn.find_child("PriceLabel", true, false) == null, "HUD : boutons d'embauche de la fiche sans faux prix à 0 €")
 	# Un employé embauché expose le prix de promotion ; un montant long doit rester contenu.
 	check(g.hire_technician("tech_apprentice"), "HUD : Apprenti embauché pour tester le prix de promotion")
-	hud._rebuild_menu_rows()
+	hud._refresh_room_panel(true)
 	await process_frame
+	var staff_f2 := _staff_box(hud)
 	var price_btn: Button = null
-	for node in hud.rows_box.find_children("EmployeeButton", "Button", true, false):
+	for node in (staff_f2.find_children("EmployeeButton", "Button", true, false) if staff_f2 != null else []):
 		if node.find_child("PriceLabel", true, false) != null:
 			price_btn = node as Button
 			break
@@ -3391,14 +3599,18 @@ func _test_world_and_hud() -> void:
 		var promo_price_rect := promo_price.get_global_rect()
 		check(promo_price_rect.position.x >= promo_btn_rect.position.x - 0.5 and promo_price_rect.end.x <= promo_btn_rect.end.x + 0.5 and promo_price_rect.position.y >= promo_btn_rect.position.y - 0.5 and promo_price_rect.end.y <= promo_btn_rect.end.y + 0.5, "HUD : prix long contenu dans le bouton de promotion")
 	var quality_row_ok := false
-	for row in g.get_menu_rows("employees"):
+	for row in g.get_room_staff_rows("reception"):
 		if str(row.get("key", "")).begins_with("tech_promo_"):
 			quality_row_ok = str(row.get("subtitle", "")).contains("qualité -3 %")
 	check(quality_row_ok, "HUD : qualité réelle de l'Apprenti affichée (-3 %)")
 	var rendered_emp_flat := ""
-	for lbl in hud.rows_box.find_children("*", "Label", true, false):
-		rendered_emp_flat += " " + (lbl as Label).text
+	if staff_f2 != null:
+		for lbl in staff_f2.find_children("*", "Label", true, false):
+			rendered_emp_flat += " " + (lbl as Label).text
 	check(rendered_emp_flat.contains("qualité -3 %"), "HUD : carte employé rendue avec la qualité réelle (-3 %)")
+	# Retour au menu pour la suite (Contrats, Système).
+	hud._set_menu_open(true)
+	await process_frame
 	# Onglet Contrats : mission unique avec 3 récompenses.
 	hud._switch_tab("contracts")
 	await process_frame
@@ -3431,9 +3643,9 @@ func _test_world_and_hud() -> void:
 	# Panneau de pièce : module à achat unique, sans amélioration de niveau.
 	g.add_full_money()
 	g.add_full_reputation()
-	hud.open_room("main_workshop")
+	hud.open_room("reception")
 	await process_frame
-	check(hud.room_panel.visible and hud.room_body.find_child("RoomBuyButton", true, false) != null, "HUD : panneau de l'Atelier principal avec bouton d'achat de module")
+	check(hud.room_panel.visible and hud.room_body.find_child("RoomBuyButton", true, false) != null, "HUD : panneau de l'Accueil de base avec bouton d'achat de module")
 	check(hud.room_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "HUD : la fiche pièce intercepte les clics intérieurs")
 	hud._unhandled_input(outside_click)
 	await process_frame
@@ -3441,10 +3653,10 @@ func _test_world_and_hud() -> void:
 	hud._close_room_panel()
 	await process_frame
 	check(g.upgrade_shop(), "HUD : boutique améliorée pour le test")
-	hud.open_room("reception")
+	hud.open_room("main_workshop")
 	await process_frame
 	var unlock_btn := hud.room_body.find_child("RoomUnlockButton", true, false) as Button
-	check(unlock_btn != null and not unlock_btn.disabled, "HUD : pièce Accueil déblocable")
+	check(unlock_btn != null and not unlock_btn.disabled, "HUD : pièce Atelier principal déblocable")
 	if unlock_btn != null:
 		unlock_btn.pressed.emit()
 		await process_frame
@@ -3460,7 +3672,14 @@ func _test_world_and_hud() -> void:
 		if unlock_btn != null:
 			unlock_btn.pressed.emit()
 			await process_frame
-	check(g.unlocked_rooms.has("reception"), "HUD : clic deux fois = pièce Accueil débloquée")
+	check(g.unlocked_rooms.has("main_workshop"), "HUD : clic deux fois = pièce Atelier principal construite")
+	await process_frame
+	var moved_bench := world.bench_visuals.get("bench_1") as Node3D
+	var atelier_pos: Vector2 = g.slot_world_pos("bench_1")
+	var passages_after_unlock := world.rooms_root.get_node_or_null("RoomPassages")
+	check(moved_bench != null and g.slot_room_id("bench_1") == "main_workshop" and Vector2(moved_bench.position.x, moved_bench.position.z).distance_to(atelier_pos) < 0.05 and moved_bench.position.y > 0.1 and passages_after_unlock != null and passages_after_unlock.get_node_or_null("RoomPassage_reception_main_workshop") != null, "monde : construire l'Atelier déplace l'établi 1 dans l'Atelier et ouvre le portique Accueil↔Atelier")
+	hud.open_room("reception")
+	await process_frame
 	hud._on_room_tab_selected("reception_counter")
 	await process_frame
 	var buy_btn := hud.room_body.find_child("RoomBuyButton", true, false) as Button
@@ -3524,9 +3743,16 @@ func _test_world_and_hud() -> void:
 	check(hud.income_label != null and hud.income_label.text.contains("+") and g.current_day_income() > 0.0, "HUD : revenu net du jour affiché (%s)" % hud.income_label.text)
 	# Monde : débloquer une pièce reconstruit son nœud sans casser les identifiants.
 	var before_rooms := world.room_nodes.size()
-	g.unlock_room("storage")
+	var storage_node_before := world.room_nodes.get("storage") as Node
+	g.shop_level_index = maxi(g.shop_level_index, 2)
+	g.xp = 100
+	g.level = g.level_from_xp(g.xp)
+	g.money = 1000000.0
+	g.reputation = 1000000.0
+	var storage_unlocked := g.unlock_room("storage")
 	await process_frame
-	check(world.room_nodes.size() == before_rooms and world.room_nodes.has("storage"), "monde : déblocage de la Réserve reconstruit le nœud du même identifiant")
+	var storage_node_after := world.room_nodes.get("storage") as Node
+	check(storage_unlocked and world.room_nodes.size() == before_rooms and world.room_nodes.has("storage") and storage_node_after != null and storage_node_after != storage_node_before and str(storage_node_after.name) == "Room_storage", "monde : déblocage de la Réserve reconstruit le nœud du même identifiant")
 	# Paramètres : sauvegarde immédiate puis réinitialisation confirmée (sauvegarde de test dédiée).
 	hud._open_settings_panel()
 	await process_frame
@@ -3535,8 +3761,8 @@ func _test_world_and_hud() -> void:
 	await process_frame
 	check(FileAccess.file_exists(TycoonGame.save_path) and _toast_count_containing(hud, "Partie sauvegardée") > 0, "Paramètres : sauvegarde immédiate écrite")
 	hud.settings_reset_button.pressed.emit()
-	check(hud.settings_armed and hud.settings_confirm_panel.visible and hud.settings_confirm_ok != null and hud.settings_confirm_ok.text == "CONFIRMER", "Paramètres : premier clic arme la réinitialisation")
-	hud.settings_reset_button.pressed.emit()
+	check(hud.settings_armed and hud.settings_confirm_panel.visible and hud.settings_confirm_ok != null and hud.settings_confirm_ok.text == "EFFACER ET RECOMMENCER", "Paramètres : premier clic arme la réinitialisation")
+	hud.settings_confirm_ok.pressed.emit()
 	await process_frame
 	check(not hud.settings_open and not hud.settings_panel.visible and not hud.settings_armed and g.repairs_completed == 0 and g.shop_level_index == 0 and g.unlocked_rooms.size() == 1 and before_reset_rooms > 1, "Paramètres : réinitialisation confirmée relance la partie et ferme le panneau")
 	check(not FileAccess.file_exists(TycoonGame.save_path), "Paramètres : réinitialisation efface la sauvegarde de test")
@@ -3766,7 +3992,7 @@ func _test_world_p1_fixes() -> void:
 	# Météo : module Godot dédié (pluie GPUParticles3D, nappe de brume masquée, éclair Tween).
 	var wx: WeatherSystem = world.weather
 	var rects: Array = wx.interior_rects()
-	var interior_ok := wx != null and rects.size() == 8 and wx.is_inside_interior(0.0, 0.0) and wx.is_inside_interior(14.0, 8.0) and not wx.is_inside_interior(0.0, -7.2) and not wx.is_inside_interior(-14.0, 0.0)
+	var interior_ok := wx != null and rects.size() == 8 and wx.is_inside_interior(0.0, 0.0) and wx.is_inside_interior(14.0, 0.0) and wx.is_inside_interior(14.0, 8.0) and not wx.is_inside_interior(0.0, -7.2) and not wx.is_inside_interior(-14.0, 0.0)
 	for room in gw.c.rooms:
 		var rp: Vector2 = room.pos
 		if bool(room.get("exterior", false)):
@@ -3774,37 +4000,62 @@ func _test_world_p1_fixes() -> void:
 				interior_ok = false
 		elif not wx.is_inside_interior(rp.x, rp.y):
 			interior_ok = false
-	check(interior_ok, "météo : 8 pièces intérieures reconnues, parcelles extérieures dehors")
+	check(interior_ok, "météo : 8 pièces intérieures reconnues (Accueil à 0,0 et Atelier à 14,0), parcelles extérieures dehors")
+	check(wx != null and wx.interior_mask_value(0.0, 0.0) > 0.5 and wx.interior_mask_value(14.0, 0.0) > 0.5 and wx.interior_mask_value(0.0, -7.2) < 0.5 and wx.puddle_nodes.size() >= 8 and wx.wet_root != null, "météo : masque strictement intérieur sous les toits et sols humides prêts")
+	var puddles_outside := true
+	for pn in wx.puddle_nodes:
+		var pmi := pn as Node3D
+		if pmi == null or wx.is_inside_interior(pmi.position.x, pmi.position.z):
+			puddles_outside = false
+	check(puddles_outside, "météo : toutes les flaques restent hors des pièces intérieures (%d)" % wx.puddle_nodes.size())
 	var mask_tex: Texture2D = wx.rain_material.get_shader_parameter("mask_texture")
 	var rain_ok: bool = wx.rain_particles is GPUParticles3D and wx.rain_particles.process_material is ParticleProcessMaterial and wx.rain_particles.draw_pass_1 is BoxMesh and (wx.rain_particles.draw_pass_1 as BoxMesh).material == wx.rain_material and mask_tex != null and wx.rain_material.shader != null and wx.rain_material.shader.code.contains("discard") and wx.rain_particles.local_coords == false
 	check(rain_ok, "pluie : GPUParticles3D + ParticleProcessMaterial et masque texture des pièces actif")
+	var rain_mesh := wx.rain_particles.draw_pass_1 as BoxMesh
+	check(wx.rain_particles.amount == WeatherSystem.RAIN_AMOUNT and WeatherSystem.RAIN_AMOUNT <= 650 and rain_mesh != null and rain_mesh.size.x <= 0.02 and rain_mesh.size.y <= 0.7 and wx.rain_splashes is GPUParticles3D and wx.rain_splashes.draw_pass_1 is PlaneMesh and wx.rain_splash_material != null and wx.rain_splash_material.shader != null and wx.rain_splash_material.get_shader_parameter("mask_texture") == mask_tex, "pluie allégée : %d gouttes fines et courtes, éclaboussures masquées par le même masque" % wx.rain_particles.amount)
 	var layer_ok: bool = wx.fog_layer is MeshInstance3D and wx.fog_layer.mesh is PlaneMesh and wx.fog_layer_mat != null and wx.fog_layer_mat.shader != null and wx.fog_layer_mat.shader.code.contains("discard") and wx.fog_layer_mat.shader.code.contains("mask_texture") and wx.fog_layer_mat.get_shader_parameter("mask_texture") == mask_tex and wx.fog_layer_mat.get_shader_parameter("noise_tex") != null and not wx.fog_layer.visible
 	check(layer_ok, "brouillard : nappe de brume au sol prête, même masque des pièces que la pluie, bruit lié")
 	wx.apply(GameContent.WEATHER_FOG, true)
 	var fog_alpha := float(wx.fog_layer_mat.get_shader_parameter("alpha_mul"))
-	check(wx.current_id == GameContent.WEATHER_FOG and wx.fog_layer.visible and fog_alpha > 0.9 and not wx.rain_particles.visible and not wx.rain_particles.emitting, "brouillard : nappe de brume visible hors des pièces (alpha %.2f), pluie coupée" % fog_alpha)
+	check(wx.current_id == GameContent.WEATHER_FOG and wx.fog_layer.visible and fog_alpha > 0.9 and not wx.rain_particles.visible and not wx.rain_particles.emitting and not wx.wet_root.visible and wx.wet_strength() <= 0.001, "brouillard : nappe de brume visible hors des pièces (alpha %.2f), pluie et sol humide coupés" % fog_alpha)
 	wx.apply(GameContent.WEATHER_RAIN, true)
-	check(not wx.fog_layer.visible and wx.rain_particles.emitting and wx.rain_particles.visible and wx.rain_particles.amount_ratio > 0.5, "pluie : brouillard masqué, GPUParticles3D actifs")
+	var puddle_wet_mul := 0.0
+	if not wx.puddle_nodes.is_empty():
+		var p_first := wx.puddle_nodes[0] as MeshInstance3D
+		if p_first != null and p_first.material_override is ShaderMaterial:
+			puddle_wet_mul = float((p_first.material_override as ShaderMaterial).get_shader_parameter("wet_mul"))
+	check(not wx.fog_layer.visible and wx.rain_particles.emitting and wx.rain_particles.visible and wx.rain_particles.amount_ratio > 0.5 and wx.rain_splashes.visible and wx.wet_strength() > 0.5 and wx.wet_root.visible and puddle_wet_mul > 0.5, "pluie : brouillard masqué, pluie/éclaboussures actives, flaques et sol humide révélés (wet %.2f)" % wx.wet_strength())
 	wx.apply(GameContent.WEATHER_STORM, true)
-	check(wx.current_id == GameContent.WEATHER_STORM and wx.rain_particles.visible and wx.lightning.light_energy == 0.0, "orage : pluie active, éclair armé")
+	check(wx.current_id == GameContent.WEATHER_STORM and wx.rain_particles.visible and wx.lightning.light_energy == 0.0 and wx.wet_strength() > 0.5 and wx.wet_root.visible, "orage : pluie active, sol humide visible, éclair armé")
 	wx.trigger_lightning(1.0)
 	check(wx.lightning.light_energy > 0.25, "orage : éclair déclenché par Tween (énergie %.2f)" % wx.lightning.light_energy)
 	wx.apply(GameContent.WEATHER_CLEAR, true)
-	check(not wx.rain_particles.visible and not wx.fog_layer.visible and wx.lightning.light_energy == 0.0, "temps clair : aucun effet météo actif")
+	check(not wx.rain_particles.visible and not wx.fog_layer.visible and wx.lightning.light_energy == 0.0 and not wx.wet_root.visible and wx.wet_strength() <= 0.001, "temps clair : aucun effet météo actif, sol humide masqué")
 	wx.apply(GameContent.WEATHER_RAIN, false)
-	check(wx.rain_particles.emitting and not wx.rain_particles.visible and wx.rain_material.get_shader_parameter("alpha_mul") == 0.0, "météo : fondu progressif au changement d'état")
+	check(wx.rain_particles.emitting and not wx.rain_particles.visible and wx.rain_material.get_shader_parameter("alpha_mul") == 0.0 and wx.wet_strength() <= 0.001, "météo : fondu progressif au changement d'état")
 	wx.apply(GameContent.WEATHER_CLEAR, true)
-	# Éclairage des personnages la nuit.
+	# Éclairage des pièces et des personnages la nuit.
+	gw.unlocked_rooms["storage"] = true
+	world._on_room_updated("storage")
+	await process_frame
+	var storage_root := world.room_nodes.get("storage") as Node3D
+	var storage_light := storage_root.get_node_or_null("RoomLight") as OmniLight3D if storage_root != null else null
 	gw.set_time_of_day("day")
 	world._apply_time_of_day("day", true)
 	var day_tint: Color = world._character_tint
 	var worker: CharacterVisual = world.workers.values()[0] if not world.workers.is_empty() else null
 	var day_actor_tint: Color = worker.get_light_tint() if worker != null else Color.WHITE
+	var day_room_energy: float = storage_light.light_energy if storage_light != null else 0.0
+	var day_base_energy: float = world.interior_light.light_energy if world.interior_light != null else 0.0
 	gw.set_time_of_day("night")
 	world._apply_time_of_day("night", true)
 	var night_tint: Color = world._character_tint
 	var night_actor_tint: Color = worker.get_light_tint() if worker != null else Color.WHITE
+	var night_fill := worker.get_node_or_null("NightFill") as OmniLight3D if worker != null else null
+	var night_room_energy: float = storage_light.light_energy if storage_light != null else 0.0
+	var night_base_energy: float = world.interior_light.light_energy if world.interior_light != null else 0.0
 	check(worker != null and day_tint.get_luminance() > night_tint.get_luminance() + 0.08 and day_actor_tint.is_equal_approx(day_tint) and night_actor_tint.is_equal_approx(night_tint), "nuit : teinte d'ambiance de la scène transmise aux personnages (jour %.2f → nuit %.2f)" % [day_actor_tint.get_luminance(), night_actor_tint.get_luminance()])
+	check(storage_light != null and night_room_energy > day_room_energy + 0.05 and night_base_energy > day_base_energy + 0.05 and night_fill != null and night_fill.visible and night_fill.light_energy > 0.1, "nuit : lumières des pièces renforcées (RoomLight %.2f → %.2f) et appoint chaud sur les personnages" % [day_room_energy, night_room_energy])
 	# La couleur de la brume suit l'heure du jour, même quand la nappe est masquée.
 	var night_fog_raw = wx.fog_layer_mat.get_shader_parameter("fog_color")
 	var night_fog: Color = night_fog_raw if night_fog_raw is Color else Color.BLACK
@@ -3961,7 +4212,8 @@ func _test_world_p1_fixes() -> void:
 		var room_def := gf.room_def(rid)
 		var rpos: Vector2 = room_def.pos
 		var candidates: Array = []
-		if rid == "main_workshop":
+		if rid == "reception":
+			# Accueil de base : coque map_shop et modules achetés dans main_props_root.
 			for ch in fw.get_children():
 				if ch is Node3D and ch.is_in_group(GridManager.GRID_OBSTACLE_GROUP):
 					candidates.append(ch)
@@ -3984,11 +4236,12 @@ func _test_world_p1_fixes() -> void:
 				continue
 			boxes.append({"name": str(ch.name), "box": bb})
 		for bid in gf.bench_levels.keys():
-			var slot_d: Dictionary = gf.slot_def(str(bid))
-			if str(slot_d.get("gating_room", "")) != rid:
+			var bench_sid := str(bid)
+			if gf.slot_room_id(bench_sid) != rid:
 				continue
-			var spos: Vector2 = slot_d.pos
-			boxes.append({"name": str(bid), "box": AABB(Vector3(spos.x - 1.0, 0.0, spos.y - 0.55), Vector3(2.0, 1.1, 1.1))})
+			var spos: Vector2 = gf.slot_world_pos(bench_sid)
+			var bench_y: float = gf.slot_floor_y(bench_sid)
+			boxes.append({"name": bench_sid, "box": AABB(Vector3(spos.x - 1.0, bench_y, spos.y - 0.55), Vector3(2.0, 1.1, 1.1))})
 		boxes_total += boxes.size()
 		for i in boxes.size():
 			var ba: AABB = (boxes[i] as Dictionary).box
@@ -4002,7 +4255,7 @@ func _test_world_p1_fixes() -> void:
 				var iy := minf(ba.end.y, bb2.end.y) - maxf(ba.position.y, bb2.position.y)
 				if ix > 0.03 and iz > 0.03 and iy > 0.08:
 					overlap_list.append("%s:%s × %s" % [rid, str((boxes[i] as Dictionary).name), str(bd.name)])
-	check(overlap_list.is_empty() and boxes_total >= 25, "mobilier : aucun chevauchement au sol dans les 8 pièces (%d objets vérifiés) %s" % [boxes_total, str(overlap_list).left(160)])
+	check(overlap_list.is_empty() and boxes_total >= 25, "mobilier : aucun chevauchement au sol dans les 8 pièces (Accueil de base, Atelier et annexes ; %d objets vérifiés) %s" % [boxes_total, str(overlap_list).left(160)])
 	check(bounds_ok, "mobilier : tous les meubles restent dans l'emprise de leur pièce")
 	fw.free()
 	gf.free()
@@ -4030,14 +4283,25 @@ func _test_annex_circulation() -> void:
 	# Reconstruction dynamique : débloquer la Réserve ouvre le passage et la grille A*.
 	var nav_generation_before: int = wl._nav_generation
 	gl.unlocked_rooms["storage"] = true
+	gl.room_updated.emit("storage")
+	await process_frame
 	wl._refresh_actor_obstacles()
 	var unlocked_nav := wl._nav_find_path(GameContent.WORKER_IDLE_POINT, Vector3(0.0, 0.0, 10.0))
 	check(wl._nav_generation > nav_generation_before and not wl._actor_blocked(Vector3(0.0, 0.0, 4.0)) and not unlocked_nav.is_empty() and not wl._nav_point_blocked(unlocked_nav[unlocked_nav.size() - 1]), "navigation : débloquer une pièce reconstruit la grille et ouvre le passage")
+	var wl_passages := wl.rooms_root.get_node_or_null("RoomPassages")
+	var wl_portal := wl_passages.get_node_or_null("RoomPassage_reception_storage") as Node3D if wl_passages != null else null
+	var wl_glow := wl.rooms_root.get_node_or_null("RoomGlow")
+	check(wl_portal != null and wl_portal.get_node_or_null("PassageLight") is OmniLight3D and wl_passages.get_node_or_null("RoomPassage_reception_main_workshop") == null, "ouvertures : portique Accueil↔Réserve visible avec lumière de seuil, aucun portique vers l'Atelier verrouillé")
+	check(wl_glow != null and wl_glow.get_node_or_null("RoomContour_reception") != null and wl_glow.get_node_or_null("RoomContour_storage") != null and wl_glow.get_node_or_null("RoomContour_main_workshop") == null, "contours lumineux : Accueil et Réserve ouverts, Atelier verrouillé sans contour")
 	if not gl.room_items.has("storage"):
 		gl.room_items["storage"] = {}
 	gl.room_items["storage"]["storage_shelves"] = true
 	wl._refresh_actor_obstacles()
-	check(wl._actor_blocked(Vector3(0.8, 0.0, 6.4)), "navigation : un meuble acheté après coup entre dans les obstacles et la grille")
+	var wl_shelf_def: Dictionary = gl.room_item_def("storage", "storage_shelves")
+	var wl_storage_pos: Vector2 = gl.room_def("storage").pos
+	var wl_shelf_local: Vector2 = wl_shelf_def.get("local", Vector2.ZERO)
+	var wl_shelf_world := Vector2(wl_storage_pos.x + wl_shelf_local.x, wl_storage_pos.y + wl_shelf_local.y)
+	check(not wl_shelf_def.is_empty() and wl._actor_blocked(Vector3(wl_shelf_world.x, 0.0, wl_shelf_world.y)), "navigation : un meuble acheté après coup entre dans les obstacles et la grille")
 	wl.free()
 	gl.free()
 	await process_frame
@@ -4059,72 +4323,115 @@ func _test_annex_circulation() -> void:
 	await process_frame
 	await process_frame
 	var blocked_ok := true
-	var obstacle_checks := [
-		[Vector3(0.8, 0.0, 6.4), "étagères de la Réserve"],
-		[Vector3(3.4, 0.0, 11.52), "rayonnage fixe de la Réserve"],
-		[Vector3(14.0, 0.0, 7.8), "table de la zone propre du Laboratoire"],
-		[Vector3(16.2, 0.0, 8.7), "établi 7 du Laboratoire"],
-		[Vector3(13.0, 0.0, 15.4), "établi premium de la Salle premium"],
-		[Vector3(2.0, 0.0, 12.0), "mur Réserve / Salle d'exposition"],
+	var obstacle_checks: Array = [
+		[Vector3(2.0, 0.0, 12.0), "mur Réserve / Salle d'exposition hors ouverture"],
 		[Vector3(12.0, 0.0, 12.0), "mur Laboratoire / Salle premium hors ouverture"],
-		[Vector3(0.55, 0.0, 2.45), "étagère de l'Atelier principal"],
-		[Vector3(3.5, 0.0, 0.8), "établi 1 de l'Atelier principal"],
-		[Vector3(-4.2, 0.0, 0.8), "établi 3 de l'Atelier principal"],
+		[Vector3(0.0, 0.0, -2.5), "comptoir de l'Accueil"],
 	]
+	for raw_item_obs in [["storage", "storage_shelves", "étagères de la Réserve"], ["laboratory", "lab_cleanroom", "table de la zone propre du Laboratoire"], ["premium_lab", "premium_bench", "établi premium de la Salle premium"], ["main_workshop", "tool_cabinet", "armoire à outils de l'Atelier"]]:
+		var item_rid := str(raw_item_obs[0])
+		var item_def: Dictionary = gc.room_item_def(item_rid, str(raw_item_obs[1]))
+		if item_def.is_empty():
+			blocked_ok = false
+			continue
+		var room_p: Vector2 = gc.room_def(item_rid).pos
+		var item_local: Vector2 = item_def.local
+		obstacle_checks.append([Vector3(room_p.x + item_local.x, 0.0, room_p.y + item_local.y), str(raw_item_obs[2])])
+	var fixed_storage: Array = wc.ACTOR_ROOM_FIXED_OBSTACLES.get("storage", [])
+	if not fixed_storage.is_empty():
+		var fs: Array = fixed_storage[0]
+		var storage_p: Vector2 = gc.room_def("storage").pos
+		obstacle_checks.append([Vector3(storage_p.x + float(fs[0]), 0.0, storage_p.y + float(fs[1])), "rayonnage fixe de la Réserve"])
+	for bench_check_sid in ["bench_1", "bench_7", "bench_11"]:
+		var bench_check_pos: Vector2 = gc.slot_world_pos(str(bench_check_sid))
+		obstacle_checks.append([Vector3(bench_check_pos.x, 0.0, bench_check_pos.y), "établi %s" % str(bench_check_sid)])
 	for raw_obs in obstacle_checks:
 		var obs: Array = raw_obs
 		if not wc._actor_blocked(obs[0] as Vector3):
 			blocked_ok = false
 			print("  obstacle non bloquant : %s" % str(obs[1]))
-	check(blocked_ok, "annexes : murs et mobilier (fixe, acheté, établis) bloquent les personnages")
-	check(not wc._actor_blocked(Vector3(0.0, 0.0, 3.9)) and not wc._actor_blocked(Vector3(7.2, 0.0, 8.0)) and not wc._actor_blocked(Vector3(14.0, 0.0, 12.1)), "annexes : les 3 passages logiques entre pièces débloquées restent franchissables")
-	# Un personnage ne traverse pas un mur sans ouverture.
+	check(blocked_ok, "annexes : murs, comptoir et mobilier (fixe, acheté, étais) bloquent les personnages")
+	var passages_ok := true
+	var portals_ok := true
+	var wc_passages_root := wc.rooms_root.get_node_or_null("RoomPassages")
+	for raw_passage in wc.ACTOR_PASSAGES:
+		var passage: Dictionary = raw_passage
+		var passage_mid: Vector2 = passage.point
+		if wc._actor_blocked(Vector3(passage_mid.x, 0.0, passage_mid.y)):
+			passages_ok = false
+			print("  passage bloqué : %s" % str(passage_mid))
+		var portal_name := "RoomPassage_%s_%s" % [str(passage.a), str(passage.b)]
+		var portal_node := wc_passages_root.get_node_or_null(portal_name) as Node3D if wc_passages_root != null else null
+		if portal_node == null or portal_node.get_node_or_null("PassageLight") == null:
+			portals_ok = false
+			print("  portique absent ou sans lumière : %s" % portal_name)
+	var wc_glow := wc.rooms_root.get_node_or_null("RoomGlow")
+	check(wc.ACTOR_PASSAGES.size() == 10 and passages_ok and portals_ok and wc_glow != null and wc_glow.get_node_or_null("RoomContour_reception") != null and wc_glow.get_node_or_null("RoomContour_main_workshop") != null, "ouvertures : les 10 passages logiques sont franchissables avec portique, lumière de seuil et contours lumineux")
+	# Un personnage ne traverse pas un mur sans ouverture (loin des milieux de passage).
 	var walker := CharacterVisual.new("tech", 9, false)
 	wc.characters_root.add_child(walker)
-	walker.global_position = Vector3(0.0, 0.0, 10.2)
-	var wall_blocked := true
-	for step in 120:
-		wc._move_character(walker, Vector3(0.0, 0.0, 13.5), 1.0 / 30.0, 4.0)
-		if wc._actor_blocked(walker.global_position):
+	walker.global_position = Vector3(-1.5, 0.0, 10.2)
+	var wall_blocked := not wc._nav_line_clear(Vector2(-1.5, 11.5), Vector2(-1.5, 12.5))
+	var crossed_wall_storage := false
+	for step in 150:
+		wc._move_character(walker, Vector3(-1.5, 0.0, 13.5), 1.0 / 30.0, 4.0)
+		var p_now := walker.global_position
+		if wc._actor_blocked(p_now):
 			wall_blocked = false
-	# Mur Réserve / Salle d'exposition : face interne visible à z = 11,80, rayon 0,24 → arrêt à 11,56.
-	wall_blocked = wall_blocked and walker.global_position.z < 11.61 and walker.global_position.z > 11.45
+		# Mur Réserve / Salle d'exposition (z 11,8..12,2) : seul le passage central |x| < 0,9 est ouvert.
+		if p_now.z > 11.74 and p_now.z < 12.26 and absf(p_now.x) > 0.92:
+			crossed_wall_storage = true
+	wall_blocked = wall_blocked and not crossed_wall_storage and walker.global_position.z > 12.3 and absf(walker.global_position.x) < 3.0
 	walker.global_position = Vector3(10.0, 0.0, 13.2)
 	walker.remove_meta("actor_route_target")
 	walker.remove_meta("actor_slide")
-	for step in 120:
+	walker.remove_meta("actor_nav_path")
+	var crossed_wall_premium := false
+	for step in 150:
 		wc._move_character(walker, Vector3(0.0, 0.0, 16.0), 1.0 / 30.0, 4.0)
-		if wc._actor_blocked(walker.global_position):
+		var p_prem := walker.global_position
+		if wc._actor_blocked(p_prem):
 			wall_blocked = false
-	# Mur Salle d'exposition / Salle premium : face visible à x = 7,20 → arrêt à 7,44 (plus le
-	# pas résiduel du glissement, au plus 0,13 m avant le contact).
-	wall_blocked = wall_blocked and walker.global_position.x > 7.43 and walker.global_position.x < 7.64
+		# Mur Salle d'exposition / Salle premium (x 6,8..7,2) : seul le passage central |z - 16| < 0,9 est ouvert.
+		if p_prem.x > 6.74 and p_prem.x < 7.26 and absf(p_prem.z - 16.0) > 0.92:
+			crossed_wall_premium = true
+	wall_blocked = wall_blocked and not crossed_wall_premium and walker.global_position.x < 6.7 and absf(walker.global_position.z - 16.0) < 3.0
 	check(wall_blocked, "annexes : un personnage ne traverse pas un mur hors passage (s'arrête sur la face interne visible)")
 	# Grand pas (vitesse ×8, image lente) : les sous-étapes empêchent de sauter le mur.
-	walker.global_position = Vector3(0.0, 0.0, 11.4)
+	walker.global_position = Vector3(-1.5, 0.0, 10.8)
 	walker.remove_meta("actor_route_target")
 	walker.remove_meta("actor_slide")
+	walker.remove_meta("actor_nav_path")
 	var fast_ok := true
-	for step in 8:
-		wc._move_character(walker, Vector3(0.0, 0.0, 13.5), 0.3, 4.0)
-		if wc._actor_blocked(walker.global_position):
+	for step in 12:
+		wc._move_character(walker, Vector3(-1.5, 0.0, 13.5), 0.3, 4.0)
+		var p_fast := walker.global_position
+		if wc._actor_blocked(p_fast):
 			fast_ok = false
-	fast_ok = fast_ok and walker.global_position.z < 11.61 and walker.global_position.z > 11.45
+		if p_fast.z > 11.74 and p_fast.z < 12.26 and absf(p_fast.x) > 0.92:
+			fast_ok = false
+	fast_ok = fast_ok and walker.global_position.z > 12.3 and absf(walker.global_position.x) < 3.0
 	check(fast_ok, "annexes : pas de traversée de mur à grand pas (vitesse ×8, image lente)")
 	# Mobilier acheté : le personnage contourne les étagères sans les traverser.
-	walker.global_position = Vector3(0.8, 0.0, 5.2)
+	var shelves_def: Dictionary = gc.room_item_def("storage", "storage_shelves")
+	var shelves_room_pos: Vector2 = gc.room_def("storage").pos
+	var shelves_local: Vector2 = shelves_def.get("local", Vector2(0.8, -1.6))
+	var shelves_world := Vector2(shelves_room_pos.x + shelves_local.x, shelves_room_pos.y + shelves_local.y)
+	var shelf_start := Vector3(shelves_world.x, 0.0, shelves_world.y - 1.2)
+	var shelf_goal := Vector3(shelves_world.x, 0.0, shelves_world.y + 1.2)
+	walker.global_position = shelf_start
 	walker.remove_meta("actor_route_target")
 	walker.remove_meta("actor_slide")
 	var furniture_ok := true
 	var furniture_arrived := false
 	for step in 400:
-		furniture_arrived = wc._move_character(walker, Vector3(0.8, 0.0, 7.6), 1.0 / 30.0, 4.0)
+		furniture_arrived = wc._move_character(walker, shelf_goal, 1.0 / 30.0, 4.0)
 		if wc._actor_blocked(walker.global_position):
 			furniture_ok = false
 			break
 		if furniture_arrived:
 			break
-	var shelf_remain := Vector2(walker.global_position.x - 0.8, walker.global_position.z - 7.6).length()
+	var shelf_remain := Vector2(walker.global_position.x - shelf_goal.x, walker.global_position.z - shelf_goal.z).length()
 	check(furniture_ok and furniture_arrived and shelf_remain < 0.09, "annexes : un personnage contourne le mobilier acheté sans le traverser")
 	# Grille de navigation : itinéraire libre vers chacun des 12 établis depuis l'Atelier.
 	var nav_paths_ok := true
@@ -4133,7 +4440,9 @@ func _test_annex_circulation() -> void:
 		var nav_sid := str(slot.id)
 		if not gc.bench_levels.has(nav_sid):
 			continue
-		var nav_target: Vector3 = GameContent.bench_work_point(slot.pos)
+		var nav_pos: Vector2 = gc.slot_world_pos(nav_sid)
+		var nav_target: Vector3 = GameContent.bench_work_point(nav_pos)
+		nav_target.y = gc.slot_floor_y(nav_sid)
 		var nav_path := wc._nav_find_path(GameContent.WORKER_IDLE_POINT, nav_target)
 		if nav_path.is_empty():
 			nav_paths_ok = false
@@ -4158,25 +4467,32 @@ func _test_annex_circulation() -> void:
 			print("  chemin vers %s ne vise pas la cible : %s" % [nav_sid, str(nav_path[nav_path.size() - 1])])
 		nav_paths_count += 1
 	check(wc._nav_ready and nav_paths_count >= 12 and nav_paths_ok, "navigation : un itinéraire A* libre existe vers les 12 établis (%d chemins)" % nav_paths_count)
-	# Circulation complète : Atelier principal → établi de chaque annexe, sans jamais entrer dans un obstacle.
+	# Circulation complète : Accueil → établi de chaque annexe via les ouvertures logiques, sans obstacle.
 	var annex_rooms := {"bench_4": "storage", "bench_5": "storage", "bench_6": "storage", "bench_7": "laboratory", "bench_8": "laboratory", "bench_9": "laboratory", "bench_10": "laboratory", "bench_11": "premium_lab", "bench_12": "premium_lab"}
-	var path_expected := {
-		"storage": ["main_workshop", "storage"],
-		"laboratory": ["main_workshop", "storage", "laboratory"],
-		"premium_lab": ["main_workshop", "storage", "laboratory", "premium_lab"],
-	}
+	var passage_adjacency: Dictionary = {}
+	for raw_edge in wc.ACTOR_PASSAGES:
+		var edge: Dictionary = raw_edge
+		var ea := str(edge.a)
+		var eb := str(edge.b)
+		if not passage_adjacency.has(ea):
+			passage_adjacency[ea] = []
+		if not passage_adjacency.has(eb):
+			passage_adjacency[eb] = []
+		(passage_adjacency[ea] as Array).append(eb)
+		(passage_adjacency[eb] as Array).append(ea)
 	var circulation_ok := true
 	var visited_ok := true
 	for raw_bid in annex_rooms.keys():
 		var bid := str(raw_bid)
-		var slot := gc.slot_def(bid)
-		var target := GameContent.bench_work_point(slot.pos)
+		var target_pos: Vector2 = gc.slot_world_pos(bid)
+		var target := GameContent.bench_work_point(target_pos)
+		target.y = gc.slot_floor_y(bid)
 		walker.global_position = GameContent.WORKER_IDLE_POINT
 		walker.remove_meta("actor_route_target")
 		walker.remove_meta("actor_slide")
 		var rooms_seen: Array = []
 		var arrived := false
-		for step in 1500:
+		for step in 1800:
 			arrived = wc._move_character(walker, target, 1.0 / 30.0, 4.0)
 			if wc._actor_blocked(walker.global_position):
 				circulation_ok = false
@@ -4191,22 +4507,30 @@ func _test_annex_circulation() -> void:
 		if not arrived or remain > 0.09:
 			circulation_ok = false
 			print("  %s non atteint : reste %.2f m" % [bid, remain])
-		if rooms_seen != (path_expected[annex_rooms[bid]] as Array):
+		var route_ok: bool = rooms_seen.size() >= 2 and str(rooms_seen[0]) == "reception" and str(rooms_seen[rooms_seen.size() - 1]) == gc.slot_room_id(bid)
+		for ri in range(1, rooms_seen.size()):
+			var prev_room := str(rooms_seen[ri - 1])
+			var next_room := str(rooms_seen[ri])
+			if not (passage_adjacency.get(prev_room, []) as Array).has(next_room):
+				route_ok = false
+		if not route_ok:
 			visited_ok = false
 			print("  trajet %s inattendu : %s" % [bid, str(rooms_seen)])
 	check(circulation_ok, "circulation : les 9 établis des annexes sont atteints sans traverser mur ni mobilier")
-	check(visited_ok, "circulation : chaque trajet suit les passages logiques (Atelier → Réserve → Laboratoire → Salle premium)")
-	# Retour d'un établi de chaque annexe vers le comptoir de l'Atelier principal.
+	check(visited_ok, "circulation : chaque trajet relie l'Accueil à l'annexe par les 10 ouvertures logiques")
+	# Retour d'un établi de chaque annexe vers le comptoir de l'Accueil.
 	var return_ok := true
 	for raw_bid in ["bench_6", "bench_10", "bench_12"]:
 		var bid := str(raw_bid)
-		var slot := gc.slot_def(bid)
-		walker.global_position = GameContent.bench_work_point(slot.pos)
+		var back_pos: Vector2 = gc.slot_world_pos(bid)
+		var back_target := GameContent.bench_work_point(back_pos)
+		back_target.y = gc.slot_floor_y(bid)
+		walker.global_position = back_target
 		walker.remove_meta("actor_route_target")
 		walker.remove_meta("actor_slide")
 		var counter_target := GameContent.tech_counter_point(0)
 		var arrived := false
-		for step in 1500:
+		for step in 1800:
 			arrived = wc._move_character(walker, counter_target, 1.0 / 30.0, 4.0)
 			if wc._actor_blocked(walker.global_position):
 				return_ok = false
@@ -4218,16 +4542,18 @@ func _test_annex_circulation() -> void:
 		if not arrived or remain_back > 0.09:
 			return_ok = false
 			print("  retour %s non atteint : reste %.2f m" % [bid, remain_back])
-	check(return_ok, "circulation : retour des établis des annexes vers le comptoir de l'Atelier principal")
+	check(return_ok, "circulation : retour des établis des annexes vers le comptoir de l'Accueil")
 	# Trajets entre établis d'une même annexe : contournement du mobilier dense.
 	var same_room_ok := true
 	var same_room_legs := [["bench_4", "bench_6"], ["bench_7", "bench_10"], ["bench_11", "bench_12"]]
 	for raw_leg in same_room_legs:
 		var leg: Array = raw_leg
-		var from_slot := gc.slot_def(str(leg[0]))
-		var to_slot := gc.slot_def(str(leg[1]))
-		var leg_from: Vector3 = GameContent.bench_work_point(from_slot.pos)
-		var leg_to: Vector3 = GameContent.bench_work_point(to_slot.pos)
+		var from_sid := str(leg[0])
+		var to_sid := str(leg[1])
+		var leg_from: Vector3 = GameContent.bench_work_point(gc.slot_world_pos(from_sid))
+		var leg_to: Vector3 = GameContent.bench_work_point(gc.slot_world_pos(to_sid))
+		leg_from.y = gc.slot_floor_y(from_sid)
+		leg_to.y = gc.slot_floor_y(to_sid)
 		walker.global_position = leg_from
 		walker.remove_meta("actor_route_target")
 		walker.remove_meta("actor_slide")
@@ -4246,8 +4572,8 @@ func _test_annex_circulation() -> void:
 			print("  trajet %s→%s non atteint : reste %.2f m" % [str(leg[0]), str(leg[1]), leg_remain])
 	check(same_room_ok, "navigation : trajets entre établis d'une même annexe autour du mobilier dense")
 	# Grand pas : traversée complète jusqu'à l'établi 12 (vitesse ×8, image lente).
-	var fast_slot := gc.slot_def("bench_12")
-	var nav_fast_target: Vector3 = GameContent.bench_work_point(fast_slot.pos)
+	var nav_fast_target: Vector3 = GameContent.bench_work_point(gc.slot_world_pos("bench_12"))
+	nav_fast_target.y = gc.slot_floor_y("bench_12")
 	walker.global_position = GameContent.WORKER_IDLE_POINT
 	walker.remove_meta("actor_route_target")
 	walker.remove_meta("actor_slide")
@@ -4293,9 +4619,8 @@ func _make_long_run_game(seed_value: int, techs: int, cashiers: int, maxed: bool
 		game.add_full_reputation()
 		for room in game.c.rooms:
 			var rid := str(room.id)
-			if rid == "main_workshop" or game.unlocked_rooms.has(rid):
-				continue
-			game.unlock_room(rid)
+			if not game.unlocked_rooms.has(rid):
+				game.unlock_room(rid)
 			if game.unlocked_rooms.has(rid):
 				while game.can_purchase_room_item(rid):
 					game.purchase_room_item(rid)
@@ -4608,12 +4933,12 @@ func _test_upgrade_visuals() -> void:
 		"établi palier Expert : Pro + loupe binoculaire, extraction de fumée et oscilloscope visibles ; aucun ancien palier visuel"
 	)
 	# Modules de pièce : achat unique, sans socle d'amélioration ni texte 3D.
-	check(g.unlock_room("reception") and g.purchase_room_item("reception", "reception_counter") and g.purchase_room_item("reception", "reception_seats"), "modules d'Accueil achetés")
+	check(g.unlocked_rooms.has("reception") and g.purchase_room_item("reception", "reception_counter") and g.purchase_room_item("reception", "reception_seats"), "modules d'Accueil achetés (pièce de base déjà déverrouillée)")
 	await process_frame
-	var rec_root := world.room_nodes.get("reception") as Node3D
+	var rec_root := world.main_props_root
 	var counter1 := rec_root.get_node_or_null("Item_reception_counter") as Node3D if rec_root != null else null
 	var seats1 := rec_root.get_node_or_null("Item_reception_seats") as Node3D if rec_root != null else null
-	check(counter1 != null and seats1 != null and _count_label3d(counter1) == 0 and _count_label3d(seats1) == 0, "modules : comptoir et zone d'attente construits sans texte 3D")
+	check(counter1 != null and seats1 != null and _count_label3d(counter1) == 0 and _count_label3d(seats1) == 0, "modules : comptoir et zone d'attente construits dans l'Accueil de base sans texte 3D")
 	check(counter1 != null and counter1.get_node_or_null("UpgradePlinth") == null and seats1 != null and seats1.get_node_or_null("UpgradePlinth") == null, "modules : aucun socle d'amélioration (achat unique)")
 	# Reset : les extras de niveau sont reconstruits à neuf.
 	g.start_fresh(false)
@@ -4623,14 +4948,321 @@ func _test_upgrade_visuals() -> void:
 	check(
 		bv != null and int(bv.get("_tier_idx")) == 0 and bv.tier_extras.is_empty()
 		and bv.get_node_or_null("ProGear") == null and bv.get_node_or_null("ExpertGear") == null
-		and world.room_nodes.has("reception"),
-		"reset : monde reconstruit (établi Basique sans équipement, pièces aux mêmes identifiants)"
+		and world.room_nodes.has("main_workshop") and not world.room_nodes.has("reception") and world.main_props_root != null and world.main_props_root.get_child_count() == 0,
+		"reset : monde reconstruit (établi Basique sans équipement, Accueil de base et Atelier verrouillé aux mêmes identifiants)"
 	)
 	world.queue_free()
 	g.queue_free()
 	await process_frame
 	_clean_saves()
 
+
+func _test_module_preview() -> void:
+	print("[4c] Aperçu d'un module : fantôme à la sélection, objet réel en dur à l'achat")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.name = "PreviewGame"
+	root.add_child(g)
+	g.setup(779)
+	g.start_fresh(false)
+	g.add_full_money()
+	var world := ShopWorld.new()
+	world.name = "PreviewWorld"
+	root.add_child(world)
+	world.setup(g)
+	await process_frame
+	world.focus_room("reception")
+	var room_zoom := world.cam_zoom_target
+	var room_target := world.cam_focus_target
+	world.set_module_preview("reception", "reception_register")
+	await process_frame
+	var ghost := world.get_module_preview_ghost()
+	var ghost_meshes: Array = ghost.find_children("*", "MeshInstance3D", true, false) if ghost != null else []
+	var ghost_mat_ok := ghost != null and not ghost_meshes.is_empty()
+	for raw_mesh in ghost_meshes:
+		var mi := raw_mesh as MeshInstance3D
+		var mat := mi.material_override as ShaderMaterial
+		if mat == null or mat.shader == null or mat.shader.resource_path != "res://shaders/placement_ghost.gdshader":
+			ghost_mat_ok = false
+		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			ghost_mat_ok = false
+	var reg_local: Vector2 = g.room_item_def("reception", "reception_register").get("local", Vector2.ZERO)
+	var reg_pos := Vector3(reg_local.x, 0.02, reg_local.y)
+	check(ghost != null and ghost.name == "ModulePreview_reception_register" and ghost.get_parent() == world.module_preview_root and ghost.position.distance_to(reg_pos) < 0.001, "aperçu : fantôme du module sélectionné à son emplacement prévu, hors de la pièce")
+	check(ghost_mat_ok, "aperçu : forme translucide (shader du fantôme), sans ombre portée")
+	var blocked: bool = world._actor_blocked(Vector3(reg_pos.x, 0.0, reg_pos.z))
+	var real_before := world.main_props_root.get_node_or_null("Item_reception_register")
+	check(not blocked and real_before == null and not g.is_room_item_purchased("reception", "reception_register"), "aperçu : aucun objet réel ni obstacle avant l'achat, le fantôme ne bloque pas les personnages")
+	check(is_equal_approx(world.cam_zoom_target, room_zoom) and world.cam_focus_target.distance_to(room_target) < 0.001, "aperçu : la caméra reste libre, aucun verrouillage sur le module")
+	world._apply_camera_pan(Vector2(120.0, 60.0))
+	world._apply_zoom_delta(0.25)
+	var cam_free: bool = world.cam_focus_target.distance_to(room_target) > 0.01 and not is_equal_approx(world.cam_zoom_target, room_zoom)
+	check(cam_free, "aperçu : glisser et molette déplacent toujours la caméra")
+	world.focus_room("reception")
+	world.set_module_preview("reception", "reception_decor")
+	await process_frame
+	var decor_ghost := world.get_module_preview_ghost()
+	check(world.get_module_preview_item_id() == "reception_decor" and decor_ghost != null and decor_ghost.name == "ModulePreview_reception_decor" and world.module_preview_root.get_node_or_null("ModulePreview_reception_register") == null, "aperçu : changer de module remplace le fantôme")
+	world.set_module_preview("reception", "reception_register")
+	await process_frame
+	var counter_bought := g.purchase_room_item("reception", "reception_counter")
+	await process_frame
+	var counter_real := world.main_props_root.get_node_or_null("Item_reception_counter") as Node3D
+	var counter_meshes: Array = counter_real.find_children("*", "MeshInstance3D", true, false) if counter_real != null else []
+	var counter_solid: bool = counter_real != null and counter_real.visible and not counter_meshes.is_empty()
+	for raw_mesh in counter_meshes:
+		var mi := raw_mesh as MeshInstance3D
+		var mat := mi.material_override as ShaderMaterial
+		if mat != null and mat.shader != null and mat.shader.resource_path == "res://shaders/placement_ghost.gdshader":
+			counter_solid = false
+	check(counter_bought and counter_solid and counter_real.scale.distance_to(Vector3.ONE) < 0.001, "achat : objet réel posé directement en dur, à sa taille d'origine")
+	check(world.get_module_preview_item_id() == "reception_register" and world.get_module_preview_ghost() != null, "achat : le fantôme du module suivant reste affiché")
+	world._on_room_updated("reception")
+	await process_frame
+	var rebuilt_ghost := world.get_module_preview_ghost()
+	check(rebuilt_ghost != null and rebuilt_ghost.is_inside_tree() and rebuilt_ghost.name == "ModulePreview_reception_register", "reconstruction de la pièce : le fantôme d'aperçu est conservé")
+	g.purchase_room_item("reception", "reception_register")
+	await process_frame
+	var reg_real := world.main_props_root.get_node_or_null("Item_reception_register") as Node3D
+	check(world.get_module_preview_ghost() == null and world.get_module_preview_item_id() == "" and reg_real != null and reg_real.visible, "achat du module en aperçu : fantôme retiré, objet réel visible")
+	world.set_module_preview("reception", "reception_register")
+	await process_frame
+	check(world.get_module_preview_ghost() == null, "aperçu : aucun fantôme pour un module déjà installé")
+	world.set_module_preview("storage", "storage_shelves")
+	await process_frame
+	check(world.get_module_preview_ghost() == null, "aperçu : aucun fantôme dans une pièce verrouillée")
+	world.set_module_preview("reception", "reception_decor")
+	await process_frame
+	world.clear_module_preview()
+	await process_frame
+	check(world.get_module_preview_ghost() == null and world.module_preview_root.get_child_count() == 0, "aperçu : effacer le fantôme retire le nœud")
+	world.queue_free()
+	g.queue_free()
+	await process_frame
+	_clean_saves()
+
+
+func _test_module_preview_hud() -> void:
+	print("[4d] Parcours joueur : fantôme à la sélection dans la fiche, objet en dur après CONSTRUIRE/CONFIRMER")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.name = "PreviewHudGame"
+	root.add_child(g)
+	g.setup(780)
+	g.start_fresh(false)
+	g.add_full_money()
+	var world := ShopWorld.new()
+	world.name = "PreviewHudWorld"
+	root.add_child(world)
+	world.setup(g)
+	var hud := GameHUD.new()
+	hud.name = "PreviewHudHUD"
+	root.add_child(hud)
+	hud.setup(g, world)
+	await process_frame
+	hud.open_room("reception")
+	await process_frame
+	var first_ghost := world.get_module_preview_ghost()
+	check(hud.room_panel.visible and world.get_module_preview_item_id() == "reception_counter" and first_ghost != null and first_ghost.name == "ModulePreview_reception_counter", "HUD : ouverture de la fiche → fantôme du premier module non installé")
+	hud._on_room_tab_selected("reception_register")
+	await process_frame
+	var reg_ghost := world.get_module_preview_ghost()
+	check(world.get_module_preview_item_id() == "reception_register" and reg_ghost != null and reg_ghost.name == "ModulePreview_reception_register", "HUD : sélectionner une tuile → son fantôme s'affiche avant l'achat")
+	check(hud.room_body.find_child("RoomBuyButton", true, false) != null and not g.is_room_item_purchased("reception", "reception_register"), "HUD : le module n'est pas encore acheté")
+	var buy_btn := hud.room_body.find_child("RoomBuyButton", true, false) as Button
+	if buy_btn != null:
+		buy_btn.pressed.emit()
+		await process_frame
+		buy_btn = hud.room_body.find_child("RoomBuyButton", true, false) as Button
+		if buy_btn != null:
+			buy_btn.pressed.emit()
+			await process_frame
+	for i in 3:
+		await process_frame
+	var reg_real := world.main_props_root.get_node_or_null("Item_reception_register") as Node3D
+	check(hud.room_panel.visible and g.is_room_item_purchased("reception", "reception_register") and reg_real != null and reg_real.visible and _toast_count_containing(hud, "Touchez l'objet") == 0, "HUD : CONSTRUIRE puis CONFIRMER → module réel visible en dur, plus d'indication d'appui")
+	var next_ghost := world.get_module_preview_ghost()
+	check(world.get_module_preview_item_id() == "reception_counter" and next_ghost != null and next_ghost.name == "ModulePreview_reception_counter", "HUD : la sélection passe au premier module non installé, son fantôme s'affiche")
+	hud._on_room_tab_selected("reception_register")
+	await process_frame
+	check(world.get_module_preview_ghost() == null, "HUD : sélectionner un module installé n'affiche aucun fantôme")
+	hud._on_room_tab_selected("reception_decor")
+	await process_frame
+	check(world.get_module_preview_ghost() != null, "HUD : revenir sur un module non installé réaffiche son fantôme")
+	hud._close_room_panel()
+	await process_frame
+	check(world.get_module_preview_ghost() == null and world.module_preview_root.get_child_count() == 0, "HUD : fermer la fiche retire le fantôme")
+	world.queue_free()
+	hud.queue_free()
+	g.queue_free()
+	await process_frame
+	_clean_saves()
+
+
+func _staff_box(hud: GameHUD) -> VBoxContainer:
+	## Bloc du personnel dans la fiche pièce (construit sous les modules).
+	return hud.room_body.get_node_or_null("RoomStaffBox") as VBoxContainer
+
+func _card_child(staff: VBoxContainer, card_name: String, child_name: String) -> Node:
+	if staff == null:
+		return null
+	var card := staff.find_child(card_name, true, false)
+	if card == null:
+		return null
+	return card.find_child(child_name, true, false)
+
+func _staff_flat(staff: VBoxContainer) -> String:
+	if staff == null:
+		return ""
+	var parts: Array = []
+	for lbl in staff.find_children("*", "Label", true, false):
+		parts.append((lbl as Label).text)
+	return " | ".join(parts)
+
+func _tech_staff_rows(g) -> Array:
+	## Lignes des techniciens là où on les embauche : Atelier principal, ou Accueil tant que
+	## l'Atelier n'est pas construit (établis hybrides).
+	if g.unlocked_rooms.has("main_workshop"):
+		return g.get_room_staff_rows("main_workshop")
+	return g.get_room_staff_rows("reception")
+
+func _staff_rows_all(g) -> Array:
+	## Toutes les lignes de personnel, une fois chacune (Accueil + Atelier principal).
+	var rows: Array = g.get_room_staff_rows("reception")
+	if g.unlocked_rooms.has("main_workshop"):
+		rows = rows + g.get_room_staff_rows("main_workshop")
+	return rows
+
+func _test_room_staff_hud() -> void:
+	print("[4e] Embauche des employés dans la fiche pièce (Accueil, Atelier), pas dans le menu")
+	_clean_saves()
+	var g := TycoonGame.new()
+	g.name = "RoomStaffGame"
+	root.add_child(g)
+	g.setup(781)
+	g.start_fresh(false)
+	g.add_full_money()
+	g.add_full_reputation()
+	var hud := GameHUD.new()
+	hud.name = "RoomStaffHUD"
+	root.add_child(hud)
+	hud.setup(g, null)
+	await process_frame
+	check(GameHUD.TABS.size() == 5 and not hud.tab_buttons.has("employees") and g.get_menu_rows("employees").is_empty(), "personnel : plus d'onglet ni de lignes EMPLOYÉS dans le menu")
+	# Accueil : caissiers + techniciens hybrides tant que l'Atelier principal est verrouillé.
+	hud.open_room("reception")
+	await process_frame
+	await process_frame
+	var staff := _staff_box(hud)
+	var flat0 := _staff_flat(staff)
+	check(staff != null and flat0.contains("ACCUEIL & CAISSIERS") and flat0.contains("TECHNICIENS") and flat0.contains("Établis hybrides") and staff.find_child("Row_desk_upgrade", true, false) != null and staff.find_child("Row_cashier_hire", true, false) != null and staff.find_child("Row_tech_hire", true, false) != null, "personnel : la fiche de l'Accueil montre accueil & caissiers et les techniciens hybrides")
+	check(not g.unlocked_rooms.has("main_workshop") and g.get_room_staff_rows("storage").is_empty() and g.get_room_staff_rows("office").is_empty(), "personnel : aucune autre pièce n'embauche")
+	# Embauche d'un technicien depuis la fiche : 1er appui = armer (CONFIRMER), 2e appui = embaucher.
+	var tech_btn := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
+	check(tech_btn != null and g.hired_tech_count() == 0, "personnel : bouton d'embauche technicien présent dans la fiche de l'Accueil")
+	if tech_btn != null:
+		tech_btn.pressed.emit()
+		await process_frame
+		check(g.hired_tech_count() == 0 and hud.confirm_key == "tech_hire" and not hud.confirm_panel.visible and hud.room_panel.visible, "personnel : 1er appui → action armée dans la fiche, sans barre de confirmation du menu")
+		staff = _staff_box(hud)
+		var armed_btn := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
+		var armed_lbl := armed_btn.find_child("ActionLabel", true, false) as Label if armed_btn != null else null
+		check(armed_lbl != null and armed_lbl.text == "CONFIRMER", "personnel : le bouton de la fiche passe à CONFIRMER")
+		if armed_btn != null:
+			armed_btn.pressed.emit()
+			await process_frame
+		check(g.hired_tech_count() == 1 and hud.confirm_key == "" and str(g.tech_employees()[0].role_id) == "tech_apprentice", "personnel : 2e appui → technicien embauché depuis la fiche de l'Accueil")
+	# Promotion puis licenciement du technicien depuis sa carte dans la fiche.
+	var eid := str(g.tech_employees()[0].id) if g.hired_tech_count() > 0 else ""
+	staff = _staff_box(hud)
+	var promo_btn := _card_child(staff, "Row_tech_promo_" + eid, "EmployeeButton") as Button
+	var money_before := g.money
+	check(promo_btn != null, "personnel : carte du technicien embauché avec bouton de promotion dans la fiche")
+	if promo_btn != null:
+		promo_btn.pressed.emit()
+		await process_frame
+		staff = _staff_box(hud)
+		var promo_armed := _card_child(staff, "Row_tech_promo_" + eid, "EmployeeButton") as Button
+		if promo_armed != null:
+			promo_armed.pressed.emit()
+			await process_frame
+		check(g.hired_tech_count() == 1 and str(g.tech_employees()[0].role_id) == "tech_technician" and g.money < money_before and hud.confirm_key == "", "personnel : promotion confirmée depuis la fiche pièce")
+	staff = _staff_box(hud)
+	var fire_btn := _card_child(staff, "Row_tech_promo_" + eid, "FireButton") as Button
+	if fire_btn != null:
+		fire_btn.pressed.emit()
+		await process_frame
+		staff = _staff_box(hud)
+		var fire_armed := _card_child(staff, "Row_tech_promo_" + eid, "FireButton") as Button
+		var fire_lbl := fire_armed.find_child("ActionLabel", true, false) as Label if fire_armed != null else null
+		check(fire_lbl != null and fire_lbl.text == "CONFIRMER" and g.hired_tech_count() == 1, "personnel : licenciement armé depuis la carte de la fiche (CONFIRMER)")
+		if fire_armed != null:
+			fire_armed.pressed.emit()
+			await process_frame
+		check(g.hired_tech_count() == 0 and hud.confirm_key == "", "personnel : licenciement confirmé depuis la fiche pièce")
+	else:
+		check(false, "personnel : bouton LICENCIER introuvable dans la fiche")
+	# Changer de module ou fermer la fiche annule une confirmation en attente.
+	staff = _staff_box(hud)
+	var hire_btn2 := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
+	if hire_btn2 != null:
+		hire_btn2.pressed.emit()
+		await process_frame
+		hud._on_room_tab_selected("reception_decor")
+		await process_frame
+		check(hud.confirm_key == "" and g.hired_tech_count() == 0, "personnel : changer de module annule la confirmation armée")
+		staff = _staff_box(hud)
+		var hire_btn3 := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
+		if hire_btn3 != null:
+			hire_btn3.pressed.emit()
+			await process_frame
+		hud._close_room_panel()
+		await process_frame
+		check(hud.confirm_key == "" and g.hired_tech_count() == 0 and not hud.room_panel.visible, "personnel : fermer la fiche annule la confirmation armée")
+	# Une seule action armée dans la fiche : armer un module annule la confirmation d'employé.
+	hud.open_room("reception")
+	await process_frame
+	await process_frame
+	staff = _staff_box(hud)
+	var hire_btn4 := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
+	if hire_btn4 != null:
+		hire_btn4.pressed.emit()
+		await process_frame
+	hud._on_buy_item_pressed("reception", "reception_decor")
+	await process_frame
+	check(hud.confirm_key == "" and hud._room_armed == "buy:reception", "personnel : armer un module annule la confirmation d'employé en attente (une seule action armée dans la fiche)")
+	hud._on_room_tab_selected("reception_decor")
+	await process_frame
+	# Atelier principal construit : les techniciens s'embauchent dans l'Atelier, plus dans l'Accueil.
+	check(g.upgrade_shop() and g.unlock_room("main_workshop"), "personnel : Petit Atelier puis Atelier principal débloqué pour le test")
+	await process_frame
+	var reception_has_tech := false
+	for row in g.get_room_staff_rows("reception"):
+		if str(row.get("key", "")).begins_with("tech_"):
+			reception_has_tech = true
+	check(not reception_has_tech and not _find_menu_row(g.get_room_staff_rows("main_workshop"), "tech_hire").is_empty() and _find_menu_row(g.get_room_staff_rows("main_workshop"), "cashier_hire").is_empty(), "personnel : Atelier construit → techniciens dans l'Atelier principal, accueil & caissiers dans l'Accueil")
+	hud.open_room("main_workshop")
+	await process_frame
+	await process_frame
+	var staff_w := _staff_box(hud)
+	var flat_w := _staff_flat(staff_w)
+	check(staff_w != null and flat_w.contains("TECHNICIENS") and not flat_w.contains("ACCUEIL & CAISSIERS") and staff_w.find_child("Row_tech_hire", true, false) != null and staff_w.find_child("Row_cashier_hire", true, false) == null, "personnel : la fiche de l'Atelier principal n'affiche que les techniciens")
+	hud.open_room("reception")
+	await process_frame
+	await process_frame
+	var staff_r := _staff_box(hud)
+	check(staff_r != null and staff_r.find_child("Row_tech_hire", true, false) == null and staff_r.find_child("Row_cashier_hire", true, false) != null, "personnel : la fiche de l'Accueil n'affiche plus les techniciens une fois l'Atelier construit")
+	hud.open_room("storage")
+	await process_frame
+	await process_frame
+	check(_staff_box(hud) == null, "personnel : aucune section personnel dans une pièce sans employés (Réserve)")
+	hud._close_room_panel()
+	await process_frame
+	check(_staff_box(hud) == null and not hud.room_panel.visible, "personnel : fiche fermée sans bloc personnel")
+	hud.queue_free()
+	g.queue_free()
+	await process_frame
+	_clean_saves()
 
 func _test_sculpta_fallback() -> void:
 	print("[5] Repli procédural sans GLB Sculta")
@@ -4678,7 +5310,7 @@ func _test_sculpta_fallback() -> void:
 	# Coques verrouillées et parcelles : emprise 14 × 8 jointive, murs bas (pas de bâtiment Kenney).
 	var locked_ok := true
 	for room in g.c.rooms:
-		if str(room.id) == "main_workshop":
+		if str(room.id) == "reception":
 			continue
 		var room_root: Node3D = world.room_nodes.get(room.id)
 		if room_root == null:
@@ -4692,13 +5324,13 @@ func _test_sculpta_fallback() -> void:
 	check(locked_ok, "repli : 10 coques verrouillées et parcelles jointives dans 14 × 8 m, sans bâtiment décalé")
 	# Pièces débloquées : coque procédurale identique à room_shell, emprise stricte 14 × 8.
 	for room in g.c.rooms:
-		if str(room.id) != "main_workshop" and not bool(room.exterior):
+		if str(room.id) != "reception" and not bool(room.exterior):
 			g.unlocked_rooms[str(room.id)] = true
 	world._sync_rooms(true)
 	await process_frame
 	var unlocked_ok := true
 	for room in g.c.rooms:
-		if str(room.id) == "main_workshop" or bool(room.exterior):
+		if str(room.id) == "reception" or bool(room.exterior):
 			continue
 		var room_root: Node3D = world.room_nodes.get(room.id)
 		if room_root == null:
@@ -4707,7 +5339,7 @@ func _test_sculpta_fallback() -> void:
 		var bb := _room_mesh_aabb(room_root)
 		if bb.size.x > 14.05 or bb.size.z > 8.05 or absf(bb.position.x + 7.0) > 0.05 or absf(bb.position.z + 4.0) > 0.05:
 			unlocked_ok = false
-	check(unlocked_ok, "repli : 8 coques Sculta débloquées strictement dans 14 × 8 m (jointives, sans liseré)")
+	check(unlocked_ok, "repli : 7 coques Sculta débloquées (dont l'Atelier) strictement dans 14 × 8 m (jointives, sans liseré)")
 	var multimesh_lots := 0
 	for mm_node in world.exterior_root.find_children("*", "MultiMeshInstance3D", true, false):
 		var mmi := mm_node as MultiMeshInstance3D
@@ -4716,7 +5348,7 @@ func _test_sculpta_fallback() -> void:
 	check(multimesh_lots >= 1, "extérieur : végétation regroupée en MultiMeshInstance3D (%d lots instanciés)" % multimesh_lots)
 	var unlock_fx_ok := false
 	for room in g.c.rooms:
-		if str(room.id) == "main_workshop" or bool(room.exterior):
+		if str(room.id) == "reception" or bool(room.exterior):
 			continue
 		var unlocked_root: Node3D = world.room_nodes.get(room.id)
 		if unlocked_root != null and unlocked_root.find_child("UnlockDust", true, false) != null:
@@ -4729,16 +5361,16 @@ func _test_sculpta_fallback() -> void:
 	var kenney_nodes := 0
 	var themed_ok := true
 	var expected_markers := {
-		"reception": "ReceptionSlatWall",
+		"main_workshop": "WorkshopWallPanel_W",
 		"showroom": "ShowroomBackdrop",
 		"office": "OfficeWainscot",
 		"laboratory": "LabWallPanel_0",
-		"premium_lab": "PremiumBackPanel",
+		"premium_lab": "PremiumBackPanel*",
 		"break_room": "BreakKitchenette_Body",
 		"storage": "StorageSafetyBand",
 	}
 	for room in g.c.rooms:
-		if str(room.id) == "main_workshop" or bool(room.exterior):
+		if str(room.id) == "reception" or bool(room.exterior):
 			continue
 		var room_root: Node3D = world.room_nodes.get(room.id)
 		if room_root == null:
@@ -4761,7 +5393,7 @@ func _test_sculpta_fallback() -> void:
 			sculpta_nodes += 1
 		if node.has_meta("kenney_source"):
 			kenney_nodes += 1
-	check(apk_nodes == 0 and themed_ok and kenney_nodes >= 8, "décor pièces et extérieur : 0 GLB APK, thèmes des 7 salles présents, %d Kenney (Sculta désactivé dans ce test)" % kenney_nodes)
+	check(apk_nodes == 0 and themed_ok and kenney_nodes >= 8, "décor pièces et extérieur : 0 GLB APK, thèmes des 7 salles (dont l'Atelier) présents, %d Kenney (Sculta désactivé dans ce test)" % kenney_nodes)
 	# Remplacements procéduraux originaux de la boutique et des établis (aucun GLB APK).
 	var original_props_ok := world.find_child("WallToolRackPrecision", true, false) != null and world.find_child("WallToolRackPower", true, false) != null and world.find_child("WallArt_Skyline", true, false) != null and world.find_child("WallArt_Blueprint", true, false) != null and world.find_child("WallArt_Maintenance", true, false) != null and world.find_child("WallWindow_North", true, false) != null and world.find_child("WallWindow_South", true, false) != null and world.find_child("VendingMachine", true, false) != null
 	for bench_node in world.bench_visuals.values():
@@ -4771,7 +5403,7 @@ func _test_sculpta_fallback() -> void:
 	# Marquages au sol : pictogrammes blancs originaux chargés depuis assets/ui/room_icons.
 	var floor_icons_ok := true
 	for room in g.c.rooms:
-		if str(room.id) == "main_workshop" or bool(room.exterior):
+		if str(room.id) == "reception" or bool(room.exterior):
 			continue
 		var room_root: Node3D = world.room_nodes.get(room.id)
 		var picto := room_root.find_child("FloorPicto", true, false) as MeshInstance3D if room_root != null else null

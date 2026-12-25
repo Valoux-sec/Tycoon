@@ -44,7 +44,7 @@ func _complete_contract(id: String) -> void:
 	_add_money_no_notify(float(reward.money))
 	_add_rep_no_notify(float(reward.rep))
 	_add_xp_no_notify(int(reward.xp))
-	_toast("Contrat terminé : %s · +%s · +%d rép. · +%d XP." % [def.title, fmt_money(float(reward.money)), int(reward.rep), int(reward.xp)], "reward")
+	_toast_card("CONTRAT TERMINÉ", "%s · +%d rép. · +%d XP." % [def.title, int(reward.rep), int(reward.xp)], "+%s" % fmt_money(float(reward.money)), "reward")
 	_notify()
 
 func _tick_contracts(delta: float) -> void:

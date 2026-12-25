@@ -46,7 +46,8 @@ func _report_repair_operations(device: Dictionary, quality_mod: float, customer_
 		_add_rep_no_notify(TycoonEconomy.EXCELLENT_REVIEW_REP_BONUS)
 	if rating < TycoonEconomy.RATING_BAD_THRESHOLD:
 		_add_rep_no_notify(-TycoonEconomy.BAD_REVIEW_REP_PENALTY)
-	_toast("Avis client : %s/5 · %s" % [fmt_num(rating, 1), tone], "success" if rating >= 4.3 else ("warning" if rating < 3.2 else "info"))
+	var review_kind := "success" if rating >= 4.3 else ("warning" if rating < 3.2 else "info")
+	_toast_card("AVIS CLIENT", tone, "%s/5" % fmt_num(rating, 1), review_kind)
 
 # ───────────────────────────── Clients : places & apparition ─────────────────────────────
 
@@ -459,7 +460,7 @@ func _lose_customer_at(index: int) -> void:
 	_remove_customer_internal(cust_id, "lost")
 	_add_rep_no_notify(-TycoonEconomy.LOST_CUSTOMER_REP_PENALTY)
 	ops.satisfaction = clampf(float(ops.satisfaction) - 0.025, 0.0, 1.0)
-	_toast("%s a perdu patience et quitté l'atelier (-%s rép.)." % [cust.name, fmt_num(TycoonEconomy.LOST_CUSTOMER_REP_PENALTY, 0)], "warning")
+	_toast_card("CLIENT PERDU", "%s a perdu patience et quitte l'atelier" % cust.name, "−%s rép." % fmt_num(TycoonEconomy.LOST_CUSTOMER_REP_PENALTY, 0), "warning")
 	_notify()
 
 func _tick_customers(delta: float) -> void:

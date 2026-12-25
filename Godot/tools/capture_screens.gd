@@ -9,10 +9,11 @@ extends SceneTree
 ## Les sauvegardes sont isolées : fichier dédié user://capture_save.json, supprimé au début
 ## et à la fin (la vraie sauvegarde user://savegame.json n'est jamais touchée). APPDATA peut
 ## aussi être redirigé pour un isolement complet.
-## Produit 74 vues : ambiances et météo (brouillard jour, crépuscule et nuit), gros plans,
+## Produit 73 vues : ambiances et météo (brouillard jour, crépuscule et nuit), gros plans,
 ## paliers d'établi (Basique, Pro, Expert), panneaux de pièce (dont verrouillé et module
-## sélectionné), HUD portrait (6 onglets : BOUTIQUE, ÉTABLIS, EMPLOYÉS, ÉQUIPEMENTS,
-## CONTRATS, SYSTÈME), aide/vitesse, paramètres (normal et confirmation de réinitialisation),
+## sélectionné), HUD portrait (5 onglets : BOUTIQUE, ÉTABLIS, ÉQUIPEMENTS, CONTRATS,
+## SYSTÈME) et personnel embauché dans la fiche pièce (Accueil), aide/vitesse,
+## paramètres (normal et confirmation de réinitialisation),
 ## page de niveau du rond d'expérience,
 ## confirmations armées (météo et licenciement), galerie
 ## studio des personnages, boutique complète aménagée, Laboratoire et Salle premium,
@@ -23,7 +24,7 @@ extends SceneTree
 
 const CAPTURE_WIDTH := 720
 const CAPTURE_HEIGHT := 1280
-const EXPECTED_SHOTS := 74
+const EXPECTED_SHOTS := 73
 const GALLERY_CENTER := Vector3(14.0, 0.07, 12.0)
 const ISO_RIGHT := Vector3(-0.70710678, 0.0, -0.70710678)
 const ISO_BACK := Vector3(-0.70710678, 0.0, 0.70710678)
@@ -133,7 +134,7 @@ func _run() -> void:
 	hud.root.visible = true
 	await _wait(0.9)
 
-	# ── 3. Panneau de pièce et menus (6 onglets du HUD portrait) ───────────
+	# ── 3. Panneau de pièce et menus (5 onglets du HUD portrait) ───────────
 	hud.open_room("main_workshop")
 	await _wait(0.9)
 	await _shot("10_panneau_atelier")
@@ -151,7 +152,6 @@ func _run() -> void:
 	var menu_tabs := [
 		["shop", "11_menu_boutique"],
 		["workbenches", "12_menu_etablis"],
-		["employees", "13_menu_employes"],
 		["tools", "14_menu_equipements"],
 		["contracts", "15_menu_contrats"],
 		["system", "16_menu_systeme"],
@@ -171,6 +171,14 @@ func _run() -> void:
 	await _wait(0.2)
 	hud._set_menu_open(false)
 	await _wait(0.4)
+	# Personnel de l'Accueil : embauche et gestion dans la fiche de la pièce, sous les modules.
+	hud.open_room("reception")
+	await _wait(0.9)
+	hud.room_scroll.scroll_vertical = 99999
+	await _wait(0.4)
+	await _shot("13_panneau_accueil_personnel")
+	hud._close_room_panel()
+	await _wait(0.5)
 	# Panneau de pièce avec un module sélectionné (chaise technicien), puis aide et vitesse.
 	hud.open_room("main_workshop")
 	await _wait(0.9)
@@ -344,29 +352,34 @@ func _run() -> void:
 	var full_tabs := [
 		["shop", "54_menu_boutique_complete"],
 		["workbenches", "55_menu_etablis_complet"],
-		["employees", "56_menu_employes_equipe"],
 	]
 	for ft in full_tabs:
 		hud._switch_tab(str(ft[0]))
 		await _wait(0.3)
 		await _shot(str(ft[1]))
-	# Bas de l'onglet EMPLOYÉS : accueil, caissiers et embauche.
-	hud.menu_scroll.scroll_vertical = 99999
-	await _wait(0.3)
-	await _shot("57_menu_employes_accueil")
 	# ÉQUIPEMENTS à l'état complet : formations validées puis outils possédés.
 	hud._switch_tab("tools")
 	await _wait(0.3)
 	await _shot("58_menu_equipements_complete")
+	# Fiche de l'Accueil à l'état complet : accueil & caissiers, puis techniciens hybrides.
+	hud._set_menu_open(false)
+	await _wait(0.4)
+	hud.open_room("reception")
+	await _wait(0.9)
+	hud.room_scroll.scroll_vertical = 99999
+	await _wait(0.4)
+	await _shot("56_panneau_accueil_personnel_complet")
 	# Carte employé armée pour un licenciement (confirmation rouge en deux temps).
-	hud._switch_tab("employees")
-	await _wait(0.3)
-	if not _arm_employee_secondary("employees"):
+	if not _arm_employee_secondary("reception"):
 		_stage_errors.append("carte employé secondaire introuvable")
 	await _wait(0.3)
-	await _shot("62_menu_employes_licenciement_arme")
+	await _shot("62_panneau_accueil_licenciement_arme")
 	hud._cancel_armed()
 	await _wait(0.2)
+	hud._close_room_panel()
+	await _wait(0.4)
+	hud._set_menu_open(true)
+	await _wait(0.4)
 	hud._switch_tab("contracts")
 	await _wait(0.3)
 	await _shot("59_menu_contrats_actifs")
@@ -380,9 +393,9 @@ func _run() -> void:
 	await _wait(0.4)
 	# Notifications (toasts) visibles, sans les effacer avant la prise.
 	hud.root.visible = true
+	hud._on_toast_card("CLIENT PERDU", "Alice a perdu patience et quitte l'atelier", "−12 rép.", "warning")
 	hud._on_toast("Objectif atteint : +150 € · +2 rép.", "reward")
 	hud._on_toast("Nouvel équipement : Étagère — +2 % qualité, +3 s patience.", "success")
-	hud._on_toast("Un client a perdu patience et quitté l'atelier (-21,5 rép.).", "warning")
 	await _wait(0.3)
 	await _shot("51_notifications", false)
 	_clear_toasts()
@@ -526,16 +539,16 @@ func _arm_row(tab: String, key: String) -> bool:
 		return true
 	return false
 
-func _arm_employee_secondary(tab: String) -> bool:
-	## Arme l'action secondaire (licenciement) de la première carte employé.
-	for row in game.get_menu_rows(tab):
+func _arm_employee_secondary(room_id: String) -> bool:
+	## Arme l'action secondaire (licenciement) de la première carte employé de la pièce.
+	for row in game.get_room_staff_rows(room_id):
 		if typeof(row) != TYPE_DICTIONARY:
 			continue
 		var r: Dictionary = row
 		if str(r.get("secondary_key", "")) == "":
 			continue
 		var key := str(r.secondary_key)
-		hud._on_row_pressed(key, r.get("secondary_action", Callable()), bool(r.get("secondary_no_autosave", false)), bool(r.get("secondary_danger", true)), str(r.get("secondary_title", key)), "", str(r.get("secondary_button", "LICENCIER")))
+		hud._on_row_pressed(key, r.get("secondary_action", Callable()), bool(r.get("secondary_no_autosave", false)), bool(r.get("secondary_danger", true)), str(r.get("secondary_title", key)), "", str(r.get("secondary_button", "LICENCIER")), true)
 		return true
 	return false
 

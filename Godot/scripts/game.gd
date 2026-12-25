@@ -18,7 +18,7 @@ func start_fresh(delete_save: bool = false, announce: bool = true) -> void:
 	game_reset.emit()
 	state_changed.emit()
 	if announce:
-		_toast("Nouvelle partie : votre atelier est prêt.", "info")
+		_toast("Nouvelle partie : votre accueil est prêt.", "info")
 
 func current_shop() -> Dictionary:
 	return c.shop_levels[clampi(shop_level_index, 0, c.shop_levels.size() - 1)]
@@ -439,11 +439,43 @@ func next_bench_tier(bench_id: String) -> Dictionary:
 		return c.bench_tiers[idx]
 	return {}
 
+func slot_room_id(slot_id: String) -> String:
+	## Pièce active d'un emplacement d'établi : les étais 1 à 3 sont hybrides dans
+	## l'Accueil tant que l'Atelier n'est pas construit, puis basculent dans l'Atelier.
+	var slot := slot_def(slot_id)
+	if slot.is_empty():
+		return ""
+	var gating := str(slot.get("gating_room", ""))
+	if slot.has("hybrid_local") and not unlocked_rooms.has("main_workshop"):
+		return "reception"
+	return gating
+
+func slot_world_pos(slot_id: String) -> Vector2:
+	## Position monde d'un emplacement : les étais 1 à 3 suivent la pièce active
+	## (Accueil hybride ou Atelier) ; les autres gardent leur position monde d'origine.
+	var slot := slot_def(slot_id)
+	if slot.is_empty():
+		return Vector2.ZERO
+	if not slot.has("local"):
+		return slot.pos
+	var room_id := slot_room_id(slot_id)
+	var room := room_def(room_id)
+	var room_pos: Vector2 = room.get("pos", Vector2.ZERO)
+	var local: Vector2 = slot.get("local", slot.get("pos", Vector2.ZERO))
+	if room_id == "reception" and slot.has("hybrid_local"):
+		local = slot.hybrid_local
+	return room_pos + local
+
+func slot_floor_y(slot_id: String) -> float:
+	## Hauteur du sol de la pièce active d'un emplacement (Accueil de base à 0, autres à 0,11).
+	return 0.0 if slot_room_id(slot_id) == "reception" else 0.11
+
 func is_room_unlocked_for_slot(slot_id: String) -> bool:
-	for room in c.rooms:
-		if room.get("slots", []).has(slot_id):
-			return unlocked_rooms.has(room.id)
-	return true
+	var slot := slot_def(slot_id)
+	if slot.is_empty():
+		return true
+	var room_id := slot_room_id(slot_id)
+	return room_id == "" or unlocked_rooms.has(room_id)
 
 func purchase_workbench() -> bool:
 	var slot := next_free_bench_slot()
@@ -454,7 +486,7 @@ func purchase_workbench() -> bool:
 		_toast("Capacité maximale d'établis atteinte : améliorez la boutique.", "warning")
 		return false
 	if not is_room_unlocked_for_slot(slot.id):
-		_toast("Débloquez d'abord la pièce « %s »." % room_name(slot.gating_room), "warning")
+		_toast("Débloquez d'abord la pièce « %s »." % room_name(slot_room_id(slot.id)), "warning")
 		return false
 	var cost := float(c.new_bench_cost)
 	if money < cost:
@@ -501,10 +533,11 @@ func upgrade_workbench(bench_id: String) -> bool:
 # ───────────────────────────── Pièces ─────────────────────────────
 
 func get_room_unlocked_at_shop(shop_idx: int) -> Dictionary:
-	# Priorite aux pieces interieures (l'Accueil, la Reserve...) sur les parcelles exterieures.
+	# Priorite aux pieces interieures sur les parcelles exterieures ; l'Accueil de base
+	# (niveau 0) n'est jamais annonce comme nouvelle piece.
 	var fallback := {}
 	for room in c.rooms:
-		if int(room.shop_level) == shop_idx and room.id != "main_workshop":
+		if int(room.shop_level) == shop_idx and str(room.id) != "reception":
 			if not bool(room.get("exterior", false)):
 				return room
 			if fallback.is_empty():
@@ -674,11 +707,16 @@ func unlock_room(room_id: String) -> bool:
 	unlocked_rooms[room_id] = true
 	if not room_items.has(room_id):
 		room_items[room_id] = {}
+	if room_id == "main_workshop":
+		room_items[room_id]["workbench"] = true
 	ensure_all_techs_assigned()
 	_promote_queue_customers()
 	room_updated.emit(room_id)
 	_notify()
-	_toast("Pièce débloquée : %s." % room.name, "success")
+	if room_id == "main_workshop":
+		_toast("Pièce débloquée : %s — les réparations quittent l'Accueil." % room.name, "success")
+	else:
+		_toast("Pièce débloquée : %s." % room.name, "success")
 	return true
 
 func _room_item_purchase_target(room_id: String, item_id: String = "") -> Dictionary:
@@ -711,7 +749,9 @@ func purchase_room_item(room_id: String, item_id: String = "") -> bool:
 	if bonus.has("instant_rep"):
 		_add_rep_no_notify(float(bonus.instant_rep))
 	_promote_queue_customers()
+	var installed_id := str(item.id)
 	room_updated.emit(room_id)
+	room_item_installed.emit(room_id, installed_id)
 	_notify()
 	var effect_parts: Array = []
 	for raw_eff in room_item_effects(room_id, str(item.id)):
@@ -906,10 +946,8 @@ func _add_xp_no_notify(amount: int, notify_level: bool = true) -> void:
 		level = new_level
 		if notify_level:
 			var bonus_pct := int(round(player_level_speed_bonus() * 100.0))
-			if player_level_is_maxed():
-				_toast("Niveau maximum %d atteint ! Bonus permanent : +%d %% vitesse de réparation." % [level, bonus_pct], "reward")
-			else:
-				_toast("Niveau %d atteint ! Bonus permanent : +%d %% vitesse de réparation." % [level, bonus_pct], "reward")
+			var level_title := ("NIVEAU MAXIMUM %d ATTEINT" % level) if player_level_is_maxed() else ("NIVEAU %d ATTEINT" % level)
+			_toast_card(level_title, "Bonus permanent : +%d %% de vitesse de réparation." % bonus_pct, "+%d %%" % bonus_pct, "reward")
 
 func _tick_warranty(delta: float) -> void:
 	if int(ops.pending_warranty) <= 0:
@@ -926,7 +964,7 @@ func _resolve_warranty() -> void:
 	ops.satisfaction = clampf(float(ops.satisfaction) - 0.06, 0.0, 1.0)
 	_add_rep_no_notify(-TycoonEconomy.WARRANTY_REP_PENALTY)
 	ops.warranty_timer = 45.0 if int(ops.pending_warranty) > 0 else 0.0
-	_toast("Retour sous garantie : -%s réputation." % fmt_num(TycoonEconomy.WARRANTY_REP_PENALTY, 0), "warning")
+	_toast_card("RETOUR GARANTIE", "Un appareil est revenu sous garantie.", "−%s rép." % fmt_num(TycoonEconomy.WARRANTY_REP_PENALTY, 0), "warning")
 	_notify()
 
 func quality_factor(quality_mod: float) -> float:
@@ -970,7 +1008,7 @@ func _pay_salaries() -> void:
 		var total := total_wages()
 		if money >= total:
 			_add_money_no_notify(-total)
-			_toast("Salaires versés : -%s." % fmt_money(total), "info")
+			_toast_card("SALAIRES VERSÉS", "Les salaires de l'équipe ont été payés.", "−%s" % fmt_money(total), "info")
 			_notify()
 			return
 		var most_expensive: Dictionary = {}
@@ -1214,3 +1252,9 @@ func get_menu_rows(tab: String) -> Array:
 	if _menus == null:
 		_menus = GameMenus.new(self)
 	return _menus.get_menu_rows(tab)
+
+func get_room_staff_rows(room_id: String) -> Array:
+	## Personnel de la pièce (embauche, promotion, licenciement), affiché dans sa fiche.
+	if _menus == null:
+		_menus = GameMenus.new(self)
+	return _menus.room_staff_rows(room_id)

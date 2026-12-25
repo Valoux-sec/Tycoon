@@ -765,6 +765,7 @@ func _test_save_load_and_v1_migration() -> void:
 	var g3 := _new_game(204)
 	var loaded_v1 := g3.load_game()
 	check(loaded_v1, "migration : sauvegarde v1 authentique chargeable")
+	check(g3.unlocked_rooms.has("main_workshop") and g3.unlocked_rooms.has("reception"), "migration v1 → v3 : l'ancienne sauvegarde Atelier reçoit l'Accueil de base")
 	check(g3.placed_objects.is_empty() and is_equal_approx(g3.money, money_before), "migration v1 → v3 : placed_objects vide par défaut, argent et progression conservés")
 	check(g3._loaded_with_changes and int(g3.ops.reviews_received) == 2 and is_equal_approx(float(g3.ops.satisfaction), 0.5) and not g3.ops.has("warranty_claims"), "migration v1 → v3 : compteurs ops conservés, anciens champs ops ignorés")
 	var grid_v1_copies := g3.get_migration_backups()
@@ -967,6 +968,13 @@ func _test_real_world_and_hud() -> void:
 	await process_frame
 	var toast_last := hud.toast_box.get_child(hud.toast_box.get_child_count() - 1) as Control if hud.toast_box.get_child_count() > 0 else null
 	check(hud.toast_box.z_index > 0 and toast_last != null and toast_last.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud.toast_box.mouse_filter == Control.MOUSE_FILTER_IGNORE, "HUD vertical : toast visible au-dessus et transparent aux clics")
+	for toast_i in 5:
+		hud._on_toast("Notification %d" % toast_i, "info")
+	await process_frame
+	await process_frame
+	var toast_rect := hud.toast_box.get_global_rect()
+	check(hud.toast_box.get_child_count() > 0 and hud.toast_box.get_child_count() <= 3, "HUD vertical : pile de notifications limitée à 3 (%d)" % hud.toast_box.get_child_count())
+	check(hud.toast_box.position.y >= 80.0 and hud.toast_box.position.y < 180.0 and toast_rect.position.x >= 0.0 and toast_rect.end.x <= vp_size.x + 0.5 and absf(toast_rect.get_center().x - vp_size.x * 0.5) <= 2.0 and toast_rect.size.x >= 260.0 and toast_rect.size.x <= GameHUD.TOAST_MAX_WIDTH + 0.5, "HUD vertical : notifications centrées en haut sous la barre supérieure (%s)" % str(toast_rect))
 
 	check(world.grid_manager != null and world.placement_manager != null, "monde : GridManager et PlacementManager créés par ShopWorld.setup")
 	var grid := world.grid_manager
@@ -1004,26 +1012,31 @@ func _test_real_world_and_hud() -> void:
 	world._unhandled_input(ev_f9)
 	check(g.grid_debug_visible and world.grid_debug_overlay.visible, "overlay debug : touche F9 affiche l'overlay depuis l'état masqué")
 	g.set_grid_debug_visible(false)
-	var main_cell := grid.get_cell(grid.world_to_cell(Vector3(0, 0, 0)))
-	check(main_cell != null and main_cell.zone_id == "main_workshop" and main_cell.zone_type == "interior", "zone atelier principal reconnue (intérieur)")
+	var base_cell := grid.get_cell(grid.world_to_cell(Vector3(0, 0, 0)))
+	check(base_cell != null and base_cell.zone_id == "reception" and base_cell.zone_type == "interior" and bool(base_cell.rules.get("unlocked", false)), "zone Accueil de base reconnue (intérieur déverrouillé)")
+	var atelier_locked_cell := grid.get_cell(grid.world_to_cell(Vector3(14, 0, 0)))
+	check(atelier_locked_cell != null and atelier_locked_cell.zone_id == "main_workshop" and atelier_locked_cell.zone_type == "interior" and atelier_locked_cell.state == GridManager.STATE_RESERVED and atelier_locked_cell.occupant_kind == GridManager.KIND_LOCKED, "zone Atelier à (14,0) verrouillée au départ (cellules réservées)")
 	var service_ids: Array = []
+	var bench1_anchor_zone := ""
 	for anchor in grid.get_service_anchors():
 		service_ids.append(str(anchor.get("id", "")))
-	var main_entry := grid.get_zone_entry_cell("main_workshop")
-	check(service_ids.has("entry_main_workshop") and service_ids.has("counter") and service_ids.has("workbench_bench_1") and main_entry.x >= 0 and grid.get_zone_entry_anchor("main_workshop").get("cells", []).has(main_entry), "monde réel : ancrages de connectivité enregistrés (entrée, comptoir, établi 1 actif) %s entrée=%s" % [str(service_ids), str(main_entry)])
+		if str(anchor.get("id", "")) == "workbench_bench_1":
+			bench1_anchor_zone = str(anchor.get("zone_id", ""))
+	var base_entry := grid.get_zone_entry_cell("reception")
+	check(service_ids.has("entry_reception") and not service_ids.has("entry_main_workshop") and service_ids.has("counter") and bench1_anchor_zone == "reception" and base_entry.x >= 0 and grid.get_zone_entry_anchor("reception").get("cells", []).has(base_entry), "monde réel : ancrages de connectivité enregistrés (entrée Accueil, comptoir, établi 1 hybride dans l'Accueil) %s entrée=%s" % [str(service_ids), str(base_entry)])
 	var door_grid_cell := grid.world_to_cell(Vector3(GameContent.DOOR_INSIDE.x, 0.0, GameContent.DOOR_INSIDE.z))
 	var door_grid_obj := grid.get_cell(door_grid_cell)
-	check(main_entry == door_grid_cell and door_grid_obj != null and door_grid_obj.state == GridManager.STATE_FREE and door_grid_obj.occupant_kind == "", "monde réel : entrée de l'atelier sur la vraie case de porte, ouverte dans la façade (%s)" % str(main_entry))
+	check(base_entry == door_grid_cell and door_grid_obj != null and door_grid_obj.state == GridManager.STATE_FREE and door_grid_obj.occupant_kind == "", "monde réel : entrée de l'Accueil sur la vraie case de porte, ouverte dans la façade (%s)" % str(base_entry))
 	check(service_ids.has("workbench_bench_2") == false, "monde réel : établis non construits exclus des ancrages de connectivité")
 	var cash_data := BuildingCatalog.by_id("cash_register")
-	var cash_near := _find_valid_anchor(pm, cash_data, 0, "main_workshop")
-	check(cash_data != null and cash_near.x >= 0 and _valid(pm.validate_placement(cash_data, cash_near, 0)), "monde réel : caisse valide dans sa zone et près de l'entrée (%s)" % str(cash_near))
+	var cash_near := _find_valid_anchor(pm, cash_data, 0, "reception")
+	check(cash_data != null and cash_near.x >= 0 and _valid(pm.validate_placement(cash_data, cash_near, 0)), "monde réel : caisse valide dans la zone Accueil et près de l'entrée (%s)" % str(cash_near))
 	var cash_far_only_distance := false
 	if cash_data != null:
 		for z in grid.rows:
 			for x in grid.cols:
 				var cc := grid.get_cell(Vector2i(x, z))
-				if cc == null or cc.zone_id != "main_workshop":
+				if cc == null or cc.zone_id != "reception":
 					continue
 				var cres := pm.validate_placement(cash_data, Vector2i(x, z), 0)
 				var ccodes: Array = cres.get("codes", [])
@@ -1038,7 +1051,7 @@ func _test_real_world_and_hud() -> void:
 	var ring_cell := grid.get_cell(grid.world_to_cell(Vector3(-6.5, 0, 0)))
 	check(ring_cell != null and ring_cell.state == GridManager.STATE_RESERVED and ring_cell.occupant_kind == GridManager.KIND_OBSTACLE, "mur périphérique : cellules réservées comme obstacles depuis la scène")
 	var counter_cell := grid.get_cell(grid.world_to_cell(Vector3(0, 0, -2.5)))
-	check(counter_cell != null and counter_cell.occupant_kind == GridManager.KIND_OBSTACLE, "comptoir fixe de l'atelier : volume réservé détecté")
+	check(counter_cell != null and counter_cell.occupant_kind == GridManager.KIND_OBSTACLE, "comptoir fixe de l'Accueil : volume réservé détecté")
 	check(grid.get_obstacles().size() >= 50, "obstacles détectés automatiquement : %d (murs, comptoir, établis legacy, décor fixe)" % grid.get_obstacles().size())
 	var group_obstacle_count := 0
 	var group_obstacle_cell := Vector2i(-1, -1)
@@ -1050,7 +1063,7 @@ func _test_real_world_and_hud() -> void:
 		if group_obstacle_cell.x < 0:
 			for coord in grid.iter_coords(orect):
 				var gc := grid.get_cell(coord)
-				if gc != null and gc.zone_id == "main_workshop" and bool(gc.rules.get("unlocked", false)):
+				if gc != null and gc.zone_id == "reception" and bool(gc.rules.get("unlocked", false)):
 					group_obstacle_cell = coord
 					break
 	check(group_obstacle_count > 0, "obstacles du décor grid_obstacles convertis en collisions lues par GridManager (%d)" % group_obstacle_count)
@@ -1065,12 +1078,12 @@ func _test_real_world_and_hud() -> void:
 	var r_group := pm.validate_placement(BuildingCatalog.by_id("deco_plant"), group_obstacle_cell, 0)
 	check(group_obstacle_cell.x >= 0 and not _valid(r_group) and _codes_has(r_group, "obstacle"), "placement refusé sur un décor fixe taggé grid_obstacles (%s)" % str(group_obstacle_cell))
 	check(grid.count_state(GridManager.STATE_FREE) > 100, "cellules libres dans le complexe : %d" % grid.count_state(GridManager.STATE_FREE))
-	var anchor_plant := _find_valid_anchor(pm, BuildingCatalog.by_id("deco_plant"), 0, "main_workshop")
-	check(anchor_plant.x >= 0, "au moins une case libre valide pour la plante dans l'atelier principal (%s)" % str(anchor_plant))
-	var anchor_shelf := _find_valid_anchor(pm, BuildingCatalog.by_id("display_shelf"), 0, "main_workshop")
-	check(anchor_shelf.x >= 0, "au moins une case libre valide pour le présentoir 1×2 dans l'atelier (%s)" % str(anchor_shelf))
-	var anchor_bench := _find_valid_anchor(pm, BuildingCatalog.by_id("waiting_bench"), 0, "main_workshop")
-	check(anchor_bench.x >= 0, "au moins une case libre valide pour le banc 2×1 dans l'atelier (%s)" % str(anchor_bench))
+	var anchor_plant := _find_valid_anchor(pm, BuildingCatalog.by_id("deco_plant"), 0, "reception")
+	check(anchor_plant.x >= 0, "au moins une case libre valide pour la plante dans l'Accueil de base (%s)" % str(anchor_plant))
+	var anchor_shelf := _find_valid_anchor(pm, BuildingCatalog.by_id("display_shelf"), 0, "reception")
+	check(anchor_shelf.x >= 0, "au moins une case libre valide pour le présentoir 1×2 dans l'Accueil (%s)" % str(anchor_shelf))
+	var anchor_bench := _find_valid_anchor(pm, BuildingCatalog.by_id("waiting_bench"), 0, "reception")
+	check(anchor_bench.x >= 0, "au moins une case libre valide pour le banc 2×1 dans l'Accueil (%s)" % str(anchor_bench))
 
 	var report0 := world.scan_grid()
 	_print_scan_if_bad(report0, "contenu existant")
@@ -1078,8 +1091,10 @@ func _test_real_world_and_hud() -> void:
 	check(pm.restore_issues.is_empty(), "aucun objet fixe existant n'est entré dans la grille comme objet plaçable")
 
 	# UI : aucune grille côté joueur ; les équipements passent par le panneau de pièce.
-	check(not hud.tab_buttons.has("placement") and GameHUD.TABS.size() == 6, "HUD : aucun onglet PLACER (6 onglets, pas de grille joueur)")
-	check(hud.get("dock_buttons") == null and hud.find_child("BottomDock", true, false) == null and not hud.tab_buttons.has("place") and not hud.tab_buttons.has("grid") and hud.xp_ring != null and hud.level_page != null and hud.money_panel != null and hud.gauge_panel != null and hud.level_panel != null and hud.clock_panel != null and hud.money_panel.visible and hud.top_bar.visible, "HUD : barre supérieure seule (rond d'expérience + 3 colonnes, sans dock ni tuile PLACER/GRILLE)")
+	check(not hud.tab_buttons.has("placement") and not hud.tab_buttons.has("employees") and GameHUD.TABS.size() == 5, "HUD : aucun onglet PLACER ni EMPLOYÉS (5 onglets, pas de grille joueur)")
+	check(hud.get("dock_buttons") == null and hud.find_child("BottomDock", true, false) == null and not hud.tab_buttons.has("place") and not hud.tab_buttons.has("grid") and hud.xp_ring != null and hud.level_page != null and hud.money_panel != null and hud.gauge_panel != null and hud.level_panel != null and hud.clock_panel != null and hud.money_panel.visible and hud.top_bar.visible, "HUD : barre supérieure (rond d'expérience + 3 colonnes) et barre basse, sans dock de placement ni tuile PLACER/GRILLE")
+	var grid_nav_rect := hud.bottom_nav.get_global_rect()
+	check(hud.bottom_nav != null and hud.bottom_nav.visible and hud.nav_buttons.size() == 6 and grid_nav_rect.position.x >= 0.0 and grid_nav_rect.end.x <= vp_size.x + 0.5 and grid_nav_rect.position.y >= vp_size.y - 120.0 and grid_nav_rect.end.y <= vp_size.y + 0.5 and grid_nav_rect.size.x >= vp_size.x - 30.0, "HUD vertical : barre de navigation basse à 6 boutons, collée en bas (%s)" % str(grid_nav_rect))
 	check(hud.find_child("PlacementBar", true, false) == null and g.get_menu_rows("placement").is_empty(), "HUD : aucune barre de placement ni catalogue grille côté joueur")
 	var grid_tab_before := hud.active_tab
 	hud._switch_tab("placement")
@@ -1116,10 +1131,10 @@ func _test_real_world_and_hud() -> void:
 	hud._refresh_top_bar()
 	await process_frame
 	# Panneau de pièce en portrait : feuille basse, la pièce est remontée au-dessus du panneau.
-	hud.open_room("main_workshop")
+	hud.open_room("reception")
 	for f in 3:
 		await process_frame
-	var main_room := g.room_def("main_workshop")
+	var main_room := g.room_def("reception")
 	var panel_h := maxf(0.0, -hud.room_panel.offset_top)
 	var view_h_px := maxf(1.0, vp_size.y)
 	var vis_h := ShopWorld.ISO_VIEW_HEIGHT * ShopWorld.PORTRAIT_ROOM_ZOOM_MAIN * ShopWorld.PORTRAIT_CAMERA_FIT
@@ -1127,7 +1142,7 @@ func _test_real_world_and_hud() -> void:
 	var screen_down: Vector3 = Vector3(ShopWorld.ISO_OFFSET.x, 0.0, ShopWorld.ISO_OFFSET.z).normalized()
 	var expected_target: Vector3 = world._clamp_cam_xz(Vector3(main_room.pos.x, 0.5, main_room.pos.y + 0.15) + screen_down * ((lift_px / view_h_px) * vis_h))
 	expected_target.y = world.CAM_PAN_Y
-	check(hud.room_panel.visible and is_zero_approx(world._panel_inset) and world._panel_bottom_inset > 0.0 and panel_h > 0.0 and world.cam_focus_target.distance_to(expected_target) < 0.05, "caméra portrait : pièce remontée au-dessus du panneau (décalage %.0f px, feuille %.0f px)" % [lift_px, panel_h])
+	check(hud.room_panel.visible and is_zero_approx(world._panel_inset) and world._panel_bottom_inset > 0.0 and panel_h > 0.0 and hud.room_panel.get_global_rect().end.y <= grid_nav_rect.position.y + 0.5 and world.cam_focus_target.distance_to(expected_target) < 0.05, "caméra portrait : pièce remontée au-dessus du panneau et de la barre basse (décalage %.0f px, feuille %.0f px)" % [lift_px, panel_h])
 	world.cam_target = world.cam_focus_target
 	world._update_camera()
 	var center_px: Vector2 = world.cam.unproject_position(Vector3(main_room.pos.x, 0.5, main_room.pos.y))
@@ -1142,7 +1157,7 @@ func _test_real_world_and_hud() -> void:
 				sel_rails += 1
 				if sel_mat == null:
 					sel_mat = (ch as MeshInstance3D).material_override as ShaderMaterial
-	check(sel_outline != null and sel_outline.visible and sel_rails == 4 and sel_outline.position.distance_to(Vector3(main_room.pos.x, 0.0, main_room.pos.y)) < 0.001 and sel_mat != null and sel_mat.shader != null and sel_mat.shader.resource_path == "res://shaders/selection_outline.gdshader", "sélection : cadre doré RoomSelectionOutline (shader selection_outline) autour de la pièce inspectée")
+	check(sel_outline != null and sel_outline.visible and sel_rails >= 4 and sel_outline.position.distance_to(Vector3(main_room.pos.x, 0.0, main_room.pos.y)) < 0.001 and sel_mat != null and sel_mat.shader != null and sel_mat.shader.resource_path == "res://shaders/selection_outline.gdshader", "sélection : cadre doré RoomSelectionOutline (shader selection_outline) autour de la pièce inspectée")
 	hud._close_room_panel()
 	await process_frame
 	check(is_zero_approx(world._panel_bottom_inset) and is_zero_approx(world._panel_inset), "caméra : fermeture du panneau réinitialise le cadrage de pièce")
@@ -1192,7 +1207,7 @@ func _test_real_world_and_hud() -> void:
 	# Déplacement puis retrait internes (sans UI).
 	check(pm.begin_move(plant_uid), "grille interne : demande de déplacement de la plante")
 	check(pm.is_active() and pm.active_mode == "move", "grille interne : mode déplacement actif")
-	var move_target := _find_valid_anchor(pm, plant_bd, 0, "main_workshop")
+	var move_target := _find_valid_anchor(pm, plant_bd, 0, "reception")
 	if move_target == anchor_plant:
 		pm.cancel_active()
 	else:
@@ -1249,7 +1264,7 @@ func _test_real_world_and_hud() -> void:
 	check(bool(report1.get("ok", false)), "scan après déverrouillage de la parcelle : 0 erreur")
 	var shelf_data := BuildingCatalog.by_id("display_shelf")
 	var kiosk_data := BuildingCatalog.by_id("outdoor_kiosk")
-	var shelf_anchor := _find_valid_anchor(pm, shelf_data, 90, "main_workshop")
+	var shelf_anchor := _find_valid_anchor(pm, shelf_data, 90, "reception")
 	var kiosk_anchor := _find_valid_anchor(pm, kiosk_data, 0, "delivery_zone")
 	check(shelf_anchor.x >= 0 and kiosk_anchor.x >= 0, "cases valides trouvées : présentoir atelier %s, kiosque parcelle %s" % [str(shelf_anchor), str(kiosk_anchor)])
 	var money_before_final := g.money
@@ -1327,20 +1342,22 @@ func _test_real_world_and_hud() -> void:
 	var remaining_has_object := remaining_uid != "" and grid2.has_object(remaining_uid)
 	var remaining_cells: Rect2i = grid2.get_object(remaining_uid).cells if remaining_has_object else Rect2i()
 	var remaining_access_size := grid2.get_access_cells(remaining_uid).size()
-	var reception_cell_before := grid2.get_cell(grid2.world_to_cell(Vector3(14, 0, 0)))
-	var reception_locked_before := reception_cell_before != null and reception_cell_before.state == GridManager.STATE_RESERVED and reception_cell_before.occupant_kind == GridManager.KIND_LOCKED
-	var reception_linked_before := grid2.are_zones_connected("main_workshop", "reception")
-	g2.unlocked_rooms["reception"] = true
-	g2.room_updated.emit("reception")
+	var atelier_cell_before := grid2.get_cell(grid2.world_to_cell(Vector3(14, 0, 0)))
+	var atelier_locked_before := atelier_cell_before != null and atelier_cell_before.state == GridManager.STATE_RESERVED and atelier_cell_before.occupant_kind == GridManager.KIND_LOCKED
+	var atelier_linked_before := grid2.are_zones_connected("reception", "main_workshop")
+	g2.money = 9999.0
+	g2.reputation = 20.0
+	g2.shop_level_index = 1
+	var atelier_unlocked := g2.unlock_room("main_workshop")
 	await process_frame
-	var reception_cell_after := grid2.get_cell(grid2.world_to_cell(Vector3(14, 0, 0)))
+	var atelier_cell_after := grid2.get_cell(grid2.world_to_cell(Vector3(14, 0, 0)))
 	var remaining_ok: bool = remaining_has_object and grid2.has_object(remaining_uid) and grid2.get_object(remaining_uid).get("cells", Rect2i()) == remaining_cells and remaining_cells.size.x > 0 and remaining_cells.size.y > 0 and grid2.get_cell(remaining_cells.position).occupant_id == remaining_uid and grid2.get_access_cells(remaining_uid).size() == remaining_access_size and remaining_access_size > 0
-	check(reception_locked_before and reception_cell_after != null and reception_cell_after.state == GridManager.STATE_FREE, "zone : accueil verrouillé (cellules réservées/verrouillées) puis libéré à l'achat (état libre)")
-	check(remaining_ok and bool(world2.scan_grid().get("ok", false)), "zone : déverrouillage de l'accueil sans casser l'objet déjà placé (cellules, accès et scan conservés)")
-	check(grid2.get_zone_entry_cell("reception").x >= 0 and grid2.get_zone_entry_cell("main_workshop").x >= 0, "zone : points d'entrée reconstruits après déverrouillage")
-	check(not reception_linked_before and grid2.are_zones_connected("main_workshop", "reception") and grid2.zone_connected_component("main_workshop").has("reception") and not grid2.are_zones_connected("main_workshop", "storage"), "zone : réseau inter-zones — accueil relié à l'atelier après achat, stockage verrouillé exclu")
-	var reception_plant_anchor := _find_valid_anchor(pm2, BuildingCatalog.by_id("deco_plant"), 0, "reception")
-	check(reception_plant_anchor.x >= 0 and _valid(pm2.place_with_data(BuildingCatalog.by_id("deco_plant"), reception_plant_anchor, 0)) and bool(world2.scan_grid().get("ok", false)), "zone : nouvel objet plaçable dans la pièce déverrouillée (%s)" % str(reception_plant_anchor))
+	check(atelier_unlocked and atelier_locked_before and atelier_cell_after != null and atelier_cell_after.state == GridManager.STATE_FREE, "zone : Atelier verrouillé (cellules réservées/verrouillées) puis libéré à la construction (état libre)")
+	check(remaining_ok and bool(world2.scan_grid().get("ok", false)), "zone : construction de l'Atelier sans casser l'objet déjà placé (cellules, accès et scan conservés)")
+	check(grid2.get_zone_entry_cell("reception").x >= 0 and grid2.get_zone_entry_cell("main_workshop").x >= 0, "zone : points d'entrée Accueil et Atelier présents après construction")
+	check(not atelier_linked_before and grid2.are_zones_connected("reception", "main_workshop") and grid2.zone_connected_component("reception").has("main_workshop") and not grid2.are_zones_connected("main_workshop", "storage"), "zone : réseau inter-zones — Atelier relié à l'Accueil après construction, stockage verrouillé exclu")
+	var atelier_plant_anchor := _find_valid_anchor(pm2, BuildingCatalog.by_id("deco_plant"), 0, "main_workshop")
+	check(atelier_plant_anchor.x >= 0 and _valid(pm2.place_with_data(BuildingCatalog.by_id("deco_plant"), atelier_plant_anchor, 0)) and bool(world2.scan_grid().get("ok", false)), "zone : nouvel objet plaçable dans l'Atelier construit (%s)" % str(atelier_plant_anchor))
 	# Achat d'un établis en jeu : son ancrage de connectivité apparaît sans rechargement.
 	var bench2_sid := str(g2.next_free_bench_slot().get("id", ""))
 	var bench2_anchor_before := false
@@ -1353,9 +1370,9 @@ func _test_real_world_and_hud() -> void:
 	await process_frame
 	var bench2_anchor_after := false
 	for anchor in grid2.get_service_anchors():
-		if bench2_sid != "" and str(anchor.get("id", "")) == "workbench_" + bench2_sid and str(anchor.get("zone_id", "")) != "":
+		if bench2_sid != "" and str(anchor.get("id", "")) == "workbench_" + bench2_sid and str(anchor.get("zone_id", "")) == "main_workshop":
 			bench2_anchor_after = true
-	check(bench2_sid != "" and bench2_bought and not bench2_anchor_before and bench2_anchor_after and bool(world2.scan_grid().get("ok", false)), "monde réel : achat d'un établis → ancrage de connectivité ajouté sans rechargement (%s achat=%s avant=%s après=%s)" % [bench2_sid, str(bench2_bought), str(bench2_anchor_before), str(bench2_anchor_after)])
+	check(bench2_sid == "bench_2" and bench2_bought and not bench2_anchor_before and bench2_anchor_after and g2.slot_room_id("bench_2") == "main_workshop" and bool(world2.scan_grid().get("ok", false)), "monde réel : achat d'un établi dans l'Atelier → ancrage main_workshop ajouté sans rechargement (%s achat=%s avant=%s après=%s)" % [bench2_sid, str(bench2_bought), str(bench2_anchor_before), str(bench2_anchor_after)])
 	# 3e établi du Petit Atelier : rattaché à l'Atelier principal, ancré sans rechargement.
 	var bench3_sid := str(g2.next_free_bench_slot().get("id", ""))
 	g2.money = 9999.0

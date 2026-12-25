@@ -47,9 +47,9 @@ Sans employé, le gérant gratuit (`free_agent`) tient l'accueil, la réparation
 
 ## Interface
 
-Format portrait 720 × 1280. La barre supérieure regroupe le **rond d'expérience** (en haut à gauche : numéro de niveau et anneau de progression ; un clic, Entrée/Espace ou le bouton A de la manette ouvre une **page NIVEAU** compacte avec l'XP du niveau, l'XP totale, l'XP restante et le bonus de vitesse), l'**étoile de réputation**, le diamant de niveau, l'argent et son revenu du jour, les clients, l'horloge, l'aide « i » et l'engrenage **PARAMÈTRES** (sauvegarde immédiate, réinitialisation avec confirmation en deux temps). Le revenu du jour suit le jour calendaire local et il est conservé dans la sauvegarde.
+Format portrait 720 × 1280. La barre supérieure regroupe à gauche le **badge de niveau** doré (anneau or, numéro de niveau, pastille et ruban bleu « Niveau » ; un clic, Entrée/Espace ou le bouton A de la manette ouvre une **page NIVEAU** : grand badge circulaire (lunette bleu-gris, piste à crans, liseré doré, disque bleu nuit, arc en dégradé turquoise → bleu terminé par une tête lumineuse à étoile, or au niveau max, « LVL » doré au-dessus du numéro doré), puis l'XP du niveau, l'XP totale, l'XP restante et le bonus de vitesse), puis l'argent et son revenu du jour (« / jour »), l'**étoile de réputation** et les clients, l'horloge et la date du jour, et à droite l'engrenage bleu **GESTION DE LA PARTIE** (`ENREGISTRER` sauvegarde tout de suite ; `RÉINITIALISER` ouvre la confirmation « Réinitialiser la partie ? » avec `ANNULER` / `EFFACER ET RECOMMENCER` ; la ligne `AIDE` ouvre l'aide, les vitesses et le cadeau du jour). Les notifications sont des pastilles capsule bleu nuit à liseré coloré sous la barre (icône ronde, message, valeur corail si négative, chevron). En bas de l'écran, la **barre de navigation** comporte six boutons carrés bleu nuit à icône colorée et libellé blanc : `Construction` (onglet ÉTABLIS), `Boutique` (onglet BOUTIQUE), `Employés` (fiche de la pièce où embaucher : Accueil, ou Atelier principal une fois construit), `Contrats` (onglet CONTRATS, pastille rouge du nombre de contrats en cours), `Statistiques` (panneau des chiffres clés de la partie, fermé par X, Échap ou clic extérieur) et `Équipements` (onglet ÉQUIPEMENTS) ; un second appui referme le panneau ouvert et le bouton actif reste en surbrillance. Le revenu du jour suit le jour calendaire local et il est conservé dans la sauvegarde.
 
-Le menu AMÉLIORATIONS comporte **6 onglets** : **BOUTIQUE**, **ÉTABLIS**, **EMPLOYÉS**, **ÉQUIPEMENTS**, **CONTRATS**, **SYSTÈME**. L'onglet ÉQUIPEMENTS réunit formations et outils. Les cartes employés regroupent promotion et licenciement sur une seule carte ; le total des salaires est affiché une fois par catégorie et les alertes rouges sont réservées aux vrais blocages. Les boutons gardent un contraste >= 4,5:1 : texte sombre sur vert/or, texte clair sur rouge/gris/bleu assombris (vérifié sur les pixels des textures). Les durées sont affichées en minutes/secondes lisibles (`45 s`, `10 min`, `13 min 54 s`). Au Petit Atelier, les 3 établis et 3 techniciens sont accessibles (les établis 1 à 3 sont dans l'Atelier principal ; la Réserve débloque les établis 4 à 6).
+Le menu AMÉLIORATIONS comporte **5 onglets** : **BOUTIQUE**, **ÉTABLIS**, **ÉQUIPEMENTS**, **CONTRATS**, **SYSTÈME**. L'onglet ÉQUIPEMENTS réunit formations et outils. Le personnel s'embauche dans la **fiche de sa pièce**, au même endroit que les modules : l'**Accueil** pour l'accueil et les caissiers (plus les techniciens tant que l'Atelier principal n'est pas construit, car les établis 1 à 3 y sont hybrides) et l'**Atelier principal** pour les techniciens. Les cartes employés regroupent promotion et licenciement sur une seule carte ; le total des salaires est affiché une fois par catégorie et les alertes rouges sont réservées aux vrais blocages. Les boutons gardent un contraste >= 4,5:1 : texte sombre sur vert/or, texte clair sur rouge/gris/bleu assombris (vérifié sur les pixels des textures). Les durées sont affichées en minutes/secondes lisibles (`45 s`, `10 min`, `13 min 54 s`). Au Petit Atelier, les 3 établis et 3 techniciens sont accessibles (les établis 1 à 3 sont dans l'Atelier principal ; la Réserve débloque les établis 4 à 6).
 
 Chaque action se fait en deux temps : un premier clic arme l'action, le second confirme (`CONFIRMER` ou nouveau clic). `ANNULER` ou `Échap` annule.
 
@@ -59,11 +59,13 @@ Chaque action se fait en deux temps : un premier clic arme l'action, le second c
 | Déplacer la caméra | Clic droit glissé, flèches ou ZQSD |
 | Zoomer | Molette |
 | Fermer les panneaux / recentrer | `Échap` ou `VUE ATELIER` |
-| Ouvrir la page NIVEAU | Clic sur le rond d'expérience, Entrée/Espace ou bouton A (manette) |
-| Ouvrir les paramètres | Engrenage dans la barre supérieure |
-| Ouvrir les améliorations | Clic sur le panneau argent ou sur un « + » |
-| Vitesse de simulation | Boutons ×1, ×2, ×4 dans l'aide (« i ») |
+| Ouvrir la page NIVEAU | Clic sur le badge de niveau, Entrée/Espace ou bouton A (manette) |
+| Ouvrir la gestion de la partie | Engrenage dans la barre supérieure |
+| Ouvrir les améliorations | Clic sur le panneau argent |
+| Changer de panneau | Boutons de la barre du bas : `Construction`, `Boutique`, `Employés`, `Contrats`, `Statistiques`, `Équipements` |
+| Vitesse de simulation | Boutons ×1, ×2, ×4 dans l'aide (engrenage → `AIDE`) |
 | Acheter un module de pièce | Pièce → tuile du module → `CONSTRUIRE` |
+| Embaucher, promouvoir ou licencier un employé | Fiche de la pièce → carte de l'employé → bouton → `CONFIRMER` |
 | Grille logique (debug) | `F9` uniquement |
 
 ## Sauvegarde

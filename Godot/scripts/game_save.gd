@@ -715,7 +715,8 @@ func _apply_loaded_data(data: Dictionary) -> bool:
 		if p.begins_with("training_") and not _find_def(c.trainings, p).is_empty():
 			completed_trainings[p] = true
 	# Pièces et modules (un module installé reste acquis, sans niveau).
-	unlocked_rooms = {"main_workshop": true}
+	# L'Accueil est toujours la pièce de base, même sur une ancienne sauvegarde.
+	unlocked_rooms = {"reception": true}
 	for raw_room in data.get("unlocked_rooms", []):
 		if not room_def(str(raw_room)).is_empty():
 			unlocked_rooms[str(raw_room)] = true
@@ -731,9 +732,15 @@ func _apply_loaded_data(data: Dictionary) -> bool:
 				if not room_item_def(rid, str(item_id)).is_empty():
 					items_set[str(item_id)] = true
 			room_items[rid] = items_set
-	if not room_items.has("main_workshop"):
-		room_items["main_workshop"] = {}
-	room_items["main_workshop"]["workbench"] = true
+	if not room_items.has("reception"):
+		room_items["reception"] = {}
+	# L'établi fixe de l'Atelier n'existe qu'une fois l'Atelier construit.
+	if unlocked_rooms.has("main_workshop"):
+		if not room_items.has("main_workshop"):
+			room_items["main_workshop"] = {}
+		room_items["main_workshop"]["workbench"] = true
+	elif room_items.has("main_workshop"):
+		room_items["main_workshop"].erase("workbench")
 	# Établis : anciens paliers ramenés sur les 3 paliers actuels.
 	bench_levels = {}
 	var saved_benches = data.get("bench_levels", {})

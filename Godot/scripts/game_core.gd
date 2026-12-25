@@ -7,12 +7,14 @@ signal customer_added(customer: Dictionary)
 signal customer_removed(customer: Dictionary, reason: String)
 signal repair_paid(bench_id: String, payout: float, rep: float, xp: int, customer_name: String, device_name: String)
 signal room_updated(room_id: String)
+signal room_item_installed(room_id: String, item_id: String)
 signal bench_added(bench_id: String)
 signal bench_updated(bench_id: String)
 signal cash_desk_updated(level: int)
 signal shop_updated(level: int)
 signal game_reset
 signal toast_requested(text: String, kind: String)
+signal toast_card_requested(title: String, text: String, tag: String, kind: String)
 signal offline_report(text: String)
 signal save_recovery_required(kind: String, preserved_path: String)
 signal grid_debug_toggled(enabled: bool)
@@ -161,8 +163,9 @@ func _init_fresh_state() -> void:
 	cash_desk_level = 0
 	purchased_ids = {}
 	completed_trainings = {}
-	unlocked_rooms = {"main_workshop": true}
-	room_items = {"main_workshop": {"workbench": true}}
+	# L'Accueil est la pièce construite de base ; l'Atelier se construit ensuite.
+	unlocked_rooms = {"reception": true}
+	room_items = {"reception": {}}
 	placed_objects = []
 	bench_levels = {"bench_1": 0}
 	bench_staff = {"bench_1": FREE_AGENT}
@@ -195,6 +198,10 @@ func _init_fresh_state() -> void:
 
 func _toast(text: String, kind: String = "info") -> void:
 	toast_requested.emit(text, kind)
+
+func _toast_card(title: String, text: String, tag: String = "", kind: String = "info") -> void:
+	## Notification en pastille : titre (métadonnée), message, valeur entre parenthèses (ex. « −12 rép. »), catégorie.
+	toast_card_requested.emit(title, text, tag, kind)
 
 func _notify() -> void:
 	state_changed.emit()

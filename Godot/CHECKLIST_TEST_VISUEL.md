@@ -74,11 +74,13 @@ Pour chaque salle : vérifier l'état verrouillé (panneau bleu nuit, aucun meub
 
 ## 7. HUD et panneaux
 
-- [ ] Barre supérieure : rond d'expérience (niveau + anneau) en haut à gauche, étoile de réputation, diamant de niveau, horloge, engrenage des paramètres.
-- [ ] Clic sur le rond d'expérience ou le diamant : la page NIVEAU s'ouvre (XP du niveau, XP totale, XP restante, bonus de vitesse) ; fermeture par croix, clic extérieur ou `Échap`.
-- [ ] Menu à 6 onglets (`BOUTIQUE`, `ÉTABLIS`, `EMPLOYÉS`, `ÉQUIPEMENTS`, `CONTRATS`, `SYSTÈME`), sans onglet supplémentaire.
+- [ ] Barre supérieure : badge de niveau doré + pastille/ruban « Niveau » en haut à gauche, panneau argent + revenu du jour (« / jour »), panneau étoile + clients, panneau horloge + date du jour, engrenage bleu à droite ; notifications en pastilles capsule bleu nuit à liseré ambre sous la barre (icône ronde « ! », message, « (−12 rép.). » corail, chevron).
+- [ ] Barre de navigation basse : six boutons carrés bleu nuit à liseré bleu clair, icône colorée (marteau, boutique, équipiers, planchette, barres, caddie) et libellé blanc — `Construction`, `Boutique`, `Employés`, `Contrats` (pastille rouge = nombre de contrats en cours, masquée à 0), `Statistiques`, `Équipements` ; un second appui referme le panneau, le bouton du panneau ouvert est en surbrillance ; le menu et la fiche pièce s'arrêtent au-dessus de la barre ; `Statistiques` ouvre le panneau des chiffres clés (12 tuiles), fermé par X, `Échap` ou clic extérieur.
+- [ ] Clic sur le badge de niveau : la page NIVEAU s'ouvre avec le grand badge circulaire centré (lunette bleu-gris, piste à crans, liseré doré, disque bleu nuit, « LVL » et numéro dorés, arc en dégradé turquoise → bleu à tête lumineuse étoilée, or au niveau max) suivi de l'XP du niveau, l'XP totale, l'XP restante et le bonus de vitesse ; fermeture par croix, clic extérieur ou `Échap`. Ligne `AIDE` dans GESTION DE LA PARTIE : commandes, vitesses ×1/×2/×4, cadeau du jour, recentrer la caméra.
+- [ ] Menu à 5 onglets (`BOUTIQUE`, `ÉTABLIS`, `ÉQUIPEMENTS`, `CONTRATS`, `SYSTÈME`), sans onglet supplémentaire ni onglet EMPLOYÉS.
+- [ ] Fiche pièce : le personnel s'embauche au même endroit que les modules (Accueil : accueil & caissiers + techniciens hybrides tant que l'Atelier n'est pas construit ; Atelier principal : techniciens), confirmation en deux temps dans la fiche.
 - [ ] Panneau de pièce : aperçu 720×300 net et non vide pour chacune des 10 salles ; `parking_part_1` et `parking_part_2` sont visuellement différents.
-- [ ] Panneau PARAMÈTRES : sauvegarde immédiate et réinitialisation avec confirmation en deux temps.
+- [ ] Panneau GESTION DE LA PARTIE : « Enregistrer la partie » (`ENREGISTRER`) et « Réinitialiser la partie » (`RÉINITIALISER`) ; `RÉINITIALISER` affiche la confirmation « Réinitialiser la partie ? » (avertissement, « Cette action est irréversible. », `ANNULER` / `EFFACER ET RECOMMENCER`) ; un second clic sur `RÉINITIALISER` n'efface rien.
 - [ ] Textes secondaires lisibles (≥ 12 px, contraste ≥ 4,5:1), focus clavier/manette visible sur tous les boutons.
 - [ ] Icônes, portraits et main du tutoriel dessinés procéduralement (`HudGlyph`, `HudPortrait`, `PointingHand`) ; boutons en `StyleBoxFlat` ; pictogrammes de pièce au sol issus de `assets/ui/room_icons/` (aucune texture APK).
 

@@ -20,15 +20,19 @@ void fragment() {
 		discard;
 	}
 	float open = texture(mask_texture, uv).r;
-	if (open < 0.01) {
+	if (open < 0.02) {
 		discard;
 	}
-	// Deux nappes de bruit qui glissent lentement : la brume s'étire en volutes douces.
-	float n1 = texture(noise_tex, world_pos.xz * 0.035 + vec2(TIME * 0.012, TIME * 0.005)).r;
-	float n2 = texture(noise_tex, world_pos.xz * 0.075 + vec2(-TIME * 0.016, TIME * 0.008)).r;
-	float wisp = smoothstep(0.28, 0.78, n1 * 0.62 + n2 * 0.38);
-	vec2 edge = smoothstep(vec2(0.0), vec2(0.05), uv) * (1.0 - smoothstep(vec2(0.95), vec2(1.0), uv));
-	float density = (0.22 + 0.55 * wisp) * open * edge.x * edge.y * alpha_mul;
-	ALBEDO = fog_color.rgb;
-	ALPHA = clamp(density, 0.0, 0.80);
+	// Trois nappes de bruit qui glissent lentement : la brume s'étire en volutes douces.
+	float t = TIME;
+	float n1 = texture(noise_tex, world_pos.xz * 0.028 + vec2(t * 0.010, t * 0.004)).r;
+	float n2 = texture(noise_tex, world_pos.xz * 0.068 + vec2(-t * 0.015, t * 0.007)).r;
+	float n3 = texture(noise_tex, world_pos.xz * 0.140 + vec2(t * 0.021, -t * 0.011)).r;
+	float wisp = smoothstep(0.24, 0.80, n1 * 0.55 + n2 * 0.30 + n3 * 0.15);
+	vec2 edge = smoothstep(vec2(0.0), vec2(0.06), uv) * (1.0 - smoothstep(vec2(0.94), vec2(1.0), uv));
+	float clear_of_rooms = smoothstep(0.0, 0.16, open);
+	float density = (0.16 + 0.58 * wisp) * clear_of_rooms * edge.x * edge.y * alpha_mul;
+	// Légère variation tonale des volutes pour éviter un aplat uniforme.
+	ALBEDO = mix(fog_color.rgb, fog_color.rgb * vec3(0.88, 0.94, 1.04), wisp * 0.35);
+	ALPHA = clamp(density, 0.0, 0.78);
 }

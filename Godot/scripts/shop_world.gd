@@ -30,7 +30,7 @@ func setup(p_game: TycoonGame) -> void:
 	# Configuration de la grille logique chargée avant de construire les pièces : le
 	# marquage au sol verrouillé lit cell_size dès _sync_rooms(true).
 	grid_config = GRID_CONFIG if GRID_CONFIG != null else GridConfig.new()
-	for root_name in ["Characters", "Benches", "Customers", "Rooms", "Props", "Exterior", "Weather"]:
+	for root_name in ["Characters", "Benches", "Customers", "Rooms", "Props", "ModulePreview", "Exterior", "Weather"]:
 		var n := Node3D.new()
 		n.name = root_name
 		add_child(n)
@@ -40,6 +40,7 @@ func setup(p_game: TycoonGame) -> void:
 			"Customers": customers_root = n
 			"Rooms": rooms_root = n
 			"Props": props_root = n
+			"ModulePreview": module_preview_root = n
 			"Exterior": exterior_root = n
 			"Weather": weather_root = n
 	_build_environment()
@@ -62,6 +63,7 @@ func setup(p_game: TycoonGame) -> void:
 	game.customer_removed.connect(_on_customer_removed)
 	game.repair_paid.connect(_on_repair_paid)
 	game.room_updated.connect(_on_room_updated)
+	game.room_item_installed.connect(_on_room_item_installed)
 	game.bench_added.connect(_on_bench_added)
 	game.bench_updated.connect(_on_bench_updated)
 	game.cash_desk_updated.connect(_on_cash_desk_updated)
@@ -124,50 +126,92 @@ func set_panel_inset(pixels: float, bottom_pixels: float = 0.0) -> void:
 	if _focus_room_id != "":
 		focus_room(_focus_room_id)
 
+func _framed_camera_target(base_point: Vector3, zoom_t: float) -> Vector3:
+	## Cible caméra pour cadrer un point au sol dans la zone visible : panneau latéral à
+	## droite en paysage, feuille basse en portrait (la scène est décalée ou remontée).
+	var portrait := _is_portrait_layout()
+	var vis_h := ISO_VIEW_HEIGHT * zoom_t * _camera_fit()
+	var view_h := maxf(1.0, get_viewport().get_visible_rect().size.y)
+	var shift := (0.0 if portrait else (_panel_inset / view_h) * vis_h)
+	var lift := 0.0
+	if portrait and _panel_bottom_inset > 0.0:
+		var lift_px := maxf(0.0, (_panel_bottom_inset - TOP_BAR_INSET_PX) * 0.5)
+		lift = (lift_px / view_h) * vis_h
+	var screen_right := Vector3(ISO_OFFSET.z, 0.0, -ISO_OFFSET.x).normalized()
+	var screen_down := Vector3(ISO_OFFSET.x, 0.0, ISO_OFFSET.z).normalized()
+	var target := _clamp_cam_xz(base_point + screen_right * shift + screen_down * lift)
+	target.y = CAM_PAN_Y
+	return target
+
 func focus_room(room_id: String) -> void:
 	var room := game.room_def(room_id)
 	if room.is_empty():
 		return
 	_focus_room_id = room_id
-	var zoom_t := 0.86 if room_id == "main_workshop" else 0.66
+	var is_base := room_id == "reception"
+	var zoom_t := 0.86 if is_base else 0.66
 	if _is_portrait_layout():
-		zoom_t = PORTRAIT_ROOM_ZOOM_MAIN if room_id == "main_workshop" else PORTRAIT_ROOM_ZOOM_OTHER
+		zoom_t = PORTRAIT_ROOM_ZOOM_MAIN if is_base else PORTRAIT_ROOM_ZOOM_OTHER
 	var base := Vector3(room.pos.x, 0.5, room.pos.y + 0.15)
-	var portrait := _is_portrait_layout()
-	var vis_h := ISO_VIEW_HEIGHT * zoom_t * _camera_fit()
-	var view_h := maxf(1.0, get_viewport().get_visible_rect().size.y)
-	# Paysage : panneau latéral à droite → glisser la scène vers la gauche.
-	var shift := (0.0 if portrait else (_panel_inset / view_h) * vis_h)
-	# Portrait : feuille basse → remonter la pièce au centre de la bande visible entre la
-	# barre supérieure et le haut du panneau (sinon elle passe sous le panneau).
-	var lift := 0.0
-	if portrait and _panel_bottom_inset > 0.0:
-		var lift_px := maxf(0.0, (_panel_bottom_inset - TOP_BAR_INSET_PX) * 0.5)
-		lift = (lift_px / view_h) * vis_h
-	# Droite et bas de l'écran de la caméra isométrique, projetés au sol.
-	var screen_right := Vector3(ISO_OFFSET.z, 0.0, -ISO_OFFSET.x).normalized()
-	var screen_down := Vector3(ISO_OFFSET.x, 0.0, ISO_OFFSET.z).normalized()
-	cam_focus_target = _clamp_cam_xz(base + screen_right * shift + screen_down * lift)
-	cam_focus_target.y = CAM_PAN_Y
+	cam_focus_target = _framed_camera_target(base, zoom_t)
 	cam_zoom_target = zoom_t
 	_set_floor_focus(room_id)
 
 func _refresh_main_props() -> void:
+	## Mobilier acheté de l'Accueil (pièce de base à 0, 0, coque map_shop).
 	if main_props_root != null and is_instance_valid(main_props_root):
 		props_root.remove_child(main_props_root)
 		main_props_root.queue_free()
 	main_props_root = Node3D.new()
 	main_props_root.name = "MainProps"
 	props_root.add_child(main_props_root)
-	var owned: Dictionary = game.room_items.get("main_workshop", {})
-	for item in game.room_build_items("main_workshop"):
-		if str(item.id) == "workbench" or not owned.has(item.id):
+	if game == null or game.c.is_empty():
+		return
+	var owned: Dictionary = game.room_items.get("reception", {})
+	for item in game.room_build_items("reception"):
+		if not owned.has(item.id):
 			continue
 		var prop := _create_room_item_prop(item)
 		prop.position = Vector3(item.local.x, 0.02, item.local.y)
 		main_props_root.add_child(prop)
 
 # ───────────────────────────── Établis & personnages ─────────────────────────────
+
+func _slot_room_id(sid: String) -> String:
+	## Pièce active d'un emplacement d'établi (contrat noyau, avec repli sûr).
+	if game == null:
+		return ""
+	if game.has_method("slot_room_id"):
+		return str(game.call("slot_room_id", sid))
+	var slot: Dictionary = game.slot_def(sid)
+	var gate := str(slot.get("gating_room", ""))
+	if gate == "main_workshop" and not game.unlocked_rooms.has("main_workshop"):
+		return "reception"
+	return gate
+
+func _slot_world_pos(sid: String) -> Vector2:
+	## Position monde de l'établi : hybride dans l'Accueil tant que l'Atelier n'est pas construit.
+	if game == null:
+		return Vector2.ZERO
+	if game.has_method("slot_world_pos"):
+		var v = game.call("slot_world_pos", sid)
+		if v is Vector2:
+			return v
+	var slot: Dictionary = game.slot_def(sid)
+	var gate := str(slot.get("gating_room", ""))
+	if gate == "main_workshop":
+		var active := _slot_room_id(sid)
+		var room: Dictionary = game.room_def(active)
+		var rp: Vector2 = room.get("pos", Vector2.ZERO)
+		var local_v: Vector2 = slot.get("hybrid_local" if active == "reception" else "local", slot.get("pos", Vector2.ZERO))
+		return rp + local_v
+	var p = slot.get("pos", Vector2.ZERO)
+	return p if p is Vector2 else Vector2.ZERO
+
+func _slot_floor_y(sid: String) -> float:
+	if game != null and game.has_method("slot_floor_y"):
+		return float(game.call("slot_floor_y", sid))
+	return 0.0 if _slot_room_id(sid) == "reception" else 0.11
 
 func _sync_benches() -> void:
 	if game == null:
@@ -180,8 +224,9 @@ func _sync_benches() -> void:
 			benches_root.add_child(node)
 			bench_visuals[bench_id] = node
 		var bv: BenchVisual = bench_visuals[bench_id]
-		var floor_y := 0.0 if str(slot.get("gating_room", "")) == "main_workshop" else 0.11
-		bv.position = Vector3(slot.pos.x, floor_y, slot.pos.y)
+		var bench_pos := _slot_world_pos(bench_key)
+		var floor_y := _slot_floor_y(bench_key)
+		bv.position = Vector3(bench_pos.x, floor_y, bench_pos.y)
 		var tier := game.bench_tier(bench_key)
 		bv.set_tier(game.bench_tier_index(bench_key), str(tier.name), tier.color)
 
@@ -241,10 +286,8 @@ func _worker_target(id: String) -> Dictionary:
 	if busy:
 		return {"target": GameContent.tech_counter_point(tidx), "bench_id": bench_id, "busy": true, "is_cashier": false}
 	if bench_id != "":
-		var slot := game.slot_def(bench_id)
-		var work_point := GameContent.bench_work_point(slot.pos)
-		if str(slot.get("gating_room", "")) != "main_workshop":
-			work_point.y = 0.11
+		var work_point := GameContent.bench_work_point(_slot_world_pos(bench_id))
+		work_point.y = _slot_floor_y(bench_id)
 		return {"target": work_point, "bench_id": bench_id, "busy": false, "is_cashier": false}
 	return {"target": GameContent.WORKER_IDLE_POINT + Vector3(tidx * 0.7, 0.0, 0.0), "bench_id": "", "busy": false, "is_cashier": false}
 
@@ -308,22 +351,114 @@ func _on_bench_updated(_bench_id: String) -> void:
 	_sync_benches()
 
 func _on_room_updated(room_id: String) -> void:
-	if room_id == "main_workshop":
+	if room_id == "reception":
+		# L'Accueil est la coque de base : seuls ses modules achetés sont reconstruits.
 		_refresh_main_props()
 	else:
 		floor_markings.erase(room_id)
 		if room_nodes.has(room_id) and is_instance_valid(room_nodes[room_id]):
 			rooms_root.remove_child(room_nodes[room_id])
 			room_nodes[room_id].queue_free()
+			room_nodes.erase(room_id)
 		var room := game.room_def(room_id)
 		if not room.is_empty():
 			var node := _build_room_node(room)
 			rooms_root.add_child(node)
 			room_nodes[room_id] = node
+	_sync_room_passages()
 	_sync_benches()
 	_update_seats_visibility()
 	_refresh_actor_obstacles()
 	_refresh_grid_world()
+
+# ─────────────────── Aperçu d'un module : fantôme de la fiche pièce ───────────────────
+
+func _on_room_item_installed(room_id: String, item_id: String) -> void:
+	## Le module sélectionné vient d'être installé : son fantôme d'aperçu disparaît,
+	## l'objet réel est construit en dur à son emplacement.
+	if room_id == _module_preview_room_id and item_id == _module_preview_item_id:
+		clear_module_preview()
+
+func set_module_preview(room_id: String, item_id: String) -> void:
+	## Fantôme translucide du module non installé sélectionné dans la fiche pièce (avant
+	## l'achat) : il montre l'emplacement prévu sans toucher à la caméra ni aux obstacles.
+	## Un module installé ou une pièce verrouillée n'affichent aucun fantôme.
+	if room_id == _module_preview_room_id and item_id == _module_preview_item_id:
+		return
+	clear_module_preview()
+	if game == null or game.c.is_empty() or room_id == "" or item_id == "":
+		return
+	if not game.unlocked_rooms.has(room_id) or game.is_room_item_purchased(room_id, item_id):
+		return
+	var item: Dictionary = game.room_item_def(room_id, item_id)
+	var room: Dictionary = game.room_def(room_id)
+	if item.is_empty() or room.is_empty():
+		return
+	if module_preview_root == null or not is_instance_valid(module_preview_root):
+		return
+	var ghost := _create_room_item_prop(item)
+	ghost.name = "ModulePreview_" + item_id
+	_untag_grid_group_recursive(ghost)
+	var accent: Color = room.get("accent", COL_ACCENT)
+	var ghost_mat := _make_module_ghost_material(accent)
+	var off_shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var meshes: Array = ghost.find_children("*", "MeshInstance3D", true, false)
+	if ghost is MeshInstance3D:
+		meshes.append(ghost)
+	for raw_mesh in meshes:
+		var mi := raw_mesh as MeshInstance3D
+		if mi == null:
+			continue
+		mi.material_override = ghost_mat
+		mi.cast_shadow = off_shadow
+	for raw_light in ghost.find_children("*", "Light3D", true, false):
+		var light := raw_light as Light3D
+		if light != null:
+			light.visible = false
+	var lp: Vector2 = item.local
+	if room_id == "reception":
+		ghost.position = Vector3(lp.x, 0.02, lp.y)
+	else:
+		var rp: Vector2 = room.get("pos", Vector2.ZERO)
+		ghost.position = Vector3(rp.x + lp.x, 0.12, rp.y + lp.y)
+	module_preview_root.add_child(ghost)
+	_module_preview_room_id = room_id
+	_module_preview_item_id = item_id
+	_module_preview_ghost = ghost
+
+func clear_module_preview() -> void:
+	_module_preview_room_id = ""
+	_module_preview_item_id = ""
+	if _module_preview_ghost != null and is_instance_valid(_module_preview_ghost):
+		if _module_preview_ghost.get_parent() != null:
+			_module_preview_ghost.get_parent().remove_child(_module_preview_ghost)
+		_module_preview_ghost.queue_free()
+	_module_preview_ghost = null
+
+func _make_module_ghost_material(accent: Color) -> ShaderMaterial:
+	## Forme translucide du module (shader du fantôme de placement, teinté par la pièce).
+	var mat := ShaderMaterial.new()
+	mat.shader = MODULE_GHOST_SHADER
+	mat.render_priority = 2
+	# Teinte soutenue de la pièce (lisible sur sol clair comme sur meuble sombre) et
+	# liseré presque blanc pour détacher la silhouette du fantôme.
+	var tint := accent.lerp(Color(0.92, 0.98, 1.0), 0.08)
+	mat.set_shader_parameter("base_color", Color(tint.r, tint.g, tint.b, 0.54))
+	mat.set_shader_parameter("outline_color", Color(0.94, 1.0, 1.0, 0.96))
+	mat.set_shader_parameter("outline_power", 1.9)
+	mat.set_shader_parameter("outline_strength", 0.9)
+	mat.set_shader_parameter("pulse_amount", 0.16)
+	mat.set_shader_parameter("pulse_speed", 2.6)
+	return mat
+
+func get_module_preview_ghost() -> Node3D:
+	return _module_preview_ghost
+
+func get_module_preview_room_id() -> String:
+	return _module_preview_room_id
+
+func get_module_preview_item_id() -> String:
+	return _module_preview_item_id
 
 func _on_cash_desk_updated(_level: int) -> void:
 	## Caisse améliorée : le comptoir principal et le comptoir d'accueil changent d'aspect.
@@ -361,6 +496,7 @@ func _on_repair_paid(_bench_id: String, payout: float, rep: float, _xp: int, _cu
 	game._toast("Réparation : +%d € · +%s rép." % [int(round(payout)), game.fmt_num(rep, 1)], "reward")
 
 func _on_game_reset() -> void:
+	clear_module_preview()
 	# Personnages / établis
 	for id in workers.keys():
 		if is_instance_valid(workers[id]):
@@ -464,12 +600,15 @@ func _configure_connectivity_anchors() -> void:
 		if bench_obs.is_empty():
 			continue
 		var bench_cells: Rect2i = bench_obs.get("cells", Rect2i())
-		var gating_room := str(slot.get("gating_room", ""))
-		if gating_room == "":
-			gating_room = grid_manager.get_zone_id(bench_cells.position)
-		if gating_room == "" or not game.unlocked_rooms.has(gating_room):
+		# Zone réelle de l'empreinte : un établi hybride appartient à l'Accueil tant que
+		# l'Atelier n'est pas construit, puis à l'Atelier une fois débloqué.
+		var bench_center := bench_cells.position + Vector2i(bench_cells.size.x / 2, bench_cells.size.y / 2)
+		var bench_zone := grid_manager.get_zone_id(bench_center)
+		if bench_zone == "":
+			bench_zone = grid_manager.get_zone_id(bench_cells.position)
+		if bench_zone == "" or not game.unlocked_rooms.has(bench_zone):
 			continue
-		grid_manager.add_footprint_anchor_rect("workbench_" + sid, str(slot.get("label", "Établi " + sid)), gating_room, bench_cells)
+		grid_manager.add_footprint_anchor_rect("workbench_" + sid, str(slot.get("label", "Établi " + sid)), bench_zone, bench_cells)
 
 func _refresh_grid_debug_overlay() -> void:
 	## Reconstruction paresseuse : le maillage n'est construit que si l'overlay est visible.
@@ -535,8 +674,10 @@ func _build_grid_obstacle_proxies() -> void:
 		_add_grid_obstacle_box("GridWall_%s_W" % rid, Vector3(x0 + 0.5, 0.8, rp.y), Vector3(1.0, 1.6, 6.0))
 		_add_grid_obstacle_box("GridWall_%s_E" % rid, Vector3(x1 - 0.5, 0.8, rp.y), Vector3(1.0, 1.6, 6.0))
 	for slot in game.c.bench_slots:
-		var sp: Vector2 = slot.pos
-		_add_grid_obstacle_box("GridLegacyBench_%s" % str(slot.id), Vector3(sp.x, 0.45, sp.y), Vector3(2.0, 0.9, 1.1))
+		var sid := str(slot.id)
+		var sp: Vector2 = _slot_world_pos(sid)
+		var bench_floor := _slot_floor_y(sid)
+		_add_grid_obstacle_box("GridLegacyBench_%s" % sid, Vector3(sp.x, bench_floor + 0.45, sp.y), Vector3(2.0, 0.9, 1.1))
 	_add_grid_obstacle_box("GridLegacyMainCounter", Vector3(0.0, 0.45, -2.5), Vector3(4.0, 0.9, 1.0))
 	# Décor fixe tagué grid_obstacles : converti ici en volumes de collision couche 8.
 	# GridManager ne lit ensuite QUE ces collisions, jamais les maillages ni le sol.
@@ -969,12 +1110,12 @@ func _process(delta: float) -> void:
 	_process_benches()
 
 func _floor_y_at(x: float, z: float) -> float:
-	## Hauteur du sol sous (x, z) : atelier principal à 0, pièces annexes surélevées à 0,11.
+	## Hauteur du sol sous (x, z) : Accueil de base à 0, pièces annexes surélevées à 0,11.
 	if absf(x) <= 7.05 and absf(z) <= 4.05:
 		return 0.0
 	if game != null:
 		for room in game.c.rooms:
-			if str(room.id) == "main_workshop":
+			if str(room.id) == "reception":
 				continue
 			var rp: Vector2 = room.pos
 			if absf(x - rp.x) <= 7.0 and absf(z - rp.y) <= 4.0:
@@ -982,7 +1123,7 @@ func _floor_y_at(x: float, z: float) -> float:
 	return 0.0
 
 func _room_is_open(room_id: String) -> bool:
-	return room_id == "main_workshop" or (game != null and game.unlocked_rooms.has(room_id))
+	return room_id == "reception" or (game != null and game.unlocked_rooms.has(room_id))
 
 func _passage_open(passage: Dictionary) -> bool:
 	return _room_is_open(str(passage.a)) and _room_is_open(str(passage.b))
@@ -1040,8 +1181,8 @@ func _build_actor_obstacles() -> Array:
 		if bool(room.get("exterior", false)):
 			continue
 		gaps_by_room[str(room.id)] = {"south": [], "north": [], "west": [], "east": []}
-	if gaps_by_room.has("main_workshop"):
-		(gaps_by_room["main_workshop"]["south"] as Array).append([0.0, ACTOR_ENTRANCE_HALF_WIDTH])
+	if gaps_by_room.has("reception"):
+		(gaps_by_room["reception"]["south"] as Array).append([0.0, ACTOR_ENTRANCE_HALF_WIDTH])
 	for raw_passage in ACTOR_PASSAGES:
 		var passage: Dictionary = raw_passage
 		if not _passage_open(passage):
@@ -1104,6 +1245,8 @@ func _build_actor_obstacles() -> Array:
 		for item in game.room_build_items(rid):
 			if not owned.has(item.id):
 				continue
+			if rid == "main_workshop" and str(item.id) == "workbench":
+				continue
 			var half := _actor_item_half(item)
 			if half.x <= 0.0 or half.y <= 0.0:
 				continue
@@ -1113,10 +1256,10 @@ func _build_actor_obstacles() -> Array:
 		var sid := str(slot.get("id", ""))
 		if not game.bench_levels.has(sid):
 			continue
-		var gate := str(slot.get("gating_room", ""))
-		if gate == "" or not _room_is_open(gate):
+		var bench_room := _slot_room_id(sid)
+		if bench_room == "" or not _room_is_open(bench_room):
 			continue
-		var sp: Vector2 = slot.pos
+		var sp: Vector2 = _slot_world_pos(sid)
 		out.append(Rect2(sp.x - ACTOR_BENCH_HALF.x, sp.y - ACTOR_BENCH_HALF.y, ACTOR_BENCH_HALF.x * 2.0, ACTOR_BENCH_HALF.y * 2.0))
 	return out
 
@@ -1572,18 +1715,31 @@ func _collect_frame_actors() -> void:
 			if ch is CharacterVisual and is_instance_valid(ch):
 				_frame_actors.append(ch)
 
-func _separate_actor(node: CharacterVisual, next: Vector3) -> Vector3:
+func _separate_actor(node: CharacterVisual, next: Vector3, desired_dir: Vector3 = Vector3.ZERO) -> Vector3:
 	## Garde une distance minimale entre personnages : pas de superposition ni de passage
 	## au travers d'un voisin (file d'attente, croisements à l'accueil).
 	# Les clients sortants ou encore dehors ne bloquent personne et ne sont pas poussés.
 	if node.has_meta("leaving") or node.has_meta("entering"):
 		return next
+	# Anti-interblocage : un acteur immobilisé par une grappe d'autres acteurs
+	# ignore brièvement la séparation pour se dégager (les murs restent bloquants).
+	if bool(node.get_meta("actor_ghosted", false)):
+		return next
 	var push := Vector3.ZERO
+	var tangent_push := Vector3.ZERO
+	var dir_flat := Vector3(desired_dir.x, 0.0, desired_dir.z)
+	if dir_flat.length_squared() > 0.0001:
+		dir_flat = dir_flat.normalized()
+	else:
+		dir_flat = Vector3.ZERO
+	var left_dir := Vector3(-dir_flat.z, 0.0, dir_flat.x) if dir_flat != Vector3.ZERO else Vector3.ZERO
 	if not _frame_actors_valid:
 		_collect_frame_actors()
 	for raw_other in _frame_actors:
 		var other: CharacterVisual = raw_other
 		if other == node or not is_instance_valid(other) or other.has_meta("leaving") or other.has_meta("entering"):
+			continue
+		if other.has_meta("actor_ghosted") and bool(other.get_meta("actor_ghosted", false)):
 			continue
 		var op := other.global_position
 		var dx := next.x - op.x
@@ -1593,11 +1749,23 @@ func _separate_actor(node: CharacterVisual, next: Vector3) -> Vector3:
 			continue
 		var d := sqrt(d2)
 		var away := Vector3(dx / d, 0.0, dz / d) if d > 0.001 else Vector3(1.0, 0.0, 0.0)
-		push += away * (ACTOR_MIN_DIST - d)
-	if push.length_squared() > 0.0000001:
-		var cand := next + push.limit_length(0.18)
+		var overlap := ACTOR_MIN_DIST - d
+		push += away * overlap
+		# Contournement : un voisin devant soi se passe par la gauche (les deux
+		# personnages qui se croisent choisissent donc des côtés opposés).
+		if dir_flat != Vector3.ZERO:
+			var ahead := -away.dot(dir_flat)
+			if ahead > 0.05:
+				tangent_push += left_dir * overlap * ahead
+	if push.length_squared() > 0.0000001 or tangent_push.length_squared() > 0.0000001:
+		var avoidance := push + tangent_push * 1.15
+		var cand := next + avoidance.limit_length(0.18)
 		if not _actor_blocked(cand):
 			return cand
+		if tangent_push.length_squared() > 0.0000001 and dir_flat != Vector3.ZERO:
+			var side_cand := next + tangent_push.limit_length(0.18)
+			if not _actor_blocked(side_cand):
+				return side_cand
 	return next
 
 func _move_character(node: CharacterVisual, target: Vector3, delta: float, speed: float) -> bool:
@@ -1658,7 +1826,7 @@ func _move_character(node: CharacterVisual, target: Vector3, delta: float, speed
 			var chunk := minf(allowed, ACTOR_MAX_STEP)
 			var before := cur
 			var next := _resolve_actor_step(node, cur, dir, chunk)
-			next = _separate_actor(node, next)
+			next = _separate_actor(node, next, dir)
 			cur = Vector3(next.x, 0.0, next.z)
 			allowed -= chunk
 			remaining -= chunk
@@ -1680,12 +1848,32 @@ func _move_character(node: CharacterVisual, target: Vector3, delta: float, speed
 			# La hauteur suit le sol de la zone traversée.
 			node.global_position = Vector3(final_p.x, lerpf(pos.y, _floor_y_at(final_p.x, final_p.y), y_k), final_p.y)
 			node.set_meta("actor_nav_last_pos", final_p)
+			node.set_meta("actor_ghosted", false)
+			node.set_meta("actor_ghost_left", 0.0)
+			node.set_meta("actor_stuck_time", 0.0)
 			# Arrivée vraie uniquement si le dernier point est la cible exacte (pas la
 			# cellule libre voisine d'une cible bloquée).
 			var target_2d := Vector2(flat_target.x, flat_target.z)
 			return not _nav_point_blocked(target_2d) and final_p.distance_to(target_2d) <= 0.01
 	node.global_position = Vector3(cur.x, lerpf(pos.y, _floor_y_at(cur.x, cur.z), y_k), cur.z)
 	node.set_meta("actor_nav_last_pos", Vector2(cur.x, cur.z))
+	# Détecte l'immobilisme dû à la foule (pas aux obstacles) et dégage l'acteur.
+	var progress_now := Vector2(cur.x, cur.z).distance_to(Vector2(flat_pos.x, flat_pos.z))
+	if bool(node.get_meta("actor_ghosted", false)):
+		var ghost_left := maxf(0.0, float(node.get_meta("actor_ghost_left", 0.0)) - delta)
+		node.set_meta("actor_ghost_left", ghost_left)
+		if ghost_left <= 0.0:
+			node.set_meta("actor_ghosted", false)
+	elif progress_now < maxf(0.01, speed * delta * 0.12):
+		var stuck := float(node.get_meta("actor_stuck_time", 0.0)) + delta
+		if stuck >= 1.2:
+			node.set_meta("actor_ghosted", true)
+			node.set_meta("actor_ghost_left", 0.65)
+			node.set_meta("actor_stuck_time", 0.0)
+		else:
+			node.set_meta("actor_stuck_time", stuck)
+	else:
+		node.set_meta("actor_stuck_time", 0.0)
 	if moved and last_dir != Vector3.ZERO:
 		var desired_yaw := atan2(-last_dir.x, -last_dir.z)
 		node.rotation.y = lerp_angle(node.rotation.y, desired_yaw, clampf(delta * 11.0, 0.0, 1.0))
@@ -1710,7 +1898,7 @@ func _move_character_legacy(node: CharacterVisual, pos: Vector3, flat_pos: Vecto
 		while remaining > 0.0001:
 			var chunk := minf(remaining, ACTOR_MAX_STEP)
 			var next := _resolve_actor_step(node, cur, dir, chunk)
-			next = _separate_actor(node, next)
+			next = _separate_actor(node, next, dir)
 			cur = Vector3(next.x, 0.0, next.z)
 			remaining -= chunk
 		node.global_position = Vector3(cur.x, lerpf(pos.y, _floor_y_at(cur.x, cur.z), y_k), cur.z)
