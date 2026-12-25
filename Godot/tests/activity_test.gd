@@ -1,4 +1,6 @@
 extends SceneTree
+
+const TestHelpers := preload("res://tests/test_helpers.gd")
 ## Parcours en conditions de fin de partie et caisse des tournées automatiques.
 ## Exécuter avec --headless --path Godot --script res://tests/activity_test.gd.
 
@@ -93,8 +95,8 @@ func _test_delivery() -> void:
 	_check(game.apply_offline_progress(Time.get_unix_time_from_system() - 86400.0) and game.money == start + 120.0 * 160, "Plafond hors ligne de 120 camions")
 
 func _build_shop() -> void:
-	game.add_full_money()
-	game.add_full_reputation()
+	TestHelpers.add_full_money(game)
+	TestHelpers.add_full_reputation(game)
 	game.xp = TycoonGame.XP_FOR_MAX_LEVEL
 	game.level = game.level_from_xp(game.xp)
 	game.shop_level_index = game.c.shop_levels.size() - 1
@@ -200,6 +202,7 @@ func _test_hud(world: ShopWorld) -> void:
 	for i in 3:
 		if hud.room_buy_button != null:
 			hud.room_buy_button.pressed.emit()
+			await create_timer(0.35).timeout
 		_check(game.delivery_level == i + 1, "Un appui pour le palier %d" % (i + 2))
 	_check(hud.room_buy_button == null, "Pas de bouton au dernier palier")
 	hud.open_room("parking_part_1")

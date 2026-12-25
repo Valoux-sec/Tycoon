@@ -57,7 +57,9 @@ const MIN_PHONE_INTERVAL := 18.0
 const MAX_SEATS := 12
 const QUEUE_SPOTS := 6
 # Cadeau quotidien : argent et réputation uniquement.
-const DAY_SECONDS := 86400.0
+const DAY_SECONDS := 86400.0 # Le cadeau quotidien reste lié au calendrier réel.
+const SHOP_DAY_SECONDS := 1200.0
+const SHOP_OPENING_TIME := SHOP_DAY_SECONDS / 3.0 # Début de partie à 8 h.
 const DAILY_REWARDS: Array = [
 	{"money": 120.0, "rep": 10.0},
 	{"money": 180.0, "rep": 10.0},
@@ -98,7 +100,12 @@ var contracts_active: Dictionary = {}
 var contracts_completed: Dictionary = {}
 var daily_last_day: int = -1
 var daily_streak: int = 0
-# Revenu net du jour calendaire (gains − achats et salaires), affiché dans la barre du haut.
+var shop_seconds := SHOP_OPENING_TIME
+var auto_light := true
+var tutorial_done := false
+# Encaissements de la dernière minute de simulation, hors bonus ponctuels.
+var _recent_repairs: Array[Vector2] = []
+# Revenu net du jour calendaire conservé pour les sauvegardes existantes.
 var day_income: float = 0.0
 var day_income_day: int = -1
 var delivery_level: int = 0
@@ -178,6 +185,10 @@ func _init_fresh_state() -> void:
 	contracts_completed = {}
 	daily_last_day = -1
 	daily_streak = 0
+	shop_seconds = SHOP_OPENING_TIME
+	auto_light = true
+	tutorial_done = false
+	_recent_repairs.clear()
 	day_income = 0.0
 	day_income_day = _today_number()
 	delivery_level = 0
@@ -282,6 +293,18 @@ func _next_role(list: Array, role_id: String) -> Dictionary:
 		if str(r.get("promote_from", "")) == role_id:
 			return r
 	return {}
+
+func shop_minutes() -> int:
+	return floori(shop_seconds * 1440.0 / SHOP_DAY_SECONDS)
+
+func shop_day() -> int:
+	return 1 + floori(shop_seconds / SHOP_DAY_SECONDS)
+
+func _shop_light() -> String:
+	var hour := (shop_minutes() % 1440) / 60
+	if hour >= 21 or hour < 6:
+		return "night"
+	return "dusk" if hour >= 18 or hour < 8 else "day"
 
 func _today_number(day_number: int = -1) -> int:
 	if day_number >= 0:

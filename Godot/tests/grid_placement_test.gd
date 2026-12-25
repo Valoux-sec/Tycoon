@@ -806,6 +806,34 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	var axes: Array = world._ground_axes()
 	var fwd: Vector3 = axes[0]
 
+	# Le toucher doit sélectionner la pièce une seule fois, uniquement au relâchement.
+	var picks: Array[String] = []
+	var collect := func(id: String): picks.append(id)
+	world.room_clicked.connect(collect)
+	var floor_pos: Vector2 = world.game.room_def(room_id).pos
+	var tap_pos := world.cam.unproject_position(Vector3(floor_pos.x, 0.0, floor_pos.y))
+	var simulated := InputEventMouseButton.new()
+	simulated.device = InputEvent.DEVICE_ID_EMULATION
+	simulated.button_index = MOUSE_BUTTON_LEFT
+	simulated.pressed = true
+	simulated.position = tap_pos
+	world._unhandled_input(_make_touch_event(0, tap_pos, true))
+	world._unhandled_input(simulated)
+	check(picks.is_empty(), "toucher : ni l'appui ni la souris émulée ne sélectionnent de pièce")
+	world._unhandled_input(_make_touch_event(0, tap_pos, false))
+	check(picks == [room_id], "toucher : la pièce est sélectionnée une seule fois au relâchement")
+	picks.clear()
+	world._unhandled_input(_make_touch_event(0, tap_pos, true))
+	var offset := Vector2(40, 0)
+	world._unhandled_input(_make_drag_event(0, tap_pos + offset, offset))
+	world._unhandled_input(_make_drag_event(0, tap_pos, -offset))
+	world._unhandled_input(_make_touch_event(0, tap_pos, false))
+	var canceled := _make_touch_event(0, tap_pos, false)
+	canceled.canceled = true
+	world._unhandled_input(_make_touch_event(0, tap_pos, true))
+	world._unhandled_input(canceled)
+	check(picks.is_empty(), "toucher : glissement aller-retour et geste annulé ne sélectionnent rien")
+	_focus_camera_on_room(world, room_id)
 	# Un appui seul ne déplace rien et n'annule pas le focus.
 	var before_tap: Vector3 = world.cam_focus_target
 	world._unhandled_input(_make_touch_event(0, Vector2(300, 500), true))
@@ -813,6 +841,7 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	world._unhandled_input(_make_touch_event(0, Vector2(300, 500), false))
 	check(world._touches.is_empty() and _camera_focus_visual(world, room_id, true), "caméra tactile : relâcher le doigt vide l'état tactile sans casser le focus")
 
+	picks.clear()
 	# Pan à un doigt : la scène suit le doigt et le focus manuel est abandonné.
 	_focus_camera_on_room(world, room_id)
 	var pan_start: Vector3 = world.cam_focus_target
@@ -843,6 +872,8 @@ func _test_camera_touch_and_manual_input(world: ShopWorld) -> void:
 	world._unhandled_input(_make_touch_event(1, Vector2(440, 580), false))
 	check(world._touches.is_empty() and is_zero_approx(world._touch_spread), "caméra tactile : lever les deux doigts réinitialise l'état tactile")
 
+	check(picks.is_empty(), "toucher : ni le déplacement ni le pincement n'ouvrent de pièce")
+	world.room_clicked.disconnect(collect)
 	# Molette : zoom manuel et abandon du focus.
 	_focus_camera_on_room(world, room_id)
 	var wheel_zoom_up: float = world.cam_zoom_target
@@ -1078,7 +1109,7 @@ func _test_real_world_and_hud() -> void:
 	check(not hud.tab_buttons.has("placement") and not hud.tab_buttons.has("employees") and GameHUD.TABS.size() == 5, "HUD : aucun onglet PLACER ni EMPLOYÉS (5 onglets, pas de grille joueur)")
 	check(hud.get("dock_buttons") == null and hud.find_child("BottomDock", true, false) == null and not hud.tab_buttons.has("place") and not hud.tab_buttons.has("grid") and hud.xp_ring != null and hud.level_page != null and hud.money_panel != null and hud.gauge_panel != null and hud.level_panel != null and hud.clock_panel != null and hud.money_panel.visible and hud.top_bar.visible, "HUD : barre supérieure (rond d'expérience + 3 colonnes) et barre basse, sans dock de placement ni tuile PLACER/GRILLE")
 	var grid_nav_rect := hud.bottom_nav.get_global_rect()
-	check(hud.bottom_nav != null and hud.bottom_nav.visible and hud.nav_buttons.size() == 6 and grid_nav_rect.position.x >= 0.0 and grid_nav_rect.end.x <= vp_size.x + 0.5 and grid_nav_rect.position.y >= vp_size.y - 120.0 and grid_nav_rect.end.y <= vp_size.y + 0.5 and grid_nav_rect.size.x >= vp_size.x - 30.0, "HUD vertical : barre de navigation basse à 6 boutons, collée en bas (%s)" % str(grid_nav_rect))
+	check(hud.bottom_nav != null and hud.bottom_nav.visible and hud.nav_buttons.size() == 2 and grid_nav_rect.position.x >= 0.0 and grid_nav_rect.end.x <= vp_size.x + 0.5 and grid_nav_rect.position.y >= vp_size.y - 120.0 and grid_nav_rect.end.y <= vp_size.y + 0.5 and grid_nav_rect.size.x >= vp_size.x - 30.0, "HUD vertical : barre de navigation basse à 2 boutons, collée en bas (%s)" % str(grid_nav_rect))
 	check(hud.find_child("PlacementBar", true, false) == null and g.get_menu_rows("placement").is_empty(), "HUD : aucune barre de placement ni catalogue grille côté joueur")
 	var grid_tab_before := hud.active_tab
 	hud._switch_tab("placement")

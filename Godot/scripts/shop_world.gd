@@ -11,6 +11,10 @@ const ShopActivity := preload("res://scripts/shop_activity.gd")
 var activity := ShopActivity.new()
 ## Gestes tactiles en cours : index du doigt → position écran. Sert au glisser (pan) et au
 ## pincement à deux doigts (zoom), sans dépendre de la souris.
+signal background_tapped
+const TAP_SLOP := 14.0
+var _tap_index := -1
+var _tap_start := Vector2.ZERO
 var _touches: Dictionary = {}
 var _touch_mid: Vector2 = Vector2.ZERO
 var _touch_spread: float = 0.0
@@ -111,7 +115,7 @@ func reset_camera() -> void:
 	_panel_inset = 0.0
 	_panel_bottom_inset = 0.0
 	cam_focus_target = CAM_HOME_TARGET
-	cam_zoom_target = 1.0
+	cam_zoom_target = CAM_HOME_ZOOM
 
 func focus_camera_on(point: Vector3, zoom_level: float = 1.0) -> void:
 	## Centre la caméra isométrique sur un point avec un zoom donné (captures, gros plans).
@@ -355,6 +359,11 @@ func _on_game_reset() -> void:
 		if weather != null:
 			weather.apply(game.weather, true)
 	_refresh_grid_world()
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_clear_touch_state()
+		dragging = false
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var fk := event as InputEventKey
@@ -384,7 +393,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			if not input_locked:
 				_apply_zoom_delta(0.08)
-		elif mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and mb.device != InputEvent.DEVICE_ID_EMULATION:
 			if not input_locked:
 				_try_pick_room(mb.position)
 	elif event is InputEventMouseMotion and dragging:
@@ -394,6 +403,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply_camera_pan(mm.relative)
 
 func _clear_touch_state() -> void:
+	_tap_index = -1
 	_touches.clear()
 	_touch_mid = Vector2.ZERO
 	_touch_spread = 0.0
@@ -458,9 +468,17 @@ func _handle_touch_event(event: InputEventScreenTouch) -> void:
 		_clear_touch_state()
 		return
 	if event.pressed:
+		# Une fin de geste interceptée par l'interface ne doit pas laisser de doigt fantôme.
+		_touches.erase(event.index)
+		_tap_index = event.index if _touches.is_empty() else -1
+		_tap_start = event.position
 		_touches[event.index] = event.position
 	else:
+		var tap := _tap_index == event.index and not event.canceled and event.position.distance_to(_tap_start) <= TAP_SLOP
+		_tap_index = -1
 		_touches.erase(event.index)
+		if tap:
+			_try_pick_room(event.position)
 	_reset_touch_baseline()
 
 func _handle_touch_drag(event: InputEventScreenDrag) -> void:
@@ -468,7 +486,11 @@ func _handle_touch_drag(event: InputEventScreenDrag) -> void:
 		_clear_touch_state()
 		return
 	if not _touches.has(event.index):
-		_touches[event.index] = event.position - event.relative
+		return
+	if event.index == _tap_index:
+		if event.position.distance_to(_tap_start) <= TAP_SLOP:
+			return
+		_tap_index = -1
 	_touches[event.index] = event.position
 	var metrics := _touch_metrics()
 	if metrics.is_empty():
@@ -519,6 +541,7 @@ func _try_pick_room(screen_pos: Vector2) -> void:
 	query.collide_with_areas = false
 	var hit := world.direct_space_state.intersect_ray(query)
 	if hit.is_empty():
+		background_tapped.emit()
 		return
 	var collider = hit.get("collider")
 	if collider != null and collider.has_meta("room_id"):

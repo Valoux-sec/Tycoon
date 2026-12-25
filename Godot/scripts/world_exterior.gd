@@ -146,13 +146,13 @@ func _build_clean_ground() -> void:
 	var board := PropFactory.box(exterior_root, Vector3(92.0, 0.62, 64.0), Vector3(-2.5, -0.43, 6.0), Color(0.06, 0.10, 0.17))
 	board.name = "MapBoard"
 	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var lawn := PropFactory.box(exterior_root, Vector3(91.2, 0.46, 63.2), Vector3(-2.5, -0.33, 6.0), Color(0.17, 0.47, 0.25))
+	var lawn := PropFactory.box(exterior_root, Vector3(91.2, 0.46, 63.2), Vector3(-2.5, -0.33, 6.0), Color(0.25, 0.39, 0.32))
 	lawn.name = "MapLawn"
 	lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Bandes de tonte ton sur ton : rythment la pelouse sans bruit visuel.
 	for i in 11:
 		var bx := -44.0 + float(i) * 8.0
-		var band_col := Color(0.21, 0.53, 0.29) if i % 2 == 0 else Color(0.14, 0.43, 0.22)
+		var band_col := Color(0.28, 0.42, 0.34) if i % 2 == 0 else Color(0.24, 0.38, 0.31)
 		var band := PropFactory.box(exterior_root, Vector3(8.0, 0.02, 62.6), Vector3(bx, -0.095, 6.0), band_col)
 		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -293,11 +293,11 @@ func _build_ambient_animations() -> void:
 func _build_promenade_decor() -> void:
 	## Esplanade, allée, placette à fontaine et coin détente devant le complexe.
 	## Décor statique sans collision, hors groupe grid_obstacles.
-	var stone := Color(0.74, 0.70, 0.62)
-	var stone_l := Color(0.80, 0.76, 0.68)
+	var stone := Color(0.62, 0.61, 0.57)
+	var stone_l := Color(0.68, 0.66, 0.61)
 	var stone_d := Color(0.56, 0.52, 0.46)
-	var amber := Color(0.96, 0.68, 0.22)
-	var cyan := Color(0.20, 0.68, 0.86)
+	var amber := Color(0.68, 0.58, 0.42)
+	var cyan := Color(0.40, 0.56, 0.61)
 	# Esplanade claire devant l'atelier : la zone de passage des clients reste libre.
 	PropFactory.box(exterior_root, Vector3(16.4, 0.11, 4.0), Vector3(1.2, -0.022, -7.75), stone)
 	PropFactory.box(exterior_root, Vector3(16.4, 0.016, 0.18), Vector3(1.2, 0.040, -9.66), stone_d)
@@ -348,7 +348,7 @@ func _make_plaza_fountain(center: Vector3, stone: Color, stone_l: Color, stone_d
 	PropFactory.cyl(exterior_root, 2.88, 2.88, 0.022, Vector3(center.x, 0.066, center.z), amber, Vector3.ZERO, null, 36)
 	PropFactory.cyl(exterior_root, 2.64, 2.64, 0.016, Vector3(center.x, 0.070, center.z), Color(0.72, 0.68, 0.61), Vector3.ZERO, null, 36)
 	PropFactory.cyl(exterior_root, 1.95, 1.95, 0.018, Vector3(center.x, 0.074, center.z), cyan.lightened(0.30), Vector3.ZERO, null, 36)
-	var water_mat := PropFactory.mat(Color(0.18, 0.72, 0.94), 0.35, 0.16, 0.0)
+	var water_mat := PropFactory.mat(Color(0.36, 0.57, 0.66), 0.35, 0.16, 0.0)
 	PropFactory.cyl(exterior_root, 1.22, 1.30, 0.30, Vector3(center.x, 0.22, center.z), stone_d, Vector3.ZERO, null, 28)
 	PropFactory.cyl(exterior_root, 1.28, 1.28, 0.09, Vector3(center.x, 0.40, center.z), amber, Vector3.ZERO, null, 28)
 	PropFactory.cyl(exterior_root, 1.08, 1.08, 0.03, Vector3(center.x, 0.415, center.z), Color.WHITE, Vector3.ZERO, water_mat, 28)
@@ -620,7 +620,7 @@ func _make_litter_bin(pos: Vector3, yaw_deg: float = 0.0) -> Node3D:
 	PropFactory.cyl(root, 0.26, 0.27, 0.045, Vector3(0, 0.022, 0), Color(0.12, 0.15, 0.19), Vector3.ZERO, null, 12)
 	return root
 
-func _make_bollard(pos: Vector3, accent: Color = Color(0.96, 0.68, 0.22)) -> Node3D:
+func _make_bollard(pos: Vector3, accent: Color = Color(0.68, 0.58, 0.42)) -> Node3D:
 	## Potelet de bordure avec bague réfléchissante, hors collisions de grille.
 	var root := Node3D.new()
 	root.name = "Bollard"

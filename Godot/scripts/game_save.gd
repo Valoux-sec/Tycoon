@@ -340,6 +340,9 @@ func _build_save_data() -> Dictionary:
 		"delivery_level": delivery_level,
 		"delivery_elapsed": delivery_elapsed,
 		"weather": weather,
+		"shop_seconds": shop_seconds,
+		"auto_light": auto_light,
+		"tutorial_done": tutorial_done,
 		"time_of_day": time_of_day,
 		"ops": clean_ops,
 		"customer_counter": customer_counter,
@@ -542,7 +545,7 @@ func _is_valid_save_data(parsed: Dictionary) -> bool:
 	if not _is_finite_number(elapsed) or float(elapsed) < 0.0 or float(elapsed) >= TycoonEconomy.DELIVERY_INTERVAL:
 		return false
 	var raw_version = parsed.get("save_version")
-	if not _is_nonnegative_integer(raw_version) or not _is_finite_number(raw_version) or float(raw_version) != floorf(float(raw_version)):
+	if not _is_nonnegative_integer(raw_version):
 		return false
 	var version := int(raw_version)
 	if version <= 0 or version > SAVE_VERSION:
@@ -900,8 +903,13 @@ func _apply_loaded_data(data: Dictionary) -> bool:
 	else:
 		delivery_level = 0
 		delivery_elapsed = 0.0
+	var elapsed = data.get("shop_seconds", SHOP_OPENING_TIME)
+	shop_seconds = float(elapsed) if typeof(elapsed) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(elapsed)) and float(elapsed) >= 0.0 and float(elapsed) < 1e12 else SHOP_OPENING_TIME
+	_recent_repairs.clear()
+	tutorial_done = data.get("tutorial_done", true) != false
 	var tod := str(data.get("time_of_day", "day"))
-	time_of_day = tod if ["day", "dusk", "night"].has(tod) else "day"
+	auto_light = data.get("auto_light", tod == "day") == true
+	time_of_day = _shop_light() if auto_light else (tod if tod in ["day", "dusk", "night"] else "day")
 	placed_objects = []
 	var saved_placed = data.get("placed_objects", [])
 	if typeof(saved_placed) == TYPE_ARRAY:

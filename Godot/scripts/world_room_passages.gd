@@ -117,7 +117,7 @@ func _build_room_contour(room: Dictionary, accent: Color) -> Node3D:
 	mat.render_priority = 3
 	mat.set_shader_parameter("contour_color", col)
 	mat.set_shader_parameter("intensity", 0.95)
-	mat.set_shader_parameter("base_alpha", 0.34 if exterior else 0.44)
+	mat.set_shader_parameter("base_alpha", 0.10 if exterior else 0.13)
 	mat.set_shader_parameter("focus", 1.0 if _focus_room_id == rid else 0.0)
 	mat.set_shader_parameter("pulse_speed", 1.30)
 	mat.set_shader_parameter("pulse_amount", 0.10)
@@ -185,9 +185,7 @@ func _update_room_contour_focus(focused_id: String) -> void:
 			(raw_mat as ShaderMaterial).set_shader_parameter("focus", 1.0 if str(rid) == focused_id else 0.0)
 
 func _build_passage_portal(passage: Dictionary) -> Node3D:
-	## Portique de passage lisible en isométrique : deux montants, linteau, ouverture sombre
-	## qui masque la paroi monolithique, seuil, liserés et guides lumineux animés teintés de
-	## la pièce d'arrivée, plus une lumière douce de seuil.
+	## Un encadrement simple laisse le passage lisible même avec la caméra éloignée.
 	var a := str(passage.a)
 	var b := str(passage.b)
 	var pt: Vector2 = passage.point
@@ -203,50 +201,15 @@ func _build_passage_portal(passage: Dictionary) -> Node3D:
 	var accent: Color = target_room.get("accent", COL_ACCENT)
 	var accent_glow := accent.lightened(0.35)
 	var phase := float(absi((a + b).hash()) % 628) * 0.01
-	var frame_col := Color(0.24, 0.29, 0.36)
-	var frame_light := Color(0.46, 0.52, 0.60)
-	var void_col := Color(0.035, 0.060, 0.105)
-	var glow_mat := _make_glow_material(accent_glow, 1.28, 0.78, phase, 1.65, 0.14, 0.18, 0.32)
-	var guide_mat := _make_glow_material(accent_glow.lerp(Color(1.0, 0.90, 0.72), 0.28), 0.95, 0.42, phase + 1.15, 1.25, 0.10, 0.34, 0.45)
-	var gold_mat := PropFactory.mat(COL_GOLD, 0.35, 0.32, 0.45)
-	# Montants et leurres de base (traversent la double paroi de 0,40 m).
-	for sx in [-1.0, 1.0]:
-		var px := float(sx) * 1.09
-		PropFactory.box(root, Vector3(0.20, 1.72, 0.58), Vector3(px, 0.98, 0.0), frame_col, Vector3.ZERO, null, "PassagePost")
-		PropFactory.box(root, Vector3(0.30, 0.16, 0.68), Vector3(px, 0.20, 0.0), frame_col.darkened(0.18), Vector3.ZERO, null, "PassagePostBase")
-		PropFactory.box(root, Vector3(0.06, 1.50, 0.60), Vector3(px - float(sx) * 0.125, 0.98, 0.0), frame_light, Vector3.ZERO, null, "PassagePostInlay")
-		PropFactory.box(root, Vector3(0.24, 0.08, 0.64), Vector3(px, 1.80, 0.0), accent.darkened(0.10), Vector3.ZERO, null, "PassagePostCap")
-	# Linteau, plaque de faîte et clous lumineux.
-	PropFactory.box(root, Vector3(2.62, 0.22, 0.62), Vector3(0.0, 1.95, 0.0), frame_col, Vector3.ZERO, null, "PassageLintel")
-	PropFactory.box(root, Vector3(2.30, 0.07, 0.67), Vector3(0.0, 2.075, 0.0), frame_light, Vector3.ZERO, null, "PassageLintelCap")
-	PropFactory.box(root, Vector3(1.10, 0.13, 0.66), Vector3(0.0, 1.95, 0.0), accent.darkened(0.28), Vector3.ZERO, null, "PassageLintelPlate")
-	PropFactory.box(root, Vector3(0.72, 0.045, 0.68), Vector3(0.0, 1.95, 0.0), Color.WHITE, Vector3.ZERO, glow_mat, "PassageLintelGlow")
-	for sx in [-1.0, 1.0]:
-		PropFactory.sphere(root, 0.045, Vector3(float(sx) * 0.85, 1.95, -0.32), Color.WHITE, Vector3.ONE, glow_mat, "PassageLintelDot")
-		PropFactory.sphere(root, 0.045, Vector3(float(sx) * 0.85, 1.95, 0.32), Color.WHITE, Vector3.ONE, glow_mat, "PassageLintelDot")
-	# Ouverture sombre : masque la paroi monolithique du room_shell et rend le passage lisible.
-	_flat_box(root, Vector3(1.98, 1.66, 0.42), Vector3(0.0, 0.95, 0.0), void_col, null, "PassageVoid")
-	# Cadre lumineux intérieur (montants + imposte) et reflet bas.
-	for sx in [-1.0, 1.0]:
-		_flat_box(root, Vector3(0.05, 1.58, 0.45), Vector3(float(sx) * 0.925, 0.95, 0.0), Color.WHITE, glow_mat, "PassageGlowJamb")
-	_flat_box(root, Vector3(1.90, 0.045, 0.45), Vector3(0.0, 1.765, 0.0), Color.WHITE, glow_mat, "PassageGlowHead")
-	# Seuil traversant au sol (franchit la marche Accueil 0 / annexe 0,11), liseré d'accent
-	# et chevrons discrets posés à la bonne hauteur de chaque côté du mur.
-	_flat_box(root, Vector3(2.30, 0.118, 0.72), Vector3(0.0, 0.065, 0.0), Color(0.34, 0.39, 0.46), null, "PassageThreshold")
-	_flat_box(root, Vector3(2.04, 0.012, 0.52), Vector3(0.0, 0.130, 0.0), Color.WHITE, glow_mat, "PassageThresholdGlow")
-	var floor_a := 0.0 if a == "reception" else 0.11
-	var floor_b := 0.0 if b == "reception" else 0.11
-	for sz in [-1.0, 1.0]:
-		var side_floor := floor_a if sz < 0.0 else floor_b
-		var side_y := side_floor + 0.038
-		_flat_box(root, Vector3(0.62, 0.012, 0.075), Vector3(-0.16, side_y, float(sz) * 0.62), accent.darkened(0.05), null, "PassageFloorChevron", Vector3(0.0, 35.0 * float(sz), 0.0))
-		_flat_box(root, Vector3(0.62, 0.012, 0.075), Vector3(0.16, side_y, float(sz) * 0.62), accent.darkened(0.05), null, "PassageFloorChevron", Vector3(0.0, -35.0 * float(sz), 0.0))
-		# Guide lumineux prolongé dans chaque pièce jusqu'au seuil du portique.
-		var guide_y := side_floor + 0.041
-		_flat_box(root, Vector3(0.09, 0.010, 1.72), Vector3(0.0, guide_y, float(sz) * 1.64), Color.WHITE, guide_mat, "PassageGuideGlow")
-		_flat_box(root, Vector3(0.21, 0.008, 0.21), Vector3(0.0, guide_y + 0.004, float(sz) * 2.62), Color.WHITE, glow_mat, "PassageGuideNode", Vector3(0.0, 45.0, 0.0))
-	# Pastille dorée de repère au-dessus du linteau (rappel des accents de la boutique).
-	PropFactory.box(root, Vector3(0.16, 0.16, 0.70), Vector3(0.0, 2.12, 0.0), COL_GOLD, Vector3(0, 0, 45), gold_mat, "PassageCrest")
+	var frame_col := Color("465c73")
+	var glow_mat := _make_glow_material(accent_glow, 1.05, 0.67, phase, 1.65, 0.08, 0.18, 0.20)
+	for side in [-1, 1]:
+		_flat_box(root, Vector3(0.14, 1.78, 0.50), Vector3(side * 1.01, 1.01, 0), frame_col, null, "PassagePost")
+	_flat_box(root, Vector3(2.16, 0.14, 0.52), Vector3(0, 1.94, 0), frame_col, null, "PassageLintel")
+	_flat_box(root, Vector3(1.86, 1.72, 0.42), Vector3(0, 0.98, 0), Color("263950"), null, "PassageVoid")
+	_flat_box(root, Vector3(1.8, 0.055, 0.46), Vector3(0, 1.79, 0), Color.WHITE, glow_mat, "PassageGlowHead")
+	_flat_box(root, Vector3(2.12, 0.118, 0.72), Vector3(0, 0.065, 0), Color("627789"), null, "PassageThreshold")
+	_flat_box(root, Vector3(1.88, 0.012, 0.52), Vector3(0, 0.130, 0), Color.WHITE, glow_mat, "PassageThresholdGlow")
 	# Lumière douce de seuil : accentue la transition entre les deux ambiances de pièce.
 	var passage_light := OmniLight3D.new()
 	passage_light.name = "PassageLight"
@@ -257,7 +220,7 @@ func _build_passage_portal(passage: Dictionary) -> Node3D:
 	passage_light.omni_attenuation = 1.35
 	passage_light.shadow_enabled = false
 	root.add_child(passage_light)
-	root.set_meta("glow_mats", [glow_mat, guide_mat])
+	root.set_meta("glow_mats", [glow_mat])
 	root.set_meta("passage_light", passage_light)
 	root.set_meta("base_light_energy", 0.34)
 	return root

@@ -41,16 +41,16 @@ func _report_repair_operations(device: Dictionary, quality_mod: float, customer_
 	if ops.review_history.size() > 30:
 		ops.review_history.resize(30)
 	ops.reviews_received = int(ops.reviews_received) + 1
-	ops.satisfaction = clampf(lerpf(float(ops.satisfaction), rating / 5.0, 0.12), 0.0, 1.0)
+	ops.satisfaction = clampf(lerpf(float(ops.satisfaction), rating / 5.0, TycoonEconomy.SATISFACTION_REVIEW_SMOOTHING), 0.0, 1.0)
 	if TycoonEconomy.warranty_triggered(rating):
 		ops.pending_warranty = int(ops.pending_warranty) + 1
 		if float(ops.warranty_timer) <= 0.0:
-			ops.warranty_timer = 45.0
+			ops.warranty_timer = TycoonEconomy.WARRANTY_DELAY
 	elif rating >= TycoonEconomy.RATING_EXCELLENT_THRESHOLD:
 		_add_rep_no_notify(TycoonEconomy.EXCELLENT_REVIEW_REP_BONUS)
 	if rating < TycoonEconomy.RATING_BAD_THRESHOLD:
 		_add_rep_no_notify(-TycoonEconomy.BAD_REVIEW_REP_PENALTY)
-	var review_kind := "success" if rating >= 4.3 else ("warning" if rating < 3.2 else "info")
+	var review_kind := TycoonEconomy.review_kind(rating)
 	_toast_card("AVIS CLIENT", tone, "%s/5" % fmt_num(rating, 1), review_kind)
 
 # ───────────────────────────── Clients : places & apparition ─────────────────────────────
@@ -219,7 +219,7 @@ func effective_min_arrival_gap() -> float:
 
 func current_spawn_interval() -> float:
 	## Intervalle d'arrivée : demande (réputation/boutique) et accueil, borné par le délai minimal.
-	var cashier_mult := 1.0 + hired_cashier_count() * 0.15 + phone_bonus()
+	var cashier_mult := 1.0 + hired_cashier_count() * TycoonEconomy.CASHIER_SPAWN_BONUS + phone_bonus()
 	var raw_interval := effective_spawn_interval() / maxf(1.0, cashier_mult)
 	return maxf(effective_min_arrival_gap(), raw_interval)
 
@@ -439,6 +439,7 @@ func _complete_checkout(bench_id: String, customer_id: String) -> void:
 	var cust_name := str(cust.name)
 	var cust_sat := float(cust.satisfaction)
 	_add_money_no_notify(net_payout)
+	_recent_repairs.append(Vector2(shop_seconds, net_payout))
 	_add_rep_no_notify(rep_reward)
 	_add_xp_no_notify(xp_gain)
 	repairs_completed += 1
@@ -472,7 +473,7 @@ func _lose_customer_at(index: int) -> void:
 	var cust_id := str(cust.id)
 	_remove_customer_internal(cust_id, "lost")
 	_add_rep_no_notify(-TycoonEconomy.LOST_CUSTOMER_REP_PENALTY)
-	ops.satisfaction = clampf(float(ops.satisfaction) - 0.025, 0.0, 1.0)
+	ops.satisfaction = clampf(float(ops.satisfaction) - TycoonEconomy.LOST_CUSTOMER_SATISFACTION_LOSS, 0.0, 1.0)
 	_toast_card("CLIENT PERDU", "%s a perdu patience et quitte l'atelier" % cust.name, "−%s rép." % fmt_num(TycoonEconomy.LOST_CUSTOMER_REP_PENALTY, 0), "warning")
 	_notify()
 

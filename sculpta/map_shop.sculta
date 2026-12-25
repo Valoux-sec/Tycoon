@@ -7,17 +7,15 @@ def gb(sx, sz, h, gx, gz, z0) = box(sx, sz, h, at=(gx, -gz, z0 + h * 0.5))
 tiles_a = box(0.978, 0.978, 0.015, at=[(-6.5 + ix, 3.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 2.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 1.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 0.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -0.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -1.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -2.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -3.5, -0.0075) for ix in range(1, 14, 2)]) | mat("floor_tile_a", color=(0.33, 0.41, 0.49), roughness=0.58)
 tiles_b = box(0.978, 0.978, 0.015, at=[(-6.5 + ix, 3.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 2.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, 1.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, 0.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -0.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -1.5, -0.0075) for ix in range(0, 14, 2)] + [(-6.5 + ix, -2.5, -0.0075) for ix in range(1, 14, 2)] + [(-6.5 + ix, -3.5, -0.0075) for ix in range(0, 14, 2)]) | mat("floor_tile_b", color=(0.37, 0.46, 0.54), roughness=0.58)
 
-# ── Bleu nuit : base de sol, panneau d'enseigne et fonds de tapis ──
+# ── Bleu nuit : base de sol, panneau d'enseigne et tapis d’entrée ──
 navy = [
   gb(14.0, 8.0, 0.09, 0, 0, -0.105),
   gb(4.48, 0.10, 0.80, -3.55, 3.65, 2.37),
   gb(3.2, 0.76, 0.012, 0, -3.38, 0.0),
-  cyl(2.12, 0.010, segs=40, at=(-2.45, -1.05, 0.005)),
 ] | mat("navy", color=(0.085, 0.13, 0.22), roughness=0.68)
 
 mat_inners = [
   gb(2.8, 0.50, 0.008, 0, -3.38, 0.012),
-  cyl(1.90, 0.006, segs=40, at=(-2.45, -1.05, 0.013)),
 ] | mat("mat_inner", color=(0.145, 0.23, 0.365), roughness=0.85)
 
 # ── Bas de caisse / cadres d'art (famille bleu-vert) ──
@@ -66,10 +64,9 @@ slate = [
 
 counter_top = gb(3.36, 0.78, 0.10, 0, -2.35, 0.98) | mat("counter_top", color=(0.78, 0.60, 0.38), roughness=0.45)
 
-# ── Accent cyan : liseré de comptoir et anneaux des tapis ──
+# ── Accent cyan : liseré du comptoir ──
 accent = [
   gb(3.0, 0.04, 0.16, 0, -2.68, 0.70),
-  pipe(1.70, 1.62, 0.010) | move(-2.45, -1.05, 0.021), pipe(0.76, 0.68, 0.010) | move(-2.45, -1.05, 0.021),
 ] | mat("accent", color=(0.19, 0.65, 0.85), roughness=0.5)
 
 # ── Métal sombre du comptoir, de l'horloge et du mur d'outils ──
@@ -93,7 +90,6 @@ reg_display = [
 # ── Ornements dores : motifs des cadres et medaillon du tapis rond ──
 art_gold = [
   gb(0.70, 0.02, 0.38, -3.98, 3.785, 1.49), gb(0.34, 0.02, 0.34, -2.58, 3.785, 1.51), gb(0.24, 0.02, 0.30, -1.50, 3.785, 1.53),
-  cyl(0.26, 0.012, segs=24, at=(-2.45, -1.05, 0.022)),
 ] | mat("art_gold", color=(0.89, 0.69, 0.30), metallic=0.5, roughness=0.4)
 
 # ── Orange : liseré d'enseigne, rayures des tapis ──

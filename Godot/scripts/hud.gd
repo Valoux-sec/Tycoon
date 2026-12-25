@@ -5,11 +5,11 @@ extends "res://scripts/hud_menu.gd"
 ## Les styles et l'état partagé sont dans hud_style.gd, les popups dans hud_popups.gd,
 ## le panneau de pièce dans hud_rooms.gd et le menu (lignes et cartes) dans hud_menu.gd.
 
-const WEEKDAYS_FR := ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."]
-const MONTHS_FR := ["", "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 
 const ShopAudio := preload("res://scripts/shop_audio.gd")
 var sound: ShopAudio
+var _shade: ColorRect
+var _safe_poll := 0.0
 
 func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	game = p_game
@@ -26,8 +26,17 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_apply_safe_area()
 	var vp := get_viewport()
+	if world != null:
+		world.background_tapped.connect(_close_room_panel)
 	if vp != null and not vp.size_changed.is_connected(_apply_safe_area):
 		vp.size_changed.connect(_apply_safe_area)
+	# Le voile couvre aussi les bords non interactifs de l'écran.
+	_shade = ColorRect.new()
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.visible = false
+	root.add_child(_shade)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_layout_shade()
 	_build_top_bar()
 	_build_bottom_nav()
 	_build_help_popup()
@@ -37,6 +46,8 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	_build_stats_panel()
 	_build_level_page()
 	_build_modals()
+	for panel in [room_panel, menu_panel, stats_panel, settings_panel, level_page, help_popup]:
+		panel.visibility_changed.connect(_layout_shade)
 	_build_level_tip()
 	_build_tutorial_overlay()
 	# Toasts construits en dernier : ils restent visibles au-dessus des menus, panneaux et modales.
@@ -52,7 +63,7 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	game.game_reset.connect(_on_game_reset)
 	game.offline_report.connect(_on_offline_report)
 	_refresh_all()
-	_start_boutique_tutorial()
+	_start_tutorial.call_deferred()
 
 func _notification(what: int) -> void:
 	## La zone sûre Android peut être communiquée après le premier affichage ou à la reprise.
@@ -66,7 +77,9 @@ static func safe_area_insets(window_size: Vector2i, window_pos: Vector2i, safe: 
 		return Vector4.ZERO
 	var sx := visible_size.x / float(window_size.x)
 	var sy := visible_size.y / float(window_size.y)
-	var rel := Rect2(safe.position - window_pos, safe.size)
+	var rel := Rect2(safe.position - window_pos, safe.size).intersection(Rect2(Vector2.ZERO, Vector2(window_size)))
+	if not rel.has_area():
+		return Vector4.ZERO
 	var w := float(window_size.x)
 	var h := float(window_size.y)
 	return Vector4(
@@ -102,15 +115,36 @@ func _apply_safe_area() -> void:
 	root.offset_top = safe_insets.y
 	root.offset_right = -safe_insets.z
 	root.offset_bottom = -safe_insets.w
+	_layout_shade()
+	if daily_popup != null:
+		_fit_modals()
+	if room_panel != null and room_panel.visible:
+		_room_fit_token += 1
+		_fit_room_panel_to_content.call_deferred(_room_fit_token)
 	_layout_toasts.call_deferred()
+
+func _layout_shade() -> void:
+	if _shade == null:
+		return
+	_shade.offset_left = -safe_insets.x
+	_shade.offset_top = -safe_insets.y
+	_shade.offset_right = safe_insets.z
+	_shade.offset_bottom = safe_insets.w
+	var room := room_panel != null and room_panel.visible
+	var sheet := room or (menu_panel != null and menu_panel.visible)
+	for panel in [stats_panel, settings_panel, level_page, help_popup]:
+		sheet = sheet or (panel != null and panel.visible)
+	_shade.visible = sheet
+	_shade.color = Color(0.02, 0.06, 0.16, 0.16 if room else 0.46)
+
 
 func _bar_panel_sb() -> StyleBoxFlat:
 	## Panneau bleu pétrole arrondi de la barre supérieure (fin liseré plus clair).
 	var sb := _sb(Color.TRANSPARENT, C_BAR_PANEL_EDGE, 0, 0, 0.0)
-	sb.border_width_left = 1
+	sb.border_width_left = 0
 	sb.border_color = C_BAR_PANEL_EDGE
-	sb.content_margin_left = 11.0
-	sb.content_margin_right = 11.0
+	sb.content_margin_left = 6.0
+	sb.content_margin_right = 6.0
 	sb.content_margin_top = 4.0
 	sb.content_margin_bottom = 4.0
 	return sb
@@ -133,7 +167,7 @@ func _build_gear_button() -> Button:
 	var btn := Button.new()
 	btn.name = "SettingsButton"
 	btn.tooltip_text = "Gestion de la partie — enregistrer ou réinitialiser"
-	btn.custom_minimum_size = Vector2(54.0, 54.0)
+	btn.custom_minimum_size = Vector2(68.0, 70.0)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -162,16 +196,11 @@ func _build_gear_button() -> Button:
 	center.add_child(icon)
 	return btn
 
-## Barre de navigation basse : [clé, libellé, icône, info-bulle].
+## Deux destinations. Les achats sont regroupés sous Atelier.
 const NAV_ITEMS := [
-	["build", "Construction", "nav_build", "Construire et améliorer les établis (onglet ÉTABLIS)"],
-	["shop", "Boutique", "nav_shop", "Améliorer la boutique (onglet BOUTIQUE)"],
-	["staff", "Employés", "nav_staff", "Ouvrir la fiche de la pièce où embaucher (Accueil ou Atelier principal)"],
-	["contracts", "Contrats", "nav_contracts", "Voir les missions et les contrats (onglet CONTRATS)"],
-	["stats", "Statistiques", "nav_stats", "Afficher les statistiques de la partie"],
-	["tools", "Équipements", "nav_cart", "Acheter formations et outils (onglet ÉQUIPEMENTS)"],
+	["shop", "Atelier", "nav_build", "Boutique, établis et équipements"],
+	["contracts", "Contrats", "nav_contracts", "Contrats et récompenses"],
 ]
-const NAV_ITEM_KEYS := ["build", "shop", "staff", "contracts", "stats", "tools"]
 
 func _nav_button_sb(active: bool, state: String = "normal") -> StyleBoxFlat:
 	## Fond d'un bouton de la barre basse : carré bleu nuit, actif surligné turquoise à liseré bas clair.
@@ -198,19 +227,9 @@ func _style_nav_button(btn: Button, active: bool) -> void:
 	btn.add_theme_stylebox_override("focus", focus_sb)
 
 func _build_bottom_nav() -> void:
-	## Barre de navigation basse permanente : six boutons carrés bleu nuit à icône colorée et
-	## libellé blanc (Construction → ÉTABLIS, Boutique → BOUTIQUE, Employés → fiche de la pièce
-	## du personnel, Contrats → CONTRATS avec pastille du nombre de contrats en cours,
-	## Statistiques → panneau STATISTIQUES, Équipements → ÉQUIPEMENTS). Un second appui referme.
-	var base := Panel.new()
-	base.name = "NavigationBackground"
-	base.mouse_filter = Control.MOUSE_FILTER_STOP
-	base.add_theme_stylebox_override("panel", _sb(C_NAV_BTN, C_BAR_PANEL_EDGE, 1, 19, 0.0, true))
-	root.add_child(base)
-	_place(base, Control.PRESET_BOTTOM_WIDE, 7, -(NAV_BOTTOM_MARGIN + NAV_BAR_HEIGHT + 5), -7, -NAV_BOTTOM_MARGIN + 5)
 	bottom_nav = HBoxContainer.new()
 	bottom_nav.name = "BottomNav"
-	bottom_nav.add_theme_constant_override("separation", 3)
+	bottom_nav.add_theme_constant_override("separation", 10)
 	bottom_nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bottom_nav)
 	_place(bottom_nav, Control.PRESET_BOTTOM_WIDE, 12, -(NAV_BOTTOM_MARGIN + NAV_BAR_HEIGHT), -12, -NAV_BOTTOM_MARGIN)
@@ -226,28 +245,19 @@ func _build_bottom_nav() -> void:
 		_style_nav_button(btn, false)
 		bottom_nav.add_child(btn)
 		nav_buttons[key] = btn
-		var icon_wrap := CenterContainer.new()
-		icon_wrap.name = "IconWrap"
-		icon_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon_wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		icon_wrap.offset_left = 0.0
-		icon_wrap.offset_right = 0.0
-		icon_wrap.offset_top = 8.0
-		icon_wrap.offset_bottom = 51.0
-		btn.add_child(icon_wrap)
-		var icon := NavIcon.new(str(raw_item[2]), 36.0)
+		var layout := HBoxContainer.new()
+		layout.alignment = BoxContainer.ALIGNMENT_CENTER
+		layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layout.add_theme_constant_override("separation", 10)
+		btn.add_child(layout)
+		layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var icon := NavIcon.new(str(raw_item[2]), 40.0)
 		icon.name = "NavIcon"
-		icon_wrap.add_child(icon)
-		var lbl := _mk_bold_label(str(raw_item[1]), 14, C_NAV_TEXT)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		layout.add_child(icon)
+		var lbl := _mk_bold_label(str(raw_item[1]), 21, C_NAV_TEXT)
 		lbl.name = "NavLabel"
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		lbl.offset_left = 2.0
-		lbl.offset_right = -2.0
-		lbl.offset_top = -31.0
-		lbl.offset_bottom = -10.0
-		btn.add_child(lbl)
+		layout.add_child(lbl)
 		if key == "contracts":
 			contracts_badge = PanelContainer.new()
 			contracts_badge.name = "ContractsBadge"
@@ -260,9 +270,9 @@ func _build_bottom_nav() -> void:
 			contracts_badge.custom_minimum_size = Vector2(28.0, 28.0)
 			contracts_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 			contracts_badge.offset_left = -33.0
-			contracts_badge.offset_top = -12.0
+			contracts_badge.offset_top = -5.0
 			contracts_badge.offset_right = -5.0
-			contracts_badge.offset_bottom = 16.0
+			contracts_badge.offset_bottom = 23.0
 			contracts_badge.visible = false
 			btn.add_child(contracts_badge)
 			contracts_badge_label = _mk_bold_label("0", 15, C_WHITE)
@@ -270,11 +280,6 @@ func _build_bottom_nav() -> void:
 			contracts_badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			contracts_badge.add_child(contracts_badge_label)
 	_refresh_bottom_nav()
-
-func _nav_staff_room_id() -> String:
-	## Pièce où s'embauche le personnel : l'Atelier principal (techniciens) une fois construit,
-	## sinon l'Accueil (accueil & caissiers + techniciens hybrides).
-	return "main_workshop" if (game != null and game.unlocked_rooms.has("main_workshop")) else "reception"
 
 func _on_nav_pressed(key: String) -> void:
 	## Clic sur un bouton de la barre basse : ouvre le panneau visé, ou le referme s'il est déjà
@@ -284,22 +289,14 @@ func _on_nav_pressed(key: String) -> void:
 	sound.play("click")
 	hide_tutorial_pointer()
 	match key:
-		"build":
-			_nav_toggle_menu_tab("workbenches")
 		"shop":
-			_nav_toggle_menu_tab("shop")
+			if menu_open and active_tab in WORKSHOP_TABS:
+				_set_menu_open(false)
+			else:
+				# Première ouverture : proposer un achat disponible, puis retenir l'onglet choisi.
+				_open_menu_tab(_suggested_tab() if _last_workshop_tab == "" else _last_workshop_tab)
 		"contracts":
 			_nav_toggle_menu_tab("contracts")
-		"tools":
-			_nav_toggle_menu_tab("tools")
-		"staff":
-			var rid := _nav_staff_room_id()
-			if room_panel != null and room_panel.visible and _show_staff and current_room_id == rid:
-				_close_room_panel()
-			else:
-				open_room(rid, true)
-		"stats":
-			_toggle_stats_panel()
 	_refresh_bottom_nav()
 
 func _nav_toggle_menu_tab(tab: String) -> void:
@@ -318,44 +315,49 @@ func _refresh_bottom_nav() -> void:
 		if contracts_badge_label != null:
 			contracts_badge_label.text = str(active_contracts)
 	var menu_visible: bool = menu_open and menu_panel != null and menu_panel.visible
-	var flags := {
-		"build": menu_visible and active_tab == "workbenches",
-		"shop": menu_visible and active_tab == "shop",
-		"staff": room_panel != null and room_panel.visible and _show_staff and current_room_id == _nav_staff_room_id(),
-		"contracts": menu_visible and active_tab == "contracts",
-		"stats": stats_open and stats_panel != null and stats_panel.visible,
-		"tools": menu_visible and active_tab == "tools",
-	}
 	var key := ""
-	for k in NAV_ITEM_KEYS:
-		key += "1" if bool(flags.get(k, false)) else "0"
+	if menu_visible and active_tab in WORKSHOP_TABS:
+		key = "shop"
+	elif menu_visible and active_tab == "contracts":
+		key = "contracts"
 	if key == _nav_state_key:
 		return
 	_nav_state_key = key
-	for k in NAV_ITEM_KEYS:
-		if nav_buttons.has(k):
-			_style_nav_button(nav_buttons[k] as Button, bool(flags.get(k, false)))
+	for k in nav_buttons:
+		_style_nav_button(nav_buttons[k], k == key)
+
+func _bar_group(parent: HBoxContainer, weight: float) -> HBoxContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _sb(Color("102442f5"), Color.TRANSPARENT, 0, 14, 0.0, true))
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_stretch_ratio = weight
+	parent.add_child(panel)
+	var group := HBoxContainer.new()
+	group.add_theme_constant_override("separation", 0)
+	panel.add_child(group)
+	return group
 
 func _build_top_bar() -> void:
 	## Une barre commune laisse la vue libre entre les groupes de compteurs.
 	top_bar = PanelContainer.new()
 	top_bar.name = "TopBar"
-	var top_style := _sb(C_BAR_PANEL, C_BAR_PANEL_EDGE, 1, 18, 0.0, true)
-	top_style.content_margin_right = 10.0
-	top_bar.add_theme_stylebox_override("panel", top_style)
+	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_bar)
 	_place(top_bar, Control.PRESET_TOP_WIDE, 8, 8, -8, 94)
 	var bar := HBoxContainer.new()
 	bar.name = "PetTopBar"
-	bar.add_theme_constant_override("separation", 6)
+	bar.add_theme_constant_override("separation", 10)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(bar)
+	var funds := _bar_group(bar, 1.85)
+	var clients := _bar_group(bar, 1.0)
+	var time := _bar_group(bar, 1.48)
 
 	# ── Niveau et progression ──
 	level_panel = Control.new()
 	level_panel.name = "LevelBadge"
-	level_panel.custom_minimum_size = Vector2(88, 86)
+	level_panel.custom_minimum_size = Vector2(74, 86)
 	level_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	level_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	level_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -363,11 +365,11 @@ func _build_top_bar() -> void:
 	level_panel.mouse_exited.connect(_hide_level_tip)
 	level_panel.gui_input.connect(_on_level_chip_input)
 	level_chip = level_panel
-	bar.add_child(level_panel)
+	funds.add_child(level_panel)
 	xp_ring = XpRingBadge.new(60.0)
 	xp_ring.name = "XpRing"
 	xp_ring.show_number = false
-	xp_ring.position = Vector2(14, 3)
+	xp_ring.position = Vector2(7, 3)
 	xp_ring.size = Vector2(60, 60)
 	xp_ring.tooltip_text = "Niveau 1 — progression d'expérience"
 	xp_ring.mouse_entered.connect(_on_level_chip_entered)
@@ -376,21 +378,21 @@ func _build_top_bar() -> void:
 	level_panel.add_child(xp_ring)
 	level_label = _mk_bold_label("1", 29, C_BADGE_GOLD)
 	level_label.name = "LevelLabel"
-	level_label.position = Vector2(14, 3)
+	level_label.position = Vector2(7, 3)
 	level_label.size = Vector2(60, 60)
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	level_label.add_theme_constant_override("outline_size", 6)
 	level_label.add_theme_color_override("font_outline_color", Color(0.075, 0.140, 0.250, 0.95))
 	level_panel.add_child(level_label)
-	var ribbon_lbl := _mk_label("Niveau", 14, C_BAR_MUTED)
+	var ribbon_lbl := _mk_label("Niveau", 17, C_PET_SUBTEXT)
 	ribbon_lbl.name = "LevelRibbonLabel"
 	ribbon_lbl.position = Vector2(0, 60)
-	ribbon_lbl.size = Vector2(88, 20)
+	ribbon_lbl.size = Vector2(74, 20)
 	ribbon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	level_panel.add_child(ribbon_lbl)
 
-	# ── Panneau argent : pièce + argent, graphique + revenu du jour ──
+	# ── Panneau argent : pièce + argent, graphique + bénéfice par minute ──
 	money_panel = PanelContainer.new()
 	money_panel.name = "MoneyPanel"
 	money_panel.add_theme_stylebox_override("panel", _bar_panel_sb())
@@ -401,7 +403,7 @@ func _build_top_bar() -> void:
 	money_panel.size_flags_stretch_ratio = 1.52
 	money_panel.custom_minimum_size.y = 82.0
 	money_panel.gui_input.connect(_on_money_panel_input)
-	bar.add_child(money_panel)
+	funds.add_child(money_panel)
 	var mv := VBoxContainer.new()
 	mv.name = "MoneyRows"
 	mv.add_theme_constant_override("separation", 0)
@@ -424,10 +426,6 @@ func _build_top_bar() -> void:
 	income_label = _bar_value_label("+0", 20, C_BAR_INCOME)
 	income_label.name = "IncomeLabel"
 	irow.add_child(income_label)
-	var per_day := _mk_label("/ jour", 16, C_BAR_MUTED)
-	per_day.name = "IncomePerDayLabel"
-	per_day.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	irow.add_child(per_day)
 
 	# ── Panneau central : étoile (réputation) et clients (personnes) ──
 	gauge_panel = PanelContainer.new()
@@ -437,7 +435,10 @@ func _build_top_bar() -> void:
 	gauge_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gauge_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	gauge_panel.size_flags_stretch_ratio = 1.0
-	bar.add_child(gauge_panel)
+	clients.add_child(gauge_panel)
+	gauge_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	gauge_panel.gui_input.connect(_on_money_panel_input)
+	gauge_panel.tooltip_text = "Statistiques"
 	var gv := VBoxContainer.new()
 	gv.name = "GaugeRows"
 	gv.add_theme_constant_override("separation", 1)
@@ -449,7 +450,7 @@ func _build_top_bar() -> void:
 	grow1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gv.add_child(grow1)
 	var star_icon := _bar_glyph("star", 31.0, C_BAR_GOLD, "Icon_star")
-	star_icon.custom_minimum_size.x = 44.0
+	star_icon.custom_minimum_size.x = 36.0
 	grow1.add_child(star_icon)
 	rep_label = _bar_value_label("0", 28, C_WHITE)
 	rep_label.name = "RepLabel"
@@ -460,14 +461,14 @@ func _build_top_bar() -> void:
 	grow2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gv.add_child(grow2)
 	var people_icon := _bar_glyph("people", 27.0, C_BAR_PEOPLE, "Icon_people")
-	people_icon.custom_minimum_size.x = 44.0
+	people_icon.custom_minimum_size.x = 36.0
 	grow2.add_child(people_icon)
 	clients_label = _bar_value_label("0", 23, C_WHITE)
 	clients_label.name = "ClientsLabel"
 	clients_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grow2.add_child(clients_label)
 
-	# ── Panneau horloge : pastille orange + heure, date du jour en dessous ──
+	# ── Panneau horloge : pastille orange + heure, jour simulé en dessous ──
 	clock_panel = PanelContainer.new()
 	clock_panel.name = "ClockPanel"
 	clock_panel.add_theme_stylebox_override("panel", _bar_panel_sb())
@@ -475,7 +476,7 @@ func _build_top_bar() -> void:
 	clock_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	clock_panel.size_flags_stretch_ratio = 1.13
 	clock_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	bar.add_child(clock_panel)
+	time.add_child(clock_panel)
 	var cv := VBoxContainer.new()
 	cv.name = "ClockRows"
 	cv.add_theme_constant_override("separation", 0)
@@ -489,17 +490,17 @@ func _build_top_bar() -> void:
 	crow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cv.add_child(crow)
 	crow.add_child(_bar_glyph("clock_filled", 26.0, C_BAR_ORANGE, "Icon_clock"))
-	clock_label = _bar_value_label("00:00", 28, C_WHITE)
+	clock_label = _bar_value_label("00:00", 25, C_WHITE)
 	clock_label.name = "ClockLabel"
 	crow.add_child(clock_label)
-	date_label = _mk_label("", 16, C_BAR_MUTED)
+	date_label = _mk_label("", 20, C_PET_SUBTEXT)
 	date_label.name = "DateLabel"
 	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(date_label)
 
 	# ── Engrenage bleu vif (gestion de la partie, aide) tout à droite ──
 	settings_button = _build_gear_button()
-	bar.add_child(settings_button)
+	time.add_child(settings_button)
 
 func _on_money_panel_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -509,7 +510,7 @@ func _on_money_panel_input(event: InputEvent) -> void:
 			_on_money_panel_pressed()
 
 func _on_money_panel_pressed() -> void:
-	_open_menu_tab("shop")
+	_toggle_stats_panel()
 
 func _build_level_tip() -> void:
 	level_tip = PanelContainer.new()
@@ -602,23 +603,26 @@ func _build_help_popup() -> void:
 	help_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(help_title)
 	head.add_child(_mk_close_button("HelpCloseButton", "Fermer l'aide", _close_help_popup))
-	var help_lbl := _mk_label("CLIC GAUCHE   Inspecter une pièce\nCLIC DROIT / ZQSD / FLÈCHES   Déplacer la caméra\nMOLETTE   Zoomer\nÉCHAP   Fermer", 12, C_MUTED, true)
+	var controls := "Touchez une pièce pour l’équiper ou recruter. Glissez pour déplacer la vue et pincez pour zoomer." if OS.has_feature("mobile") else "Clic sur une pièce pour l’équiper ou recruter · Clic droit pour déplacer · Molette pour zoomer"
+	var help_lbl := _mk_label(controls + "\nTouchez le solde pour voir le bénéfice estimé. Une journée dure 20 min à vitesse normale.", 19, C_MUTED, true)
 	help_lbl.add_theme_constant_override("line_spacing", 3)
 	vb.add_child(help_lbl)
 	vb.add_child(_hsep())
-	# Vitesse du jeu
+
+func _build_quick_controls(vb: VBoxContainer) -> void:
+	# Les commandes usuelles sont accessibles depuis l'engrenage sans passer par l'aide.
 	var speed_row := HBoxContainer.new()
 	speed_row.name = "SpeedRow"
 	speed_row.add_theme_constant_override("separation", 6)
 	vb.add_child(speed_row)
-	var speed_cap := _mk_label("VITESSE", 12, C_PET_BLUE_SOFT)
+	var speed_cap := _mk_bold_label("Vitesse", 17, C_PET_BLUE_SOFT)
 	speed_cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	speed_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	speed_row.add_child(speed_cap)
 	for m in [1, 2, 4]:
 		var b := Button.new()
 		b.text = "×%d" % m
-		b.custom_minimum_size = Vector2(56, 32)
+		b.custom_minimum_size = Vector2(92, 68)
 		b.tooltip_text = "Vitesse du jeu ×%d" % m
 		b.pressed.connect(_set_speed.bind(float(m)))
 		_style_button(b, C_NAVY_BTN, C_MUTED, C_BTN_BORDER, 13, 10, 6)
@@ -627,10 +631,14 @@ func _build_help_popup() -> void:
 	# Cadeau du jour
 	daily_button = Button.new()
 	daily_button.name = "DailyButton"
-	daily_button.text = "CADEAU"
-	daily_button.custom_minimum_size = Vector2(0, 34)
+	var quick := HBoxContainer.new()
+	quick.add_theme_constant_override("separation", 8)
+	vb.add_child(quick)
+	daily_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	daily_button.text = "Cadeau du jour"
+	daily_button.custom_minimum_size = Vector2(0, 64)
 	daily_button.pressed.connect(_on_daily_pressed)
-	vb.add_child(daily_button)
+	quick.add_child(daily_button)
 	daily_badge = PanelContainer.new()
 	daily_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	daily_badge.add_theme_stylebox_override("panel", _sb(C_DANGER, C_WHITE_WARM, 2, 9, 0.0, true))
@@ -647,12 +655,13 @@ func _build_help_popup() -> void:
 	# Recentrer la caméra
 	home_btn = Button.new()
 	home_btn.name = "HomeButton"
-	home_btn.text = "VUE ATELIER"
+	home_btn.text = "Recentrer"
 	home_btn.tooltip_text = "Recentrer la caméra sur l'atelier"
-	home_btn.custom_minimum_size = Vector2(0, 32)
+	home_btn.custom_minimum_size = Vector2(0, 64)
 	home_btn.pressed.connect(_on_home_pressed)
-	_style_button(home_btn, C_NAVY_BTN, C_TEXT, C_BTN_BORDER, 13, 10, 6)
-	vb.add_child(home_btn)
+	_style_button(home_btn, C_NAVY_BTN, C_TEXT, C_BTN_BORDER, 17, 10, 6)
+	home_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick.add_child(home_btn)
 
 func _open_help_popup() -> void:
 	## Overlay temporaire : l'aide referme le menu ou la pièce inspectée et masque
@@ -706,22 +715,47 @@ func _build_settings_panel() -> void:
 	vb.add_child(_mgmt_separator(9.0, 1.0))
 	var settings_body := VBoxContainer.new()
 	settings_body.name = "SettingsBody"
-	settings_body.add_theme_constant_override("separation", 0)
+	settings_body.add_theme_constant_override("separation", 10)
 	vb.add_child(settings_body)
-	var save_row := _build_settings_action_row("SettingsSaveButton", "save", C_TILE_SAVE_BG, C_TILE_SAVE, "Enregistrer la partie", "Enregistre votre progression actuelle.", "ENREGISTRER", false, _on_settings_save_pressed)
-	settings_body.add_child(save_row[0] as Control)
-	settings_save_button = save_row[1] as Button
-	settings_body.add_child(_mgmt_separator(0.0, 0.0))
-	var reset_row := _build_settings_action_row("SettingsResetButton", "alert", C_TILE_RESET_BG, C_TILE_RESET, "Réinitialiser la partie", "Supprime la progression et démarre une nouvelle partie.", "RÉINITIALISER", true, _on_settings_reset_pressed)
-	settings_reset_card = reset_row[0] as PanelContainer
-	settings_reset_button = reset_row[1] as Button
-	settings_body.add_child(settings_reset_card)
-	settings_body.add_child(_mgmt_separator(0.0, 0.0))
-	var help_row := _build_settings_action_row("InfoButton", "info", C_TILE_HELP_BG, C_TILE_HELP, "Aide et commandes", "Commandes, vitesse du jeu, cadeau du jour et recentrer la caméra.", "AIDE", false, _on_settings_help_pressed)
-	settings_body.add_child(help_row[0] as Control)
-	info_button = help_row[1] as Button
-	settings_body.add_child(_mgmt_separator(0.0, 0.0))
+	_build_quick_controls(settings_body)
 	_build_sound_row(settings_body)
+	var links := HBoxContainer.new()
+	links.add_theme_constant_override("separation", 8)
+	settings_body.add_child(links)
+	var ambiance := Button.new()
+	ambiance.name = "AmbianceButton"
+	ambiance.text = "Lumière et météo"
+	ambiance.custom_minimum_size.y = 64
+	_style_button(ambiance, C_NAVY_BTN, C_PET_TEXT, Color.TRANSPARENT, 18)
+	ambiance.pressed.connect(_open_menu_tab.bind("system"))
+	ambiance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	links.add_child(ambiance)
+	info_button = Button.new()
+	info_button.text = "Aide"
+	info_button.name = "InfoButton"
+	info_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(info_button, C_NAVY_BTN, C_PET_TEXT, Color.TRANSPARENT, 18)
+	info_button.pressed.connect(_open_help_popup)
+	links.add_child(info_button)
+	settings_body.add_child(_mgmt_separator(4, 4))
+	var saves := HBoxContainer.new()
+	saves.add_theme_constant_override("separation", 8)
+	settings_body.add_child(saves)
+	settings_save_button = Button.new()
+	settings_save_button.name = "SettingsSaveButton"
+	settings_save_button.text = "ENREGISTRER"
+	settings_save_button.custom_minimum_size.y = 68
+	settings_save_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(settings_save_button, C_MGMT_BLUE, C_WHITE, Color.TRANSPARENT, 16)
+	settings_save_button.pressed.connect(_on_settings_save_pressed)
+	saves.add_child(settings_save_button)
+	settings_reset_button = Button.new()
+	settings_reset_button.name = "SettingsResetButton"
+	settings_reset_button.text = "RÉINITIALISER"
+	settings_reset_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(settings_reset_button, C_NAVY_BTN, C_MGMT_DANGER_TEXT, Color.TRANSPARENT, 16)
+	settings_reset_button.pressed.connect(_on_settings_reset_pressed)
+	saves.add_child(settings_reset_button)
 	# Confirmation de suppression : carte dédiée sous la carte, visible une fois RÉINITIALISER pressé.
 	settings_confirm_slot = MarginContainer.new()
 	settings_confirm_slot.name = "SettingsConfirmSlot"
@@ -750,7 +784,7 @@ func _build_settings_panel() -> void:
 	confirm_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	confirm_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	crow.add_child(confirm_title)
-	ctexts.add_child(_mk_label("Attention : cette opération effacera votre progression actuelle et démarrera une nouvelle partie.", 13, C_MGMT_TEXT, true))
+	ctexts.add_child(_mk_label("Votre progression sera effacée.", 19, C_MGMT_TEXT, true))
 	ctexts.add_child(_mk_bold_label("Cette action est irréversible.", 13, C_MGMT_DANGER_TEXT))
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 10)
@@ -760,7 +794,7 @@ func _build_settings_panel() -> void:
 	settings_reset_cancel_button.name = "SettingsResetCancelButton"
 	settings_reset_cancel_button.text = "ANNULER"
 	settings_reset_cancel_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_reset_cancel_button.custom_minimum_size = Vector2(0, 40)
+	settings_reset_cancel_button.custom_minimum_size = Vector2(0, 62)
 	settings_reset_cancel_button.tooltip_text = "Annuler la réinitialisation"
 	_style_mgmt_button(settings_reset_cancel_button, C_MGMT_SLATE, 13, 10, 9)
 	settings_reset_cancel_button.pressed.connect(_cancel_settings_armed)
@@ -769,7 +803,7 @@ func _build_settings_panel() -> void:
 	settings_confirm_ok.name = "SettingsResetConfirmButton"
 	settings_confirm_ok.text = "EFFACER ET RECOMMENCER"
 	settings_confirm_ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_confirm_ok.custom_minimum_size = Vector2(0, 40)
+	settings_confirm_ok.custom_minimum_size = Vector2(0, 62)
 	settings_confirm_ok.tooltip_text = "Effacer la progression et recommencer"
 	_style_mgmt_button(settings_confirm_ok, C_MGMT_RED_CONFIRM, 13, 10, 9)
 	settings_confirm_ok.pressed.connect(_confirm_settings_reset)
@@ -820,7 +854,7 @@ func _build_sound_row(parent: Container) -> void:
 	row.add_child(slider)
 	var mute := Button.new()
 	mute.name = "SoundMute"
-	mute.custom_minimum_size = Vector2(102, 40)
+	mute.custom_minimum_size = Vector2(110, 64)
 	mute.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_style_button(mute, C_NAVY_BTN, C_BAR_INCOME, C_BTN_BORDER, 15)
 	row.add_child(mute)
@@ -840,64 +874,6 @@ func _build_sound_row(parent: Container) -> void:
 	slider.drag_ended.connect(func(changed: bool):
 		if changed:
 			sound.play("click"))
-
-func _build_settings_action_row(node_name: String, glyph_kind: String, tile_bg: Color, glyph_color: Color, title: String, subtitle: String, button_text: String, danger: bool, action: Callable) -> Array:
-	## Ligne de la gestion de partie : tuile d'icône, titre + sous-titre, bouton à droite.
-	var card := PanelContainer.new()
-	card.name = node_name + "Row"
-	var row_sb := StyleBoxFlat.new()
-	row_sb.bg_color = Color(0, 0, 0, 0)
-	row_sb.content_margin_left = 2.0
-	row_sb.content_margin_right = 2.0
-	row_sb.content_margin_top = 12.0
-	row_sb.content_margin_bottom = 12.0
-	card.add_theme_stylebox_override("panel", row_sb)
-	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	card.gui_input.connect(_on_settings_row_body_input.bind(action))
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(hb)
-	var tile := PanelContainer.new()
-	tile.custom_minimum_size = Vector2(42, 42)
-	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_theme_stylebox_override("panel", _sb(tile_bg, Color(0, 0, 0, 0), 0, 11, 0.0, false))
-	var glyph := HudGlyph.new(glyph_kind, glyph_color, 21.0)
-	glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tile.add_child(glyph)
-	hb.add_child(tile)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 2)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(left)
-	left.add_child(_mk_bold_label(title, 16, C_MGMT_TEXT))
-	left.add_child(_mk_label(subtitle, 12, C_MGMT_SUB))
-	var btn := Button.new()
-	btn.name = node_name
-	btn.text = button_text
-	btn.custom_minimum_size = Vector2(126, 36)
-	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn.tooltip_text = title
-	if danger:
-		_style_mgmt_button(btn, C_MGMT_RED, 12, 12, 7)
-	else:
-		_style_mgmt_button(btn, C_MGMT_BLUE, 12, 12, 7)
-	btn.pressed.connect(action)
-	hb.add_child(btn)
-	return [card, btn]
-
-func _on_settings_row_body_input(event: InputEvent, action: Callable) -> void:
-	## Toute la ligne réagit au toucher, comme les lignes du menu AMÉLIORATIONS.
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		if is_inside_tree():
-			get_viewport().set_input_as_handled()
-		if action.is_valid():
-			action.call()
 
 func _toggle_settings_panel() -> void:
 	if settings_open:
@@ -954,10 +930,6 @@ func _cancel_settings_armed() -> void:
 func _on_settings_save_pressed() -> void:
 	if game != null:
 		game.manual_save()
-
-func _on_settings_help_pressed() -> void:
-	## Ligne AIDE du panneau GESTION DE LA PARTIE : referme le panneau et ouvre l'aide.
-	_open_help_popup()
 
 func _on_settings_reset_pressed() -> void:
 	## Affiche la confirmation ; un second clic sur la ligne ne réinitialise jamais directement.
@@ -1029,7 +1001,7 @@ func _build_level_page() -> void:
 	level_page_level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	level_page_level_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_row.add_child(level_page_level_label)
-	level_page_total_label = _mk_label("XP totale : 0 / 700", 12, C_PET_BLUE_SOFT)
+	level_page_total_label = _mk_label("XP totale : 0 / 700", 18, C_PET_BLUE_SOFT)
 	level_page_total_label.name = "LevelPageTotalLabel"
 	level_page_total_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_row.add_child(level_page_total_label)
@@ -1044,12 +1016,12 @@ func _build_level_page() -> void:
 	xp_row.add_theme_constant_override("separation", 8)
 	xp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(xp_row)
-	level_page_xp_label = _mk_label("0 / 100 XP dans ce niveau", 13, C_PET_TEXT)
+	level_page_xp_label = _mk_label("0 / 100 XP dans ce niveau", 18, C_PET_TEXT)
 	level_page_xp_label.name = "LevelPageXpLabel"
 	level_page_xp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	level_page_xp_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	xp_row.add_child(level_page_xp_label)
-	level_page_next_label = _mk_label("100 XP avant le niveau 2", 12, C_PET_GOLD)
+	level_page_next_label = _mk_label("100 XP avant le niveau 2", 18, C_PET_GOLD)
 	level_page_next_label.name = "LevelPageNextLabel"
 	level_page_next_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	xp_row.add_child(level_page_next_label)
@@ -1063,7 +1035,7 @@ func _build_level_page() -> void:
 	bonus_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bonus_card.add_child(bonus_row)
 	bonus_row.add_child(HudGlyph.new("level", C_PET_GOLD, 16.0))
-	level_page_bonus_label = _mk_label("Bonus permanent : +0 % de vitesse de réparation", 13, C_PET_GOLD)
+	level_page_bonus_label = _mk_label("Bonus permanent : +0 % de vitesse de réparation", 18, C_PET_GOLD)
 	level_page_bonus_label.name = "LevelPageBonusLabel"
 	level_page_bonus_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	level_page_bonus_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1128,14 +1100,22 @@ func _close_level_page() -> void:
 	if was_open and world != null:
 		world.input_locked = blocks_world_input()
 
+func _suggested_tab() -> String:
+	for tab in WORKSHOP_TABS:
+		for row in game.get_menu_rows(tab):
+			if row.get("can_act", false):
+				return tab
+	return "shop"
+
 func _open_menu_tab(tab: String) -> void:
-	## Ouvre le menu AMÉLIORATIONS sur un onglet (panneau argent de la barre du haut).
-	if game == null or menu_panel == null:
+	## Ouvre la section demandée dans le panneau partagé.
+	if game == null or menu_panel == null or is_modal_open():
 		return
 	hide_tutorial_pointer()
 	_close_help_popup()
 	var wanted := tab if tab_buttons.has(tab) else "shop"
 	active_tab = wanted
+	_selected_key = ""
 	if menu_open and menu_panel.visible:
 		_clear_armed()
 		_refresh_tab_styles()
@@ -1146,7 +1126,7 @@ func _open_menu_tab(tab: String) -> void:
 		_set_menu_open(true)
 	_refresh_bottom_nav()
 
-# ───────────────────────────── Statistiques (barre du bas) ─────────────────────────────
+# ───────────────────────────── Statistiques (solde) ─────────────────────────────
 
 ## Chaque tuile associe un libellé et une icône à la valeur de la simulation.
 const STATS_TILES := [
@@ -1165,7 +1145,7 @@ const STATS_TILES := [
 ]
 
 func _build_stats_panel() -> void:
-	## Panneau STATISTIQUES (bouton « Statistiques » de la barre basse) : chiffres clés de la partie.
+	## Toucher le solde ouvre les statistiques et le détail du bénéfice.
 	stats_panel = PanelContainer.new()
 	stats_panel.name = "StatsPanel"
 	stats_panel.add_theme_stylebox_override("panel", _sb(C_MGMT_BG, C_MGMT_BORDER, 2, 16, 16.0, true))
@@ -1188,6 +1168,8 @@ func _build_stats_panel() -> void:
 	header.add_child(title)
 	header.add_child(_mk_close_button("StatsCloseButton", "Fermer les statistiques", _close_stats_panel))
 	vb.add_child(_mgmt_separator(9.0, 9.0))
+	vb.add_child(_mk_label("Net par minute · réparations des 60 dernières secondes + livraisons − salaires", 19, C_PET_SUBTEXT, true))
+	vb.add_child(_mgmt_separator(8, 8))
 	stats_grid = GridContainer.new()
 	stats_grid.name = "StatsGrid"
 	stats_grid.columns = 2
@@ -1327,6 +1309,10 @@ func _layout_toasts() -> void:
 		return
 	var vp := _toast_layout_size()
 	var width := clampf(vp.x - TOAST_SIDE_MARGIN * 2.0, TOAST_MIN_WIDTH, TOAST_MAX_WIDTH)
+	for card in toast_box.get_children():
+		var label := card.find_child("ToastText", true, false) as RichTextLabel
+		if label != null:
+			label.custom_minimum_size.x = minf(float(label.get_meta("ideal_width")), width - 100.0)
 	var top := TOAST_TOP_GAP
 	var bottom_limit := vp.y - 16.0
 	if room_panel != null and room_panel.visible:
@@ -1411,7 +1397,8 @@ func _on_toast_card(title: String, text: String, tag: String = "", kind: String 
 	rtl.add_theme_font_override("normal_font", font)
 	rtl.add_theme_font_size_override("normal_font_size", 17)
 	rtl.add_theme_constant_override("line_separation", 1)
-	rtl.custom_minimum_size = Vector2(text_w, 0.0)
+	rtl.set_meta("ideal_width", text_w)
+	rtl.custom_minimum_size = Vector2(minf(text_w, toast_box.size.x - 100.0), 0.0)
 	rtl.text = bb
 	hb.add_child(rtl)
 	hb.add_child(HudGlyph.new("chevron_right", C_TOAST_CHEVRON, 16.0))
@@ -1473,8 +1460,8 @@ func _on_home_pressed() -> void:
 	if world != null:
 		world.reset_camera()
 
-func open_room(room_id: String, staff_first: bool = false) -> void:
-	if game == null or game.room_def(room_id).is_empty():
+func open_room(room_id: String) -> void:
+	if game == null or is_modal_open() or game.room_def(room_id).is_empty():
 		return
 	_hide_level_tip()
 	hide_tutorial_pointer()
@@ -1486,100 +1473,72 @@ func open_room(room_id: String, staff_first: bool = false) -> void:
 		_set_menu_open(false)
 	_clear_armed()
 	current_room_id = room_id
-	_show_staff = staff_first
-	_room_armed = ""
 	_room_selected_item = ""
 	_refresh_room_panel()
 	if room_panel != null:
 		room_panel.visible = true
 	if world != null:
 		if world._is_portrait_layout():
-			var panel_h := 520.0 + safe_insets.w
+			var panel_h := 520.0 + safe_insets.w - safe_insets.y
 			if room_panel != null:
-				panel_h = maxf(0.0, -room_panel.offset_top + safe_insets.w)
+				panel_h = maxf(0.0, -room_panel.offset_top + safe_insets.w - safe_insets.y)
 			world.set_panel_inset(0.0, panel_h)
 		else:
 			world.set_panel_inset(190.0, 0.0)
 		world.focus_room(room_id)
 	_refresh_bottom_nav()
 
+func close_current_panel() -> bool:
+	# Même ordre de priorité pour Retour sur Android et Échap au clavier.
+	if quit_save_popup.visible:
+		quit_cancel_requested.emit()
+	elif save_warning_popup.visible:
+		if _save_warning_can_close():
+			_close_save_warning_popup()
+	elif offline_popup.visible:
+		_on_offline_dismiss_pressed()
+	elif daily_popup.visible:
+		_close_daily_popup()
+	elif help_popup.visible:
+		_close_help_popup()
+	elif settings_open:
+		if settings_armed:
+			_cancel_settings_armed()
+		else:
+			_close_settings_panel()
+	elif level_page_open:
+		_close_level_page()
+	elif stats_open:
+		_close_stats_panel()
+	elif menu_open:
+		_set_menu_open(false)
+	elif room_panel.visible:
+		if confirm_key != "":
+			_cancel_armed()
+		else:
+			_close_room_panel()
+	elif tutorial_layer.visible:
+		hide_tutorial_pointer()
+	else:
+		return false
+	return true
+
 func _unhandled_input(event: InputEvent) -> void:
-	## Un clic gauche qui n'a pas été pris par un panneau (menu, fiche pièce, aide,
-	## paramètres, page de niveau) ferme le panneau ouvert. Le clic droit, la molette
-	## et les mouvements restent disponibles pour la caméra.
-	if event is InputEventMouseButton and not is_modal_open():
-		var mb_click := event as InputEventMouseButton
-		if mb_click.pressed and mb_click.button_index == MOUSE_BUTTON_LEFT:
-			if help_popup != null and help_popup.visible:
-				_close_help_popup()
+	# Le toucher natif est la seule source d'actions sur le monde. Le clic émulé
+	# reste utilisable par les boutons de l'interface mais ne traverse jamais un panneau.
+	if not is_modal_open():
+		if event is InputEventScreenTouch:
+			if event.pressed and blocks_world_input() and close_current_panel():
 				get_viewport().set_input_as_handled()
-				return
-			if settings_open:
-				_close_settings_panel()
-				get_viewport().set_input_as_handled()
-				return
-			if level_page_open:
-				_close_level_page()
-				get_viewport().set_input_as_handled()
-				return
-			if stats_open:
-				_close_stats_panel()
-				get_viewport().set_input_as_handled()
-				return
-			if menu_open:
-				_set_menu_open(false)
-				get_viewport().set_input_as_handled()
-				return
-			if room_panel != null and room_panel.visible:
-				_close_room_panel()
+			return
+		if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+			if event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not tutorial_layer.visible and close_current_panel():
 				get_viewport().set_input_as_handled()
 				return
 	if event is InputEventKey:
 		var k := event as InputEventKey
-		if k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
-			if quit_save_popup != null and quit_save_popup.visible:
-				quit_cancel_requested.emit()
-				get_viewport().set_input_as_handled()
-			elif save_warning_popup != null and save_warning_popup.visible:
-				if _save_warning_can_close():
-					_close_save_warning_popup()
-				get_viewport().set_input_as_handled()
-			elif offline_popup != null and offline_popup.visible:
-				_on_offline_dismiss_pressed()
-				get_viewport().set_input_as_handled()
-			elif daily_popup != null and daily_popup.visible:
-				_close_daily_popup()
-				get_viewport().set_input_as_handled()
-			elif help_popup != null and help_popup.visible:
-				_close_help_popup()
-				get_viewport().set_input_as_handled()
-			elif settings_open:
-				if settings_armed:
-					_cancel_settings_armed()
-				else:
-					_close_settings_panel()
-				get_viewport().set_input_as_handled()
-			elif level_page_open:
-				_close_level_page()
-				get_viewport().set_input_as_handled()
-			elif stats_open:
-				_close_stats_panel()
-				get_viewport().set_input_as_handled()
-			elif menu_open:
-				if confirm_key != "":
-					_cancel_armed()
-				else:
-					_set_menu_open(false)
-				get_viewport().set_input_as_handled()
-			elif room_panel != null and room_panel.visible:
-				if _room_armed != "":
-					_room_armed = ""
-					_refresh_room_panel(true)
-				elif confirm_key != "":
-					_cancel_armed()
-				else:
-					_close_room_panel()
-				get_viewport().set_input_as_handled()
+		if k.pressed and not k.echo and k.keycode == KEY_ESCAPE and close_current_panel():
+			get_viewport().set_input_as_handled()
 
 # ───────────────────────────── Rafraîchissements ─────────────────────────────
 
@@ -1590,6 +1549,13 @@ func _pulse_income() -> void:
 	money_label.add_theme_color_override("font_color", C_BAR_INCOME)
 
 func _process(delta: float) -> void:
+	# Certaines barres Android changent sans redimensionnement de la fenêtre.
+	if OS.has_feature("mobile"):
+		_safe_poll -= delta
+		if _safe_poll <= 0.0:
+			_safe_poll = 0.5
+			if not safe_insets.is_equal_approx(_display_safe_insets()):
+				_apply_safe_area()
 	if _income_flash > 0.0:
 		_income_flash -= delta
 		if _income_flash <= 0.0:
@@ -1598,11 +1564,6 @@ func _process(delta: float) -> void:
 		return
 	if world != null and room_panel.visible:
 		_update_module_marker()
-	if _tutorial_active:
-		_place_tutorial()
-		_tutorial_elapsed += delta
-		if _tutorial_elapsed >= TUTORIAL_AUTO_HIDE:
-			hide_tutorial_pointer()
 	_bar_accum += delta
 	if _bar_accum >= 0.2:
 		_bar_accum = 0.0
@@ -1639,7 +1600,8 @@ func _on_room_updated(room_id: String) -> void:
 		_refresh_room_panel()
 
 func _on_game_reset() -> void:
-	hide_tutorial_pointer()
+	_last_workshop_tab = ""
+	tutorial_layer.visible = false
 	_clear_armed()
 	_ui_dirty = false
 	_menu_dirty = false
@@ -1652,7 +1614,8 @@ func _on_game_reset() -> void:
 	_close_save_warning_popup()
 	_daily_style_key = ""
 	_speed_style_key = ""
-	_nav_state_key = ""
+	_nav_state_key = "reset"
+	_next_purchase_ms = 0
 	_clock_minute = -1
 	_clients_tip_sig = ""
 	_close_room_panel()
@@ -1666,7 +1629,7 @@ func _on_game_reset() -> void:
 		world.reset_camera()
 	_refresh_tab_styles()
 	_refresh_all()
-	_start_boutique_tutorial.call_deferred()
+	_start_tutorial.call_deferred()
 
 func _refresh_all(include_menu_rows: bool = true) -> void:
 	if game == null or root == null:
@@ -1680,7 +1643,6 @@ func _refresh_all(include_menu_rows: bool = true) -> void:
 			_refresh_room_panel(true)
 	if menu_open:
 		if include_menu_rows:
-			_refresh_confirm_panel()
 			_refresh_tab_styles()
 			_rebuild_menu_rows(true)
 		else:
@@ -1689,24 +1651,14 @@ func _refresh_all(include_menu_rows: bool = true) -> void:
 		_menu_dirty = false
 
 func _refresh_clock() -> void:
-	if clock_label == null:
+	if clock_label == null or game == null:
 		return
-	var t := Time.get_time_dict_from_system()
-	var hour := int(t.get("hour", 0))
-	var minute := int(t.get("minute", 0))
-	var now_minute := hour * 60 + minute
+	var now_minute := game.shop_minutes()
 	if now_minute == _clock_minute:
 		return
 	_clock_minute = now_minute
-	clock_label.text = "%02d:%02d" % [hour, minute]
-	if date_label != null:
-		var d := Time.get_date_dict_from_system()
-		var wd := clampi(int(d.get("weekday", 0)), 0, 6)
-		var mo := clampi(int(d.get("month", 1)), 1, 12)
-		date_label.text = "%s %d %s" % [WEEKDAYS_FR[wd], int(d.get("day", 1)), MONTHS_FR[mo]]
-	# Passage de minuit : le revenu du jour repart de zéro même sans nouvelle opération.
-	if game != null and not game.day_income_is_current():
-		_refresh_top_bar()
+	clock_label.text = "%02d:%02d" % [(now_minute / 60) % 24, now_minute % 60]
+	date_label.text = "Jour %d" % game.shop_day()
 
 func _refresh_clients() -> void:
 	## Compteur de clients de la barre : clients dans l'atelier, file d'attente et satisfaction.
@@ -1723,24 +1675,33 @@ func _refresh_clients() -> void:
 	var client_word := "client" if client_count == 1 else "clients"
 	clients_label.tooltip_text = "%d %s dans l'atelier · %d en file d'attente\nSatisfaction des clients : %d %%" % [client_count, client_word, queue_n, sat_pct]
 
+func _bar_amount(amount: float) -> String:
+	# La fiche de statistiques conserve le solde exact.
+	var n := absf(amount)
+	var sign_text := "−" if amount < 0 else ""
+	for unit in [[1.0e9, "Md"], [1.0e6, "M"], [1.0e3, "k"]]:
+		if n >= float(unit[0]) * (10.0 if unit[1] == "k" else 1.0):
+			return sign_text + game.fmt_num(n / float(unit[0]), 1) + str(unit[1])
+	return game.fmt_money(amount).trim_suffix(" €")
+
 func _refresh_top_bar() -> void:
-	## Barre supérieure : badge de niveau, argent + revenu du jour, réputation (étoile)
-	## et nombre de clients (personnes), horloge + date du jour, engrenage (gestion de la partie).
+	## Barre supérieure : badge de niveau, argent + bénéfice estimé, réputation (étoile)
+	## et nombre de clients (personnes), horloge + jour de jeu, engrenage (gestion de la partie).
 	if game == null or money_label == null:
 		return
 	var money_txt := game.fmt_money(game.money)
-	var money_digits := money_txt.trim_suffix(" €")
+	var money_digits := _bar_amount(game.money)
 	money_label.text = money_digits
 	money_label.add_theme_font_size_override("font_size", 30 if money_digits.length() <= 6 else (26 if money_digits.length() <= 8 else 22))
 	money_label.tooltip_text = "Argent : " + money_txt
-	var inc := game.current_day_income()
-	var inc_abs := game.fmt_money(absf(inc)).trim_suffix(" €")
-	var inc_sign := "+" if inc >= 0.0 else "-"
-	income_label.text = inc_sign + inc_abs
+	var inc := game.estimated_profit_per_minute()
+	var inc_sign := "+" if inc >= 0.0 else "−"
+	income_label.text = "%s%s €/min" % [inc_sign, _bar_amount(absf(inc))]
+	income_label.add_theme_font_size_override("font_size", 20 if income_label.text.length() <= 11 else 17)
 	income_label.add_theme_color_override("font_color", C_BAR_INCOME if inc >= 0.0 else C_DANGER)
-	income_label.tooltip_text = "Revenu du jour : %s%s (réparations, contrats et récompenses − achats et salaires)" % [inc_sign, inc_abs + " €"]
+	income_label.tooltip_text = "Bénéfice estimé par minute · réparations nettes + livraisons − salaires"
 	if money_panel != null:
-		money_panel.tooltip_text = "Argent : %s\nRevenu du jour : %s%s\nTouchez pour ouvrir les améliorations (boutique)." % [money_txt, inc_sign, inc_abs + " €"]
+		money_panel.tooltip_text = "%s\n%s\nTouchez pour voir les statistiques." % [money_txt, income_label.tooltip_text]
 	rep_label.text = str(int(round(game.reputation)))
 	rep_label.tooltip_text = "Réputation : %s" % game.fmt_rep(game.reputation)
 	_refresh_clients()
@@ -1769,7 +1730,7 @@ func _refresh_top_bar() -> void:
 				continue
 			var b: Button = speed_buttons[m]
 			var on := is_equal_approx(game.time_multiplier, float(m))
-			_style_button(b, C_ORANGE if on else C_NAVY_BTN, C_ON_ACCENT if on else C_MUTED, C_WHITE_WARM if on else C_BTN_BORDER, 13, 10, 6)
+			_style_button(b, C_ORANGE if on else C_NAVY_BTN, C_ON_ACCENT if on else C_MUTED, C_WHITE_WARM if on else C_BTN_BORDER, 19, 10, 6)
 	_refresh_daily_button()
 	if level_page_open:
 		_refresh_level_page()
@@ -1781,6 +1742,12 @@ func _set_speed(mult: float) -> void:
 	game.time_multiplier = mult
 	_refresh_top_bar()
 
+const INTRO := [
+	"Salut, moi c’est Lina ! Les clients viennent seuls. On répare et on encaisse pour toi.",
+	"Touche une pièce pour l’équiper ou recruter. Les cases vertes sont disponibles.",
+	"Tout en haut, tu vois ton argent et le bénéfice estimé par minute. On essaie un premier contrat gratuit ?",
+]
+
 func _build_tutorial_overlay() -> void:
 	tutorial_layer = Control.new()
 	tutorial_layer.name = "TutorialLayer"
@@ -1790,97 +1757,74 @@ func _build_tutorial_overlay() -> void:
 	tutorial_layer.visible = false
 	tutorial_hint = PanelContainer.new()
 	tutorial_hint.name = "TutorialHint"
-	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tutorial_hint.add_theme_stylebox_override("panel", _sb(C_PET_BUBBLE, C_PET_BLUE, 3, 14, 9.0, true))
-	tutorial_hint.visible = false
+	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_STOP
+	tutorial_hint.add_theme_stylebox_override("panel", _sb(Color("eff9ff"), Color.TRANSPARENT, 0, 20, 18, true))
 	tutorial_layer.add_child(tutorial_hint)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tutorial_hint.add_child(hb)
-	hb.add_child(HudGlyph.new("arrow_down", C_PET_ORANGE, 18.0))
-	tutorial_label = _mk_label("", 13, Color(0.11, 0.23, 0.40), true)
-	tutorial_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(tutorial_label)
-	hb.add_child(HudGlyph.new("bolt", C_PET_BLUE, 16.0))
-	tutorial_hand = PointingHand.new()
-	tutorial_hand.name = "TutorialPointingHand"
-	tutorial_layer.add_child(tutorial_hand)
-	tutorial_hand.visible = false
-	tutorial_hand.set_process(false)
+	_place(tutorial_hint, Control.PRESET_BOTTOM_WIDE, 14, NAV_TOP_OFFSET - 18, -14, NAV_TOP_OFFSET - 18)
+	tutorial_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 14)
+	tutorial_hint.add_child(stack)
+	var intro := HBoxContainer.new()
+	intro.add_theme_constant_override("separation", 16)
+	stack.add_child(intro)
+	var portrait := HudPortrait.new("technician")
+	portrait.name = "Lina"
+	portrait.custom_minimum_size = Vector2(102, 102)
+	portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	intro.add_child(portrait)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	intro.add_child(text)
+	tutorial_title = _mk_bold_label("", 22, Color("18598b"))
+	text.add_child(tutorial_title)
+	tutorial_label = _mk_label("", 23, C_PET_DARK, true)
+	text.add_child(tutorial_label)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	stack.add_child(actions)
+	var skip := Button.new()
+	skip.name = "Skip"
+	skip.custom_minimum_size = Vector2(158, 70)
+	skip.text = "Passer"
+	_style_button(skip, Color("dbeaf6"), C_PET_DARK, Color.TRANSPARENT, 21)
+	skip.pressed.connect(hide_tutorial_pointer)
+	actions.add_child(skip)
+	tutorial_next = Button.new()
+	tutorial_next.name = "Next"
+	tutorial_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tutorial_next.add_theme_font_override("font", _bold_font())
+	_style_button(tutorial_next, C_BAR_INCOME, C_PET_DARK, Color.TRANSPARENT, 22)
+	tutorial_next.pressed.connect(_advance_tutorial)
+	actions.add_child(tutorial_next)
 
-func show_tutorial_pointer(target: Control, text: String, step: String = "custom") -> void:
-	## Affiche la main pointeuse bleue et sa bulle sur une cible (panneau argent, etc.).
-	if tutorial_layer == null or tutorial_hand == null or target == null:
+func _start_tutorial() -> void:
+	if game == null or game.tutorial_done or game.shop_level_index > 0 or game.clients_served > 0 or not game.contracts_active.is_empty() or not game.contracts_completed.is_empty():
 		return
-	tutorial_target = target
-	_tutorial_step = step
-	tutorial_label.text = text
-	_tutorial_active = true
-	_tutorial_elapsed = 0.0
+	if blocks_world_input() or room_panel.visible or not game.last_offline_summary.is_empty() or tutorial_layer.visible:
+		return
+	_tutorial_step = 0
 	tutorial_layer.visible = true
-	tutorial_hint.visible = true
-	tutorial_hand.visible = true
-	tutorial_hand.set_process(true)
-	_place_tutorial.call_deferred()
+	_show_tutorial_step()
 
-func hide_tutorial_pointer(step: String = "") -> void:
-	if step != "" and _tutorial_step != step:
+func _show_tutorial_step() -> void:
+	tutorial_title.text = "Lina   ·   %d/%d" % [_tutorial_step + 1, INTRO.size()]
+	tutorial_label.text = INTRO[_tutorial_step]
+	tutorial_next.text = "Voir les contrats" if _tutorial_step == INTRO.size() - 1 else "Suivant"
+	tutorial_hint.offset_top = tutorial_hint.offset_bottom
+
+func _advance_tutorial() -> void:
+	if not tutorial_layer.visible:
 		return
-	_tutorial_active = false
-	_tutorial_step = ""
-	tutorial_target = null
-	if tutorial_layer != null:
+	_tutorial_step += 1
+	if _tutorial_step < INTRO.size():
+		_show_tutorial_step()
+	else:
+		hide_tutorial_pointer()
+		_open_menu_tab("contracts")
+
+func hide_tutorial_pointer(_step: String = "") -> void:
+	if tutorial_layer != null and tutorial_layer.visible:
 		tutorial_layer.visible = false
-	if tutorial_hand != null:
-		tutorial_hand.visible = false
-		tutorial_hand.set_process(false)
-	if tutorial_hint != null:
-		tutorial_hint.visible = false
-
-func _start_boutique_tutorial() -> void:
-	if game == null or money_panel == null or game.shop_level_index > 0 or game.clients_served > 0:
-		return
-	if menu_open or settings_open or level_page_open or is_modal_open() or (room_panel != null and room_panel.visible):
-		return
-	show_tutorial_pointer(money_panel, "Touchez l'argent pour ouvrir les améliorations.", "boutique")
-
-func _place_tutorial() -> void:
-	if not _tutorial_active or tutorial_target == null or not is_instance_valid(tutorial_target) or tutorial_layer == null:
-		return
-	var origin := root.get_global_rect().position if root != null else Vector2.ZERO
-	var gr := tutorial_target.get_global_rect()
-	var tr := Rect2(gr.position - origin, gr.size)
-	if tr.size.x <= 0.0 or tr.size.y <= 0.0:
-		return
-	var center := tr.get_center()
-	var root_size := root.size if (root != null and root.size.x > 1.0) else Vector2(720.0, 1280.0)
-	# Cible dans la barre du haut : la main se pose sous le panneau, sinon à droite de la cible.
-	var top_target := tr.position.y < 120.0
-	var hand_pos := Vector2(tr.end.x - 10.0, center.y + 24.0) - tutorial_hand.size * 0.5
-	if top_target:
-		hand_pos = Vector2(tr.end.x - 64.0, tr.end.y - 12.0)
-	hand_pos.x = clampf(hand_pos.x, 4.0, root_size.x - tutorial_hand.size.x - 4.0)
-	hand_pos.y = clampf(hand_pos.y, 72.0 if top_target else 140.0, root_size.y - tutorial_hand.size.y - 16.0)
-	tutorial_hand.position = hand_pos
-	if tutorial_hint != null and tutorial_label != null:
-		var side_hint := tr.position.y >= 138.0 and tr.end.x < root_size.x * 0.52 and tr.position.y < 430.0
-		var hint_w := 430.0
-		var hx := clampf(center.x - hint_w * 0.5, 10.0, root_size.x - hint_w - 10.0)
-		var hy := tr.position.y - 62.0
-		var min_hy := 144.0
-		if side_hint:
-			hx = tr.end.x + 24.0
-			hint_w = clampf(root_size.x - hx - 10.0, 280.0, 430.0)
-			hy = clampf(tr.position.y + 2.0, 144.0, root_size.y - 120.0)
-		else:
-			if top_target:
-				hy = tr.end.y + 104.0
-				min_hy = 96.0
-			elif hy < 148.0:
-				hy = tr.end.y + 16.0
-			hy = clampf(hy, min_hy, root_size.y - 120.0)
-		tutorial_label.custom_minimum_size.x = hint_w - 76.0
-		var hint_h := maxf(46.0, tutorial_hint.get_combined_minimum_size().y)
-		tutorial_hint.position = Vector2(hx, hy)
-		tutorial_hint.size = Vector2(hint_w, hint_h)
+		game.tutorial_done = true

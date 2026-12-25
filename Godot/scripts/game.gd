@@ -170,7 +170,7 @@ func hire_technician(role_id: String) -> bool:
 	employees.append(emp)
 	ensure_all_techs_assigned()
 	_notify()
-	_toast("%s embauché(e) !" % role.name, "success")
+	_toast("%s en poste" % role.name, "success")
 	return true
 
 func hire_cashier(role_id: String) -> bool:
@@ -185,7 +185,7 @@ func hire_cashier(role_id: String) -> bool:
 	employees.append(emp)
 	ensure_all_techs_assigned()
 	_notify()
-	_toast("%s embauché(e) !" % role.name, "success")
+	_toast("%s en poste" % role.name, "success")
 	return true
 
 func _create_employee(role: Dictionary, role_type: String) -> Dictionary:
@@ -287,7 +287,7 @@ func _promote_employee(employee_id: String, target_role_id: String, role_type: S
 		emp.speed = float(target.speed)
 		emp.quality = float(target.quality)
 	_notify()
-	_toast("%s promu(e) : %s (salaire %s/min)." % [emp.name, target.name, fmt_money(float(target.wage))], "success")
+	_toast("Promotion · %s · salaire %s/min" % [target.name, fmt_money(float(target.wage))], "success")
 	return true
 
 func _fire_employee(emp: Dictionary, reason: String) -> void:
@@ -441,7 +441,7 @@ func next_bench_tier(bench_id: String) -> Dictionary:
 	return {}
 
 func slot_room_id(slot_id: String) -> String:
-	## Pièce active d'un emplacement d'établi : les étais 1 à 3 sont hybrides dans
+	## Pièce active d'un emplacement d'établi : les établis 1 à 3 sont hybrides dans
 	## l'Accueil tant que l'Atelier n'est pas construit, puis basculent dans l'Atelier.
 	var slot := slot_def(slot_id)
 	if slot.is_empty():
@@ -452,7 +452,7 @@ func slot_room_id(slot_id: String) -> String:
 	return gating
 
 func slot_world_pos(slot_id: String) -> Vector2:
-	## Position monde d'un emplacement : les étais 1 à 3 suivent la pièce active
+	## Position monde d'un emplacement : les établis 1 à 3 suivent la pièce active
 	## (Accueil hybride ou Atelier) ; les autres gardent leur position monde d'origine.
 	var slot := slot_def(slot_id)
 	if slot.is_empty():
@@ -966,9 +966,9 @@ func _resolve_warranty() -> void:
 	if int(ops.pending_warranty) <= 0:
 		return
 	ops.pending_warranty = int(ops.pending_warranty) - 1
-	ops.satisfaction = clampf(float(ops.satisfaction) - 0.06, 0.0, 1.0)
+	ops.satisfaction = clampf(float(ops.satisfaction) - TycoonEconomy.WARRANTY_SATISFACTION_LOSS, 0.0, 1.0)
 	_add_rep_no_notify(-TycoonEconomy.WARRANTY_REP_PENALTY)
-	ops.warranty_timer = 45.0 if int(ops.pending_warranty) > 0 else 0.0
+	ops.warranty_timer = TycoonEconomy.WARRANTY_DELAY if int(ops.pending_warranty) > 0 else 0.0
 	_toast_card("RETOUR GARANTIE", "Un appareil est revenu sous garantie.", "−%s rép." % fmt_num(TycoonEconomy.WARRANTY_REP_PENALTY, 0), "warning")
 	_notify()
 
@@ -1028,9 +1028,30 @@ func _pay_salaries() -> void:
 		_fire_employee(most_expensive, "salaire impayé")
 		_notify()
 
+func estimated_profit_per_minute() -> float:
+	var repair_net := 0.0
+	for payment in _recent_repairs:
+		repair_net += payment.y
+	return TycoonEconomy.operating_profit(repair_net, total_wages(), delivery_level if unlocked_rooms.has("delivery_zone") else -1)
+
+func _advance_clock(delta: float) -> void:
+	shop_seconds += delta
+	var changed := false
+	while not _recent_repairs.is_empty() and _recent_repairs[0].x <= shop_seconds - 60.0:
+		_recent_repairs.pop_front()
+		changed = true
+	if auto_light:
+		var light := _shop_light()
+		if time_of_day != light:
+			time_of_day = light
+			changed = true
+	if changed:
+		state_changed.emit()
+
 func tick(delta: float) -> void:
 	if delta <= 0.0 or c.is_empty():
 		return
+	_advance_clock(delta)
 	_tick_customers(delta)
 	_tick_spawn(delta)
 	_tick_reception(delta)
@@ -1044,14 +1065,11 @@ func tick(delta: float) -> void:
 # ───────────────────────────── Actions système ─────────────────────────────
 
 func set_time_of_day(mode: String) -> bool:
-	if not ["day", "dusk", "night"].has(mode):
+	if mode not in ["auto", "day", "dusk", "night"]:
 		return false
-	if time_of_day == mode:
-		return true
-	time_of_day = mode
+	auto_light = mode == "auto"
+	time_of_day = _shop_light() if auto_light else mode
 	state_changed.emit()
-	var labels := {"day": "Jour", "dusk": "Crépuscule", "night": "Nuit"}
-	_toast("Ambiance : %s." % labels[mode], "info")
 	return true
 
 func set_weather(id: String) -> bool:
@@ -1063,18 +1081,6 @@ func set_weather(id: String) -> bool:
 	state_changed.emit()
 	var labels := {"clear": "Temps clair", "rain": "Pluie", "fog": "Brouillard", "storm": "Orage"}
 	_toast("Météo : %s." % labels.get(id, "Temps clair"), "info")
-	return true
-
-func add_full_money() -> bool:
-	_add_money_no_notify(1000000.0)
-	_notify()
-	_toast("+1 000 000 € ajoutés (test).", "reward")
-	return true
-
-func add_full_reputation() -> bool:
-	reputation = MAX_REPUTATION
-	_notify()
-	_toast("Réputation au plafond (%d) (test)." % int(MAX_REPUTATION), "reward")
 	return true
 
 func save_after_action() -> void:
@@ -1167,6 +1173,12 @@ func apply_offline_progress(saved_at: float) -> bool:
 	var elapsed := maxf(0.0, Time.get_unix_time_from_system() - saved_at)
 	if elapsed <= 0.0:
 		return false
+	# La boutique reprend à son heure de fermeture. Les recettes anciennes
+	# sortent de la fenêtre glissante même lors d'une reprise sans rechargement.
+	for i in _recent_repairs.size():
+		_recent_repairs[i].x -= elapsed
+	while not _recent_repairs.is_empty() and _recent_repairs[0].x <= shop_seconds - 60.0:
+		_recent_repairs.pop_front()
 	var staffed := staffed_bench_count()
 	var reward := TycoonEconomy.offline_rewards(elapsed, staffed)
 	var capped := minf(elapsed, TycoonEconomy.OFFLINE_CAP_SECONDS)
@@ -1197,6 +1209,7 @@ func apply_offline_progress(saved_at: float) -> bool:
 	var offline_rep := maxf(0.0, reputation - rep_before)
 	var offline_xp := maxi(0, xp - xp_before)
 	last_offline_summary = {
+		"away_seconds": elapsed,
 		"deliveries": trips, "delivery_money": TycoonEconomy.delivery_income(delivery_level, trips),
 		"repairs": repairs, "clients": repairs, "money": offline_money, "reputation": offline_rep,
 		"contracts": offline_contracts, "xp": offline_xp, "elapsed": capped, "staffed_benches": staffed,
@@ -1245,7 +1258,7 @@ func boot() -> void:
 			start_fresh(false, false)
 			save_recovery_required.emit(_save_recovery_kind, _unreadable_save_copy_path)
 			return
-		start_fresh(false)
+		start_fresh(false, false)
 		if _save_locked_for_failed_migration:
 			_toast("Sauvegarde incompatible : original conservé, sauvegarde désactivée.", "warning")
 

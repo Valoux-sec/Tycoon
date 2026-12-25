@@ -115,18 +115,6 @@ func _make_task_light(world, root: Node3D, center_x: float, accent: Color) -> vo
 	world._flat_box(holder, Vector3(2.20, 0.025, 0.035), Vector3(center_x, 1.555, 3.06), accent, PropFactory.mat(accent, 0.9), "TaskLightAccent")
 
 func build_decor(world, root: Node3D, accent: Color) -> void:
-	var trim: Color = accent
-	# Rails de sol cyan sobres, dans l'esprit des autres pièces.
-	world._flat_box(root, Vector3(13.2, 0.012, 0.16), Vector3(0, 0.128, -3.60), trim.lightened(0.20), null, "RoomFloorRailS")
-	world._flat_box(root, Vector3(0.16, 0.012, 7.0), Vector3(-6.50, 0.128, 0.0), trim.lightened(0.20), null, "RoomFloorRailW")
-	world._flat_box(root, Vector3(0.16, 0.012, 7.0), Vector3(6.50, 0.128, 0.0), trim.lightened(0.20), null, "RoomFloorRailE")
-	# Bandes de sécurité devant les établis et axe central dégagé vers l'ouverture ouest.
-	world._flat_box(root, Vector3(4.05, 0.010, 0.075), Vector3(STATION_X_RIGHT, 0.126, -0.34), trim, null, "WorkshopSafetyLine_R")
-	world._flat_box(root, Vector3(1.80, 0.010, 0.075), Vector3(-4.20, 0.126, -0.34), trim, null, "WorkshopSafetyLine_L")
-	world._flat_box(root, Vector3(0.075, 0.010, 3.1), Vector3(0.0, 0.126, -1.25), trim.darkened(0.14), null, "WorkshopCenterLane")
-	for i in 3:
-		world._flat_box(root, Vector3(0.42, 0.010, 0.06), Vector3(0.0, 0.128, -2.35 + float(i) * 0.55), trim.lightened(0.20), null, "WorkshopLaneDash")
-	# Végétation d'angle et petit îlot de rangement, hors ouvertures et hors établis.
 	world._place_sculta_plant(root, Vector3(-6.05, 0.12, -3.12), Color(0.24, 0.62, 0.36), 0.92, 0)
 	world._place_sculta_plant(root, Vector3(6.05, 0.12, -3.12), Color(0.28, 0.66, 0.40), 0.86, 1)
 

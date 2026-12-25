@@ -5,13 +5,32 @@ extends RefCounted
 
 var game
 
+# Libellés courts des tuiles ; le titre complet reste dans la fiche de sélection.
+const TILES := {
+	"training_training_android": ["Mobile", "phone"],
+	"training_training_tablette": ["Tablette", "tablet"],
+	"training_training_console": ["Console", "gamepad"],
+	"training_training_pc": ["PC", "monitor"],
+	"tool_tool_screwdriver": ["Tournevis", "tab_tools"],
+	"tool_tool_multimeter": ["Multimètre", "bolt"],
+	"tool_tool_soldering": ["Soudure", "machine"],
+	"tool_tool_microscope": ["Microscope", "room_lab"],
+	"tool_tool_screen_lab": ["Écrans", "monitor"],
+	"tool_tool_micro_lab": ["Micro", "gear"],
+	"contract_start": ["Départ", "tab_contracts"],
+	"contract_tablets": ["École", "tablet"],
+	"contract_gamers": ["Tournoi", "star"],
+	"contract_business": ["Parc PC", "monitor"],
+	"contract_prestige": ["Prestige", "room_premium_lab"],
+}
+
 func _init(host) -> void:
 	game = host
 
 func _action_row(key: String, title: String, subtitle: String, price: String, action: Callable, can_act: bool, reason: String = "", opts: Dictionary = {}) -> Dictionary:
 	return {
 		"type": "row", "key": key, "title": title, "subtitle": subtitle, "price": price,
-		"state": "action", "button": str(opts.get("button", "OK")), "can_act": can_act,
+		"cost": float(opts.get("cost", 0.0)), "state": "action", "button": str(opts.get("button", "OK")), "can_act": can_act,
 		"reason": reason, "action": action, "active": bool(opts.get("active", false)),
 		"danger": bool(opts.get("danger", false)), "no_autosave": bool(opts.get("no_autosave", false)),
 	}
@@ -37,6 +56,42 @@ func get_menu_rows(tab: String) -> Array:
 		"contracts": return _rows_contracts()
 		"system": return _rows_system()
 	return []
+
+static func suggested_key(rows: Array) -> String:
+	# Sélection explicite prioritaire dans le HUD. Sinon, proposer le moins cher
+	# des achats possibles, ou montrer le prochain objectif si le budget est serré.
+	var best := ""
+	var rank := INF
+	var cost := INF
+	for row in rows:
+		if row.get("type") != "row":
+			continue
+		var priority := 4
+		if row.has("contract_id"):
+			priority = 0
+		elif row.get("can_act", false):
+			priority = 1
+		elif row.get("state") == "action":
+			priority = 2
+		elif row.get("status") == "Bloqué":
+			priority = 3
+		var amount := float(row.get("cost", 0))
+		if priority < rank or (priority == rank and amount < cost):
+			rank = priority
+			cost = amount
+			best = str(row.key)
+	return best
+
+static func tile_info(key: String) -> Array:
+	if key.begins_with("bench_upgrade_"):
+		return ["N° " + key.get_slice("_", 3), "tab_workbenches"]
+	if key == "bench_buy":
+		return ["Ajouter", "cross"]
+	if key == "bench_max":
+		return ["Expert", "check"]
+	if key.begins_with("contract_"):
+		key = key.trim_prefix("contract_active_") if key.begins_with("contract_active_") else key.trim_prefix("contract_")
+	return TILES.get(key, ["Boutique", "tab_shop"])
 
 func room_staff_rows(room_id: String) -> Array:
 	## Personnel de la pièce, dans sa fiche comme les modules : accueil & caissiers dans
@@ -92,8 +147,8 @@ func _rows_shop() -> Array:
 		if not unlocked_room.is_empty():
 			subtitle = "%s (achat séparé) · %s" % [unlocked_room.name, subtitle]
 		var can_act: bool = game.money >= float(nxt.cost) and game.reputation >= float(nxt.rep)
-		var reason := _missing_reason(float(nxt.cost), float(nxt.rep))
-		rows.append(_action_row("shop_upgrade", "Passer à %s" % nxt.name, subtitle, "Rép. %d · %s" % [int(nxt.rep), game.fmt_money(float(nxt.cost))], Callable(game, "upgrade_shop"), can_act, reason, {"button": "AMÉLIORER"}))
+		var reason := "Réputation requise · %d" % int(nxt.rep) if game.reputation < float(nxt.rep) else "Fonds insuffisants."
+		rows.append(_action_row("shop_upgrade", str(nxt.name), subtitle, game.fmt_money(float(nxt.cost)), Callable(game, "upgrade_shop"), can_act, reason, {"button": "AMÉLIORER"}))
 	return rows
 
 func _rows_workbenches() -> Array:
@@ -112,20 +167,18 @@ func _rows_workbenches() -> Array:
 			else:
 				var cost := float(nxt.cost)
 				var sub := "Niv. %d → %d · vitesse ×%s · %s" % [lvl + 1, lvl + 2, game.fmt_num(float(nxt.speed), 2), _quality_delta_text(float(nxt.quality) - 1.0)]
-				rows.append(_action_row("bench_upgrade_" + sid, "%s → %s" % [slot.label, nxt.name], sub, game.fmt_money(cost), Callable(game, "upgrade_workbench").bind(sid), game.money >= cost, "Fonds insuffisants.", {"button": "AMÉLIORER"}))
+				rows.append(_action_row("bench_upgrade_" + sid, "%s → %s" % [slot.label, nxt.name], sub, game.fmt_money(cost), Callable(game, "upgrade_workbench").bind(sid), game.money >= cost, "Fonds insuffisants.", {"button": "AMÉLIORER", "cost": cost}))
 		elif not next_slot.is_empty() and sid == str(next_slot.id):
 			if game.bench_levels.size() >= game.max_benches():
-				rows.append(_locked_row("bench_buy", "Nouvel établi basique", "Capacité maximale de la boutique atteinte.", game.fmt_money(new_cost), "Bloqué"))
+				rows.append(_locked_row("bench_buy", "Nouvel établi basique", "Agrandissez la boutique pour ajouter un établi.", game.fmt_money(new_cost), "Bloqué"))
 			else:
 				var active_room_id: String = game.slot_room_id(sid)
 				var active_room: Dictionary = game.room_def(active_room_id)
 				var room_ok: bool = game.is_room_unlocked_for_slot(sid)
-				var sub := "Emplacement dans : %s" % str(active_room.get("name", active_room_id))
-				if active_room_id == "reception" and not game.unlocked_rooms.has("main_workshop"):
-					sub += " (hybride, en attendant l'Atelier)"
+				var sub := "Pièce : %s" % str(active_room.get("name", active_room_id))
 				var can_act: bool = room_ok and game.money >= new_cost
 				var reason := "Débloquez d'abord la pièce « %s »." % str(active_room.get("name", active_room_id)) if not room_ok else "Fonds insuffisants."
-				rows.append(_action_row("bench_buy", "Acheter un nouvel établi basique", sub, game.fmt_money(new_cost), Callable(game, "purchase_workbench"), can_act, reason, {"button": "ACHETER"}))
+				rows.append(_action_row("bench_buy", "Nouvel établi basique", sub, game.fmt_money(new_cost), Callable(game, "purchase_workbench"), can_act, reason, {"button": "ACHETER", "cost": new_cost}))
 	if not finished.is_empty():
 		var tier: Dictionary = game.c.bench_tiers.back()
 		var title: String = game._plur(finished.size(), "établi") + " au niveau maximum"
@@ -135,6 +188,10 @@ func _rows_workbenches() -> Array:
 		rows.append(_locked_row("bench_max", title, detail, "", "Niveau max"))
 	return rows
 
+func _quality_percent(quality: float) -> String:
+	var pct := int(round(game.employee_quality_bonus(quality) * 100.0))
+	return ("%+d %%" % pct) if pct != 0 else "0 %"
+
 func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int = 1) -> void:
 	## Une seule carte par employé : promotion (ou grade max) et licenciement regroupés.
 	var list: Array = game.c.cashier_roles if role_type == "cashier" else game.c.tech_roles
@@ -142,9 +199,20 @@ func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int =
 	var nxt: Dictionary = game._next_role(list, str(role.id))
 	var prefix := "cashier_" if role_type == "cashier" else "tech_"
 	var eid := str(emp.id)
-	var sub := "Salaire %s/min · vitesse ×%s" % [game.fmt_money(float(emp.daily_wage)), game.fmt_num(float(emp.speed), 2)]
+	var wage: String = game.fmt_money(float(emp.daily_wage))
+	var speed: String = "×" + game.fmt_num(float(emp.speed), 2)
+	var detail := "Vitesse " + speed
+	if not nxt.is_empty():
+		var new_speed := float(nxt.intake_speed) if role_type == "cashier" else float(nxt.speed)
+		detail += " → ×" + game.fmt_num(new_speed, 2)
+		wage += " → " + game.fmt_money(float(nxt.wage))
 	if role_type != "cashier":
-		sub += " · " + _quality_delta_text(game.employee_quality_bonus(float(emp.quality)))
+		detail += "\nQualité " + _quality_percent(float(emp.quality))
+		if not nxt.is_empty():
+			detail += " → " + _quality_percent(float(nxt.quality))
+	elif not nxt.is_empty():
+		detail += "\nAppels ×%s → ×%s" % [game.fmt_num(1.0 + float(role.phone_bonus), 2), game.fmt_num(1.0 + float(nxt.phone_bonus), 2)]
+	var sub := "Salaire %s/min · %s" % [wage, detail]
 	var who := "%s n°%d" % [role.name, ordinal]
 	var fire_sub := "Salaire %s/min · libère son poste" % game.fmt_money(float(emp.daily_wage))
 	if role_type != "cashier":
@@ -154,7 +222,7 @@ func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int =
 	var row: Dictionary
 	if not nxt.is_empty():
 		var promo_cost := float(nxt.promo_cost)
-		row = _action_row(prefix + "promo_" + eid, "%s → %s" % [who, nxt.name], sub, game.fmt_money(promo_cost), Callable(game, "promote_" + role_type).bind(str(nxt.id), eid), game.money >= promo_cost, "Fonds insuffisants pour cette promotion.", {"button": "PROMOUVOIR"})
+		row = _action_row(prefix + "promo_" + eid, "%s → %s" % [who, nxt.name], sub, game.fmt_money(promo_cost), Callable(game, "promote_" + role_type).bind(str(nxt.id), eid), game.money >= promo_cost, "Fonds insuffisants.", {"button": "PROMOUVOIR"})
 		row["maxed"] = false
 	else:
 		row = {
@@ -163,6 +231,10 @@ func _chain_rows(rows: Array, emp: Dictionary, role_type: String, ordinal: int =
 			"action": Callable(), "active": false, "danger": false, "no_autosave": false, "maxed": true,
 		}
 	row["employee_card"] = true
+	row["detail"] = detail
+	row["wage_label"] = wage + "/min"
+	row["ordinal"] = ordinal
+	row["grade"] = str(role.name)
 	row["emp_category"] = role_type
 	row["wage"] = float(emp.daily_wage)
 	row["employee_id"] = eid
@@ -189,18 +261,18 @@ func _rows_staff_technicians(hybrid: bool = false) -> Array:
 	var base_tech: Dictionary = game._base_role(game.c.tech_roles)
 	var base_meta := {"wage": float(base_tech.wage), "emp_category": "technician", "hired": game.hired_tech_count(), "cap": tech_cap}
 	if game.hired_tech_count() >= tech_cap:
-		var tech_locked := _locked_row("tech_hire", "Embaucher un %s" % base_tech.name, "Limite de techniciens atteinte pour ce niveau de boutique.", "", "Complet")
+		var tech_locked := _locked_row("tech_hire", str(base_tech.name), "Limite de techniciens atteinte pour ce niveau de boutique.", "", "Complet")
 		tech_locked.merge(base_meta)
 		rows.append(tech_locked)
 	elif game.hired_tech_count() >= game.bench_levels.size():
-		var tech_locked2 := _locked_row("tech_hire", "Embaucher un %s" % base_tech.name, "Tous les établis sont occupés : achetez un établi.", "", "Bloqué")
+		var tech_locked2 := _locked_row("tech_hire", str(base_tech.name), "Tous les établis sont occupés : achetez un établi.", "", "Bloqué")
 		tech_locked2.merge(base_meta)
 		rows.append(tech_locked2)
 	else:
 		var sub := "Salaire %s/min · %s" % [game.fmt_money(float(base_tech.wage)), game._plur(game.bench_levels.size() - game.hired_tech_count(), "établi libre", "établis libres")]
 		if game.hired_tech_count() == 0:
 			sub += " · remplace le gérant gratuit"
-		var tech_hire := _action_row("tech_hire", "Embaucher un %s" % base_tech.name, sub, "", Callable(game, "hire_technician").bind(str(base_tech.id)), true, "", {"button": "EMBAUCHER"})
+		var tech_hire := _action_row("tech_hire", str(base_tech.name), sub, "", Callable(game, "hire_technician").bind(str(base_tech.id)), true, "", {"button": "EMBAUCHER"})
 		tech_hire.merge(base_meta)
 		rows.append(tech_hire)
 	return rows
@@ -217,7 +289,7 @@ func _rows_staff_cashiers() -> Array:
 		var reason := _missing_reason(float(nxt_desk.cost), float(nxt_desk.rep))
 		var desk_cap := mini(int(nxt_desk.max_cashiers), int(game.current_shop().max_cashiers))
 		var sub := "%d accueil%s max · réception ×%s · appels ×%s" % [desk_cap, "s" if desk_cap > 1 else "", game.fmt_num(float(nxt_desk.intake_speed), 2), game.fmt_num(1.0 + float(nxt_desk.phone_bonus), 2)]
-		rows.append(_action_row("desk_upgrade", "Accueil → %s" % nxt_desk.name, sub, "Rép. %d · %s" % [int(nxt_desk.rep), game.fmt_money(float(nxt_desk.cost))], Callable(game, "upgrade_cash_desk"), can_act, reason, {"button": "AMÉLIORER"}))
+		rows.append(_action_row("desk_upgrade", "Accueil → %s" % nxt_desk.name, sub, "Rép. %d · %s" % [int(nxt_desk.rep), game.fmt_money(float(nxt_desk.cost))], Callable(game, "upgrade_cash_desk"), can_act, reason, {"button": "AMÉLIORER", "cost": nxt_desk.cost}))
 	var cash_ord := 0
 	for emp in game.cashier_employees():
 		cash_ord += 1
@@ -225,18 +297,18 @@ func _rows_staff_cashiers() -> Array:
 	var base_cashier: Dictionary = game._base_role(game.c.cashier_roles)
 	var cash_meta := {"wage": float(base_cashier.wage), "emp_category": "cashier", "hired": game.hired_cashier_count(), "cap": game.max_cashiers()}
 	if game.hired_cashier_count() >= game.max_cashiers():
-		var cash_locked := _locked_row("cashier_hire", "Embaucher un %s" % base_cashier.name, "Capacité d'accueil atteinte (caisse ou boutique).", "", "Complet")
+		var cash_locked := _locked_row("cashier_hire", str(base_cashier.name), "Capacité d'accueil atteinte (caisse ou boutique).", "", "Complet")
 		cash_locked.merge(cash_meta)
 		rows.append(cash_locked)
 	else:
-		var cash_hire := _action_row("cashier_hire", "Embaucher un %s" % base_cashier.name, "Salaire %s/min · accueille les clients et encaisse" % game.fmt_money(float(base_cashier.wage)), "", Callable(game, "hire_cashier").bind(str(base_cashier.id)), true, "", {"button": "EMBAUCHER"})
+		var cash_hire := _action_row("cashier_hire", str(base_cashier.name), "Salaire %s/min · accueille les clients et encaisse" % game.fmt_money(float(base_cashier.wage)), "", Callable(game, "hire_cashier").bind(str(base_cashier.id)), true, "", {"button": "EMBAUCHER"})
 		cash_hire.merge(cash_meta)
 		rows.append(cash_hire)
 	return rows
 
 func _rows_tools() -> Array:
 	var rows: Array = []
-	rows.append(_section("FORMATIONS — vitesse, qualité et catégories"))
+	rows.append(_section("FORMATIONS"))
 	for t in game.c.trainings:
 		var sub := "+%d %% vitesse · +%d %% qualité" % [int(round(float(t.speed) * 100.0)), int(round(float(t.quality) * 100.0))]
 		var t_unlock := _unlock_text(t)
@@ -247,8 +319,8 @@ func _rows_tools() -> Array:
 		elif not game.training_prereqs_met(t):
 			rows.append(_locked_row("training_" + str(t.id), t.name, "%s · Requiert : %s" % [sub, game._prereq_names(t.req)], "Prix : %s" % game.fmt_money(float(t.cost)), "Bloqué"))
 		else:
-			rows.append(_action_row("training_" + str(t.id), t.name, sub, game.fmt_money(float(t.cost)), Callable(game, "complete_training").bind(str(t.id)), game.money >= float(t.cost), "Fonds insuffisants.", {"button": "SE FORMER"}))
-	rows.append(_section("OUTILS — vitesse, qualité et catégories avancées"))
+			rows.append(_action_row("training_" + str(t.id), t.name, sub, game.fmt_money(float(t.cost)), Callable(game, "complete_training").bind(str(t.id)), game.money >= float(t.cost), "Fonds insuffisants.", {"button": "SE FORMER", "cost": t.cost}))
+	rows.append(_section("OUTILS"))
 	for d in game.c.tools:
 		var sub := "+%d %% vitesse · +%d %% qualité" % [int(round(float(d.speed) * 100.0)), int(round(float(d.quality) * 100.0))]
 		var d_unlock := _unlock_text(d)
@@ -259,7 +331,7 @@ func _rows_tools() -> Array:
 		elif not game._prereqs_met(d.req):
 			rows.append(_locked_row("tool_" + str(d.id), d.name, "%s · Requiert : %s" % [sub, game._prereq_names(d.req)], "Prix : %s" % game.fmt_money(float(d.cost)), "Bloqué"))
 		else:
-			rows.append(_action_row("tool_" + str(d.id), d.name, sub, game.fmt_money(float(d.cost)), Callable(game, "purchase_tool").bind(str(d.id)), game.money >= float(d.cost), "Fonds insuffisants.", {"button": "ACHETER"}))
+			rows.append(_action_row("tool_" + str(d.id), d.name, sub, game.fmt_money(float(d.cost)), Callable(game, "purchase_tool").bind(str(d.id)), game.money >= float(d.cost), "Fonds insuffisants.", {"button": "ACHETER", "cost": d.cost}))
 	return rows
 
 static func active_contract_text(host, def: Dictionary, data: Dictionary) -> String:
@@ -267,7 +339,7 @@ static func active_contract_text(host, def: Dictionary, data: Dictionary) -> Str
 
 func _rows_contracts() -> Array:
 	## Mission unique : les contrats. Trois récompenses : argent, réputation, XP.
-	var rows: Array = [_section("MISSIONS — CONTRATS")]
+	var rows: Array = []
 	var active_rows: Array = []
 	var available: Array = []
 	var locked: Array = []
@@ -288,9 +360,7 @@ func _rows_contracts() -> Array:
 			locked.append(_locked_row("contract_" + cid, def.title, "%s · Requiert : %s" % [def.description, game._prereq_names(def.req)], "%s · Rép. %d" % [reward_txt, int(def.rep_req)], "Bloqué"))
 		else:
 			var sub := "%s · Durée : %s · %s" % [def.description, game.fmt_duration(float(def.time)), reward_txt]
-			available.append(_action_row("contract_" + cid, def.title, sub, "Rép. %d · Gratuit" % int(def.rep_req), Callable(game, "start_contract").bind(cid), game.reputation >= float(def.rep_req), "Réputation insuffisante (%s/%d)." % [game.fmt_num(game.reputation, 1), int(def.rep_req)], {"button": "ACTIVER"}))
-	if not available.is_empty() and active_rows.is_empty():
-		rows.append(_info_row("Contrats de réparation", "Activez un contrat et réparez les appareils demandés avant la fin du délai pour gagner de l’argent, de la réputation et de l’XP."))
+			available.append(_action_row("contract_" + cid, def.title, sub, "", Callable(game, "start_contract").bind(cid), game.reputation >= float(def.rep_req), "Réputation insuffisante (%s/%d)." % [game.fmt_num(game.reputation, 1), int(def.rep_req)], {"button": "ACTIVER"}))
 	rows.append_array(active_rows)
 	rows.append_array(available)
 	rows.append_array(locked)
@@ -300,10 +370,11 @@ func _rows_contracts() -> Array:
 
 func _rows_system() -> Array:
 	var rows: Array = []
-	rows.append(_section("AMBIANCE — HEURE DE LA JOURNÉE"))
-	rows.append(_action_row("sys_day", "Ambiance de jour", "Éclairage clair", "Jour", Callable(game, "set_time_of_day").bind("day"), true, "", {"button": "JOUR", "active": game.time_of_day == "day"}))
-	rows.append(_action_row("sys_dusk", "Ambiance crépuscule", "Éclairage orange et violet", "Crépuscule", Callable(game, "set_time_of_day").bind("dusk"), true, "", {"button": "CRÉPUSCULE", "active": game.time_of_day == "dusk"}))
-	rows.append(_action_row("sys_night", "Ambiance de nuit", "Éclairage bleu sombre", "Nuit", Callable(game, "set_time_of_day").bind("night"), true, "", {"button": "NUIT", "active": game.time_of_day == "night"}))
+	rows.append(_section("LUMIÈRE"))
+	rows.append(_action_row("sys_auto", "Cycle automatique", "", "", Callable(game, "set_time_of_day").bind("auto"), true, "", {"button": "AUTO", "active": game.auto_light}))
+	rows.append(_action_row("sys_day", "Ambiance de jour", "Éclairage clair", "Jour", Callable(game, "set_time_of_day").bind("day"), true, "", {"button": "JOUR", "active": not game.auto_light and game.time_of_day == "day"}))
+	rows.append(_action_row("sys_dusk", "Ambiance crépuscule", "Éclairage orange et violet", "Crépuscule", Callable(game, "set_time_of_day").bind("dusk"), true, "", {"button": "CRÉPUSCULE", "active": not game.auto_light and game.time_of_day == "dusk"}))
+	rows.append(_action_row("sys_night", "Ambiance de nuit", "Éclairage bleu sombre", "Nuit", Callable(game, "set_time_of_day").bind("night"), true, "", {"button": "NUIT", "active": not game.auto_light and game.time_of_day == "night"}))
 	rows.append(_section("MÉTÉO"))
 	for def in game.c.weathers:
 		var wid := str(def.id)

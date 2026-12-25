@@ -39,6 +39,11 @@ const OFFLINE_MONEY_PER_REPAIR := 35.0
 const OFFLINE_REP_PER_REPAIR := 0.8
 const OFFLINE_XP_PER_REPAIR := 4.0
 const CASHIER_CALL_BONUS := 0.2
+const CASHIER_SPAWN_BONUS := 0.15
+const SATISFACTION_REVIEW_SMOOTHING := 0.12
+const WARRANTY_SATISFACTION_LOSS := 0.06
+const WARRANTY_DELAY := 45.0
+const LOST_CUSTOMER_SATISFACTION_LOSS := 0.025
 
 ## Coût des matériaux d'une réparation : 8 € par point de difficulté, plafonné à 50 % du prix.
 static func material_cost(payout: float, difficulty: float) -> float:
@@ -69,6 +74,14 @@ static func repair_xp(device_xp: int, room_xp_bonus: float) -> int:
 static func warranty_triggered(rating: float) -> bool:
 	return rating < WARRANTY_THRESHOLD
 
+## Catégorie visuelle d'un avis : réussite, avertissement ou neutre, alignée sur les seuils métier.
+static func review_kind(rating: float) -> String:
+	if rating >= RATING_EXCELLENT_THRESHOLD:
+		return "success"
+	if rating < WARRANTY_THRESHOLD:
+		return "warning"
+	return "info"
+
 static func contract_reward(def: Dictionary, contract_money_bonus: float = 0.0) -> Dictionary:
 	return {
 		"money": float(def.get("money", 0.0)) * (1.0 + maxf(0.0, contract_money_bonus)),
@@ -84,6 +97,12 @@ static func phone_call_interval(base_interval: float, min_interval: float, cashi
 static func delivery_income(level: int, trips: int = 1) -> float:
 	var tier: Dictionary = GameContent.DELIVERY_TIERS[clampi(level, 0, GameContent.DELIVERY_TIERS.size() - 1)]
 	return float(tier.payout) * maxi(trips, 0)
+
+static func operating_profit(repair_net: float, wages: float, delivery_tier: int) -> float:
+	## Estimation par minute de simulation. Le coût des matériaux est déjà
+	## déduit lors de l'encaissement. Les investissements restent ponctuels.
+	var freight := delivery_income(delivery_tier, 1) * (60.0 / DELIVERY_INTERVAL) if delivery_tier >= 0 else 0.0
+	return repair_net + freight - wages * (60.0 / SALARY_INTERVAL)
 
 static func offline_rewards(elapsed: float, staffed_benches: int) -> Dictionary:
 	## Récompenses de retour hors ligne ; dictionnaire vide si l'absence est trop courte,

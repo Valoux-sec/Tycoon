@@ -16,6 +16,7 @@ var game: TycoonGame
 var world: ShopWorld
 var hud: GameHUD
 var _autosave_timer: float = 0.0
+var _paused_at := 0.0
 var _autosave_failed_warned: bool = false
 var _quitting: bool = false
 var _quit_pending: bool = false
@@ -101,9 +102,10 @@ func _ready() -> void:
 	game.boot()
 
 	get_tree().auto_accept_quit = false
+	get_tree().quit_on_go_back = false
 
 func _process(delta: float) -> void:
-	if game == null or world == null or hud == null:
+	if game == null or world == null or hud == null or _paused_at > 0.0:
 		return
 	world.input_locked = hud.blocks_world_input()
 	world.game_speed = game.time_multiplier
@@ -142,6 +144,26 @@ func _bind_hud_quit_signals() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		request_quit()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if hud != null and not hud.close_current_panel():
+			request_quit()
+	elif what == NOTIFICATION_APPLICATION_PAUSED and not _quitting and not _quit_pending:
+		if _paused_at == 0.0 and game != null and not game.is_save_suspended():
+			_paused_at = Time.get_unix_time_from_system()
+			_autosave_step(AUTOSAVE_INTERVAL)
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_resume_workshop()
+
+func _resume_workshop() -> void:
+	# La reprise à chaud n'appelle pas boot(). Consommer l'absence une seule fois
+	# et utiliser les mêmes règles et plafonds qu'au chargement d'une partie.
+	var since := _paused_at
+	_paused_at = 0.0
+	if since <= 0.0 or game == null or _quitting or _quit_pending or game.is_save_suspended():
+		return
+	if game.apply_offline_progress(since):
+		game.state_changed.emit()
+		_autosave_step(AUTOSAVE_INTERVAL)
 
 func request_quit() -> bool:
 	## Tente d'enregistrer puis de fermer. En cas d'échec, prévient le joueur et reste ouvert.

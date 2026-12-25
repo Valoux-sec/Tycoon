@@ -30,7 +30,7 @@ const C_BORDER_BLUE := Color(0.86, 0.94, 1.0)
 const C_NAVY_BTN := Color(0.09, 0.14, 0.24)
 const C_BTN_BORDER := Color(0.20, 0.30, 0.46)
 ## Panneau « GESTION DE LA PARTIE » (engrenage) et sa confirmation de réinitialisation.
-const C_MGMT_BG := Color("193347")
+const C_MGMT_BG := Color("203f69")
 const C_MGMT_BORDER := Color("304d5e")
 const C_MGMT_LINE := Color("28495e")
 const C_MGMT_TEXT := Color(0.957, 0.976, 1.0)
@@ -55,20 +55,20 @@ const C_TOAST_CHEVRON := Color(0.580, 0.650, 0.760)
 ## Barre de navigation basse : boutons carrés bleu nuit, actif surligné turquoise à liseré clair,
 ## icône colorée et libellé blanc ; la barre flotte au-dessus du monde, marge basse 10 px.
 ## Pastille rouge des contrats : contraste ≥ 4,5:1 avec le chiffre blanc.
-const C_NAV_BTN := Color("102535")
-const C_NAV_BTN_EDGE := Color("243d4c")
-const C_NAV_BTN_ACTIVE := Color("1c4852")
-const C_NAV_BTN_EDGE_ACTIVE := Color("68ddca")
+const C_NAV_BTN := Color("102442")
+const C_NAV_BTN_EDGE := Color("314f79")
+const C_NAV_BTN_ACTIVE := Color("2763a6")
+const C_NAV_BTN_EDGE_ACTIVE := Color("80ebd7")
 const C_NAV_TEXT := Color(0.925, 0.953, 0.992)
 const C_NAV_BADGE := Color(0.84, 0.14, 0.12)
 const C_NAV_BADGE_EDGE := Color(1.0, 0.980, 0.960)
-const NAV_BAR_HEIGHT := 84.0
+const NAV_BAR_HEIGHT := 88.0
 const NAV_BOTTOM_MARGIN := 10.0
 ## Espace réservé sous les panneaux (menu, fiche pièce) au-dessus de la barre basse.
-const NAV_TOP_OFFSET := -(NAV_BOTTOM_MARGIN + NAV_BAR_HEIGHT + 8.0)
+const NAV_TOP_OFFSET := -(NAV_BOTTOM_MARGIN + NAV_BAR_HEIGHT + 14.0)
 ## Garde minimale des coins arrondis d'un téléphone (unités 720×1280), sur les 4 côtés du HUD :
 ## DisplayServer ne fournit pas le rayon des coins de l'écran.
-const MOBILE_CORNER_INSET := 24.0
+const MOBILE_CORNER_INSET := 32.0
 ## Catégories de notification : kind → [liseré, pastille, glyphe, en-tête].
 const TOAST_KINDS := {
 	"info": [Color(0.310, 0.541, 0.800), Color(0.106, 0.549, 0.980), "info_mark", "INFORMATION"],
@@ -77,13 +77,13 @@ const TOAST_KINDS := {
 	"warning": [C_TOAST_AMBER, C_BAR_ORANGE, "bang", "ATTENTION"],
 }
 ## Palette Prison Empire Tycoon (session de jeu réelle, base référentielle/_extraits/prison_empire_live).
-const C_PET_NAVY := Color("193347")
-const C_PET_CARD := Color("162e40")
-const C_PET_DARK := Color("081d28")
+const C_PET_NAVY := Color("203f69")
+const C_PET_CARD := Color("1e395e")
+const C_PET_DARK := Color("091b36")
 const C_PET_BLUE := Color("85c6d6")
-const C_PET_BLUE_DARK := Color("203e51")
-const C_PET_ROOM_BG := Color("102535")
-const C_PET_GREEN := Color("69ddbd")
+const C_PET_BLUE_DARK := Color("235397")
+const C_PET_ROOM_BG := Color("102442")
+const C_PET_GREEN := Color("5bea96")
 const C_PET_GREEN_LIGHT := Color("81decd")
 const C_PET_RED_VIF := Color(1.0, 0.173, 0.192)
 const C_PET_ORANGE := Color(0.906, 0.475, 0.063)
@@ -92,9 +92,11 @@ const C_PET_TEXT := Color(0.886, 0.984, 1.0)
 const C_PET_BLUE_SOFT := Color(0.690, 0.835, 0.965)
 const C_PET_SUBTEXT := Color(0.88, 0.94, 1.0)
 const C_PET_BUBBLE := Color(0.918, 0.965, 1.0)
-const C_PET_TAB_SELECTED := Color("98e7d8")
-const C_PET_TAB_OWNED := Color("1d4655")
-const C_PET_TAB_LOCKED := Color("1a3447")
+const C_PET_TAB_SELECTED := Color("c5f3ff")
+const C_PET_TAB_OWNED := Color("275490")
+const C_PET_TAB_LOCKED := Color("333d4b")
+const C_TILE_UNAVAILABLE := Color("c2ccd8")
+const C_TILE_AVAILABLE := Color("10483f")
 const C_PET_TILE_ICON := Color(0.08, 0.20, 0.34)
 const C_PET_PORTRAIT_TECH := Color(0.16, 0.30, 0.52)
 const C_PET_PORTRAIT_CASHIER := Color(0.13, 0.32, 0.24)
@@ -102,15 +104,15 @@ const MENU_REFRESH_INTERVAL := 0.25
 const LEVEL_TIP_TEXT_WIDTH := 330.0
 const MENU_TOP_OFFSET := 100.0
 # Barre supérieure : panneaux bleu pétrole, compteurs, badge de niveau doré et engrenage bleu.
-const C_BAR_PANEL := Color("102535")
+const C_BAR_PANEL := Color("102442")
 const C_BAR_PANEL_EDGE := Color("2c4354")
-const C_BAR_INCOME := Color("70e3bf")
+const C_BAR_INCOME := Color("73efac")
 const C_BAR_ORANGE := Color(0.976, 0.580, 0.170)
 const C_BAR_MUTED := Color(0.620, 0.730, 0.850)
 const C_BAR_GOLD := Color(0.980, 0.790, 0.270)
 const C_BAR_PEOPLE := Color(0.560, 0.800, 0.980)
-const C_BAR_GEAR := Color("203d51")
-const C_BAR_GEAR_EDGE := Color("304f61")
+const C_BAR_GEAR := Color("234776")
+const C_BAR_GEAR_EDGE := Color("395d8b")
 ## Badge de niveau : anneau et numéro or, disque et contour bleu nuit, pastille et ruban bleu.
 const C_BADGE_GOLD := Color(0.965, 0.815, 0.300)
 const C_BADGE_GOLD_DARK := Color("446176")
@@ -119,8 +121,9 @@ const C_BADGE_EDGE := Color(0.063, 0.145, 0.255)
 const C_TILE_HELP_BG := Color(0.133, 0.310, 0.510)
 const C_TILE_HELP := Color(0.700, 0.860, 0.980)
 ## Durée d'affichage de la main du tutoriel avant masquage automatique (secondes).
-const TUTORIAL_AUTO_HIDE := 12.0
 
+const WORKSHOP_TABS := ["shop", "workbenches", "tools"]
+var _last_workshop_tab := ""
 const TABS := [
 	["shop", "BOUTIQUE"],
 	["workbenches", "ÉTABLIS"],
@@ -128,14 +131,6 @@ const TABS := [
 	["contracts", "CONTRATS"],
 	["system", "SYSTÈME"],
 ]
-
-const TAB_ICONS := {
-	"shop": ["nav_shop", C_GOLD],
-	"workbenches": ["tab_workbenches", C_CYAN],
-	"tools": ["tab_tools", C_CYAN],
-	"contracts": ["nav_contracts", C_GOLD],
-	"system": ["gear", C_MUTED],
-}
 
 ## Pictogrammes du HUD : dessins vectoriels originaux (procéduraux), sans texture externe.
 class HudGlyph extends Control:
@@ -341,6 +336,28 @@ class HudGlyph extends Control:
 				draw_circle(c + Vector2(r * 0.34, -r * 0.20), r * 0.44, color.lightened(0.10))
 				draw_colored_polygon(PackedVector2Array([c + Vector2(0.0, -r * 0.92), c + Vector2(r * 0.34, -r * 0.10), c + Vector2(-r * 0.34, -r * 0.10)]), color.lightened(0.18))
 				draw_line(c + Vector2(0.0, -r * 0.56), c + Vector2(0.0, r * 0.26), color.darkened(0.35), maxf(1.4, r * 0.12), true)
+			"phone", "tablet":
+				var d := Vector2(1.02, 1.80) if kind == "phone" else Vector2(1.86, 1.38)
+				draw_rect(Rect2(c - d * r * 0.5, d * r), color)
+				draw_rect(Rect2(c - d * r * 0.5, d * r).grow(-0.15 * r), color.darkened(0.48))
+				draw_line(c + Vector2(-0.14, d.y * 0.5 - 0.14) * r, c + Vector2(0.14, d.y * 0.5 - 0.14) * r, color, 0.13 * r)
+			"gamepad":
+				for side in [-1, 1]:
+					draw_line(c + Vector2(side * 0.51, -0.22) * r, c + Vector2(side * 0.73, 0.61) * r, color, 0.46 * r, true)
+					draw_circle(c + Vector2(side * 0.52, -0.12) * r, r * 0.45, color)
+				draw_rect(Rect2(c - Vector2(0.53, 0.55) * r, Vector2(1.06, 0.80) * r), color)
+				var ink := color.darkened(0.65)
+				draw_line(c + Vector2(-0.76, -0.12) * r, c + Vector2(-0.28, -0.12) * r, ink, 0.16 * r)
+				draw_line(c + Vector2(-0.52, -0.36) * r, c + Vector2(-0.52, 0.12) * r, ink, 0.16 * r)
+				draw_circle(c + Vector2(0.40, -0.02) * r, r * 0.11, ink)
+				draw_circle(c + Vector2(0.65, -0.24) * r, r * 0.11, ink)
+			"cash_desk":
+				draw_rect(Rect2(c + Vector2(-0.83, 0.31) * r, Vector2(1.66, 0.42) * r), color)
+				draw_rect(Rect2(c + Vector2(-0.23, 0.46) * r, Vector2(0.46, 0.10) * r), color.darkened(0.62))
+				draw_rect(Rect2(c + Vector2(-0.66, -0.38) * r, Vector2(1.32, 0.62) * r), color)
+				draw_rect(Rect2(c + Vector2(0.14, -0.86) * r, Vector2(0.46, 0.36) * r), color)
+				for k in 3:
+					draw_rect(Rect2(c + Vector2(-0.48 + 0.37 * k, -0.20) * r, Vector2(0.22, 0.20) * r), color.darkened(0.62))
 			"monitor":
 				draw_rect(Rect2(c.x - r * 0.80, c.y - r * 0.68, r * 1.60, r * 1.12), color.darkened(0.30))
 				draw_rect(Rect2(c.x - r * 0.66, c.y - r * 0.54, r * 1.32, r * 0.82), color)
@@ -789,49 +806,6 @@ class XpRingBadge extends Control:
 		_draw_fat_text(font, num_pos, num_txt, num_fs, BADGE_GOLD, fat)
 		draw_string(font, num_pos - Vector2(0.0, r * 0.022), num_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, num_fs, Color(BADGE_GOLD_LIGHT.r, BADGE_GOLD_LIGHT.g, BADGE_GOLD_LIGHT.b, 0.45))
 
-## Main pointeuse bleue à contour blanc du tutoriel (dessin vectoriel original).
-class PointingHand extends Control:
-	var _t: float = 0.0
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(92, 92)
-		size = Vector2(92, 92)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		set_process(true)
-
-	func _process(delta: float) -> void:
-		_t += delta
-		queue_redraw()
-
-	func _draw() -> void:
-		var bob := sin(_t * 4.8) * 5.0
-		var pulse := 1.0 + sin(_t * 4.8) * 0.035
-		var rot := -0.30 + sin(_t * 4.8) * 0.07
-		draw_set_transform(Vector2(size.x * 0.5, size.y * 0.5 + 6.0 + bob), rot, Vector2(pulse, pulse))
-		var outline := PackedVector2Array([
-			Vector2(-8.0, -38.0), Vector2(-8.0, -6.0), Vector2(-22.0, -3.0), Vector2(-36.0, 4.0),
-			Vector2(-41.0, 18.0), Vector2(-36.0, 34.0), Vector2(-21.0, 44.0), Vector2(4.0, 46.0),
-			Vector2(25.0, 43.0), Vector2(39.0, 34.0), Vector2(44.0, 20.0), Vector2(40.0, 6.0),
-			Vector2(27.0, -3.0), Vector2(9.0, -8.0), Vector2(8.0, -38.0),
-		])
-		var white := Color.WHITE
-		var blue := Color(0.20, 0.56, 0.98)
-		draw_circle(Vector2(0.0, -42.0), 12.0, white)
-		draw_polyline(outline, white, 11.0, true)
-		draw_colored_polygon(outline, blue)
-		draw_circle(Vector2(0.0, -42.0), 8.5, blue)
-		# Ombre sur le bas de la paume.
-		draw_colored_polygon(PackedVector2Array([Vector2(-30.0, 20.0), Vector2(-12.0, 26.0), Vector2(14.0, 28.0), Vector2(36.0, 20.0), Vector2(38.0, 32.0), Vector2(22.0, 42.0), Vector2(-16.0, 41.0), Vector2(-32.0, 31.0)]), Color(0.13, 0.42, 0.88))
-		# Doigts repliés et pouce.
-		var line_col := Color(0.08, 0.32, 0.78)
-		draw_line(Vector2(10.0, -4.0), Vector2(32.0, 6.0), line_col, 2.6, true)
-		draw_line(Vector2(10.0, 8.0), Vector2(36.0, 18.0), line_col, 2.6, true)
-		draw_line(Vector2(10.0, 20.0), Vector2(32.0, 30.0), line_col, 2.6, true)
-		draw_line(Vector2(-10.0, -2.0), Vector2(-27.0, 10.0), line_col, 2.6, true)
-		# Reflet sur l'index.
-		draw_line(Vector2(-3.0, -34.0), Vector2(-3.0, -10.0), Color(0.62, 0.86, 1.0), 3.2, true)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
 ## Portrait vectoriel original (procédural) d'un employé : technicien ou caissier.
 class HudPortrait extends Control:
 	var role_type: String = "technician"
@@ -969,7 +943,6 @@ var info_button: Button
 var settings_button: Button
 var settings_panel: PanelContainer
 var settings_save_button: Button
-var settings_reset_card: PanelContainer
 var settings_reset_button: Button
 var settings_confirm_panel: PanelContainer
 var settings_confirm_slot: MarginContainer
@@ -998,6 +971,7 @@ var daily_streak_label: Label
 var daily_claim_button: Button
 var offline_popup: Control
 var offline_body: VBoxContainer
+var offline_scroll: ScrollContainer
 var offline_dismiss_button: Button
 var save_warning_popup: Control
 var save_warning_body: Label
@@ -1018,10 +992,6 @@ var menu_panel: PanelContainer
 var tab_buttons: Dictionary = {}
 var menu_scroll: ScrollContainer
 var rows_box: VBoxContainer
-var confirm_panel: PanelContainer
-var confirm_title: Label
-var confirm_price: Label
-var confirm_ok: Button
 var room_panel: PanelContainer
 var room_icon: HudGlyph
 var room_title: Label
@@ -1034,15 +1004,11 @@ var room_count_glyph: HudGlyph
 var room_tabs: Dictionary = {}
 var room_buy_button: Button
 var room_detail_card: PanelContainer
-## Cible des lignes construites (lignes du menu ou personnel dans la fiche pièce).
-var _row_target: VBoxContainer
-var _staff_cards_active: bool = false
-var _row_in_room: bool = false
 var tutorial_layer: Control
-var tutorial_hand: PointingHand
 var tutorial_hint: PanelContainer
 var tutorial_label: Label
-var tutorial_target: Control
+var tutorial_title: Label
+var tutorial_next: Button
 var toast_box: VBoxContainer
 var bottom_nav: HBoxContainer
 var nav_buttons: Dictionary = {}
@@ -1061,11 +1027,6 @@ var _bold_font_cache: FontVariation
 var level_page_open: bool = false
 var active_tab: String = "shop"
 var confirm_key: String = ""
-var _armed_action: Callable = Callable()
-var _armed_no_autosave: bool = false
-var _armed_danger: bool = false
-var _armed_label: String = ""
-var _armed_price: String = ""
 var current_room_id: String = ""
 var _ui_dirty: bool = false
 var _ui_flush_queued: bool = false
@@ -1075,13 +1036,23 @@ var _bar_accum: float = 0.0
 var _clock_minute: int = -1
 var _clients_tip_sig: String = ""
 var _room_panel_sig: String = ""
-var _room_armed: String = ""
+# Deux appuis rapprochés ne doivent pas acheter la sélection suivante.
+var _next_purchase_ms := 0
+
+func _accept_purchase_tap() -> bool:
+	var now := Time.get_ticks_msec()
+	if now < _next_purchase_ms:
+		return false
+	_next_purchase_ms = now + 320
+	return true
+
+func open_room(_room_id: String) -> void:
+	pass
+
 var _room_selected_item: String = ""
 var _speed_style_key: String = ""
 var _room_fit_token: int = 0
-var _tutorial_active: bool = false
-var _tutorial_elapsed: float = 0.0
-var _tutorial_step: String = ""
+var _tutorial_step := 0
 
 # ───────────────────────────── Contrat des couches filles ─────────────────────────────
 # Rappels déclarés ici pour que les modules du HUD les appellent sans appel dynamique.
@@ -1127,7 +1098,7 @@ func _refresh_top_bar() -> void:
 func _clear_armed() -> void:
 	pass
 
-func _build_rows_into(_target: VBoxContainer, _rows: Array, _staff_cards: bool, _in_room: bool) -> void:
+func _build_staff_selection(_target: VBoxContainer, _row: Dictionary) -> void:
 	pass
 
 # ───────────────────────────── Styles partagés ─────────────────────────────
@@ -1224,10 +1195,10 @@ func _mk_close_button(node_name: String, tip: String, on_close: Callable) -> But
 	var button := Button.new()
 	button.name = node_name
 	button.text = "×"
-	button.custom_minimum_size = Vector2(40, 40)
+	button.custom_minimum_size = Vector2(64, 64)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.tooltip_text = tip + " (Échap)"
-	_style_button(button, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, C_PET_BLUE_SOFT, 22, 7, 1)
+	_style_button(button, Color(0.08, 0.18, 0.36, 0.75), C_PET_TEXT, Color.TRANSPARENT, 32, 7, 1)
 	button.pressed.connect(on_close)
 	return button
 

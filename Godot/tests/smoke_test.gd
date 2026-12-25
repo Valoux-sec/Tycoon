@@ -1,4 +1,6 @@
 extends SceneTree
+
+const TestHelpers := preload("res://tests/test_helpers.gd")
 ## Test de fumée headless : simulation pure, sauvegarde, progression, monde 3D et HUD.
 
 const MainScript := preload("res://scripts/main.gd")
@@ -245,6 +247,8 @@ func _run() -> void:
 	await _test_upgrade_visuals()
 	await _test_module_preview()
 	await _test_module_preview_hud()
+	await _test_intro_and_resume()
+	await _test_mobile_purchases()
 	await _test_room_staff_hud()
 	await _test_sculpta_fallback()
 	_clean_saves()
@@ -282,8 +286,8 @@ func _test_pure_simulation() -> void:
 	var g4 := TycoonGame.new()
 	g4.setup(515)
 	g4.start_fresh(false)
-	g4.add_full_money()
-	g4.add_full_reputation()
+	TestHelpers.add_full_money(g4)
+	TestHelpers.add_full_reputation(g4)
 	g4.upgrade_shop()
 	g4.purchase_workbench()
 	g4.hire_technician("tech_apprentice")
@@ -527,6 +531,7 @@ func _test_reputation_quality_segments() -> void:
 	var sat_b := TycoonEconomy.review_rating(1.0, 1.0)
 	check(is_equal_approx(sat_b - sat_a, TycoonEconomy.RATING_PATIENCE_WEIGHT), "avis : la patience contribue à la note (%.2f → %.2f)" % [sat_a, sat_b])
 	check(TycoonEconomy.warranty_triggered(sat_a) and not TycoonEconomy.warranty_triggered(sat_mid) and not TycoonEconomy.warranty_triggered(sat_b), "avis : patience moyenne sans garantie, patience nulle → garantie (seuil 3,4)")
+	check(TycoonEconomy.review_kind(4.5) == "success" and TycoonEconomy.review_kind(4.49) == "info" and TycoonEconomy.review_kind(3.4) == "info" and TycoonEconomy.review_kind(3.39) == "warning", "avis : catégorie visuelle alignée sur les seuils métier (4,5 / 3,4)")
 	check(is_equal_approx(TycoonEconomy.quality_rep_multiplier(0.7), TycoonEconomy.QUALITY_REP_MIN) and is_equal_approx(TycoonEconomy.quality_rep_multiplier(2.0), TycoonEconomy.QUALITY_REP_MAX) and is_equal_approx(TycoonEconomy.quality_rep_multiplier(9.0), TycoonEconomy.QUALITY_REP_MAX), "réputation : multiplicateur de qualité borné (×0,8..×1,25)")
 	# Segments : exactement 3 profils, valeurs bornées.
 	var c := TycoonGame.new()
@@ -588,7 +593,7 @@ func _test_reputation_quality_segments() -> void:
 	cap.start_fresh(false)
 	cap._add_rep_no_notify(100000.0)
 	check(is_equal_approx(cap.reputation, TycoonGame.MAX_REPUTATION), "réputation : plafonnée à %d après gain énorme (%.1f)" % [int(TycoonGame.MAX_REPUTATION), cap.reputation])
-	check(cap.add_full_reputation() and is_equal_approx(cap.reputation, TycoonGame.MAX_REPUTATION), "réputation : outil de test au plafond")
+	check(TestHelpers.add_full_reputation(cap) and is_equal_approx(cap.reputation, TycoonGame.MAX_REPUTATION), "réputation : outil de test au plafond")
 	check(is_equal_approx(cap.effective_spawn_interval(), TycoonGame.MIN_SPAWN_INTERVAL), "demande : cadence au minimum au plafond de réputation")
 	check(is_equal_approx(cap.effective_min_arrival_gap(), TycoonGame.MIN_ARRIVAL_GAP), "demande : délai minimal au plancher au plafond de réputation")
 	cap.reputation = 9999.0
@@ -637,8 +642,8 @@ func _test_reputation_quality_segments() -> void:
 	var full := TycoonGame.new()
 	full.setup(510)
 	full.start_fresh(false)
-	full.add_full_money()
-	full.add_full_reputation()
+	TestHelpers.add_full_money(full)
+	TestHelpers.add_full_reputation(full)
 	for i in 4:
 		full.upgrade_shop()
 	check(full.shop_level_index == 4, "progression : les 4 améliorations de boutique mènent au Siège Social (5 paliers)")
@@ -653,8 +658,8 @@ func _test_reputation_quality_segments() -> void:
 	check(full.level == TycoonGame.PLAYER_LEVEL_MAX, "progression : XP maximale = niveau joueur %d" % full.level)
 	var unlocked_rooms_count := 0
 	for pass_i in 12:
-		full.add_full_money()
-		full.add_full_reputation()
+		TestHelpers.add_full_money(full)
+		TestHelpers.add_full_reputation(full)
 		for room in full.c.rooms:
 			var rid := str(room.id)
 			if not full.unlocked_rooms.has(rid):
@@ -701,8 +706,8 @@ func _test_demand_cadence_and_bench_gain() -> void:
 	var full := TycoonGame.new()
 	full.setup(607)
 	full.start_fresh(false)
-	full.add_full_money()
-	full.add_full_reputation()
+	TestHelpers.add_full_money(full)
+	TestHelpers.add_full_reputation(full)
 	for i in range(4):
 		full.upgrade_shop()
 	full.upgrade_cash_desk()
@@ -744,9 +749,9 @@ func _test_demand_cadence_and_bench_gain() -> void:
 	var capg := TycoonGame.new()
 	capg.setup(611)
 	capg.start_fresh(false)
-	capg.add_full_reputation()
+	TestHelpers.add_full_reputation(capg)
 	# Assez de techniciens pour vérifier la limite des places physiques à part.
-	capg.add_full_money()
+	TestHelpers.add_full_money(capg)
 	capg.shop_level_index = capg.c.shop_levels.size() - 1
 	for room in capg.c.rooms:
 		capg.unlocked_rooms[room.id] = true
@@ -872,8 +877,8 @@ func _simulate_bench_gain(extra_bench: bool, customer_count: int) -> Dictionary:
 	var g := TycoonGame.new()
 	g.setup(620 if extra_bench else 619)
 	g.start_fresh(false)
-	g.add_full_money()
-	g.add_full_reputation()
+	TestHelpers.add_full_money(g)
+	TestHelpers.add_full_reputation(g)
 	g.upgrade_shop()
 	g.purchase_workbench()
 	g.hire_technician("tech_apprentice")
@@ -920,7 +925,7 @@ func _test_save_load() -> void:
 	g.level = g.level_from_xp(g.xp)
 	g.repairs_completed = 17
 	g.clients_served = 19
-	g.time_of_day = "dusk"
+	g.set_time_of_day("dusk")
 	g.weather = TycoonGame.WEATHER_FOG
 	g.purchased_ids["tool_screwdriver"] = true
 	g.completed_trainings["training_android"] = true
@@ -1475,8 +1480,8 @@ func _test_p1_menus_and_balance() -> void:
 	var gd_off := TycoonGame.new()
 	gd_off.setup(5104)
 	gd_off.start_fresh(false)
-	gd_off.add_full_money()
-	gd_off.add_full_reputation()
+	TestHelpers.add_full_money(gd_off)
+	TestHelpers.add_full_reputation(gd_off)
 	gd_off.upgrade_shop()
 	gd_off.purchase_workbench()
 	gd_off.hire_technician("tech_apprentice")
@@ -1711,7 +1716,8 @@ func _test_p1_menus_and_balance() -> void:
 	var hudA := GameHUD.new()
 	root.add_child(hudA)
 	hudA.setup(gA, null)
-	hudA.open_room("reception", true)
+	hudA.open_room("reception")
+	hudA.room_tabs["tech_hire"].pressed.emit()
 	await process_frame
 	await process_frame
 	var staffA := _staff_box(hudA)
@@ -1736,34 +1742,29 @@ func _test_p1_menus_and_balance() -> void:
 			fire_rows += 1
 	check(tech_cards == 2 and cash_cards == 1 and fire_rows == 0 and grouped_ok, "cartes employés : une seule ligne par employé (2 techniciens + 1 caissier), licenciement regroupé")
 	var hud_tech_cards := 0
-	var card_buttons_ok := true
-	for node in staffA.get_children():
-		var node_name := str(node.name)
-		if node_name.begins_with("Row_tech_promo_") or node_name.begins_with("Row_tech_max_"):
+	var hud_cash_cards := 0
+	for row in rowsA:
+		if not row.has("employee_id"):
+			continue
+		var token: String = row.key
+		var tile: Button = hudA.room_tabs.get(token)
+		check(tile != null and tile.find_child("Portrait", true, false) != null, "HUD : un portrait par employé dans la grille des objets")
+		if tile == null:
+			continue
+		tile.pressed.emit()
+		staffA = _staff_box(hudA)
+		var is_tech := token.begins_with("tech_")
+		if is_tech:
 			hud_tech_cards += 1
-			if node.find_child("EmployeeButton", true, false) == null or node.find_child("FireButton", true, false) == null:
-				card_buttons_ok = false
-	check(hud_tech_cards == 2 and card_buttons_ok and staffA.find_child("Row_tech_fire_*", true, false) == null, "HUD employés : 2 cartes technicien avec boutons promotion et licenciement")
-	var total_labels := staffA.find_children("TotalLabel", "Label", true, false)
-	var total_hits := 0
-	var total_tech_ok := false
-	var total_cash_ok := false
-	for lbl_raw in staffA.find_children("*", "Label", true, false):
-		var total_txt := (lbl_raw as Label).text
-		if total_txt.contains("TOTAL :"):
-			total_hits += 1
-			if total_txt.contains("TOTAL : -36 €/min"):
-				total_tech_ok = true
-			if total_txt.contains("TOTAL : -18 €/min"):
-				total_cash_ok = true
-	check(total_labels.is_empty() and total_hits == 2 and total_tech_ok and total_cash_ok, "HUD employés : total des salaires affiché une fois par catégorie (-36 €/min techniciens, -18 €/min accueil), plus sur chaque carte")
-	var wage_labels_A := staffA.find_children("WageLabel", "Label", true, false)
-	var employee_wage_count := 0
-	for node in staffA.get_children():
-		var nm_wage := str(node.name)
-		if nm_wage.begins_with("Row_tech_promo_") or nm_wage.begins_with("Row_tech_max_") or nm_wage.begins_with("Row_cashier_promo_") or nm_wage.begins_with("Row_cashier_max_"):
-			employee_wage_count += node.find_children("WageLabel", "Label", true, false).size()
-	check(employee_wage_count == 3 and wage_labels_A.size() == 5 and staffA.find_children("AlertTriangle", "", true, false).is_empty(), "HUD employés : un salaire neutre par employé (3), aucune fausse alerte triangle")
+		else:
+			hud_cash_cards += 1
+		var totals := _staff_flat(staffA)
+		check(staffA.find_children("Row_*", "", true, false).size() == 1 and _card_child(staffA, "Row_" + token, "EmployeeButton") != null and _card_child(staffA, "Row_" + token, "FireButton") != null, "HUD : une seule fiche active, promotion et licenciement pour " + token)
+		check(totals.count("TOTAL :") == 1 and totals.contains("TOTAL : -36 €/min" if is_tech else "TOTAL : -18 €/min"), "HUD : un total de salaires pour le métier sélectionné")
+		check(staffA.find_children("WageLabel", "Label", true, false).size() == 1 and staffA.find_child("AlertTriangle", true, false) == null, "HUD : salaire individuel sans fausse alerte")
+	check(hud_tech_cards == 2 and hud_cash_cards == 1, "HUD : deux techniciens distincts et un caissier")
+	hudA.room_tabs["tech_promo_" + str(gA.tech_employees()[0].id)].pressed.emit()
+	staffA = _staff_box(hudA)
 	var min_rows_font := 99
 	for lbl_raw in staffA.find_children("*", "Label", true, false):
 		var lbl_a := lbl_raw as Label
@@ -1817,7 +1818,7 @@ func _test_p1_menus_and_balance() -> void:
 	if first_fire != null:
 		var tech_before_fire := gA.hired_tech_count()
 		first_fire.pressed.emit()
-		var fire_armed_ok := hudA.confirm_key.begins_with("tech_fire_") and not hudA.confirm_panel.visible
+		var fire_armed_ok := hudA.confirm_key.begins_with("tech_fire_") and hudA.root.find_child("ConfirmPanel", true, false) == null
 		await process_frame
 		staffA = _staff_box(hudA)
 		var armed_fire: Array = staffA.find_children("FireButton", "Button", true, false) if staffA != null else []
@@ -1830,7 +1831,7 @@ func _test_p1_menus_and_balance() -> void:
 		hudA._confirm_armed()
 		await process_frame
 		var staffA_after := _staff_box(hudA)
-		check(gA.hired_tech_count() == tech_before_fire - 1 and hudA.confirm_key == "" and not hudA.confirm_panel.visible and staffA_after != null, "HUD employés : le licenciement confirmé depuis la carte regroupée de la fiche est exécuté")
+		check(gA.hired_tech_count() == tech_before_fire - 1 and hudA.confirm_key == "" and hudA.root.find_child("ConfirmPanel", true, false) == null and staffA_after != null, "HUD employés : le licenciement confirmé depuis la carte regroupée de la fiche est exécuté")
 	else:
 		check(false, "HUD employés : bouton FireButton introuvable")
 	hudA.queue_free()
@@ -1848,7 +1849,7 @@ func _test_p1_menus_and_balance() -> void:
 	var hudB := GameHUD.new()
 	root.add_child(hudB)
 	hudB.setup(gB, null)
-	hudB.open_room("reception", true)
+	hudB.open_room("reception")
 	await process_frame
 	await process_frame
 	var staffB := _staff_box(hudB)
@@ -1859,6 +1860,8 @@ func _test_p1_menus_and_balance() -> void:
 	var hire_cards_ok := true
 	var hire_alert_found := false
 	for hire_key in ["tech_hire", "cashier_hire"]:
+		hudB.room_tabs[hire_key].pressed.emit()
+		staffB = _staff_box(hudB)
 		var hire_card := staffB.find_child("Row_" + hire_key, true, false)
 		if hire_card == null:
 			hire_cards_ok = false
@@ -1902,17 +1905,20 @@ func _test_p1_menus_and_balance() -> void:
 	var hudC := GameHUD.new()
 	root.add_child(hudC)
 	hudC.setup(gC, null)
-	hudC.open_room("main_workshop" if gC.unlocked_rooms.has("main_workshop") else "reception", true)
+	hudC.open_room("main_workshop" if gC.unlocked_rooms.has("main_workshop") else "reception")
+	hudC.room_tabs["tech_max_" + expert_id].pressed.emit()
 	await process_frame
 	await process_frame
 	var staffC := _staff_box(hudC)
 	var maxed_card := staffC.find_child("Row_tech_max_" + expert_id, true, false) if staffC != null else null
-	var blocked_card := staffC.find_child("Row_tech_promo_" + blocked_id, true, false) if staffC != null else null
 	var maxed_ok := false
 	if maxed_card != null:
 		var maxed_btn := maxed_card.find_child("EmployeeButton", true, false) as Button
 		var maxed_lbl := maxed_card.find_child("ActionLabel", true, false) as Label
 		maxed_ok = maxed_card.find_child("AlertTriangle", true, false) == null and maxed_card.find_child("FireButton", true, false) != null and maxed_btn != null and maxed_btn.disabled and maxed_lbl != null and maxed_lbl.text == "GRADE MAX"
+	hudC.room_tabs["tech_promo_" + blocked_id].pressed.emit()
+	staffC = _staff_box(hudC)
+	var blocked_card := staffC.find_child("Row_tech_promo_" + blocked_id, true, false)
 	var blocked_ok := false
 	if blocked_card != null:
 		var blocked_tri := blocked_card.find_child("AlertTriangle", true, false)
@@ -2413,8 +2419,8 @@ func _test_progression_and_actions() -> void:
 	g.setup(202)
 	g.start_fresh(false)
 	_clean_saves()
-	check(g.add_full_money(), "outil de test : argent")
-	check(g.add_full_reputation(), "outil de test : réputation")
+	check(TestHelpers.add_full_money(g), "outil de test : argent")
+	check(TestHelpers.add_full_reputation(g), "outil de test : réputation")
 	check(not g.unlock_room("storage"), "Réserve verrouillée avant amélioration de la boutique")
 	check(g.upgrade_shop(), "amélioration boutique → Petit Atelier")
 	check(g.shop_level_index == 1, "niveau de boutique = 1")
@@ -2493,7 +2499,7 @@ func _test_progression_and_actions() -> void:
 	check(g.set_weather(TycoonGame.WEATHER_STORM) and g.weather == TycoonGame.WEATHER_STORM, "passage en orage")
 	check(g.set_weather(TycoonGame.WEATHER_CLEAR) and g.weather == TycoonGame.WEATHER_CLEAR, "retour au temps clair")
 	check(not g.set_weather("invalid") and g.weather == TycoonGame.WEATHER_CLEAR, "météo invalide refusée")
-	var weather_rows: Array = g.get_menu_rows("system").filter(func(r): return typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")).begins_with("sys_") and not ["sys_day", "sys_dusk", "sys_night"].has(str((r as Dictionary).get("key", ""))))
+	var weather_rows: Array = g.get_menu_rows("system").filter(func(r): return typeof(r) == TYPE_DICTIONARY and str((r as Dictionary).get("key", "")).begins_with("sys_") and not ["sys_auto", "sys_day", "sys_dusk", "sys_night"].has(str((r as Dictionary).get("key", ""))))
 	check(weather_rows.size() == 4 and str(weather_rows[0].key) == "sys_clear" and str(weather_rows[3].key) == "sys_storm", "menu SYSTÈME : 4 météos exclusives (clair, pluie, brouillard, orage)")
 	var emp_rows: Array = _staff_rows_all(g)
 	check(emp_rows.size() > 5 and g.get_menu_rows("employees").is_empty(), "personnel des pièces riche après embauche (%d lignes), plus d'onglet employés" % emp_rows.size())
@@ -2559,7 +2565,7 @@ func _test_audit_regressions() -> void:
 	check(g_cap.apply_offline_progress(Time.get_unix_time_from_system() - 36000.0) and int(g_cap.last_offline_summary.repairs) == 120, "hors ligne : plafond de 120 réparations")
 	g_cap.free()
 	# Établi en attente de caisse : pas de nouvelle réparation (pas d'écrasement du job terminé).
-	g.add_full_money()
+	TestHelpers.add_full_money(g)
 	g.hire_cashier("cashier_host")
 	g.customers.clear()
 	var dev_id := str(g.c.devices[0].id)
@@ -2578,8 +2584,8 @@ func _simulate_cashier_income(seed_value: int, with_cashier: bool) -> Dictionary
 	g.setup(seed_value)
 	g.start_fresh(false)
 	g.rng.seed = seed_value
-	g.add_full_money()
-	g.add_full_reputation()
+	TestHelpers.add_full_money(g)
+	TestHelpers.add_full_reputation(g)
 	g.upgrade_shop()
 	g.purchase_workbench()
 	g.purchase_workbench()
@@ -2610,8 +2616,8 @@ func _test_gameplay_fixes() -> void:
 	var g := TycoonGame.new()
 	g.setup(7101)
 	g.start_fresh(false)
-	g.add_full_money()
-	g.add_full_reputation()
+	TestHelpers.add_full_money(g)
+	TestHelpers.add_full_reputation(g)
 	g.upgrade_shop()
 	g.purchase_workbench()
 	check(g.hire_technician("tech_apprentice") and g.hire_technician("tech_apprentice"), "salaires : deux techniciens embauchés")
@@ -2727,10 +2733,11 @@ func _test_simplified_design() -> void:
 	check(desk_sub.contains("réception ×1,25") and desk_sub.contains("appels ×1,15") and not desk_sub.contains("vitesse ×"), "menu accueil : sous-titre caisse sans doublon")
 	check(g.c.has("tools") and not g.c.has("machines") and not g.c.has("research"), "machines et recherches fusionnées dans les outils")
 	for segment in g.c.segments:
+		var missing_keys: Array = []
 		for seg_key in ["id", "name", "rep", "budget", "patience", "rep_mult", "preferred"]:
 			if not segment.has(seg_key):
-				check(false, "profil client incomplet : %s" % segment.get("id", "?"))
-	check(true, "profils clients : paramètres compacts et lisibles")
+				missing_keys.append(seg_key)
+		check(missing_keys.is_empty(), "profil client complet : %s" % segment.get("id", "?"))
 	var tabs := ["shop", "workbenches", "tools", "contracts", "system"]
 	var removed_terms := ["Passe de réparation", "Commande express", "Plan de rénovation", "Contrôle qualité", "Mission locale", "Boost ×2"]
 	var unwanted_hits := 0
@@ -2790,7 +2797,7 @@ func _test_simplified_design() -> void:
 				entry = entry.substr(1, entry.length() - 2)
 			if entry.begins_with("res://"):
 				export_files[entry] = true
-	check(export_files.size() >= 129 and export_files.has("res://scripts/economy.gd") and export_files.has("res://scripts/character_kit.gd"), "export : preset Windows avec liste complète (%d fichiers)" % export_files.size())
+	check(export_files.size() >= 149 and export_files.has("res://scripts/economy.gd") and export_files.has("res://scripts/character_kit.gd"), "export : preset Windows avec liste complète (%d fichiers)" % export_files.size())
 	check(export_cfg.contains("export_filter=\"resources\"") and export_cfg.contains("exclude_filter=\"tests/*,tools/*\""), "export : filtre resources et exclusion des tests/tools actifs")
 	var required_export: Array = ["res://icon.svg"]
 	required_export.append_array(_res_files("res://scripts", ["gd"]))
@@ -3195,10 +3202,9 @@ func _test_world_and_hud() -> void:
 	var bar_rect_v := hud.top_bar.get_global_rect()
 	check(gear_rect.position.x >= clock_rect_v.end.x - 0.5 and gear_rect.end.x <= bar_rect_v.end.x + 0.5 and gear_rect.position.y >= bar_rect_v.position.y - 0.5 and gear_rect.end.y <= bar_rect_v.end.y + 0.5 and gear_rect.size.x >= 48.0, "HUD : engrenage bleu tout à droite de la barre supérieure, dans ses limites (%s / %s)" % [str(gear_rect), str(clock_rect_v)])
 	var ribbon_lbl := hud.level_panel.find_child("LevelRibbonLabel", true, false) as Label
-	var date_d := Time.get_date_dict_from_system()
-	var expected_date := "%s %d %s" % [GameHUD.WEEKDAYS_FR[clampi(int(date_d.get("weekday", 0)), 0, 6)], int(date_d.get("day", 1)), GameHUD.MONTHS_FR[clampi(int(date_d.get("month", 1)), 1, 12)]]
-	check(hud.date_label != null and hud.date_label.text == expected_date and ribbon_lbl != null and ribbon_lbl.text == "Niveau" and hud.level_label.get_global_rect().end.x <= hud.level_panel.get_global_rect().end.x + 0.5 and hud.clock_label.get_global_rect().end.x <= clock_rect_v.end.x + 0.5, "HUD : ruban « Niveau », numéro dans le badge, date du jour sous l'heure")
-	# Barre de navigation basse : 6 boutons carrés bleu nuit à icône vectorielle couleur et libellé blanc.
+	var expected_date := "Jour %d" % g.shop_day()
+	check(hud.date_label != null and hud.date_label.text == expected_date and ribbon_lbl != null and ribbon_lbl.text == "Niveau" and hud.level_label.get_global_rect().end.x <= hud.level_panel.get_global_rect().end.x + 0.5 and hud.clock_label.get_global_rect().end.x <= clock_rect_v.end.x + 0.5, "HUD : ruban « Niveau », numéro dans le badge, jour simulé sous l’heure")
+	# Barre de navigation basse : 2 boutons carrés bleu nuit à icône vectorielle couleur et libellé blanc.
 	var nav_rect := hud.bottom_nav.get_global_rect()
 	var vp_nav: Vector2 = hud._toast_layout_size()
 	# Zone sûre mobile : encoche en haut et barre système en bas rétrécissent la racine du HUD.
@@ -3215,12 +3221,24 @@ func _test_world_and_hud() -> void:
 	var safe_bar_top := hud.top_bar.get_global_rect()
 	var safe_bar_nav := hud.bottom_nav.get_global_rect()
 	check(safe_bar_top.position.y >= safe_insets_test.y + 7.5 and safe_bar_top.position.y <= safe_insets_test.y + 9.0 and safe_bar_top.position.x >= safe_insets_test.x + 7.5 and safe_bar_nav.end.y <= vp_nav.y - safe_insets_test.w - 9.0 and safe_bar_nav.end.y >= vp_nav.y - safe_insets_test.w - 11.0 and safe_bar_nav.end.x <= vp_nav.x - safe_insets_test.z - 11.5, "HUD : zone sûre mobile : barre supérieure sous l'encoche et les coins arrondis, barre basse au-dessus de la barre système et des coins arrondis (%s / %s)" % [str(safe_bar_top), str(safe_bar_nav)])
+	# Découpe latérale asymétrique et larges zones système. Même les fenêtres
+	# flottantes doivent rester entièrement dans la partie utilisable du téléphone.
+	hud.safe_area_window = Vector2i(720, 1280)
+	hud.safe_area_override = Rect2i(74, 135, 591, 1045)
+	hud._apply_safe_area()
+	hud._open_daily_popup()
+	await process_frame
+	await process_frame
+	var usable := hud.root.get_global_rect().grow(1)
+	for widget in [hud.top_bar, hud.bottom_nav, hud.daily_popup.get_node("Center/Card")]:
+		check(usable.encloses(widget.get_global_rect()), "HUD : %s reste dans la zone sûre asymétrique (%s)" % [widget.name, str(widget.get_global_rect())])
+	hud._close_daily_popup()
 	hud.safe_area_override = Rect2i()
 	hud.safe_area_window = Vector2i.ZERO
 	hud._apply_safe_area()
 	await process_frame
 	check(is_zero_approx(hud.safe_insets.x) and is_zero_approx(hud.safe_insets.y) and hud.top_bar.get_global_rect().position.y <= 9.0 and hud.top_bar.get_global_rect().position.x <= 9.0 and hud.bottom_nav.get_global_rect().end.y >= vp_nav.y - 11.0 and hud.bottom_nav.get_global_rect().end.x >= vp_nav.x - 13.0, "HUD : sans zone sûre (ordinateur), la barre supérieure reste à 8 px et la barre basse à 10 px du bord")
-	var nav_expected := ["Construction", "Boutique", "Employés", "Contrats", "Statistiques", "Équipements"]
+	var nav_expected := ["Atelier", "Contrats"]
 	var nav_labels: Array = []
 	var nav_sizes_ok := true
 	for raw_nav in GameHUD.NAV_ITEMS:
@@ -3229,12 +3247,12 @@ func _test_world_and_hud() -> void:
 		if nav_btn == null or not nav_btn.visible or nav_btn.get_global_rect().size.y < 84.0 or nav_btn.get_global_rect().size.x < 90.0:
 			nav_sizes_ok = false
 			continue
-		var nav_lbl := nav_btn.get_node_or_null("NavLabel") as Label
+		var nav_lbl := nav_btn.find_child("NavLabel", true, false) as Label
 		var nav_icon := nav_btn.find_child("NavIcon", true, false) as Control
 		nav_labels.append(nav_lbl.text if nav_lbl != null else "")
 		if nav_lbl == null or nav_lbl.text != str(raw_nav[1]) or nav_icon == null or nav_icon is TextureRect or str(nav_icon.get("kind")) != str(raw_nav[2]):
 			nav_sizes_ok = false
-	check(hud.bottom_nav != null and hud.bottom_nav.visible and hud.nav_buttons.size() == 6 and hud.bottom_nav.get_child_count() == 6 and nav_sizes_ok and nav_labels == nav_expected, "HUD : barre basse à 6 boutons bleu nuit (icône vectorielle couleur + libellé blanc) : %s" % str(nav_labels))
+	check(hud.bottom_nav != null and hud.bottom_nav.visible and hud.nav_buttons.size() == 2 and hud.bottom_nav.get_child_count() == 2 and nav_sizes_ok and nav_labels == nav_expected, "HUD : barre basse à 2 boutons bleu nuit (icône vectorielle couleur + libellé blanc) : %s" % str(nav_labels))
 	check(hud.bottom_nav.get_index() < hud.menu_panel.get_index() and hud.bottom_nav.get_index() < hud.room_panel.get_index() and hud.bottom_nav.get_index() < hud.toast_box.get_index() and hud.bottom_nav.get_index() > hud.top_bar.get_index(), "HUD : barre basse sous les panneaux et les notifications, au-dessus du monde")
 	check(nav_rect.position.x >= 0.0 and nav_rect.end.x <= vp_nav.x + 0.5 and nav_rect.position.y >= vp_nav.y - 120.0 and nav_rect.end.y <= vp_nav.y + 0.5 and nav_rect.end.y >= vp_nav.y - 14.0 and nav_rect.size.x >= vp_nav.x - 30.0 and is_equal_approx(nav_rect.size.y, GameHUD.NAV_BAR_HEIGHT), "HUD : barre basse collée en bas de l'écran, pleine largeur (%s)" % str(nav_rect))
 	var nav_btn_contracts := hud.nav_buttons["contracts"] as Button
@@ -3260,37 +3278,33 @@ func _test_world_and_hud() -> void:
 	nav_btn_contracts.pressed.emit()
 	await process_frame
 	var menu_rect_nav := hud.menu_panel.get_global_rect()
-	check(hud.menu_open and hud.menu_panel.visible and hud.active_tab == "contracts" and menu_rect_nav.end.y <= nav_rect.position.y + 0.5 and hud._nav_state_key == "000100", "HUD : bouton Contrats ouvre l'onglet CONTRATS au-dessus de la barre basse, bouton en surbrillance (%s)" % str(menu_rect_nav))
+	check(hud.menu_open and hud.menu_panel.visible and hud.active_tab == "contracts" and menu_rect_nav.end.y <= nav_rect.position.y + 0.5 and hud._nav_state_key == "contracts", "HUD : bouton Contrats ouvre l'onglet CONTRATS au-dessus de la barre basse, bouton en surbrillance (%s)" % str(menu_rect_nav))
 	check(hud.contracts_badge.visible and hud.contracts_badge_label.text == "3", "HUD : pastille des contrats visible devant le menu ouvert")
 	nav_btn_contracts.pressed.emit()
 	await process_frame
-	check(not hud.menu_open and not hud.menu_panel.visible and hud._nav_state_key == "000000", "HUD : second appui sur Contrats referme le menu")
+	check(not hud.menu_open and not hud.menu_panel.visible and hud._nav_state_key == "", "HUD : second appui sur Contrats referme le menu")
 	g.contracts_active.clear()
 	g.contracts_active.merge(nav_saved_contracts, true)
 	hud._refresh_bottom_nav()
-	var nav_tab_checks := {"build": "workbenches", "shop": "shop", "tools": "tools"}
-	for nav_key2 in nav_tab_checks.keys():
-		(hud.nav_buttons[nav_key2] as Button).pressed.emit()
+	hud.nav_buttons["shop"].pressed.emit()
+	await process_frame
+	check(hud.menu_open and hud.active_tab in GameHUD.WORKSHOP_TABS, "HUD : Atelier ouvre un achat accessible")
+	for tab_key in GameHUD.WORKSHOP_TABS:
+		hud.tab_buttons[tab_key].pressed.emit()
 		await process_frame
-		check(hud.menu_open and hud.menu_panel.visible and hud.active_tab == str(nav_tab_checks[nav_key2]) and hud._nav_state_key.count("1") == 1, "HUD : bouton bas %s ouvre l'onglet %s" % [str(nav_key2), str(nav_tab_checks[nav_key2])])
-	(hud.nav_buttons["build"] as Button).pressed.emit()
-	await process_frame
-	check(hud.menu_open and hud.active_tab == "workbenches", "HUD : un autre bouton bas change d'onglet sans refermer le menu")
-	(hud.nav_buttons["build"] as Button).pressed.emit()
-	await process_frame
-	check(not hud.menu_open and not hud.menu_panel.visible, "HUD : second appui sur Construction referme le menu")
-	(hud.nav_buttons["staff"] as Button).pressed.emit()
-	for _nf in 3:
+		check(hud.menu_open and hud.active_tab == tab_key and hud._nav_state_key == "shop", "HUD : achats regroupés, onglet " + tab_key)
+	hud.nav_buttons["shop"].pressed.emit()
+	check(not hud.menu_open, "HUD : Atelier referme la feuille quel que soit l'onglet")
+	hud.open_room("reception")
+	for _nf in 4:
 		await process_frame
 	var room_rect_nav := hud.room_panel.get_global_rect()
-	check(hud.room_panel.visible and hud.current_room_id == "reception" and not hud.menu_open and hud._nav_state_key == "001000" and room_rect_nav.end.y <= nav_rect.position.y + 0.5 and room_rect_nav.position.y >= 0.0 and room_rect_nav.position.y < room_rect_nav.end.y, "HUD : bouton Employés ouvre la fiche de l'Accueil (personnel) au-dessus de la barre basse (%s)" % str(room_rect_nav))
-	(hud.nav_buttons["staff"] as Button).pressed.emit()
-	await process_frame
-	check(not hud.room_panel.visible and hud.current_room_id == "" and hud._nav_state_key == "000000", "HUD : second appui sur Employés referme la fiche pièce")
-	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	check(hud.room_tabs.has("tech_hire") and hud.room_tabs.has("reception_counter") and not hud.nav_buttons.has("staff") and room_rect_nav.end.y <= nav_rect.position.y + 0.5 and room_rect_nav.position.y > 0, "HUD : employés et modules dans la même grille au-dessus de la barre")
+	check(hud.close_current_panel() and not hud.room_panel.visible and hud.current_room_id == "", "HUD : Retour ferme la fiche")
+	hud._on_money_panel_pressed()
 	await process_frame
 	var stats_rect_nav := hud.stats_panel.get_global_rect()
-	check(hud.stats_open and hud.stats_panel.visible and stats_rect_nav.position.y >= 94.0 and stats_rect_nav.end.y <= nav_rect.position.y + 0.5 and stats_rect_nav.end.x <= vp_nav.x + 0.5 and hud._nav_state_key == "000010" and hud.stats_grid.get_child_count() == 12 and hud.blocks_world_input() and world.input_locked, "HUD : bouton Statistiques ouvre le panneau STATISTIQUES à 12 tuiles au-dessus de la barre basse (%s)" % str(stats_rect_nav))
+	check(hud.stats_open and hud.stats_panel.visible and stats_rect_nav.position.y >= 94.0 and stats_rect_nav.end.y <= nav_rect.position.y + 0.5 and stats_rect_nav.end.x <= vp_nav.x + 0.5 and hud._nav_state_key == "" and hud.stats_grid.get_child_count() == 12 and hud.blocks_world_input() and world.input_locked, "HUD : solde ouvre le panneau STATISTIQUES à 12 tuiles au-dessus de la barre basse (%s)" % str(stats_rect_nav))
 	var stats_clients_n: int = g.clients_served
 	var stats_repairs_n: int = g.repairs_completed
 	var stats_rooms_n: int = (g.c.get("rooms", []) as Array).size()
@@ -3299,25 +3313,25 @@ func _test_world_and_hud() -> void:
 	esc_stats.keycode = KEY_ESCAPE
 	esc_stats.pressed = true
 	hud._unhandled_input(esc_stats)
-	check(not hud.stats_open and not hud.stats_panel.visible and hud._nav_state_key == "000000" and not hud.blocks_world_input() and not world.input_locked, "HUD : Échap referme les statistiques et débloque le monde")
-	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	check(not hud.stats_open and not hud.stats_panel.visible and hud._nav_state_key == "" and not hud.blocks_world_input() and not world.input_locked, "HUD : Échap referme les statistiques et débloque le monde")
+	hud._on_money_panel_pressed()
 	await process_frame
 	var click_stats := InputEventMouseButton.new()
 	click_stats.button_index = MOUSE_BUTTON_LEFT
 	click_stats.pressed = true
 	hud._unhandled_input(click_stats)
 	check(not hud.stats_open and not hud.stats_panel.visible and not hud.blocks_world_input() and not world.input_locked, "HUD : clic hors du panneau referme les statistiques et débloque le monde")
-	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	hud._on_money_panel_pressed()
 	await process_frame
-	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	hud._on_money_panel_pressed()
 	await process_frame
-	check(not hud.stats_open and not hud.stats_panel.visible and hud._nav_state_key == "000000", "HUD : second appui sur Statistiques referme le panneau")
+	check(not hud.stats_open and not hud.stats_panel.visible and hud._nav_state_key == "", "HUD : second appui sur le solde referme le panneau")
 	hud._open_daily_popup()
 	await process_frame
-	(hud.nav_buttons["stats"] as Button).pressed.emit()
+	hud._on_money_panel_pressed()
 	(hud.nav_buttons["contracts"] as Button).pressed.emit()
 	await process_frame
-	check(hud.daily_popup.visible and not hud.stats_open and not hud.stats_panel.visible and not hud.menu_open and not hud.menu_panel.visible and hud._nav_state_key == "000000", "HUD : la barre basse est ignorée pendant une modale (cadeau du jour)")
+	check(hud.daily_popup.visible and not hud.stats_open and not hud.stats_panel.visible and not hud.menu_open and not hud.menu_panel.visible and hud._nav_state_key == "", "HUD : la barre basse est ignorée pendant une modale (cadeau du jour)")
 	hud._close_daily_popup()
 	await process_frame
 	check(hud.level_page != null and not hud.level_page.visible and not hud.level_page_open, "HUD : page de niveau présente, fermée au repos")
@@ -3468,7 +3482,7 @@ func _test_world_and_hud() -> void:
 		for ch in n.get_children():
 			stack.append(ch)
 	var help_txt := " ".join(help_labels)
-	check(hud.help_popup.visible and hud.speed_buttons.size() == 3 and hud.help_popup.is_ancestor_of(hud.speed_buttons[1]), "HUD : aide avec les 3 vitesses ×1, ×2, ×4")
+	check(hud.help_popup.visible and hud.speed_buttons.size() == 3 and hud.settings_panel.is_ancestor_of(hud.speed_buttons[1]) and hud.settings_panel.is_ancestor_of(hud.daily_button), "HUD : vitesses et cadeau directement dans les réglages ×1, ×2, ×4")
 	check(not help_txt.to_lower().contains("boost") and not help_txt.contains("FORMATION"), "HUD : aide sans boost ni onglet Formation (%s)" % help_txt.left(120))
 	var help_close_b := hud.help_popup.find_child("HelpCloseButton", true, false) as Button
 	check(help_close_b != null and hud.help_popup.mouse_filter == Control.MOUSE_FILTER_STOP, "HUD : aide avec croix de fermeture, panneau qui intercepte les clics intérieurs")
@@ -3502,9 +3516,9 @@ func _test_world_and_hud() -> void:
 		settings_texts.append((lbl as Label).text)
 	var settings_flat := " | ".join(settings_texts)
 	check(hud.settings_open and hud.settings_panel.visible and hud.blocks_world_input(), "HUD : le bouton engrenage ouvre les Paramètres et verrouille le monde")
-	check(settings_flat.contains("GESTION DE LA PARTIE") and settings_flat.contains("Enregistrer la partie") and settings_flat.contains("Enregistre votre progression actuelle.") and settings_flat.contains("Réinitialiser la partie") and settings_flat.contains("Supprime la progression et démarre une nouvelle partie.") and hud.settings_save_button != null and hud.settings_save_button.text == "ENREGISTRER", "HUD : panneau GESTION DE LA PARTIE avec enregistrement et réinitialisation")
+	check(settings_flat.contains("GESTION DE LA PARTIE") and hud.settings_save_button.text == "ENREGISTRER" and hud.settings_reset_button.text == "RÉINITIALISER", "HUD : sauvegarde et réinitialisation disponibles directement")
 	check(hud.settings_panel.mouse_filter == Control.MOUSE_FILTER_STOP and hud.settings_reset_button.text == "RÉINITIALISER" and not hud.settings_confirm_panel.visible, "HUD : Paramètres et réinitialisation non armée au repos")
-	check(hud.settings_save_button != null and hud.settings_reset_card.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "HUD : lignes Paramètres cliquables comme les lignes de menu")
+	check(hud.settings_save_button.size.y >= 64 and hud.settings_reset_button.size.y >= 64, "HUD : commandes tactiles des réglages")
 	var settings_close_b := hud.settings_panel.find_child("SettingsCloseButton", true, false) as Button
 	check(settings_close_b != null, "HUD : Paramètres avec croix de fermeture")
 	if settings_close_b != null:
@@ -3521,7 +3535,7 @@ func _test_world_and_hud() -> void:
 	check(hud.settings_open and hud.settings_panel.visible, "HUD : clic droit hors des Paramètres laisse le panneau ouvert")
 	hud.settings_reset_button.pressed.emit()
 	check(hud.settings_armed and hud.settings_confirm_panel.visible and hud.settings_reset_button.text == "RÉINITIALISER" and hud.settings_confirm_ok != null and hud.settings_confirm_ok.text == "EFFACER ET RECOMMENCER" and hud.settings_reset_cancel_button != null and hud.settings_reset_cancel_button.text == "ANNULER" and hud.settings_reset_cancel_button.has_focus(), "HUD : réinitialisation armée avec confirmation visible (ANNULER / EFFACER ET RECOMMENCER, focus sur ANNULER)")
-	check(settings_flat.contains("Réinitialiser la partie ?") and settings_flat.contains("Attention : cette opération effacera votre progression actuelle et démarrera une nouvelle partie.") and settings_flat.contains("Cette action est irréversible."), "HUD : confirmation de réinitialisation avec titre, avertissement et mention irréversible")
+	check(settings_flat.contains("Réinitialiser la partie ?") and settings_flat.contains("Votre progression sera effacée.") and settings_flat.contains("Cette action est irréversible."), "HUD : confirmation de réinitialisation avec titre, avertissement et mention irréversible")
 	hud.settings_reset_button.pressed.emit()
 	check(hud.settings_armed and hud.settings_confirm_panel.visible, "HUD : second clic sur RÉINITIALISER ne remet pas la partie à zéro directement")
 	var reset_cancel_b := hud.settings_panel.find_child("SettingsResetCancelButton", true, false) as Button
@@ -3568,35 +3582,38 @@ func _test_world_and_hud() -> void:
 		if tab_id == "shop":
 			await process_frame
 			var tabs_grid := hud.menu_panel.find_child("TabsGrid", true, false) as GridContainer
-			check(tabs_grid.columns == GameHUD.TABS.size() and hud.menu_panel.size.y < hud.root.size.y * 0.6 and hud.menu_scroll.size.y >= hud.rows_box.get_combined_minimum_size().y - 1.0, "HUD : les cinq onglets tiennent sur une ligne et la boutique laisse la vue libre")
+			check(tabs_grid.columns == GameHUD.WORKSHOP_TABS.size() and not hud.tab_buttons.contracts.visible and not hud.tab_buttons.system.visible and hud.menu_panel.size.y < hud.root.size.y * 0.6 and hud.menu_scroll.size.y >= hud.rows_box.get_combined_minimum_size().y - 1.0, "HUD : les trois onglets Atelier tiennent sur une ligne et la boutique laisse la vue libre")
 	# Onglet Équipements : formations + outils réunis.
 	hud._switch_tab("tools")
 	await process_frame
-	var tools_titles: Array = []
-	for ch in hud.rows_box.get_children():
-		if ch is Label:
-			tools_titles.append((ch as Label).text)
-		for lbl in ch.find_children("*", "Label", true, false):
-			var tx := (lbl as Label).text
-			if tx != "" and not tools_titles.has(tx):
-				tools_titles.append(tx)
-	var tools_flat := " | ".join(tools_titles)
-	check(tools_flat.contains("FORMATIONS") and tools_flat.contains("OUTILS"), "HUD : onglet ÉQUIPEMENTS réunit FORMATIONS et OUTILS")
-	check(tools_flat.contains("Formation Smartphones") and tools_flat.contains("Tournevis de précision") and not tools_flat.contains("Recherche"), "HUD : formations et outils affichés sans onglet recherche")
-	check(not tools_flat.contains("Débloque la catégorie") and tools_flat.contains("Débloque : TV") and tools_flat.contains("Débloque : Smartwatch, Drone"), "HUD : sous-titres équipements dérivés des catégories, sans doublon")
+	var grid_choices := hud.rows_box.find_child("Choices", true, false)
+	check(grid_choices.get_child_count() == g.c.trainings.size() + g.c.tools.size(), "HUD : outils et formations dans la même grille")
+	var tools_flat := ""
+	for tile in grid_choices.get_children():
+		var tile_key := str(tile.name)
+		if not tile_key.begins_with("Choice_"):
+			continue
+		var btn := hud.rows_box.find_child(tile_key, true, false) as Button
+		btn.pressed.emit()
+		tools_flat += _staff_flat(hud.rows_box)
+		check(hud.rows_box.find_children("Row_*", "", true, false).size() == 1, "HUD : une seule amélioration détaillée pour " + tile_key)
+	check(tools_flat.contains("Formation Smartphones") and tools_flat.contains("Tournevis de précision") and not tools_flat.contains("Recherche"), "HUD : formations et outils accessibles sans onglet recherche")
+	check(tools_flat.contains("Débloque : TV") and tools_flat.contains("Débloque : Smartwatch, Drone"), "HUD : catégories de chaque carte")
 	# Personnel dans la fiche pièce : grades fixes, embauche et promotion depuis l'Accueil.
-	hud.open_room("reception", true)
+	hud.open_room("reception")
+	hud.room_tabs["tech_hire"].pressed.emit()
 	await process_frame
 	await process_frame
 	var staff_f := _staff_box(hud)
 	check(staff_f != null and not hud.menu_open and hud.room_panel.visible, "HUD : le personnel s'affiche dans la fiche de l'Accueil, pas dans le menu")
-	var emp_flat := _staff_flat(staff_f)
+	var emp_flat := _staff_flat(staff_f) + str(hud.room_tabs.cashier_hire.tooltip_text)
 	check(emp_flat.to_upper().contains("APPRENTI") and emp_flat.to_upper().contains("HÔTE D'ACCUEIL") and not emp_flat.contains("niveau 1 → 2"), "HUD : personnel de la fiche affiché par grade (Apprenti, Hôte d'accueil) sans niveaux 1–10")
 	var hire_btn := _card_child(staff_f, "Row_tech_hire", "EmployeeButton") as Button
 	check(hire_btn != null and hire_btn.find_child("PriceLabel", true, false) == null, "HUD : boutons d'embauche de la fiche sans faux prix à 0 €")
 	# Un employé embauché expose le prix de promotion ; un montant long doit rester contenu.
 	check(g.hire_technician("tech_apprentice"), "HUD : Apprenti embauché pour tester le prix de promotion")
 	hud._refresh_room_panel(true)
+	hud.room_tabs["tech_promo_" + str(g.tech_employees()[0].id)].pressed.emit()
 	await process_frame
 	var staff_f2 := _staff_box(hud)
 	var price_btn: Button = null
@@ -3616,13 +3633,13 @@ func _test_world_and_hud() -> void:
 	var quality_row_ok := false
 	for row in g.get_room_staff_rows("reception"):
 		if str(row.get("key", "")).begins_with("tech_promo_"):
-			quality_row_ok = str(row.get("subtitle", "")).contains("qualité -3 %")
-	check(quality_row_ok, "HUD : qualité réelle de l'Apprenti affichée (-3 %)")
+			quality_row_ok = str(row.get("subtitle", "")).contains("Qualité -3 % → 0 %")
+	check(quality_row_ok, "HUD : qualité avant et après promotion")
 	var rendered_emp_flat := ""
 	if staff_f2 != null:
 		for lbl in staff_f2.find_children("*", "Label", true, false):
 			rendered_emp_flat += " " + (lbl as Label).text
-	check(rendered_emp_flat.contains("qualité -3 %"), "HUD : carte employé rendue avec la qualité réelle (-3 %)")
+	check(rendered_emp_flat.contains("Qualité -3 % → 0 %"), "HUD : la carte compare la qualité des deux grades")
 	# Retour au menu pour la suite (Contrats, Système).
 	hud._set_menu_open(true)
 	await process_frame
@@ -3636,7 +3653,7 @@ func _test_world_and_hud() -> void:
 		for lbl in ch.find_children("*", "Label", true, false):
 			ct_titles.append((lbl as Label).text)
 	var ct_flat := " | ".join(ct_titles)
-	check(ct_flat.contains("MISSIONS") and ct_flat.contains("Premiers pas") and ct_flat.contains("XP") and ct_flat.contains("rép."), "HUD : contrats = seule mission (argent, réputation, XP)")
+	check(ct_flat.contains("Contrats terminés") and ct_flat.contains("Premiers pas") and ct_flat.contains("XP") and ct_flat.contains("rép."), "HUD : contrats = seule mission (argent, réputation, XP)")
 	var saved_contracts := g.contracts_active.duplicate(true)
 	g.contracts_active["contract_start"] = {"progress": 0, "remaining": 61.0}
 	hud._rebuild_menu_rows()
@@ -3664,8 +3681,8 @@ func _test_world_and_hud() -> void:
 	check(not hud.menu_open and not hud.menu_panel.visible and not hud.blocks_world_input(), "HUD : clic hors du menu ferme le menu et déverrouille le monde")
 	await process_frame
 	# Panneau de pièce : module à achat unique, sans amélioration de niveau.
-	g.add_full_money()
-	g.add_full_reputation()
+	TestHelpers.add_full_money(g)
+	TestHelpers.add_full_reputation(g)
 	hud.open_room("reception")
 	await process_frame
 	check(hud.room_panel.visible and hud.room_body.find_child("RoomBuyButton", true, false) != null, "HUD : panneau de l'Accueil de base avec bouton d'achat de module")
@@ -3685,19 +3702,8 @@ func _test_world_and_hud() -> void:
 	if unlock_btn != null:
 		unlock_btn.pressed.emit()
 		await process_frame
-		g._add_rep_no_notify(-0.5)
-		hud._room_panel_sig = "stale"
-		hud._refresh_all()
-		await process_frame
-		unlock_btn = hud.room_body.find_child("RoomUnlockButton", true, false) as Button
-		var armed_lbl: Label = null
-		if unlock_btn != null:
-			armed_lbl = unlock_btn.find_child("ActionLabel", true, false) as Label
-		check(armed_lbl != null and armed_lbl.text == "CONFIRMER", "HUD : confirmation de pièce maintenue après rafraîchissement")
-		if unlock_btn != null:
-			unlock_btn.pressed.emit()
-			await process_frame
-	check(g.unlocked_rooms.has("main_workshop"), "HUD : clic deux fois = pièce Atelier principal construite")
+		check(hud.room_body.find_child("RoomUnlockButton", true, false) == null, "HUD : le bouton disparaît immédiatement après la construction")
+	check(g.unlocked_rooms.has("main_workshop"), "HUD : un appui construit la pièce Atelier principal")
 	await process_frame
 	var moved_bench := world.bench_visuals.get("bench_1") as Node3D
 	var atelier_pos: Vector2 = g.slot_world_pos("bench_1")
@@ -3706,7 +3712,7 @@ func _test_world_and_hud() -> void:
 	hud.open_room("reception")
 	await process_frame
 	hud._on_room_tab_selected("reception_counter")
-	await process_frame
+	await create_timer(0.35).timeout
 	var buy_btn := hud.room_body.find_child("RoomBuyButton", true, false) as Button
 	check(buy_btn != null and not buy_btn.disabled, "HUD : module d'Accueil achetable")
 	if buy_btn != null:
@@ -3716,7 +3722,7 @@ func _test_world_and_hud() -> void:
 		if buy_btn != null:
 			buy_btn.pressed.emit()
 			await process_frame
-	check(g.is_room_item_purchased("reception", "reception_counter"), "HUD : clic deux fois = module installé (achat unique)")
+	check(g.is_room_item_purchased("reception", "reception_counter"), "HUD : un seul appui installe le module")
 	hud._on_room_tab_selected("reception_counter")
 	await process_frame
 	buy_btn = hud.room_body.find_child("RoomBuyButton", true, false) as Button
@@ -3755,7 +3761,7 @@ func _test_world_and_hud() -> void:
 		off_flat += " " + (lbl as Label).text
 	check(hud.offline_popup.visible and off_flat.contains("Réparations terminées") and off_flat.contains("12") and off_flat.contains("45 s") and not off_flat.contains("0 min"), "HUD : popup hors ligne affiche les réparations et une durée lisible (45 s)")
 	check(not off_flat.contains("Passe") and not off_flat.to_lower().contains("boost") and not off_flat.contains("passe") and off_flat.contains("Récompenses déjà créditées"), "HUD : popup hors ligne sans passe ni boost")
-	check(hud.offline_dismiss_button != null and hud.offline_dismiss_button.text == "FERMER", "HUD : rapport de retour propose de fermer sans nouvelle récupération")
+	check(hud.offline_dismiss_button != null and hud.offline_dismiss_button.text == "CONTINUER", "HUD : rapport de retour propose de fermer sans nouvelle récupération")
 	hud._on_offline_dismiss_pressed()
 	await process_frame
 	check(not hud.offline_popup.visible and g.last_offline_summary.is_empty(), "HUD : rapport de retour fermé et soldé")
@@ -3765,7 +3771,7 @@ func _test_world_and_hud() -> void:
 	g._add_money_no_notify(120.0)
 	g._add_money_no_notify(-45.0)
 	hud._refresh_top_bar()
-	check(hud.income_label != null and hud.income_label.text.contains("+") and g.current_day_income() > 0.0, "HUD : revenu net du jour affiché (%s)" % hud.income_label.text)
+	check(hud.income_label != null and hud.income_label.text.ends_with("€/min") and g.current_day_income() > 0.0, "HUD : bénéfice estimé par minute affiché (%s)" % hud.income_label.text)
 	# Monde : débloquer une pièce reconstruit son nœud sans casser les identifiants.
 	var before_rooms := world.room_nodes.size()
 	var storage_node_before := world.room_nodes.get("storage") as Node
@@ -4357,7 +4363,7 @@ func _test_annex_circulation() -> void:
 			gc.bench_levels[str(slot.id)] = 0
 	# Mobilier de l'Atelier principal acheté lui aussi : collisions et navigation complètes.
 	for i in 20:
-		gc.add_full_money()
+		TestHelpers.add_full_money(gc)
 		if not gc.can_purchase_room_item("main_workshop"):
 			break
 		gc.purchase_room_item("main_workshop")
@@ -4648,8 +4654,8 @@ func _make_long_run_game(seed_value: int, techs: int, cashiers: int, maxed: bool
 	game.rng.seed = seed_value
 	if not maxed:
 		return game
-	game.add_full_money()
-	game.add_full_reputation()
+	TestHelpers.add_full_money(game)
+	TestHelpers.add_full_reputation(game)
 	game.xp = TycoonGame.XP_FOR_MAX_LEVEL
 	game.level = game.level_from_xp(game.xp)
 	for i in 4:
@@ -4660,8 +4666,8 @@ func _make_long_run_game(seed_value: int, techs: int, cashiers: int, maxed: bool
 	for tool in game.c.tools:
 		game.purchase_tool(str(tool.id))
 	for pass_i in 12:
-		game.add_full_money()
-		game.add_full_reputation()
+		TestHelpers.add_full_money(game)
+		TestHelpers.add_full_reputation(game)
 		for room in game.c.rooms:
 			var rid := str(room.id)
 			if not game.unlocked_rooms.has(rid):
@@ -4676,7 +4682,7 @@ func _make_long_run_game(seed_value: int, techs: int, cashiers: int, maxed: bool
 		game.hire_technician("tech_apprentice")
 	for i in cashiers:
 		game.hire_cashier("cashier_host")
-	game.add_full_money()
+	TestHelpers.add_full_money(game)
 	return game
 
 func _simulate_full_world(seed_value: int, techs: int, cashiers: int, minutes: float, maxed: bool = true) -> Dictionary:
@@ -4879,8 +4885,8 @@ func _test_upgrade_visuals() -> void:
 	root.add_child(world)
 	world.setup(g)
 	await process_frame
-	g.add_full_money()
-	g.add_full_reputation()
+	TestHelpers.add_full_money(g)
+	TestHelpers.add_full_reputation(g)
 	g.xp = TycoonGame.XP_FOR_MAX_LEVEL
 	g.level = g.level_from_xp(g.xp)
 	# Caisse : 2 niveaux visuels.
@@ -5014,7 +5020,7 @@ func _test_module_preview() -> void:
 	root.add_child(g)
 	g.setup(779)
 	g.start_fresh(false)
-	g.add_full_money()
+	TestHelpers.add_full_money(g)
 	var world := ShopWorld.new()
 	world.name = "PreviewWorld"
 	root.add_child(world)
@@ -5099,7 +5105,7 @@ func _test_module_preview_hud() -> void:
 	root.add_child(g)
 	g.setup(780)
 	g.start_fresh(false)
-	g.add_full_money()
+	TestHelpers.add_full_money(g)
 	var world := ShopWorld.new()
 	world.name = "PreviewHudWorld"
 	root.add_child(world)
@@ -5129,7 +5135,7 @@ func _test_module_preview_hud() -> void:
 	for i in 3:
 		await process_frame
 	var reg_real := world.main_props_root.get_node_or_null("Item_reception_register") as Node3D
-	check(hud.room_panel.visible and g.is_room_item_purchased("reception", "reception_register") and reg_real != null and reg_real.visible and _toast_count_containing(hud, "Touchez l'objet") == 0, "HUD : CONSTRUIRE puis CONFIRMER → module réel visible en dur, plus d'indication d'appui")
+	check(hud.room_panel.visible and g.is_room_item_purchased("reception", "reception_register") and reg_real != null and reg_real.visible and _toast_count_containing(hud, "Touchez l'objet") == 0, "HUD : un appui installe le module, le double appui ne débite pas le suivant")
 	var next_ghost := world.get_module_preview_ghost()
 	check(world.get_module_preview_item_id() == "reception_counter" and next_ghost != null and next_ghost.name == "ModulePreview_reception_counter", "HUD : la sélection passe au premier module non installé, son fantôme s'affiche")
 	hud._on_room_tab_selected("reception_register")
@@ -5149,7 +5155,7 @@ func _test_module_preview_hud() -> void:
 
 
 func _staff_box(hud: GameHUD) -> VBoxContainer:
-	## Bloc du personnel dans la fiche pièce (construit sous les modules).
+	## Fiche du portrait actuellement sélectionné dans la grille des objets.
 	return hud.room_body.get_node_or_null("RoomStaffBox") as VBoxContainer
 
 func _card_child(staff: VBoxContainer, card_name: String, child_name: String) -> Node:
@@ -5182,6 +5188,101 @@ func _staff_rows_all(g) -> Array:
 		rows = rows + g.get_room_staff_rows("main_workshop")
 	return rows
 
+func _test_intro_and_resume() -> void:
+	_clean_saves()
+	var g := TycoonGame.new()
+	root.add_child(g)
+	g.setup(621)
+	g.start_fresh(false)
+	var hud := GameHUD.new()
+	root.add_child(hud)
+	hud.setup(g, null)
+	var main := QuitTestMain.new()
+	main.game = g
+	main.hud = hud
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	check(hud.tutorial_layer.visible and hud.tutorial_layer.find_child("Lina", true, false) != null and not hud.blocks_world_input(), "début de partie : tutoriel guidé par Lina et non bloquant")
+	for i in 3:
+		check(hud.tutorial_hint.get_global_rect().end.y < hud.bottom_nav.get_global_rect().position.y and hud.tutorial_title.text.contains("%d/3" % (i + 1)), "tutoriel : étape %d au-dessus de la navigation" % (i + 1))
+		hud.tutorial_next.pressed.emit()
+		await process_frame
+	check(g.tutorial_done and not hud.tutorial_layer.visible and hud.active_tab == "contracts" and hud.menu_open and g.contracts_active.is_empty(), "tutoriel : ouverture des contrats sans engagement")
+	hud._close_menu()
+	var real_today := g._today_number()
+	check(g.shop_day() == 1 and g.shop_minutes() == 480 and hud.date_label.text == "Jour 1", "horloge : ouverture à 8 h")
+	g._advance_clock(500)
+	check(g.shop_minutes() == 1080 and g.time_of_day == "dusk", "horloge : crépuscule à 18 h")
+	g._advance_clock(150)
+	check(g.time_of_day == "night", "horloge : nuit à 21 h")
+	g._advance_clock(550)
+	hud._refresh_clock()
+	check(g.shop_day() == 2 and hud.clock_label.text == "08:00" and hud.date_label.text == "Jour 2" and g.time_of_day == "day" and g._today_number() == real_today, "horloge : 20 min de simulation pour 24 h, calendrier des cadeaux indépendant")
+	g._recent_repairs.append(Vector2(g.shop_seconds, 97))
+	g._add_money_no_notify(-35)
+	check(is_equal_approx(g.estimated_profit_per_minute(), 97.0), "bénéfice : investissement ponctuel ignoré")
+	g.unlocked_rooms["delivery_zone"] = true
+	check(is_equal_approx(g.estimated_profit_per_minute(), 157.0), "bénéfice : deux camions par minute")
+	g._advance_clock(60.0)
+	check(is_equal_approx(g.estimated_profit_per_minute(), 60.0), "bénéfice : retrait des anciens paiements")
+	check(is_equal_approx(TycoonEconomy.operating_profit(40, 58, -1), -18.0), "bénéfice : salaires soustraits même en déficit")
+	g.unlocked_rooms.erase("delivery_zone")
+	main._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	main._paused_at -= 90
+	main._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	var after := g.money
+	main._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	await process_frame
+	await process_frame
+	check(hud.offline_popup.visible and g.last_offline_summary.get("repairs", 0) == 1 and g.money == after, "reprise : bilan après mise en veille, gain unique")
+	hud.offline_dismiss_button.pressed.emit()
+	check(not hud.offline_popup.visible and g.money == after, "reprise : Continuer ne verse pas le gain deux fois")
+	check(g.load_game() and g.tutorial_done and g.shop_day() == 2, "reprise : horloge et fin du guide conservées")
+	g.start_fresh(false)
+	await process_frame
+	hud.tutorial_layer.find_child("Skip", true, false).pressed.emit()
+	check(g.tutorial_done and not hud.tutorial_layer.visible and not hud.menu_open, "nouvelle partie : le guide peut être passé")
+	main.free()
+	hud.free()
+	g.free()
+	_clean_saves()
+
+func _test_mobile_purchases() -> void:
+	_clean_saves()
+	var g := TycoonGame.new()
+	root.add_child(g)
+	g.setup(729)
+	g.start_fresh(false)
+	var hud := GameHUD.new()
+	root.add_child(hud)
+	hud.setup(g, null)
+	await process_frame
+	hud.nav_buttons["shop"].pressed.emit()
+	var buy := hud.rows_box.find_child("ActionButton", true, false) as Button
+	check(hud.active_tab == "tools" and hud.rows_box.find_child("Row_tool_tool_screwdriver", true, false) != null and buy != null and not buy.disabled, "mobile : Atelier propose un premier achat abordable")
+	if buy != null:
+		buy.pressed.emit()
+		var after_first := g.money
+		var second := hud.rows_box.find_child("ActionButton", true, false) as Button
+		check(g.purchased_ids.has("tool_screwdriver") and hud.confirm_key == "" and second != null and second != buy and not second.disabled, "mobile : achat en un appui puis suggestion suivante")
+		if second != null:
+			second.pressed.emit()
+		check(g.money == after_first and g.purchased_ids.size() == 1, "mobile : le double appui ne dépense pas le prix du deuxième outil")
+	hud._switch_tab("shop")
+	g.money = 0.0
+	hud._rebuild_menu_rows()
+	check(hud.rows_box.find_child("InspectRoom", true, false) == null, "mobile : aucune extension hors budget suggérée")
+	TestHelpers.add_full_money(g)
+	TestHelpers.add_full_reputation(g)
+	g.shop_level_index = g.c.shop_levels.size() - 1
+	g.level = TycoonGame.PLAYER_LEVEL_MAX
+	hud._rebuild_menu_rows()
+	check(hud.rows_box.find_child("InspectRoom", true, false) != null, "mobile : raccourci vers la prochaine pièce accessible")
+	hud.free()
+	g.free()
+	_clean_saves()
+
 func _test_room_staff_hud() -> void:
 	print("[4e] Embauche des employés dans la fiche pièce (Accueil, Atelier), pas dans le menu")
 	_clean_saves()
@@ -5190,8 +5291,8 @@ func _test_room_staff_hud() -> void:
 	root.add_child(g)
 	g.setup(781)
 	g.start_fresh(false)
-	g.add_full_money()
-	g.add_full_reputation()
+	TestHelpers.add_full_money(g)
+	TestHelpers.add_full_reputation(g)
 	var hud := GameHUD.new()
 	hud.name = "RoomStaffHUD"
 	root.add_child(hud)
@@ -5200,13 +5301,14 @@ func _test_room_staff_hud() -> void:
 	check(GameHUD.TABS.size() == 5 and not hud.tab_buttons.has("employees") and g.get_menu_rows("employees").is_empty(), "personnel : plus d'onglet ni de lignes EMPLOYÉS dans le menu")
 	# Accueil : caissiers + techniciens hybrides tant que l'Atelier principal est verrouillé.
 	hud.open_room("reception")
-	check(hud.room_buy_button != null and _staff_box(hud) == null and hud._room_switch.visible, "personnel : fiche compacte sur les modules avec accès à l'équipe")
-	hud._room_switch.pressed.emit()
+	check(hud.room_buy_button != null and _staff_box(hud) == null and not hud.root.find_child("RoomSwitch", true, false), "personnel : aucun sous-menu")
+	var grid := hud.room_body.find_child("RoomTabsGrid", true, false)
+	for key in ["tech_hire", "cashier_hire", "desk_upgrade", "reception_counter"]:
+		check(hud.room_tabs[key].get_parent() == grid, "personnel : même grille pour " + key)
+	hud.room_tabs["desk_upgrade"].pressed.emit()
 	await process_frame
 	await process_frame
 	var staff := _staff_box(hud)
-	var flat0 := _staff_flat(staff)
-	check(staff != null and flat0.contains("ACCUEIL & CAISSIERS") and flat0.contains("TECHNICIENS") and flat0.contains("Établis hybrides") and staff.find_child("Row_desk_upgrade", true, false) != null and staff.find_child("Row_cashier_hire", true, false) != null and staff.find_child("Row_tech_hire", true, false) != null, "personnel : la fiche de l'Accueil montre accueil & caissiers et les techniciens hybrides")
 	check(not g.unlocked_rooms.has("main_workshop") and g.get_room_staff_rows("storage").is_empty() and g.get_room_staff_rows("office").is_empty(), "personnel : aucune autre pièce n'embauche")
 	var desk := _card_child(staff, "Row_desk_upgrade", "ActionButton") as Button
 	var desk_card := staff.find_child("Row_desk_upgrade", true, false) as Control
@@ -5226,21 +5328,23 @@ func _test_room_staff_hud() -> void:
 		desk.pressed.emit()
 		await process_frame
 		desk = _card_child(_staff_box(hud), "Row_desk_upgrade", "ActionButton") as Button
-	check(desk != null and desk.text == "CONFIRMER" and hud.confirm_key == "desk_upgrade" and not hud.confirm_panel.visible, "personnel : confirmation de la caisse sur son bouton dans la fiche")
+	check(desk != null and desk.text == "CONFIRMER" and hud.confirm_key == "desk_upgrade" and hud.root.find_child("ConfirmPanel", true, false) == null, "personnel : confirmation de la caisse sur son bouton dans la fiche")
 	hud.open_room("main_workshop")
 	check(hud.confirm_key == "", "personnel : changer de pièce annule la confirmation de caisse")
-	hud._on_nav_pressed("staff")
+	hud.open_room("reception")
+	hud.room_tabs["desk_upgrade"].pressed.emit()
 	await process_frame
 	staff = _staff_box(hud)
-	check(staff != null and staff.get_index() == 0 and hud.room_buy_button == null and hud._room_switch.visible, "personnel : le raccourci Employés ouvre directement la vue équipe de la fiche")
+	check(staff != null and staff.get_index() == 0 and hud.room_buy_button == null and hud.room_tabs.has("tech_hire"), "personnel : la caisse remplace la fiche du module, la grille reste accessible")
 	desk_card = staff.find_child("Row_desk_upgrade", true, false)
 	click.global_position = desk_card.global_position + click.position
 	click.pressed = true
 	desk_card.gui_input.emit(click)
 	click.pressed = false
 	desk_card.gui_input.emit(click)
-	check(hud.confirm_key == "desk_upgrade" and not hud.confirm_panel.visible, "personnel : un clic immobile sur la carte arme bien la caisse")
+	check(hud.confirm_key == "desk_upgrade" and hud.root.find_child("ConfirmPanel", true, false) == null, "personnel : un clic immobile sur la carte arme bien la caisse")
 	hud._cancel_armed()
+	hud.room_tabs["tech_hire"].pressed.emit()
 	staff = _staff_box(hud)
 	# Embauche d'un technicien depuis la fiche : 1er appui = armer (CONFIRMER), 2e appui = embaucher.
 	var tech_btn := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
@@ -5248,7 +5352,7 @@ func _test_room_staff_hud() -> void:
 	if tech_btn != null:
 		tech_btn.pressed.emit()
 		await process_frame
-		check(g.hired_tech_count() == 0 and hud.confirm_key == "tech_hire" and not hud.confirm_panel.visible and hud.room_panel.visible, "personnel : 1er appui → action armée dans la fiche, sans barre de confirmation du menu")
+		check(g.hired_tech_count() == 0 and hud.confirm_key == "tech_hire" and hud.root.find_child("ConfirmPanel", true, false) == null and hud.room_panel.visible, "personnel : 1er appui → action armée dans la fiche, sans barre de confirmation du menu")
 		staff = _staff_box(hud)
 		var armed_btn := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
 		var armed_lbl := armed_btn.find_child("ActionLabel", true, false) as Label if armed_btn != null else null
@@ -5293,11 +5397,10 @@ func _test_room_staff_hud() -> void:
 	if hire_btn2 != null:
 		hire_btn2.pressed.emit()
 		await process_frame
-		hud._room_switch.pressed.emit()
-		hud._on_room_tab_selected("reception_decor")
+		hud.room_tabs["reception_decor"].pressed.emit()
 		await process_frame
 		check(hud.confirm_key == "" and g.hired_tech_count() == 0, "personnel : changer de module annule la confirmation armée")
-		hud._room_switch.pressed.emit()
+		hud.room_tabs["tech_hire"].pressed.emit()
 		staff = _staff_box(hud)
 		var hire_btn3 := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
 		if hire_btn3 != null:
@@ -5306,21 +5409,11 @@ func _test_room_staff_hud() -> void:
 		hud._close_room_panel()
 		await process_frame
 		check(hud.confirm_key == "" and g.hired_tech_count() == 0 and not hud.room_panel.visible, "personnel : fermer la fiche annule la confirmation armée")
-	# Une seule action armée dans la fiche : armer un module annule la confirmation d'employé.
-	hud.open_room("reception", true)
-	await process_frame
-	await process_frame
-	staff = _staff_box(hud)
-	var hire_btn4 := _card_child(staff, "Row_tech_hire", "EmployeeButton") as Button
-	if hire_btn4 != null:
-		hire_btn4.pressed.emit()
-		await process_frame
-	hud._room_switch.pressed.emit()
+	# Un ancien bouton de module ne peut pas dépenser si un portrait est sélectionné.
+	hud.open_room("reception")
+	hud.room_tabs["tech_hire"].pressed.emit()
 	hud._on_buy_item_pressed("reception", "reception_decor")
-	await process_frame
-	check(hud.confirm_key == "" and hud._room_armed == "buy:reception", "personnel : armer un module annule la confirmation d'employé en attente (une seule action armée dans la fiche)")
-	hud._on_room_tab_selected("reception_decor")
-	await process_frame
+	check(not g.is_room_item_purchased("reception", "reception_decor"), "personnel : une action de module périmée est ignorée")
 	# Atelier principal construit : les techniciens s'embauchent dans l'Atelier, plus dans l'Accueil.
 	check(g.upgrade_shop() and g.unlock_room("main_workshop"), "personnel : Petit Atelier puis Atelier principal débloqué pour le test")
 	await process_frame
@@ -5329,13 +5422,16 @@ func _test_room_staff_hud() -> void:
 		if str(row.get("key", "")).begins_with("tech_"):
 			reception_has_tech = true
 	check(not reception_has_tech and not _find_menu_row(g.get_room_staff_rows("main_workshop"), "tech_hire").is_empty() and _find_menu_row(g.get_room_staff_rows("main_workshop"), "cashier_hire").is_empty(), "personnel : Atelier construit → techniciens dans l'Atelier principal, accueil & caissiers dans l'Accueil")
-	hud.open_room("main_workshop", true)
+	hud.open_room("main_workshop")
+	hud.room_tabs["tech_hire"].pressed.emit()
 	await process_frame
 	await process_frame
 	var staff_w := _staff_box(hud)
 	var flat_w := _staff_flat(staff_w)
 	check(staff_w != null and flat_w.contains("TECHNICIENS") and not flat_w.contains("ACCUEIL & CAISSIERS") and staff_w.find_child("Row_tech_hire", true, false) != null and staff_w.find_child("Row_cashier_hire", true, false) == null, "personnel : la fiche de l'Atelier principal n'affiche que les techniciens")
-	hud.open_room("reception", true)
+	hud.open_room("reception")
+	check(not hud.room_tabs.has("tech_hire"), "personnel : les portraits des techniciens ont déménagé")
+	hud.room_tabs["cashier_hire"].pressed.emit()
 	await process_frame
 	await process_frame
 	var staff_r := _staff_box(hud)

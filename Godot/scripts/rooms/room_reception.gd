@@ -58,14 +58,18 @@ func _build_lounge(world, root: Node3D) -> void:
 	volume.size = Vector3(bounds.size.x, 0.2, bounds.size.y)
 	pick.shape = volume
 	lounge.add_child(pick)
-	var trim := Color(0.13, 0.54, 0.56)
+	var trim := Color("99533a")
 	var ink := Color(0.09, 0.23, 0.31)
 	var ivory := Color(0.86, 0.89, 0.87)
 	var wood := Color(0.76, 0.54, 0.31)
 	var white := PropFactory.mat(ivory, 0.55, 0.35)
 	PropFactory.box(lounge, Vector3(bounds.size.x, 0.10, bounds.size.y), Vector3(0, -0.05, 0), ivory)
-	PropFactory.box(lounge, Vector3(5.96, 0.02, 3.46), Vector3(0, -0.004, 0), Color(0.39, 0.58, 0.62))
-	PropFactory.box(lounge, Vector3(5.84, 0.014, 1.16), Vector3(-0.09, 0.007, 0), trim.lightened(0.16))
+	# Lames de chêne en deux teintes et chemin de moquette en terre cuite.
+	PropFactory.box(lounge, Vector3(5.96, 0.012, 3.46), Vector3(0, -0.004, 0), Color("926546"))
+	for i in 8:
+		var oak := Color("cb9662") if i % 3 == 0 else Color("deac76")
+		PropFactory.box(lounge, Vector3(5.94, 0.010, 0.405), Vector3(0, 0.003, (i - 3.5) * 0.42), oak)
+	PropFactory.box(lounge, Vector3(5.84, 0.012, 1.10), Vector3(-0.09, 0.008, 0), Color("b45737"))
 	for side in [-1, 1]:
 		var z := float(side) * 1.72
 		var height := 1.15 if side > 0 else 0.36

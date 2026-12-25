@@ -196,7 +196,7 @@ func _build_interior_shell(root: Node3D, look: Dictionary) -> void:
 		shell.name = "RoomShell"
 		root.add_child(shell)
 		SC.apply_palette(shell, {
-			"floor_base": {"color": floor_col.darkened(0.55), "roughness": 0.85},
+			"floor_base": {"color": floor_col.lerp(floor_alt, 0.30).darkened(0.07), "roughness": 0.85},
 			"floor_a": {"color": floor_col, "metallic": 0.0, "roughness": 0.50},
 			"floor_b": {"color": floor_alt, "metallic": 0.0, "roughness": 0.50},
 			"accent": {"color": trim.darkened(0.12), "roughness": 0.50},
@@ -209,7 +209,7 @@ func _build_interior_shell(root: Node3D, look: Dictionary) -> void:
 	# bordures d'accent, murs bas, plinthe murale et bandeau.
 	var shell_wall_dark := wall_col.darkened(0.30)
 	_flat_box(root, Vector3(13.9, 0.10, 7.9), Vector3(0, -0.05, 0), shell_wall_dark, null, "ShellBase")
-	_flat_box(root, Vector3(13.9, 0.103, 7.9), Vector3(0, 0.0515, 0), floor_col.darkened(0.55), null, "ShellFloorBase")
+	_flat_box(root, Vector3(13.9, 0.103, 7.9), Vector3(0, 0.0515, 0), floor_col.lerp(floor_alt, 0.30).darkened(0.07), null, "ShellFloorBase")
 	var tile_a_mat := PropFactory.mat(floor_col, 0.0, 0.50)
 	var tile_b_mat := PropFactory.mat(floor_alt, 0.0, 0.50)
 	for ix in 8:
@@ -322,15 +322,7 @@ func _start_unlock_fx(root: Node3D) -> void:
 	clean.tween_callback(dust.queue_free)
 
 func _build_locked_floor_marking(root: Node3D, room: Dictionary, floor_y: float, is_lot: bool) -> void:
-	## Pièce non débloquée façon PET : sol teinté bleu nuit translucide, panneau turquoise
-	## à coins blancs et pictogramme blanc de la pièce (aucun texte 3D). Tout le gabarit est
-	## exprimé en cases de la grille invisible et multiplié par cell_size (1 m actuellement) :
-	## tapis 13 × 7 cases (12,8 × 6,8 pour les parcelles), halo 7 × 5, panneau 6 × 4 centré sur
-	## le nœud de la pièce, plaque 2 × 2 centrée en (0, +1) case, coins aux angles du panneau,
-	## pixels et taches de 0,5 case aux centres de cases. Seuls les décalages verticaux de
-	## superposition restent en mètres. Le marquage reste sous le nom
-	## LockedFloorMarking (hors `floor_markings`, réservé aux pièces débloquées et à leurs
-	## coins d'inspection).
+	## Pictogramme centré sur une dalle sobre. La zone de toucher garde toute sa surface.
 	var rid := str(room.get("id", ""))
 	if rid == "":
 		return
@@ -347,42 +339,12 @@ func _build_locked_floor_marking(root: Node3D, room: Dictionary, floor_y: float,
 	var mat_override := mat.material_override as StandardMaterial3D
 	if mat_override != null:
 		mat_override.render_priority = 1
-	_make_floor_rounded_rect(marking, 7.0 * cell, 5.0 * cell, 0.95 * cell, Vector3(0, y + 0.006, 0.0), Color(0.50, 0.70, 0.72, 0.14), "LockedFloorHalo", 2)
-	_make_floor_rounded_rect(marking, 6.0 * cell, 4.0 * cell, 0.62 * cell, Vector3(0, y + 0.012, 0.0), Color(0.24, 0.44, 0.47, 0.58), "LockedFloorPanel", 3)
-	# Petits pixels clairs aux centres des cases autour du panneau.
-	var pixel_mat := _floor_gfx_material(Color(0.94, 0.98, 0.98, 0.78))
-	pixel_mat.render_priority = 4
-	var pixels := [[-4.5, 0.5, 0.30], [3.5, -0.5, 0.24], [-2.5, 2.5, 0.22], [2.5, 2.5, 0.26], [1.5, -2.5, 0.20], [-1.5, -2.5, 0.24]]
-	for raw_px in pixels:
-		var px: Array = raw_px
-		_make_floor_plane(marking, Vector2(float(px[2]) * cell, float(px[2]) * cell), Vector3(float(px[0]) * cell, y + 0.016, float(px[1]) * cell), Color.WHITE, "LockedFloorPixel", pixel_mat)
-	var green_mat := _floor_gfx_material(Color(0.52, 0.76, 0.68, 0.48))
-	green_mat.render_priority = 4
-	for gx in [-1.5, 1.5]:
-		_make_floor_plane(marking, Vector2(0.5 * cell, 0.5 * cell), Vector3(float(gx) * cell, y + 0.015, 1.5 * cell), Color.WHITE, "LockedFloorPatch", green_mat)
-	# Coins blancs aux angles du panneau (nœuds de la grille).
-	var frame := Node3D.new()
-	frame.name = "LockedCornerFrame"
-	marking.add_child(frame)
-	var corner_col := Color(0.97, 1.0, 1.0, 0.94)
-	var corner_mat := _floor_gfx_material(corner_col)
-	corner_mat.render_priority = 4
-	var hx := 3.0 * cell
-	var hz := 2.0 * cell
-	var arm := 0.70 * cell
-	var thick := 0.11 * cell
-	var fy := y + 0.020
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var px := float(sx) * hx
-			var pz := float(sz) * hz
-			_make_floor_box(frame, Vector3(arm, 0.02, thick), Vector3(px - float(sx) * (arm * 0.5 - thick * 0.5), fy, pz), corner_col, corner_mat)
-			_make_floor_box(frame, Vector3(thick, 0.02, arm), Vector3(px, fy, pz - float(sz) * (arm * 0.5 - thick * 0.5)), corner_col, corner_mat)
-	# Pictogramme blanc de la pièce, grand, sur une plaque 2 × 2 cases.
-	var icon_tex: Texture2D = _room_floor_icon(rid)
-	var icon_pos := Vector3(0, y + 0.024, 1.0 * cell)
-	_make_floor_rounded_rect(marking, 2.0 * cell, 2.0 * cell, 0.42 * cell, Vector3(0, y + 0.018, 1.0 * cell), Color(0.42, 0.66, 0.66, 0.50), "LockedFloorPictoPlate", 4)
-	_make_floor_picto(marking, icon_tex, icon_pos, 1.6 * cell, Vector3(-90, 180, 0), 5, "LockedFloorPicto")
+	# Un emplacement disponible garde son symbole. Le cadre lumineux reste
+	# réservé à l'inspection, pour que la boutique domine la carte au repos.
+	var icon_tex := _room_floor_icon(rid)
+	var plate := Color(0.36, 0.44, 0.48, 0.38)
+	_make_floor_rounded_rect(marking, 2.45 * cell, 2.45 * cell, 0.48 * cell, Vector3(0, y + 0.012, 0), plate, "LockedFloorPictoPlate", 2)
+	_make_floor_picto(marking, icon_tex, Vector3(0, y + 0.024, 0), 1.50 * cell, Vector3(-90, 180, 0), 3, "LockedFloorPicto", Color(0.84, 0.91, 0.92, 0.78))
 
 func _build_room_floor_marking(root: Node3D, room: Dictionary, accent: Color, floor_y: float = 0.135) -> void:
 	## Marquage au sol façon Prison Empire Tycoon : tapis translucide teinté, bordure blanche
@@ -395,22 +357,7 @@ func _build_room_floor_marking(root: Node3D, room: Dictionary, accent: Color, fl
 	marking.name = "FloorMarking"
 	root.add_child(marking)
 	var y := floor_y
-	var mat_z := -0.20
-	var tint := accent.darkened(0.38).lerp(Color(0.06, 0.17, 0.22), 0.35)
-	var mat_w := 9.44
-	var mat_h := 4.76
-	_make_floor_plane(marking, Vector2(mat_w, mat_h), Vector3(0, y, mat_z), Color(tint.r, tint.g, tint.b, 0.70), "FloorMat")
-	# Bordure blanche en 4 bandes (pas de film blanc superposé au tapis), matériau partagé.
-	var border_col := Color(0.96, 0.99, 1.0, 0.95)
-	var border_mat := _floor_gfx_material(border_col)
-	border_mat.render_priority = 1
-	var bw := 0.16
-	for sz in [-1.0, 1.0]:
-		_make_floor_plane(marking, Vector2(mat_w + bw * 2.0, bw), Vector3(0, y + 0.004, mat_z + sz * (mat_h * 0.5 + bw * 0.5)), border_col, "FloorMatBorderH", border_mat)
-	for sx in [-1.0, 1.0]:
-		_make_floor_plane(marking, Vector2(bw, mat_h), Vector3(sx * (mat_w * 0.5 + bw * 0.5), y + 0.004, mat_z), border_col, "FloorMatBorderV", border_mat)
-	# Position du pictogramme sur la zone de sol dégagée de la pièce :
-	# l'accueil a son tapis de décor côté gauche, les autres pièces côté avant.
+	# Le carrelage et l'icône suffisent. Le cadre n'apparaît qu'à la sélection.
 	var picto_local: Vector2 = _room_module(rid).floor_picto_local()
 	var icon_tex: Texture2D = _room_floor_icon(rid)
 	var picto_pos := Vector3(picto_local.x, y + 0.015, picto_local.y)

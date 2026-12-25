@@ -137,18 +137,18 @@ static func _bench_slots() -> Array:
 	## l'Atelier n'est pas construit (les positions monde passent par TycoonGame.slot_world_pos).
 	## Établis 4 à 12 : `pos` est déjà en coordonnées monde.
 	return [
-		{"id": "bench_1", "label": "Établi 1", "pos": Vector2(3.5, 0.8), "local": Vector2(3.5, 0.8), "hybrid_local": Vector2(-4.5, -1.15), "gating_room": "main_workshop"},
-		{"id": "bench_2", "label": "Établi 2", "pos": Vector2(5.5, 0.8), "local": Vector2(5.5, 0.8), "hybrid_local": Vector2(4.35, -1.2), "gating_room": "main_workshop"},
-		{"id": "bench_3", "label": "Établi 3", "pos": Vector2(-4.2, 0.8), "local": Vector2(-4.2, 0.8), "hybrid_local": Vector2(4.55, 2.45), "gating_room": "main_workshop"},
-		{"id": "bench_4", "label": "Établi 4", "pos": Vector2(1.4, 10.6), "gating_room": "storage"},
-		{"id": "bench_5", "label": "Établi 5", "pos": Vector2(3.6, 10.6), "gating_room": "storage"},
-		{"id": "bench_6", "label": "Établi 6", "pos": Vector2(5.7, 9.6), "gating_room": "storage"},
-		{"id": "bench_7", "label": "Établi 7", "pos": Vector2(16.2, 8.7), "gating_room": "laboratory"},
-		{"id": "bench_8", "label": "Établi 8", "pos": Vector2(18.8, 8.7), "gating_room": "laboratory"},
-		{"id": "bench_9", "label": "Établi 9", "pos": Vector2(16.2, 11.0), "gating_room": "laboratory"},
-		{"id": "bench_10", "label": "Établi 10", "pos": Vector2(18.8, 11.0), "gating_room": "laboratory"},
-		{"id": "bench_11", "label": "Établi 11", "pos": Vector2(15.1, 17.6), "gating_room": "premium_lab"},
-		{"id": "bench_12", "label": "Établi 12", "pos": Vector2(18.1, 17.6), "gating_room": "premium_lab"},
+		{"id": "bench_1", "label": "Établi 1", "pos": Vector2(2.35, 2.4), "local": Vector2(2.35, 2.4), "hybrid_local": Vector2(-4.5, -1.15), "gating_room": "main_workshop"},
+		{"id": "bench_2", "label": "Établi 2", "pos": Vector2(4.5, 2.4), "local": Vector2(4.5, 2.4), "hybrid_local": Vector2(4.35, -1.2), "gating_room": "main_workshop"},
+		{"id": "bench_3", "label": "Établi 3", "pos": Vector2(-4.2, 2.4), "local": Vector2(-4.2, 2.4), "hybrid_local": Vector2(4.55, 2.45), "gating_room": "main_workshop"},
+		{"id": "bench_4", "label": "Établi 4", "pos": Vector2(1.85, 10.65), "gating_room": "storage"},
+		{"id": "bench_5", "label": "Établi 5", "pos": Vector2(3.85, 10.65), "gating_room": "storage"},
+		{"id": "bench_6", "label": "Établi 6", "pos": Vector2(5.85, 10.65), "gating_room": "storage"},
+		{"id": "bench_7", "label": "Établi 7", "pos": Vector2(16.35, 10.6), "gating_room": "laboratory"},
+		{"id": "bench_8", "label": "Établi 8", "pos": Vector2(18.85, 10.6), "gating_room": "laboratory"},
+		{"id": "bench_9", "label": "Établi 9", "pos": Vector2(9.15, 10.6), "gating_room": "laboratory"},
+		{"id": "bench_10", "label": "Établi 10", "pos": Vector2(11.65, 10.6), "gating_room": "laboratory"},
+		{"id": "bench_11", "label": "Établi 11", "pos": Vector2(16.35, 17.92), "gating_room": "premium_lab"},
+		{"id": "bench_12", "label": "Établi 12", "pos": Vector2(18.65, 17.92), "gating_room": "premium_lab"},
 	]
 
 # ───────────────────────────── Employés : grades fixes ─────────────────────────────
@@ -254,6 +254,19 @@ static func _rooms() -> Array:
 		{"id": "delivery_zone", "name": "Zone de livraison", "description": "Les camions rapportent automatiquement de l’argent à chaque déchargement.", "theme": "Livraison", "pos": Vector2(-14, 0), "shop_level": 2, "cost": 3000.0, "rep": 150.0, "required_room": "", "required_level": 0, "player_level": 2, "exterior": true, "slots": [], "floor": Color(0.24, 0.24, 0.25), "accent": Color(0.95, 0.62, 0.18), "look": _room_look(Color(0.42, 0.44, 0.45), Color(0.54, 0.56, 0.58), Color(0.96, 0.68, 0.24), Color(1.0, 0.92, 0.80), 0.52)},
 	]
 
+## Libellés courts des tuiles mobiles. Les noms complets restent dans les fiches.
+const ROOM_TILE_NAMES := {
+	"workbench": "Établi", "chair": "Chaise", "tool_cabinet": "Armoire", "computer": "PC",
+	"machine": "Diagnostic", "shelf": "Étagère", "plant": "Plante",
+	"storage_shelves": "Étagères", "storage_boxes": "Cartons", "storage_worktable": "Table", "storage_inventory": "Armoire",
+	"reception_counter": "Comptoir", "reception_seats": "Sièges", "reception_register": "Terminal", "reception_decor": "Plante",
+	"lab_diagnostic": "Diagnostic", "lab_oscilloscope": "Oscilloscope", "lab_cleanroom": "Zone propre",
+	"office_desk": "Bureau", "office_computer": "PC", "office_decor": "Décoration",
+	"premium_bench": "Établi", "premium_microscope": "Microscope", "premium_decor": "Finition",
+	"break_sofa": "Canapé", "break_table": "Table", "break_coffee": "Café", "break_plant": "Plante",
+	"showcase_pedestal": "Présentoir", "showcase_lighting": "Éclairage", "showcase_plants": "Plantes",
+}
+
 static func _room_item(id: String, name: String, desc: String, cost: float, effect: String, type: String, x: float, z: float, scale: Vector3, color: Color) -> Dictionary:
 	return {"id": id, "name": name, "desc": desc, "cost": cost, "effect": effect, "type": type, "local": Vector2(x, z), "scale": scale, "color": color}
 
@@ -262,34 +275,34 @@ static func _room_items() -> Dictionary:
 	## ou dans les coins, axes de passage et milieux de murs (ouvertures) dégagés.
 	return {
 		"main_workshop": [
-			_room_item("workbench", "Établi de réparation", "Le premier poste de travail de l'atelier.", 0.0, "+1 poste de réparation", "bench", 3.5, 0.8, Vector3(1, 1, 1), Color(0.35, 0.42, 0.50)),
-			_room_item("chair", "Chaise technicien", "Un siège confortable pour travailler efficacement.", 250.0, "+2 % vitesse de réparation", "chair", 2.05, 1.5, Vector3(1, 1, 1), Color(0.30, 0.34, 0.40)),
-			_room_item("tool_cabinet", "Armoire à outils", "Les outils restent rangés et accessibles.", 600.0, "+5 % qualité", "cabinet", 6.0, 2.35, Vector3(1, 1, 1), Color(0.25, 0.35, 0.45)),
-			_room_item("computer", "Ordinateur de diagnostic", "Aide à identifier les pannes plus rapidement.", 900.0, "+5 % vitesse de réparation", "monitor", 2.45, 2.55, Vector3(1, 1, 1), Color(0.12, 0.50, 0.82)),
-			_room_item("machine", "Machine de diagnostic", "Un équipement avancé pour les réparations complexes.", 2500.0, "+15 % vitesse de réparation", "machine", 4.05, 2.55, Vector3(1, 1, 1), Color(0.18, 0.58, 0.82)),
+			_room_item("workbench", "Établi de réparation", "Le premier poste de travail de l'atelier.", 0.0, "+1 poste de réparation", "bench", 2.35, 2.4, Vector3(1, 1, 1), Color(0.35, 0.42, 0.50)),
+			_room_item("chair", "Chaise technicien", "Un siège confortable pour travailler efficacement.", 250.0, "+2 % vitesse de réparation", "chair", -2.2, 2.6, Vector3(1, 1, 1), Color(0.30, 0.34, 0.40)),
+			_room_item("tool_cabinet", "Armoire à outils", "Les outils restent rangés et accessibles.", 600.0, "+5 % qualité", "cabinet", -4.25, -3.1, Vector3(1, 1, 1), Color(0.25, 0.35, 0.45)),
+			_room_item("computer", "Ordinateur de diagnostic", "Aide à identifier les pannes plus rapidement.", 900.0, "+5 % vitesse de réparation", "monitor", 2.35, -2.9, Vector3(1, 1, 1), Color(0.12, 0.50, 0.82)),
+			_room_item("machine", "Machine de diagnostic", "Un équipement avancé pour les réparations complexes.", 2500.0, "+15 % vitesse de réparation", "machine", 4.35, -2.9, Vector3(1, 1, 1), Color(0.18, 0.58, 0.82)),
 			_room_item("shelf", "Étagère", "Stocke les composants du quotidien.", 450.0, "+2 % qualité, +3 s patience", "shelf", -2.1, -3.15, Vector3(1, 1, 1), Color(0.72, 0.48, 0.22)),
 			_room_item("plant", "Décoration végétale", "Un atelier plus agréable pour tous.", 300.0, "+10 réputation", "plant", 5.85, -1.95, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"storage": [
 			_room_item("storage_shelves", "Étagères de stockage", "Range les pièces détachées.", 450.0, "+4 s de patience des clients", "shelf", -3.05, 3.32, Vector3(1.2, 1.2, 1.2), Color(0.80, 0.52, 0.20)),
-			_room_item("storage_boxes", "Cartons de composants", "Un premier stock de pièces détachées.", 300.0, "+3 s de patience des clients", "box", 5.0, -2.85, Vector3(1, 1, 1), Color(0.64, 0.42, 0.20)),
-			_room_item("storage_worktable", "Table de préparation", "Prépare les commandes plus efficacement.", 900.0, "+5 % vitesse de réparation", "table", -4.4, 0.45, Vector3(1, 1, 1), Color(0.35, 0.40, 0.48)),
-			_room_item("storage_inventory", "Armoire d'inventaire", "Centralise le suivi des composants.", 1600.0, "+8 % vitesse de réparation", "cabinet", -6.25, -0.65, Vector3(1, 1, 1), Color(0.25, 0.35, 0.45)),
+			_room_item("storage_boxes", "Cartons de composants", "Un premier stock de pièces détachées.", 300.0, "+3 s de patience des clients", "box", -4.95, -2.5, Vector3(1, 1, 1), Color(0.64, 0.42, 0.20)),
+			_room_item("storage_worktable", "Table de préparation", "Prépare les commandes plus efficacement.", 900.0, "+5 % vitesse de réparation", "table", 3.35, -2.9, Vector3(1, 1, 1), Color(0.35, 0.40, 0.48)),
+			_room_item("storage_inventory", "Armoire d'inventaire", "Centralise le suivi des composants.", 1600.0, "+8 % vitesse de réparation", "cabinet", -2.05, -2.95, Vector3(1, 1, 1), Color(0.25, 0.35, 0.45)),
 		],
 		"reception": [
-			_room_item("reception_counter", "Comptoir d'accueil", "Le point central de la prise en charge client.", 1000.0, "+3 places d'attente", "counter", 2.75, 1.15, Vector3(1.4, 1, 1), Color(0.18, 0.42, 0.58)),
-			_room_item("reception_seats", "Zone d'attente", "Des sièges confortables pour les clients.", 650.0, "+2 places d'attente", "chair", -4.55, 0.95, Vector3(1, 1, 1), Color(0.30, 0.35, 0.42)),
-			_room_item("reception_register", "Caisse", "Accélère la gestion des paiements.", 1200.0, "+10 % vitesse de réception", "monitor", 2.35, -1.55, Vector3(1, 1, 1), Color(0.15, 0.70, 0.65)),
+			_room_item("reception_counter", "Comptoir d'accueil", "Le point central de la prise en charge client.", 1000.0, "+3 places d'attente", "counter", 2.85, 1.52, Vector3(1.4, 1, 1), Color(0.18, 0.42, 0.58)),
+			_room_item("reception_seats", "Zone d'attente", "Des sièges confortables pour les clients.", 650.0, "+2 places d'attente", "chair", -5.65, 1.9, Vector3(1, 1, 1), Color(0.30, 0.35, 0.42)),
+			_room_item("reception_register", "Terminal de paiement", "Accélère les encaissements.", 1200.0, "+10 % vitesse de réception", "monitor", 2.35, -1.55, Vector3(1, 1, 1), Color(0.15, 0.70, 0.65)),
 			_room_item("reception_decor", "Décoration d'accueil", "Une ambiance plus chaleureuse.", 500.0, "+20 réputation, +2 % satisfaction", "plant", 6.20, -1.85, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"laboratory": [
-			_room_item("lab_diagnostic", "Poste de diagnostic", "Analyse les appareils complexes.", 2200.0, "+15 % qualité de réparation", "machine", -4.75, 3.10, Vector3(1.2, 1.2, 1.2), Color(0.18, 0.58, 0.82)),
-			_room_item("lab_oscilloscope", "Oscilloscope", "Permet de détecter les signaux défaillants.", 1800.0, "+10 % vitesse de réparation", "monitor", -6.0, 1.55, Vector3(1, 1, 1), Color(0.20, 0.75, 0.95)),
+			_room_item("lab_diagnostic", "Poste de diagnostic", "Analyse les appareils complexes.", 2200.0, "+15 % qualité de réparation", "machine", -5.55, -1.55, Vector3(1.2, 1.2, 1.2), Color(0.18, 0.58, 0.82)),
+			_room_item("lab_oscilloscope", "Oscilloscope", "Permet de détecter les signaux défaillants.", 1800.0, "+10 % vitesse de réparation", "monitor", -5.55, -2.96, Vector3(1, 1, 1), Color(0.20, 0.75, 0.95)),
 			_room_item("lab_cleanroom", "Zone propre", "Un espace protégé pour les réparations sensibles.", 3500.0, "+22 % qualité de réparation", "table", 2.85, -2.45, Vector3(1, 1, 1), Color(0.60, 0.72, 0.82)),
 		],
 		"office": [
-			_room_item("office_desk", "Bureau administratif", "Un espace dédié à la gestion des contrats.", 1200.0, "+5 % revenus des contrats", "table", -3.05, 1.65, Vector3(1.2, 1.2, 1.2), Color(0.50, 0.30, 0.18)),
-			_room_item("office_computer", "Ordinateur de gestion", "Centralise les rapports et les objectifs.", 1800.0, "+5 % XP", "monitor", 3.45, 3.05, Vector3(1, 1, 1), Color(0.15, 0.55, 0.82)),
+			_room_item("office_desk", "Bureau administratif", "Un espace dédié à la gestion des contrats.", 1200.0, "+5 % revenus des contrats", "table", -3.05, 2.45, Vector3(1.2, 1.2, 1.2), Color(0.50, 0.30, 0.18)),
+			_room_item("office_computer", "Ordinateur de gestion", "Centralise les rapports et les objectifs.", 1800.0, "+5 % XP", "monitor", 3.9, -2.85, Vector3(1, 1, 1), Color(0.15, 0.55, 0.82)),
 			_room_item("office_decor", "Décoration administrative", "Donne du prestige au bureau.", 800.0, "+30 réputation", "plant", 6.15, -3.15, Vector3(1, 1, 1), Color(0.20, 0.65, 0.30)),
 		],
 		"premium_lab": [
@@ -298,14 +311,14 @@ static func _room_items() -> Dictionary:
 			_room_item("premium_decor", "Finition premium", "Une présentation soignée.", 2500.0, "+50 réputation", "plant", -6.25, -2.95, Vector3(1, 1, 1), Color(0.70, 0.32, 0.85)),
 		],
 		"break_room": [
-			_room_item("break_sofa", "Canapé de repos", "Un canapé pour que les techniciens se détendent.", 900.0, "+5 % satisfaction, +5 s patience", "table", 0.35, -2.45, Vector3(1.8, 0.6, 1.0), Color(0.50, 0.32, 0.20)),
-			_room_item("break_table", "Table de pause", "Un coin repas pour les pauses.", 600.0, "+5 % satisfaction", "table", 2.0, 1.15, Vector3(1.2, 1, 1.2), Color(0.45, 0.38, 0.28)),
-			_room_item("break_coffee", "Machine à café", "Un bon café remonte le moral des équipes.", 800.0, "+5 % vitesse de réparation, +10 s patience", "cabinet", -1.9, 3.25, Vector3(1, 1, 1), Color(0.35, 0.24, 0.18)),
+			_room_item("break_sofa", "Canapé de repos", "Un canapé pour que les techniciens se détendent.", 900.0, "+5 % satisfaction, +5 s patience", "table", -4.15, -2.75, Vector3(1.8, 0.6, 1.0), Color(0.50, 0.32, 0.20)),
+			_room_item("break_table", "Table de pause", "Un coin repas pour les pauses.", 600.0, "+5 % satisfaction", "table", -3.9, 1.95, Vector3(1.2, 1, 1.2), Color(0.45, 0.38, 0.28)),
+			_room_item("break_coffee", "Machine à café", "Un bon café remonte le moral des équipes.", 800.0, "+5 % vitesse de réparation, +10 s patience", "cabinet", -2.35, 3.15, Vector3(1, 1, 1), Color(0.35, 0.24, 0.18)),
 			_room_item("break_plant", "Plante détente", "Un peu de verdure pour décompresser.", 400.0, "+30 réputation", "plant", 5.9, -2.95, Vector3(1, 1, 1), Color(0.25, 0.65, 0.35)),
 		],
 		"showroom": [
-			_room_item("showcase_pedestal", "Présentoir principal", "Expose les meilleures réparations du magasin.", 3000.0, "+120 réputation", "table", 0.0, 0.0, Vector3(1.3, 1.3, 1.3), Color(0.75, 0.55, 0.18)),
-			_room_item("showcase_lighting", "Éclairage d'exposition", "Met en valeur les appareils réparés.", 2200.0, "+5 % satisfaction", "light", -2.45, 0.25, Vector3(1, 1, 1), Color(1.0, 0.78, 0.35)),
+			_room_item("showcase_pedestal", "Présentoir principal", "Expose les meilleures réparations du magasin.", 3000.0, "+120 réputation", "table", 3.45, 2.4, Vector3(1.3, 1.3, 1.3), Color(0.75, 0.55, 0.18)),
+			_room_item("showcase_lighting", "Éclairage d'exposition", "Met en valeur les appareils réparés.", 2200.0, "+5 % satisfaction", "light", 2.0, 2.55, Vector3(1, 1, 1), Color(1.0, 0.78, 0.35)),
 			_room_item("showcase_plants", "Décoration prestige", "Une finition élégante pour la vitrine.", 1800.0, "+80 réputation", "plant", 4.65, -1.65, Vector3(1, 1, 1), Color(0.25, 0.70, 0.38)),
 		],
 		"parking_part_1": [],

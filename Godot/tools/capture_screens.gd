@@ -1,4 +1,6 @@
 extends SceneTree
+
+const TestHelpers := preload("res://tests/test_helpers.gd")
 ## Outil de captures d'écran réelles du jeu en portrait 720×1280 (Vulkan, Forward+).
 ## Aucun script temporaire n'est nécessaire : la scène Main.tscn complète tourne dans un
 ## SubViewport 720×1280 et chaque vue est lue directement depuis ce rendu.
@@ -162,19 +164,21 @@ func _run() -> void:
 		hud._switch_tab(str(mt[0]))
 		await _wait(0.3)
 		await _shot(str(mt[1]))
-	# État armé dans SYSTÈME : bordure dorée, bouton CONFIRMER, barre de confirmation.
+	# Changement de météo en un appui.
 	hud._switch_tab("system")
-	await _wait(0.3)
-	if not _arm_row("system", "sys_rain"):
+	var rain := hud.rows_box.find_child("Row_sys_rain", true, false) as Button
+	if rain != null:
+		rain.pressed.emit()
+	else:
 		_stage_errors.append("ligne système sys_rain introuvable")
-	await _wait(0.3)
-	await _shot("43_menu_confirmation_armee")
-	hud._cancel_armed()
-	await _wait(0.2)
+	await _wait(0.8)
+	await _shot("43_menu_pluie")
+	game.set_weather(GameContent.WEATHER_CLEAR)
 	hud._set_menu_open(false)
 	await _wait(0.4)
 	# Personnel de l'Accueil : embauche et gestion dans la fiche de la pièce, dans la vue équipe.
-	hud.open_room("reception", true)
+	hud.open_room("reception")
+	hud._on_room_tab_selected("cashier_hire")
 	await _wait(0.9)
 	hud.room_scroll.scroll_vertical = 99999
 	await _wait(0.4)
@@ -373,7 +377,8 @@ func _run() -> void:
 	await _shot("57_statistiques")
 	hud._close_stats_panel()
 	await _wait(0.4)
-	hud.open_room("reception", true)
+	hud.open_room("reception")
+	hud._on_room_tab_selected("cashier_hire")
 	await _wait(0.9)
 	hud.room_scroll.scroll_vertical = 99999
 	await _wait(0.4)
@@ -536,18 +541,6 @@ func _clean_previous_captures() -> void:
 func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
-func _arm_row(tab: String, key: String) -> bool:
-	## Arme une ligne réelle du menu courant (même chemin que le clic joueur).
-	for row in game.get_menu_rows(tab):
-		if typeof(row) != TYPE_DICTIONARY:
-			continue
-		if str((row as Dictionary).get("key", "")) != key:
-			continue
-		var act: Callable = (row as Dictionary).get("action", Callable())
-		hud._on_row_pressed(key, act, bool((row as Dictionary).get("no_autosave", false)), bool((row as Dictionary).get("danger", false)), str((row as Dictionary).get("title", key)), str((row as Dictionary).get("price", "")), str((row as Dictionary).get("button", "")))
-		return true
-	return false
-
 func _arm_employee_secondary(room_id: String) -> bool:
 	## Arme l'action secondaire (licenciement) de la première carte employé de la pièce.
 	for row in game.get_room_staff_rows(room_id):
@@ -556,8 +549,9 @@ func _arm_employee_secondary(room_id: String) -> bool:
 		var r: Dictionary = row
 		if str(r.get("secondary_key", "")) == "":
 			continue
+		hud._on_room_tab_selected(str(r.key))
 		var key := str(r.secondary_key)
-		hud._on_row_pressed(key, r.get("secondary_action", Callable()), bool(r.get("secondary_no_autosave", false)), bool(r.get("secondary_danger", true)), str(r.get("secondary_title", key)), "", str(r.get("secondary_button", "LICENCIER")), true)
+		hud._on_row_pressed(key)
 		return true
 	return false
 
@@ -731,8 +725,8 @@ func _stage_full_shop() -> void:
 	## État complet du jeu actuel : Siège Social, 5 paliers, 4 formations + 6 outils,
 	## niveau joueur max, 11 pièces avec tous leurs modules, caisse Pro, 12 établis Expert,
 	## 12 techniciens (grades variés), 4 hôtes d'accueil et les 5 contrats actifs.
-	game.add_full_money()
-	game.add_full_reputation()
+	TestHelpers.add_full_money(game)
+	TestHelpers.add_full_reputation(game)
 	for i in game.c.shop_levels.size() - 1:
 		_must(game.upgrade_shop(), "boutique palier %d" % (i + 2))
 	_must(game.shop_level_index == game.c.shop_levels.size() - 1, "Siège Social non atteint")
@@ -746,8 +740,8 @@ func _stage_full_shop() -> void:
 	_must(game.level == TycoonGame.PLAYER_LEVEL_MAX, "niveau joueur max non atteint")
 	# Déblocage progressif des 10 autres pièces avec leurs prérequis et tous leurs modules.
 	for pass_i in 12:
-		game.add_full_money()
-		game.add_full_reputation()
+		TestHelpers.add_full_money(game)
+		TestHelpers.add_full_reputation(game)
 		for room in game.c.rooms:
 			var rid := str(room.id)
 			if not game.unlocked_rooms.has(rid) and game.can_unlock_room(rid):
@@ -759,8 +753,8 @@ func _stage_full_shop() -> void:
 		var rid := str(room.id)
 		_must(game.unlocked_rooms.has(rid), "pièce verrouillée " + rid)
 		_must(game.get_room_progress(rid) == game.get_room_max_progress(rid), "modules incomplets " + rid)
-	game.add_full_money()
-	game.add_full_reputation()
+	TestHelpers.add_full_money(game)
+	TestHelpers.add_full_reputation(game)
 	# Caisse Pro (2 niveaux).
 	for i in game.c.cash_desk_levels.size() - 1:
 		_must(game.upgrade_cash_desk(), "caisse palier %d" % (i + 2))
@@ -774,7 +768,7 @@ func _stage_full_shop() -> void:
 		_must(game.hire_technician("tech_apprentice"), "embauche technicien %d" % (i + 1))
 	_must(game.hired_tech_count() == game.c.bench_slots.size(), "techniciens incomplets (%d)" % game.hired_tech_count())
 	# Tous les établis au palier Expert (2 améliorations chacun).
-	game.add_full_money()
+	TestHelpers.add_full_money(game)
 	for bid in game.bench_levels.keys():
 		for k in 2:
 			_must(game.upgrade_workbench(str(bid)), "établi Expert " + str(bid))
@@ -788,8 +782,8 @@ func _stage_full_shop() -> void:
 	if tech_ids.size() >= 2:
 		_must(game.promote_technician("tech_technician", str(tech_ids[1])), "promotion technicien 2")
 	# 4 hôtes d'accueil (Siège Social + Caisse Pro) et 1 Réceptionniste.
-	game.add_full_money()
-	game.add_full_reputation()
+	TestHelpers.add_full_money(game)
+	TestHelpers.add_full_reputation(game)
 	for i in game.c.cash_desk_levels[game.cash_desk_level].max_cashiers:
 		_must(game.hire_cashier("cashier_host"), "embauche hôte %d" % (i + 1))
 	var cash_ids: Array = []
@@ -801,5 +795,5 @@ func _stage_full_shop() -> void:
 	# Les 5 contrats uniques actifs.
 	for ct in game.c.contracts:
 		_must(game.start_contract(str(ct.id)), "contrat " + str(ct.id))
-	game.add_full_money()
+	TestHelpers.add_full_money(game)
 	game._notify()

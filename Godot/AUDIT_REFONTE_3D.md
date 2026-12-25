@@ -6,7 +6,7 @@
 **Périmètre :** audit statique et mesure réelle sur disque de `Godot/` (scripts, scènes, shaders, données, assets, `project.godot`, `export_presets.cfg`, outils, tests) et des sources `sculpta/`.
 **Limites de cet audit :** aucun lancement de Godot (éditeur, smoke, grille, captures, export PCK) n'a été effectué par cet agent, car un autre processus les utilisait en parallèle. Les conclusions de rendu visuel (ombres, z-fighting effectif, qualitativement ressenti) sont donc limitées à ce que le code, les réglages et les métadonnées binaires permettent de prouver. Les tailles sont en octets réels et les volumes en Mo décimaux (1 Mo = 1 000 000 octets).
 
-> **Mise à jour après remplacement complet :** les 37 GLB APK (8 props + 29 personnages `ch_*`), 40 sprites HUD et 6 atlas décrits ci-dessous comme utilisés sont désormais remplacés par des assets originaux (Sculta/Kenney/procéduraux/vectoriels) ; `scripts/apk_asset_library.gd` est supprimé, `export_presets.cfg` ne contient plus aucune entrée `assets/apk_game/` (129 entrées) et les sources restent conservées sur disque. Les constats chiffrés ci-dessous décrivent l'état initial de l'audit.
+> **Mise à jour après remplacement complet :** les 37 GLB APK (8 props + 29 personnages `ch_*`), 40 sprites HUD et 6 atlas décrits ci-dessous comme utilisés sont désormais remplacés par des assets originaux (Sculta/Kenney/procéduraux/vectoriels) ; `scripts/apk_asset_library.gd` est supprimé, `export_presets.cfg` ne contient plus aucune entrée `assets/apk_game/` (149 entrées) et les sources restent conservées sur disque. Les constats chiffrés ci-dessous décrivent l'état initial de l'audit.
 
 ---
 

@@ -1,4 +1,6 @@
 extends SceneTree
+
+const TestHelpers := preload("res://tests/test_helpers.gd")
 ## Banc de mesure reproductible de la partie complète chargée, en rendu réel Vulkan.
 ## Rejoue une partie complète (Siège Social, 12 établis Expert, 12 techniciens,
 ## 4 hôtes, 11 pièces avec tous leurs modules, 5 contrats), recharge la sauvegarde
@@ -546,8 +548,8 @@ func _stage_full_shop() -> void:
 	## Reprend l'état complet de capture_screens.gd : Siège Social, 5 paliers,
 	## 4 formations + 6 outils, niveau max, 11 pièces avec tous leurs modules,
 	## caisse Pro, 12 établis Expert, 12 techniciens, 4 hôtes et 5 contrats actifs.
-	game.add_full_money()
-	game.add_full_reputation()
+	TestHelpers.add_full_money(game)
+	TestHelpers.add_full_reputation(game)
 	for i in game.c.shop_levels.size() - 1:
 		_must(game.upgrade_shop(), "boutique palier %d" % (i + 2))
 	_must(game.shop_level_index == game.c.shop_levels.size() - 1, "Siège Social non atteint")
@@ -560,8 +562,8 @@ func _stage_full_shop() -> void:
 	game._notify()
 	_must(game.level == TycoonGame.PLAYER_LEVEL_MAX, "niveau joueur max non atteint")
 	for pass_i in 12:
-		game.add_full_money()
-		game.add_full_reputation()
+		TestHelpers.add_full_money(game)
+		TestHelpers.add_full_reputation(game)
 		for room in game.c.rooms:
 			var rid := str(room.id)
 			if not game.unlocked_rooms.has(rid) and game.can_unlock_room(rid):
@@ -573,8 +575,8 @@ func _stage_full_shop() -> void:
 		var rid := str(room.id)
 		_must(game.unlocked_rooms.has(rid), "pièce verrouillée " + rid)
 		_must(game.get_room_progress(rid) == game.get_room_max_progress(rid), "modules incomplets " + rid)
-	game.add_full_money()
-	game.add_full_reputation()
+	TestHelpers.add_full_money(game)
+	TestHelpers.add_full_reputation(game)
 	for i in game.c.cash_desk_levels.size() - 1:
 		_must(game.upgrade_cash_desk(), "caisse palier %d" % (i + 2))
 	_must(game.cash_desk_level == game.c.cash_desk_levels.size() - 1, "Caisse Pro non atteinte")
@@ -585,7 +587,7 @@ func _stage_full_shop() -> void:
 	for i in game.c.bench_slots.size():
 		_must(game.hire_technician("tech_apprentice"), "embauche technicien %d" % (i + 1))
 	_must(game.hired_tech_count() == game.c.bench_slots.size(), "techniciens incomplets (%d)" % game.hired_tech_count())
-	game.add_full_money()
+	TestHelpers.add_full_money(game)
 	for bid in game.bench_levels.keys():
 		for k in 2:
 			_must(game.upgrade_workbench(str(bid)), "établi Expert " + str(bid))
@@ -597,8 +599,8 @@ func _stage_full_shop() -> void:
 		_must(game.promote_technician("tech_expert", str(tech_ids[0])), "promotion expert 1")
 	if tech_ids.size() >= 2:
 		_must(game.promote_technician("tech_technician", str(tech_ids[1])), "promotion technicien 2")
-	game.add_full_money()
-	game.add_full_reputation()
+	TestHelpers.add_full_money(game)
+	TestHelpers.add_full_reputation(game)
 	for i in game.c.cash_desk_levels[game.cash_desk_level].max_cashiers:
 		_must(game.hire_cashier("cashier_host"), "embauche hôte %d" % (i + 1))
 	var cash_ids: Array = []
@@ -609,7 +611,7 @@ func _stage_full_shop() -> void:
 		_must(game.promote_cashier("cashier_receptionist", str(cash_ids[0])), "promotion réceptionniste")
 	for ct in game.c.contracts:
 		_must(game.start_contract(str(ct.id)), "contrat " + str(ct.id))
-	game.add_full_money()
+	TestHelpers.add_full_money(game)
 	game._notify()
 
 func _finish(code: int) -> void:

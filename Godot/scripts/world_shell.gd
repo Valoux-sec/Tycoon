@@ -24,12 +24,14 @@ func _build_shop_shell() -> void:
 func _build_shop_shell_fallback() -> void:
 	## Coque de repli procédurale, utilisée seulement si le modèle Sculta map_shop manque.
 	PropFactory.box(self, Vector3(14.0, 0.10, 8.0), Vector3(0, -0.055, 0), Color(0.12, 0.17, 0.25))
-	var tile_a := PropFactory.mat(Color(0.31, 0.41, 0.54), 0.0, 0.42)
-	var tile_b := PropFactory.mat(Color(0.39, 0.50, 0.64), 0.0, 0.42)
+	var tile_dark := Color(0.31, 0.41, 0.54)
+	var tile_light := Color(0.39, 0.50, 0.64)
+	var tile_a := PropFactory.mat(tile_dark, 0.0, 0.42)
+	var tile_b := PropFactory.mat(tile_light, 0.0, 0.42)
 	for ix in 14:
 		for iz in 8:
-			var c := Color(0.31, 0.41, 0.54) if (ix + iz) % 2 == 0 else Color(0.39, 0.50, 0.64)
-			PropFactory.box(self, Vector3(0.958, 0.11, 0.958), Vector3(-6.5 + ix, -0.055, -3.5 + iz), c, Vector3.ZERO, tile_a if (ix + iz) % 2 == 0 else tile_b)
+			var even := (ix + iz) % 2 == 0
+			PropFactory.box(self, Vector3(0.958, 0.11, 0.958), Vector3(-6.5 + ix, -0.055, -3.5 + iz), tile_dark if even else tile_light, Vector3.ZERO, tile_a if even else tile_b)
 	# Liseré de sol
 	PropFactory.box(self, Vector3(14.1, 0.035, 0.16), Vector3(0, 0.015, -3.94), COL_ACCENT.darkened(0.35))
 	PropFactory.box(self, Vector3(14.1, 0.035, 0.16), Vector3(0, 0.015, 3.94), COL_ACCENT.darkened(0.35))
@@ -81,14 +83,7 @@ func _build_shop_shell_fallback() -> void:
 	PropFactory.box(self, Vector3(2.8, 0.010, 0.60), Vector3(0, 0.012, -3.44), COL_NAVY.lightened(0.12))
 	PropFactory.box(self, Vector3(2.8, 0.010, 0.07), Vector3(0, 0.013, -3.72), COL_ORANGE)
 	PropFactory.box(self, Vector3(2.8, 0.010, 0.07), Vector3(0, 0.013, -3.16), COL_ACCENT)
-	# Tapis rond de la zone d'attente (liseré cyan, médaillon doré)
-	PropFactory.cyl(self, 2.12, 2.12, 0.012, Vector3(-2.45, 0.008, 1.05), Color(0.10, 0.17, 0.30), Vector3.ZERO, null, 40)
-	PropFactory.cyl(self, 1.90, 1.90, 0.014, Vector3(-2.45, 0.010, 1.05), Color(0.16, 0.27, 0.44), Vector3.ZERO, null, 40)
-	PropFactory.cyl(self, 1.82, 1.82, 0.015, Vector3(-2.45, 0.011, 1.05), Color(0.13, 0.22, 0.38), Vector3.ZERO, null, 40)
-	for ring_r in [1.66, 0.72]:
-		PropFactory.cyl(self, ring_r + 0.045, ring_r + 0.045, 0.017, Vector3(-2.45, 0.012, 1.05), COL_ACCENT.darkened(0.15), Vector3.ZERO, null, 36)
-		PropFactory.cyl(self, ring_r, ring_r, 0.018, Vector3(-2.45, 0.013, 1.05), Color(0.13, 0.22, 0.38), Vector3.ZERO, null, 36)
-	PropFactory.cyl(self, 0.26, 0.26, 0.019, Vector3(-2.45, 0.014, 1.05), COL_GOLD.darkened(0.1), Vector3.ZERO, null, 24)
+	# Le carrelage reste libre au centre, sans marquage de sélection permanent.
 	_add_shop_cooler(false, true)
 	_add_shop_tool_wall(3.77, true)
 	# Distributeur automatique (coin nord-est) : Sculta puis procédural original

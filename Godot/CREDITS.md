@@ -75,7 +75,7 @@ jointe. **Aucun de ces fichiers n'est exporté ni chargé par le jeu** depuis le
   11 pictogrammes de sol originaux `assets/ui/room_icons/` ; les atlas n'étaient référencés
   que par les GLB APK. La bibliothèque `scripts/apk_asset_library.gd` a été supprimée.
 - **Sources conservées** : `export_presets.cfg` ne contient **aucune** entrée `assets/apk_game/`
-  (129 entrées, 0 APK) ; les 112 GLB et 47 PNG restent néanmoins sur disque, non exportés.
+  (149 entrées, 0 APK) ; les 112 GLB et 47 PNG restent néanmoins sur disque, non exportés.
   Aucun fichier source n'a été supprimé. **Ne pas supprimer `assets/apk_game/` sans
   validation explicite du propriétaire du projet.**
 - La provenance complète des extractions figure dans `base référentielle/_extraits/LISEZ-MOI.md`

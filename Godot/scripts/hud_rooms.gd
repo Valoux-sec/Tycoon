@@ -2,9 +2,9 @@ extends "res://scripts/hud_popups.gd"
 ## Panneau de pièce du HUD : construction, rafraîchissement, modules à achat unique
 ## et actions d'achat / d'agrandissement.
 
-# Une seule vue par fiche. Le raccourci Employés arrive directement sur l'équipe.
-var _show_staff := false
-var _room_switch: Button
+# Modules, caisse et portraits partagent une sélection et une grille par pièce.
+var _staff_tiles: Dictionary = {}
+var _room_progress: ProgressBar
 var _module_marker: HudGlyph
 var _activity_caption: Label
 var _route_progress: ProgressBar
@@ -16,7 +16,7 @@ func _build_room_panel() -> void:
 	root.add_child(_module_marker)
 	room_panel = PanelContainer.new()
 	room_panel.name = "RoomPanel"
-	room_panel.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_MGMT_BORDER, 1, 18, 12.0, true))
+	room_panel.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_MGMT_BORDER, 0, 18, 10.0, true))
 	room_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(room_panel)
 	# Feuille basse au-dessus de la barre de navigation (NAV_TOP_OFFSET), hauteur de départ 520 px.
@@ -27,7 +27,7 @@ func _build_room_panel() -> void:
 	room_panel.add_child(vb)
 	room_header = PanelContainer.new()
 	room_header.name = "RoomHeader"
-	room_header.add_theme_stylebox_override("panel", _sb(C_PET_ROOM_BG, C_MGMT_BORDER, 0, 10, 2.0))
+	room_header.add_theme_stylebox_override("panel", _sb(C_PET_BLUE_DARK, C_MGMT_BORDER, 0, 12, 6.0))
 	room_header.mouse_filter = Control.MOUSE_FILTER_STOP
 	vb.add_child(room_header)
 	var header_vb := VBoxContainer.new()
@@ -38,10 +38,10 @@ func _build_room_panel() -> void:
 	header.add_theme_constant_override("separation", 8)
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header_vb.add_child(header)
-	room_icon = HudGlyph.new("room_default", C_PET_TEXT, 24.0)
+	room_icon = HudGlyph.new("room_default", C_PET_TEXT, 34.0)
 	room_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(room_icon)
-	room_title = _mk_bold_label("Pièce", 20, C_PET_TEXT)
+	room_title = _mk_bold_label("Pièce", 23, C_PET_TEXT)
 	room_title.clip_text = true
 	room_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -58,15 +58,11 @@ func _build_room_panel() -> void:
 	room_count_chip.add_child(cc_hb)
 	room_count_glyph = HudGlyph.new("tab_contracts", C_PET_GOLD, 15.0)
 	cc_hb.add_child(room_count_glyph)
-	room_count_label = _mk_label("0 / 0", 13, C_PET_GOLD)
+	room_count_label = _mk_bold_label("0 / 0", 17, C_PET_GOLD)
 	cc_hb.add_child(room_count_label)
-	_room_switch = Button.new()
-	_room_switch.name = "RoomSwitch"
-	_room_switch.custom_minimum_size = Vector2(114, 40)
-	_style_button(_room_switch, C_NAVY_BTN, C_BAR_INCOME, C_MGMT_BORDER, 15)
-	_room_switch.pressed.connect(_switch_room_view)
-	header.add_child(_room_switch)
 	header.add_child(_mk_close_button("RoomCloseButton", "Fermer le panneau", _close_room_panel))
+	_room_progress = _mk_bar(C_BAR_INCOME, 6)
+	header_vb.add_child(_room_progress)
 	room_scroll = ScrollContainer.new()
 	room_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	room_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -76,22 +72,30 @@ func _build_room_panel() -> void:
 	room_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_scroll.add_child(room_body)
 
-func _switch_room_view() -> void:
-	if not _room_switch.visible:
+func _collect_staff_tiles(rid: String) -> void:
+	_staff_tiles.clear()
+	if rid not in ["main_workshop", "reception"] or not game.unlocked_rooms.has(rid):
 		return
-	_clear_armed()
-	_room_armed = ""
-	_show_staff = not _show_staff
-	_refresh_room_panel()
-	_refresh_bottom_nav()
+	var section := ""
+	for row in game.get_room_staff_rows(rid):
+		if row.type == "section":
+			section = str(row.title)
+		elif row.type == "row":
+			row["section"] = section
+			_staff_tiles[row.key] = row
 
 func _room_effective_selection(rid: String) -> String:
 	## Module affiché dans la fiche : sélection courante, sinon prochain module à installer, sinon le premier.
+	if _staff_tiles.has(_room_selected_item):
+		return _room_selected_item
 	var defs := game.room_build_items(rid)
 	if defs.is_empty():
 		return ""
 	if _room_selected_item != "" and not _room_item_def(defs, _room_selected_item).is_empty():
 		return _room_selected_item
+	for item in defs:
+		if game.can_purchase_room_item(rid, item.id):
+			return str(item.id)
 	var nxt := game.next_room_item(rid)
 	if not nxt.is_empty():
 		return str(nxt.get("id", ""))
@@ -106,32 +110,20 @@ func _room_panel_signature() -> String:
 	if room.is_empty():
 		return ""
 	if not game.unlocked_rooms.has(rid):
-		var missing := maxf(0.0, float(room.get("cost", 0.0)) - game.money)
-		var missing_sig := "" if missing <= 0.0 else game.fmt_money(missing)
 		var req_sig := ""
 		for raw_req in game.room_unlock_requirements(rid):
 			var req: Dictionary = raw_req
 			req_sig += "%s:%s," % [str(req.get("kind", "")), str(req.get("met", false))]
-		return "%s|locked|%s|%s|%s" % [rid, str(game.can_unlock_room(rid)), missing_sig, req_sig]
-	if _show_staff:
-		return rid + "|" + _room_staff_signature(rid)
+		return "%s|locked|%s|%s" % [rid, str(game.can_unlock_room(rid)), req_sig]
 	if rid == "delivery_zone":
 		return "%s|%d|%s" % [rid, game.delivery_level, game.can_upgrade_delivery()]
 	var defs := game.room_build_items(rid)
-	var owned := int(game.room_items.get(rid, {}).size())
-	var nxt := game.next_room_item(rid)
-	var sel_id := _room_effective_selection(rid)
-	var sel_can_buy := false
-	var owned_sig := ""
-	for raw_item in defs:
-		var item: Dictionary = raw_item
-		var iid := str(item.get("id", ""))
-		var has_it := game.is_room_item_purchased(rid, iid)
-		owned_sig += "%s:%d," % [iid, 1 if has_it else 0]
-		if iid == sel_id and not has_it:
-			sel_can_buy = game.can_purchase_room_item(rid, iid)
-	var can_buy := not nxt.is_empty() and game.money >= float(nxt.get("cost", 0.0))
-	return "%s|unlocked|%d|%s|%s|buy:%s|owned:%s|sel:%s" % [rid, owned, str(nxt.get("id", "")), str(can_buy), str(sel_can_buy), owned_sig, sel_id]
+	var sig := rid + "|" + _room_effective_selection(rid)
+	for item in defs:
+		sig += "1" if game.is_room_item_purchased(rid, item.id) else ("+" if game.can_purchase_room_item(rid, item.id) else "-")
+	if rid in ["reception", "main_workshop"]:
+		sig += _room_staff_signature(rid)
+	return sig
 
 func _room_staff_signature(rid: String) -> String:
 	## Résumé stable du personnel de la pièce : effectifs, grades, salaires, statut, action
@@ -141,48 +133,26 @@ func _room_staff_signature(rid: String) -> String:
 		var row: Dictionary = raw_row
 		var key := str(row.get("key", ""))
 		if key == "":
+			sig += str(row.get("title", ""))
 			continue
+		sig += str(row.get("price", ""))
 		sig += ";%s|%s|%s|%s|%s|%s" % [key, str(row.get("title", "")), str(row.get("subtitle", "")), str(row.get("state", "")), str(row.get("status", "")), str(row.get("can_act", ""))]
 		if not bool(row.get("can_act", false)):
 			sig += "|" + str(row.get("reason", ""))
 	return sig
 
-func _validate_staff_armed(rid: String) -> void:
-	## Confirmation d'employé armée dans la fiche : valide tant que sa ligne existe et
-	## reste réalisable (employé encore présent, fonds suffisants pour la promotion).
-	if confirm_key == "" or _room_armed != "":
+func _validate_staff_armed() -> void:
+	if confirm_key == "":
 		return
-	var still_valid := false
-	for raw_row in game.get_room_staff_rows(rid):
-		var row: Dictionary = raw_row
-		if str(row.get("secondary_key", "")) == confirm_key:
-			still_valid = true
-			break
-		if str(row.get("key", "")) == confirm_key:
-			still_valid = bool(row.get("can_act", false)) and str(row.get("state", "action")) != "locked"
-			break
-	if not still_valid:
+	var row: Dictionary = _staff_tiles.get(_room_selected_item, {})
+	var secondary := str(row.get("secondary_key", "")) == confirm_key
+	if not secondary and (row.get("key") != confirm_key or not row.get("can_act", false)):
 		_clear_armed()
-
-func _validate_room_armed(rid: String) -> void:
-	## Une action armée reste armée tant qu'elle vise cette pièce et reste possible.
-	if _room_armed == "":
-		return
-	if _room_armed.begins_with("unlock:"):
-		var target := _room_armed.substr(7)
-		if target != rid or not game.can_unlock_room(target):
-			_room_armed = ""
-	elif _room_armed.begins_with("buy:"):
-		var target := _room_armed.substr(4)
-		if target != rid or not game.can_purchase_room_item(target, _room_effective_selection(target)):
-			_room_armed = ""
-	else:
-		_room_armed = ""
 
 func _update_module_marker() -> void:
 	# Le repère reste lisible même si un établi cache le fantôme de la chaise.
-	var point := world.module_preview_screen_position()
-	_module_marker.visible = point.is_finite() and point.y > ShopWorld.TOP_BAR_INSET_PX + 40.0 and point.y < room_panel.position.y
+	var point := world.module_preview_screen_position() - root.get_global_rect().position
+	_module_marker.visible = point.is_finite() and point.x >= 16 and point.x <= root.size.x - 16 and point.y > ShopWorld.TOP_BAR_INSET_PX + 40.0 and point.y < room_panel.position.y
 	if _module_marker.visible:
 		_module_marker.position = (point - Vector2(16.0, 38.0)).round()
 
@@ -191,7 +161,7 @@ func _sync_module_preview(rid: String, unlocked: bool) -> void:
 	## transparence dans la pièce (avant achat) ; un module installé n'a pas de fantôme.
 	if world == null:
 		return
-	if not unlocked or _show_staff:
+	if not unlocked or _staff_tiles.has(_room_selected_item):
 		world.clear_module_preview()
 		return
 	world.set_module_preview(rid, _room_effective_selection(rid))
@@ -204,12 +174,8 @@ func _refresh_room_panel(keep_scroll: bool = false) -> void:
 		_close_room_panel()
 		return
 	var rid := current_room_id
-	_validate_room_armed(rid)
-	_room_switch.visible = game.unlocked_rooms.has(rid) and rid in ["reception", "main_workshop"]
-	_show_staff = _show_staff and _room_switch.visible
-	_room_switch.text = "Modules" if _show_staff else "Personnel"
-	if _show_staff:
-		_validate_staff_armed(rid)
+	_collect_staff_tiles(rid)
+	_validate_staff_armed()
 	var sv := room_scroll.scroll_vertical if (keep_scroll and room_scroll != null) else 0
 	var focus_key := _room_focus_key() if keep_scroll else ""
 	_room_panel_sig = _room_panel_signature()
@@ -217,13 +183,16 @@ func _refresh_room_panel(keep_scroll: bool = false) -> void:
 	if room_icon != null:
 		room_icon.kind = GameContent.room_icon_key(rid) if unlocked else "tab_tools"
 		room_icon.queue_redraw()
-	room_title.text = str(room.get("name", "Pièce")) + (" · Équipe" if _show_staff else "")
+	room_title.text = str(room.get("name", "Pièce"))
 	var max_items := game.get_room_max_progress(rid)
 	var owned_n := game.get_room_progress(rid)
+	_room_progress.visible = unlocked and max_items > 0
+	_room_progress.max_value = maxi(1, max_items)
+	_room_progress.value = owned_n
 	if room_count_chip != null:
-		room_count_chip.visible = unlocked and not _show_staff and (max_items > 0 or rid == "delivery_zone")
+		room_count_chip.visible = unlocked and (max_items > 0 or rid == "delivery_zone")
 		if unlocked:
-			room_count_label.text = "Niv. %d / %d" % [game.delivery_level + 1, GameContent.DELIVERY_TIERS.size()] if rid == "delivery_zone" else "%d / %d" % [owned_n, max_items]
+			room_count_label.text = "Niv. %d / %d" % [game.delivery_level + 1, GameContent.DELIVERY_TIERS.size()] if rid == "delivery_zone" else "Mobilier %d/%d" % [owned_n, max_items]
 			room_count_glyph.visible = rid != "delivery_zone"
 			room_count_glyph.kind = "check"
 			room_count_glyph.color = C_PET_GOLD
@@ -237,8 +206,6 @@ func _refresh_room_panel(keep_scroll: bool = false) -> void:
 	_clear_children(room_body)
 	if not unlocked:
 		_build_locked_room_content(room)
-	elif _show_staff:
-		_build_room_staff_block(rid)
 	else:
 		_build_unlocked_room_content()
 	_sync_module_preview(rid, unlocked)
@@ -304,17 +271,16 @@ func _fit_room_panel_to_content(token: int) -> void:
 	await get_tree().process_frame
 	if token != _room_fit_token or room_panel == null or not room_panel.visible or room_header == null or room_body == null:
 		return
-	var body_h := maxf(room_body.size.y, room_body.get_combined_minimum_size().y)
-	var head_h := maxf(room_header.size.y, room_header.get_combined_minimum_size().y)
-	# Feuille basse compacte façon PET : au-delà de 580 px (panneau CONSTRUIRE avec grand aperçu), le contenu défile.
-	var panel_h := clampf(body_h + head_h + 38.0, 116.0, 580.0)
+	var fixed := room_panel.get_combined_minimum_size().y - room_scroll.get_combined_minimum_size().y
+	var max_h := minf(680.0, root.size.y + NAV_TOP_OFFSET - MENU_TOP_OFFSET)
+	var panel_h := clampf(ceilf(room_body.get_combined_minimum_size().y + fixed), 116.0, max_h)
 	room_panel.offset_left = 12.0
 	room_panel.offset_right = -12.0
 	room_panel.offset_bottom = NAV_TOP_OFFSET
 	room_panel.offset_top = NAV_TOP_OFFSET - panel_h
 	if world != null and current_room_id != "" and world._is_portrait_layout() and world._focus_room_id == current_room_id:
 		# La feuille est remontée au-dessus de la barre basse : l'inclinaison suit son bord haut.
-		world.set_panel_inset(0.0, -room_panel.offset_top + safe_insets.w)
+		world.set_panel_inset(0.0, -room_panel.offset_top + safe_insets.w - safe_insets.y)
 
 func _room_benefit_style(kind: String, rid: String) -> Array:
 	match kind:
@@ -353,7 +319,7 @@ func _room_requirement_style(req: Dictionary) -> Array:
 func _build_locked_room_content(room: Dictionary) -> void:
 	var rid := current_room_id
 	var issues := game.room_unlock_issues(rid)
-	var desc_lbl := _mk_label(str(room.get("description", "")), 14, C_PET_SUBTEXT, true)
+	var desc_lbl := _mk_label(str(room.get("description", "")), 20, C_PET_SUBTEXT, true)
 	desc_lbl.name = "RoomLockedDesc"
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	room_body.add_child(desc_lbl)
@@ -374,14 +340,17 @@ func _build_locked_room_content(room: Dictionary) -> void:
 	strip_sb.content_margin_bottom = 5.0
 	benefit_strip.add_theme_stylebox_override("panel", strip_sb)
 	room_body.add_child(benefit_strip)
-	var bhb := HBoxContainer.new()
-	bhb.add_theme_constant_override("separation", 7)
+	var bhb := HFlowContainer.new()
+	bhb.alignment = FlowContainer.ALIGNMENT_CENTER
+	bhb.add_theme_constant_override("h_separation", 16)
 	benefit_strip.add_child(bhb)
 	for raw_tag in game.room_benefit_tags(rid):
 		var tag: Dictionary = raw_tag
 		var style := _room_benefit_style(str(tag.get("kind", "")), rid)
-		bhb.add_child(HudGlyph.new(str(style[0]), style[1], 14.0))
-		bhb.add_child(_mk_label(str(tag.get("label", "")), 12, C_PET_TEXT))
+		var benefit := HBoxContainer.new()
+		benefit.add_child(HudGlyph.new(str(style[0]), style[1], 20.0))
+		benefit.add_child(_mk_bold_label(str(tag.get("label", "")), 18, C_PET_TEXT))
+		bhb.add_child(benefit)
 	# 5. Bande sombre « REQUIERT : » avec les prérequis (icônes + valeurs).
 	var req_strip := PanelContainer.new()
 	req_strip.name = "RoomLockedRequirements"
@@ -391,9 +360,14 @@ func _build_locked_room_content(room: Dictionary) -> void:
 	rhf.add_theme_constant_override("h_separation", 10)
 	rhf.add_theme_constant_override("v_separation", 2)
 	req_strip.add_child(rhf)
-	rhf.add_child(_mk_label("Prérequis", 13, C_MUTED))
+	rhf.alignment = FlowContainer.ALIGNMENT_CENTER
+	req_strip.visible = false
+	rhf.add_child(_mk_label("Requis", 16, C_MUTED))
 	for raw_req in game.room_unlock_requirements(rid):
 		var req: Dictionary = raw_req
+		if bool(req.get("met", false)):
+			continue
+		req_strip.visible = true
 		var rstyle := _room_requirement_style(req)
 		var item_box := HBoxContainer.new()
 		item_box.add_theme_constant_override("separation", 3)
@@ -410,23 +384,16 @@ func _build_locked_room_content(room: Dictionary) -> void:
 				tip = "Pièce préalable : %s (%d équipements installés requis)" % [str(req.get("name", "")), req_equip] if req_equip > 0 else "Pièce préalable : %s" % str(req.get("name", ""))
 		item_box.tooltip_text = tip
 		item_box.add_child(HudGlyph.new(str(rstyle[0]), rstyle[1], 15.0))
-		var val_col := C_PET_TEXT if bool(req.get("met", true)) else Color(1.0, 0.56, 0.56)
-		var val_lbl := _mk_label(str(req.get("text", "")), 12, val_col)
+		var val_col := C_WARN
+		var caption := str(req.get("name")) if req.kind == "shop" else str(req.text).replace("NIV. JOUEUR", "Niveau")
+		var val_lbl := _mk_bold_label(caption, 18, val_col)
 		val_lbl.tooltip_text = tip
 		item_box.add_child(val_lbl)
 		rhf.add_child(item_box)
 	# 6. Gros bouton vert chiffré « CONSTRUIRE », centré comme sur la capture PET.
 	var can_unlock := game.can_unlock_room(rid)
-	var unlock_armed := _room_armed == ("unlock:" + rid)
-	var cost := float(room.get("cost", 0.0))
-	var action_txt := "CONFIRMER" if unlock_armed else "CONSTRUIRE"
-	var price_txt := game.fmt_money(cost) if cost > 0.0 else ""
-	var btn_kind := "normal"
-	if unlock_armed:
-		btn_kind = "armed"
-	elif not can_unlock:
-		btn_kind = "disabled"
-	var unlock_btn := _big_pet_button("RoomUnlockButton", action_txt, price_txt, btn_kind, Vector2(176, 56))
+	var price := game.fmt_money(float(room.get("cost", 0)))
+	var unlock_btn := _big_pet_button("RoomUnlockButton", "CONSTRUIRE", price, "normal" if can_unlock else "disabled", Vector2(242, 82))
 	unlock_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	unlock_btn.disabled = not can_unlock
 	var unlock_tip := "Construire cette pièce"
@@ -438,10 +405,6 @@ func _build_locked_room_content(room: Dictionary) -> void:
 	unlock_btn.tooltip_text = unlock_tip
 	unlock_btn.pressed.connect(_on_unlock_pressed.bind(rid))
 	room_body.add_child(unlock_btn)
-	if unlock_armed:
-		var hint := _mk_label("Cliquez à nouveau pour confirmer.", 12, C_PET_GOLD, true)
-		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		room_body.add_child(hint)
 
 func _big_pet_button(node_name: String, action_text: String, price_text: String, kind: String = "normal", min_size: Vector2 = Vector2(132, 62)) -> Button:
 	## Gros bouton vert chiffré style PET (CONSTRUIRE / AMÉLIORER / RECRUTER), or quand armé.
@@ -458,9 +421,9 @@ func _big_pet_button(node_name: String, action_text: String, price_text: String,
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 1)
 	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vb.offset_bottom = -5.0
+	vb.offset_bottom = -1.0
 	btn.add_child(vb)
-	var action_lbl := _mk_bold_label(action_text, 13, fg)
+	var action_lbl := _mk_bold_label(action_text, 18, fg)
 	action_lbl.name = "ActionLabel"
 	action_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(action_lbl)
@@ -473,8 +436,8 @@ func _big_pet_button(node_name: String, action_text: String, price_text: String,
 		if kind == "owned":
 			prow.add_child(HudGlyph.new("check", fg, 13.0))
 		else:
-			prow.add_child(_pet_icon_rect("coin", C_PET_GOLD if kind != "disabled" else fg, 13.0))
-		var price_lbl := _mk_label(price_text, 12, fg)
+			prow.add_child(_pet_icon_rect("coin", fg, 18.0))
+		var price_lbl := _mk_bold_label(price_text, 21, fg)
 		price_lbl.name = "PriceLabel"
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		prow.add_child(price_lbl)
@@ -494,8 +457,8 @@ func _room_item_glyph(kind: String) -> String:
 			return "chair"
 		"cabinet":
 			return "cabinet"
-		"monitor":
-			return "monitor"
+		"monitor", "cash_desk":
+			return kind
 		"machine":
 			return "machine"
 		"shelf":
@@ -512,11 +475,13 @@ func _room_item_glyph(kind: String) -> String:
 			return "light"
 	return "tab_tools"
 
-func _style_room_tab(btn: Button, selected: bool, owned: bool) -> void:
-	# Références PET 07/08/09 : onglet sélectionné cyan pâle, installé bleu vif, verrouillé bleu nuit.
-	var bg := C_PET_TAB_SELECTED if selected else (C_PET_TAB_OWNED if owned else C_PET_TAB_LOCKED)
-	var border := Color(0.95, 0.99, 1.0) if selected else (Color(0.62, 0.81, 1.0) if owned else Color(0.16, 0.27, 0.44))
-	var bw := 1 if selected else 0
+func _style_room_tab(btn: Button, selected: bool, owned: bool, available: bool) -> void:
+	# La tuile grisée reste consultable pour connaître les conditions de déblocage.
+	var bg := C_PET_TAB_OWNED if owned else (C_TILE_AVAILABLE if available else C_PET_TAB_LOCKED)
+	if selected:
+		bg = C_PET_TAB_SELECTED if owned or available else Color("d3dae2")
+	var border := Color.WHITE if selected else C_BAR_INCOME
+	var bw := 2 if selected or (available and not owned) else 0
 	btn.add_theme_stylebox_override("focus", _btn_sb(Color.TRANSPARENT, C_GOLD, true, 4.0, 4.0, 12))
 	for state in ["normal", "hover", "pressed"]:
 		var col := bg
@@ -531,7 +496,6 @@ func _style_room_tab(btn: Button, selected: bool, owned: bool) -> void:
 func _on_room_tab_selected(item_id: String) -> void:
 	if game == null or current_room_id == "":
 		return
-	_room_armed = ""
 	if confirm_key != "":
 		# Une confirmation de personnel en attente est annulée quand on change de module.
 		_clear_armed()
@@ -553,8 +517,10 @@ func _build_unlocked_room_content() -> void:
 			room_body.add_child(_mk_label(str(benefit.label), 16, C_BAR_INCOME, true))
 		return
 	_room_selected_item = _room_effective_selection(rid)
-	var sel := _room_item_def(defs, _room_selected_item)
-	_build_room_module_card(rid, sel)
+	if _staff_tiles.has(_room_selected_item):
+		_build_room_staff_card(_staff_tiles[_room_selected_item])
+	else:
+		_build_room_module_card(rid, _room_item_def(defs, _room_selected_item))
 	_build_room_module_row(rid, defs, owned)
 
 func _build_delivery_panel() -> void:
@@ -565,12 +531,12 @@ func _build_delivery_panel() -> void:
 	row.add_child(info)
 	var revenue := game.fmt_money(TycoonEconomy.delivery_income(game.delivery_level))
 	info.add_child(_mk_bold_label("%s par camion" % revenue, 21, C_BAR_INCOME))
-	_activity_caption = _mk_label("", 15, C_PET_SUBTEXT)
+	_activity_caption = _mk_label("", 19, C_PET_SUBTEXT)
 	info.add_child(_activity_caption)
 	if game.delivery_next_cost() > 0.0:
 		var next := game.fmt_money(TycoonEconomy.delivery_income(game.delivery_level + 1))
 		var enabled := game.can_upgrade_delivery()
-		room_buy_button = _big_pet_button("DeliveryUpgrade", "PASSER À %s" % next, game.fmt_money(game.delivery_next_cost()), "normal" if enabled else "disabled", Vector2(158, 58))
+		room_buy_button = _big_pet_button("DeliveryUpgrade", "PASSER À %s" % next, game.fmt_money(game.delivery_next_cost()), "normal" if enabled else "disabled", Vector2(208, 82))
 		room_buy_button.disabled = not enabled
 		room_buy_button.pressed.connect(_upgrade_delivery)
 		row.add_child(room_buy_button)
@@ -588,21 +554,36 @@ func _update_room_activity() -> void:
 	_activity_caption.text = "Prochain camion dans %s" % game.fmt_duration(TycoonEconomy.DELIVERY_INTERVAL - game.delivery_elapsed)
 
 func _upgrade_delivery() -> void:
-	if current_room_id == "delivery_zone" and game.upgrade_delivery():
+	if current_room_id == "delivery_zone" and game.can_upgrade_delivery() and _accept_purchase_tap() and game.upgrade_delivery():
 		game.save_after_action()
 		_refresh_all()
 
-func _build_room_staff_block(rid: String) -> void:
-	## Personnel de la pièce, au même endroit que les modules : l'embauche, la promotion et
-	## le licenciement se font ici, dans la fiche de la pièce où travaillent les employés.
-	var staff_rows: Array = game.get_room_staff_rows(rid)
-	if staff_rows.is_empty():
-		return
+func _build_room_staff_card(row: Dictionary) -> void:
+	# La carte remplace celle de l'objet précédent, la grille demeure accessible.
 	var staff_box := VBoxContainer.new()
 	staff_box.name = "RoomStaffBox"
 	staff_box.add_theme_constant_override("separation", 5)
 	room_body.add_child(staff_box)
-	_build_rows_into(staff_box, staff_rows, true, true)
+	_build_staff_selection(staff_box, row)
+	if not str(row.key).begins_with("desk_"):
+		var totals := _mk_bold_label(row.section, 18, C_PET_SUBTEXT, true)
+		totals.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		staff_box.add_child(totals)
+
+func _staff_tile(key: String, row: Dictionary) -> Dictionary:
+	var hired := row.has("employee_id")
+	var role := str(row.get("emp_category", ""))
+	var label := "Caisse Pro"
+	var caption := "Installée" if key == "desk_max" else game.fmt_money(float(row.get("cost", 0)))
+	if hired:
+		var grade := str(row.grade).replace("Hôte d'accueil", "Hôte").replace("Réceptionniste", "Récept.").replace("Technicien", "Tech.")
+		label = "%s %d" % [grade, row.ordinal]
+		caption = "En poste"
+	elif role != "":
+		label = "Hôte" if role == "cashier" else "Apprenti"
+		caption = row.get("status", "Recruter")
+	return {"id": key, "name": row.title, "label": label, "caption": caption, "role": role, "type": "cash_desk",
+		"owned": hired or key == "desk_max", "can_act": row.can_act, "locked": row.state == "locked"}
 
 func _room_stat_style(kind: String) -> Array:
 	## Icône et couleur des pastilles d'effet de la bande sombre (façon stats PET).
@@ -642,35 +623,13 @@ func _build_room_module_card(rid: String, sel: Dictionary) -> void:
 	var sel_id := str(sel.get("id", ""))
 	var sel_owned := game.is_room_item_purchased(rid, sel_id)
 	var base_cost := float(sel.get("cost", 0.0))
-	var arm_key := "buy:" + rid
-	var armed := _room_armed == arm_key
-	var action_txt := "CONSTRUIRE"
-	var price_txt := game.fmt_money(base_cost)
-	var btn_kind := "normal"
-	var can_press := false
-	var tip := ""
-	if sel_owned:
-		action_txt = "INSTALLÉ"
-		price_txt = ""
-		btn_kind = "owned"
-		tip = "Module installé (achat unique)."
-	elif armed:
-		action_txt = "CONFIRMER"
-		btn_kind = "armed"
-		can_press = true
-		tip = "Cliquez à nouveau pour confirmer"
-	elif game.money < base_cost:
-		action_txt = "CONSTRUIRE"
-		btn_kind = "disabled"
-		tip = "Fonds insuffisants (%s requis)." % game.fmt_money(base_cost)
-	else:
-		action_txt = "CONSTRUIRE"
-		can_press = true
-		tip = "Construire ce module"
-	# Carte de l'objet sélectionné, comme la carte « BARRES À TRACTION » de PET.
+	var can_press := game.can_purchase_room_item(rid, sel_id)
+	var action_txt := "INSTALLÉ" if sel_owned else "INSTALLER"
+	var price_txt := "" if sel_owned else game.fmt_money(base_cost)
+	var btn_kind := "owned" if sel_owned else ("normal" if can_press else "disabled")
 	room_detail_card = PanelContainer.new()
 	room_detail_card.name = "RoomDetailCard"
-	room_detail_card.add_theme_stylebox_override("panel", _sb(C_MGMT_BG, C_MGMT_BORDER, 0, 12, 9.0, false))
+	room_detail_card.add_theme_stylebox_override("panel", _sb(C_PET_NAVY, C_MGMT_BORDER, 0, 12, 10.0, false))
 	room_body.add_child(room_detail_card)
 	var dvb := VBoxContainer.new()
 	dvb.add_theme_constant_override("separation", 6)
@@ -678,34 +637,36 @@ func _build_room_module_card(rid: String, sel: Dictionary) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 9)
 	dvb.add_child(top)
+	top.add_child(_feature_icon(_room_item_glyph(str(sel.get("type", "")))))
 	var info := VBoxContainer.new()
 	info.add_theme_constant_override("separation", 3)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(info)
-	var item_name := _mk_bold_label(str(sel.get("name", "")), 18, C_PET_TEXT, true)
+	var item_name := _mk_bold_label(str(sel.get("name", "")), 24, C_PET_TEXT, true)
 	item_name.name = "ItemName"
 	info.add_child(item_name)
-	var desc_lbl := _mk_label(str(sel.get("desc", "")), 14, C_PET_SUBTEXT, true)
+	var desc_lbl := _mk_label(str(sel.get("desc", "")), 20, C_PET_SUBTEXT, true)
 	desc_lbl.name = "ItemDesc"
 	info.add_child(desc_lbl)
-	var buy_btn := _big_pet_button("RoomBuyButton", action_txt, price_txt, btn_kind, Vector2(146, 64))
+	var buy_btn := _big_pet_button("RoomBuyButton", action_txt, price_txt, btn_kind, Vector2(172, 82))
 	room_buy_button = buy_btn
 	buy_btn.disabled = not can_press
-	buy_btn.tooltip_text = tip
-	var buy_action := buy_btn.find_child("ActionLabel", true, false) as Label
-	if buy_action != null:
-		buy_action.add_theme_font_size_override("font_size", 15)
-	var buy_price := buy_btn.find_child("PriceLabel", true, false) as Label
-	if buy_price != null:
-		buy_price.add_theme_font_size_override("font_size", 13)
+	buy_btn.tooltip_text = str(sel.get("name", ""))
 	if can_press:
 		buy_btn.pressed.connect(_on_buy_item_pressed.bind(rid, sel_id))
 	top.add_child(buy_btn)
 	_build_room_module_strip(dvb, rid, sel)
-	if armed:
-		var arm_txt := "Cliquez à nouveau sur CONFIRMER pour installer ce module (%s)." % game.fmt_money(base_cost)
-		room_body.add_child(_mk_label(arm_txt, 12, C_PET_GOLD, true))
+
+func _feature_icon(kind: String) -> PanelContainer:
+	var tile := PanelContainer.new()
+	tile.custom_minimum_size = Vector2(76, 76)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tile.add_theme_stylebox_override("panel", _sb(C_PET_TAB_SELECTED, Color.TRANSPARENT, 0, 12, 10))
+	var center := CenterContainer.new()
+	center.add_child(HudGlyph.new(kind, C_PET_TILE_ICON, 48))
+	tile.add_child(center)
+	return tile
 
 func _build_room_module_strip(parent: VBoxContainer, rid: String, sel: Dictionary) -> void:
 	## Bande d'effets d'un module (achat unique) : une pastille par effet.
@@ -720,6 +681,7 @@ func _build_room_module_strip(parent: VBoxContainer, rid: String, sel: Dictionar
 	parent.add_child(strip)
 	var shb := HFlowContainer.new()
 	shb.name = "RoomModuleStripRow"
+	shb.alignment = FlowContainer.ALIGNMENT_CENTER
 	shb.add_theme_constant_override("h_separation", 16)
 	strip.add_child(shb)
 	var cur: Array = _room_item_effect_chips(rid, sel)
@@ -732,98 +694,110 @@ func _build_room_module_strip(parent: VBoxContainer, rid: String, sel: Dictionar
 		chip.add_theme_constant_override("separation", 4)
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		shb.add_child(chip)
-		chip.add_child(HudGlyph.new(str(chip_data.get("icon", "check")), chip_data.get("color", C_PET_TEXT), 15.0))
-		var cur_lbl := _mk_bold_label(str(chip_data.get("text", "")), 13, C_PET_TEXT)
+		chip.add_child(HudGlyph.new(str(chip_data.get("icon", "check")), chip_data.get("color", C_PET_TEXT), 21.0))
+		var cur_lbl := _mk_bold_label(str(chip_data.get("text", "")), 19, C_PET_TEXT)
 		cur_lbl.name = "RoomModuleEffect" if i == 0 else "RoomModuleStat"
 		chip.add_child(cur_lbl)
 	shb.tooltip_text = whole_cur
 
+func _tile_text(tab: Button, node_name: String, caption: String, fg: Color, top: float) -> void:
+	var label := _mk_bold_label(caption, 20, fg)
+	label.name = node_name
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tab.add_child(label)
+	label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_top = top
+	label.offset_bottom = top + 27
+	# Réduire uniquement les noms longs, selon la largeur réellement disponible.
+	var resize_text := func():
+		var font := label.get_theme_font("font")
+		var fs := 20
+		while fs > 16 and font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > label.size.x - 6:
+			fs -= 1
+		if fs != label.get_theme_font_size("font_size"):
+			label.add_theme_font_size_override("font_size", fs)
+	label.resized.connect(resize_text)
+
 func _build_room_module_row(rid: String, defs: Array, owned: Dictionary) -> void:
-	## Une rangée de prix ou d'états, sur toute la largeur de la fiche.
+	## Objets et personnes partagent le même sélecteur et la même carte.
 	var grid := GridContainer.new()
 	grid.name = "RoomTabsGrid"
-	grid.columns = defs.size()
+	var items := defs.duplicate()
+	for key in _staff_tiles:
+		items.append(_staff_tile(key, _staff_tiles[key]))
+	grid.columns = mini(items.size(), 4)
+	if items.size() in [5, 6]:
+		grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_body.add_child(grid)
-	for raw_item in defs:
+	for raw_item in items:
 		var item: Dictionary = raw_item
 		var item_id := str(item.get("id", ""))
-		var has_it: bool = owned.has(item_id)
+		var is_staff := _staff_tiles.has(item_id)
+		var has_it: bool = item.get("owned", owned.has(item_id))
 		var selected := item_id == _room_selected_item
 		var tab := Button.new()
 		tab.name = "RoomTab_" + item_id
-		tab.custom_minimum_size = Vector2(0, 76)
+		tab.custom_minimum_size = Vector2(0, 116)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		tab.focus_mode = Control.FOCUS_ALL
-		var eff_parts: Array = []
-		for raw_eff in game.room_item_effects(rid, item_id):
-			eff_parts.append(str((raw_eff as Dictionary).get("full", "")))
-		tab.tooltip_text = "%s — %s" % [str(item.get("name", "")), " · ".join(eff_parts)]
-		_style_room_tab(tab, selected, has_it)
+		tab.tooltip_text = str(item.name)
+		var possible: bool = item.can_act if is_staff else game.can_purchase_room_item(rid, item_id)
+		_style_room_tab(tab, selected, has_it, possible)
 		tab.pressed.connect(_on_room_tab_selected.bind(item_id))
 		grid.add_child(tab)
 		var icon_center := CenterContainer.new()
 		icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		tab.add_child(icon_center)
-		icon_center.offset_bottom = -22.0
-		var glyph_col := C_PET_TILE_ICON if selected else (C_BAR_INCOME if has_it else C_MUTED)
-		icon_center.add_child(HudGlyph.new(_room_item_glyph(str(item.get("type", ""))), glyph_col, 34.0))
-		var caption := "Installé" if has_it else game.fmt_money(float(item.get("cost", 0.0)))
-		var price := _mk_bold_label(caption, 13, C_PET_DARK if selected else (C_BAR_INCOME if has_it else C_PET_TEXT))
-		price.name = "TilePrice"
-		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		price.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		price.offset_top = -27.0
-		tab.add_child(price)
+		icon_center.offset_bottom = -54.0
+		var muted := not possible and not has_it
+		var glyph_col := C_PET_TILE_ICON if selected else (C_TILE_UNAVAILABLE if muted else C_PET_TEXT)
+		var role := str(item.get("role", ""))
+		if role != "":
+			var portrait := HudPortrait.new(role)
+			portrait.name = "Portrait"
+			portrait.custom_minimum_size = Vector2(52, 52)
+			if muted and not selected:
+				portrait.modulate = Color(0.8, 0.84, 0.88, 0.64)
+			icon_center.add_child(portrait)
+		else:
+			icon_center.add_child(HudGlyph.new(_room_item_glyph(str(item.get("type", ""))), glyph_col, 43.0))
+		var title := str(item.label) if is_staff else str(GameContent.ROOM_TILE_NAMES.get(item_id, item.name))
+		var caption := str(item.caption) if is_staff else ("Installé" if has_it else game.fmt_money(float(item.cost)))
+		if not has_it and (possible or item.get("locked", false)):
+			var mark := HudGlyph.new("cross" if possible else "lock", C_PET_DARK if selected else (C_BAR_INCOME if possible else C_TILE_UNAVAILABLE), 19)
+			tab.add_child(mark)
+			_place(mark, Control.PRESET_TOP_RIGHT, -27, 8, -8, 27)
+		var fg := C_PET_DARK if selected else (C_TILE_UNAVAILABLE if muted else C_PET_TEXT)
+		_tile_text(tab, "TileName", title, fg, -58.0)
+		_tile_text(tab, "TilePrice", caption, C_BAR_INCOME if possible and not selected and not has_it else fg, -32.0)
 		room_tabs[item_id] = tab
 
 func _on_unlock_pressed(room_id: String) -> void:
-	if game == null:
+	if game == null or current_room_id != room_id or not game.can_unlock_room(room_id) or not _accept_purchase_tap():
 		return
-	var key := "unlock:" + room_id
-	if _room_armed != key:
-		if confirm_key != "":
-			_clear_armed()
-		_room_armed = key
-		_refresh_room_panel(true)
-		return
-	_room_armed = ""
+	_room_selected_item = ""
 	if game.unlock_room(room_id):
-		_room_selected_item = ""
 		game.save_after_action()
 		_refresh_all()
-		# L'événement room_updated a pu construire la fiche avant la remise à zéro :
-		# on la reconstruit pour que la sélection soit le premier module à installer.
-		_refresh_room_panel()
-	else:
-		_refresh_room_panel()
 
-func _on_buy_item_pressed(room_id: String, item_id: String = "") -> void:
-	if game == null:
+func _on_buy_item_pressed(room_id: String, item_id: String) -> void:
+	if game == null or current_room_id != room_id or _room_selected_item != item_id:
 		return
-	if item_id == "" and game.next_room_item(room_id).is_empty():
+	if not game.can_purchase_room_item(room_id, item_id) or not _accept_purchase_tap():
 		return
-	var key := "buy:" + room_id
-	if _room_armed != key:
-		if confirm_key != "":
-			_clear_armed()
-		_room_armed = key
-		_refresh_room_panel(true)
-		return
-	_room_armed = ""
+	# room_updated est synchrone : choisir le prochain module avant de reconstruire la fiche.
+	_room_selected_item = ""
 	if game.purchase_room_item(room_id, item_id):
-		_room_selected_item = ""
 		game.save_after_action()
 		_refresh_all()
-		# L'événement room_updated a pu rafraîchir le panneau avant la remise à zéro de
-		# la sélection : on réaffiche la fiche sur le module suivant.
-		_refresh_room_panel(true)
-	else:
-		_refresh_room_panel(true)
 
 func _close_room_panel() -> void:
 	if _module_marker != null:
@@ -833,11 +807,11 @@ func _close_room_panel() -> void:
 		room_panel.visible = false
 	current_room_id = ""
 	_room_panel_sig = ""
-	_room_armed = ""
 	if confirm_key != "":
 		_clear_armed()
 	_room_selected_item = ""
 	room_tabs.clear()
+	_staff_tiles.clear()
 	room_buy_button = null
 	if world != null:
 		# Fin de l'inspection : le fantôme du module sélectionné disparaît aussi.

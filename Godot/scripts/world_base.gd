@@ -21,7 +21,8 @@ const ISO_VIEW_HEIGHT := 21.0
 ## Format vertical : la hauteur orthographique est élargie pour garder une largeur
 ## de scène utile sur un écran portrait (sinon la pièce de 14 m est coupée).
 const PORTRAIT_CAMERA_FIT := 1.52
-const PORTRAIT_ROOM_ZOOM_MAIN := 1.0
+const CAM_HOME_ZOOM := 0.92
+const PORTRAIT_ROOM_ZOOM_MAIN := 0.94
 const PORTRAIT_ROOM_ZOOM_OTHER := 0.96
 const CAM_HOME_TARGET := Vector3(0.25, 0.9, -0.25)
 const CAM_ZOOM_MIN := 0.10
@@ -116,35 +117,18 @@ const ACTOR_ROOM_FIXED_OBSTACLES := {
 		[-6.05, -3.12, 0.28, 0.28], [6.05, -3.12, 0.28, 0.28],
 	],
 	"storage": [
-		[3.40, 3.52, 0.87, 0.31], [5.30, 3.52, 0.87, 0.31], [6.34, -2.42, 0.28, 0.82],
-		[-2.65, -2.72, 0.60, 0.50], [3.08, -2.72, 0.60, 0.50],
-		[-5.95, -2.62, 0.58, 0.34], [-5.85, 1.68, 0.32, 0.50],
-		[-5.95, 2.55, 0.45, 0.40], [-5.15, 3.05, 0.34, 0.32], [2.32, -0.95, 0.46, 0.28],
+		[6.34, -2.42, 0.28, 0.82],
+		[-5.95, 2.55, 0.45, 0.40], [-5.15, 3.05, 0.34, 0.32],
 	],
-	"laboratory": [
-		[-3.35, -2.42, 1.18, 0.50],
-		[6.28, 2.47, 0.30, 0.72], [6.28, -2.48, 0.30, 0.72],
-		[-2.86, 2.58, 0.50, 0.32], [-6.38, -2.30, 0.28, 0.28],
-		[-1.65, -3.20, 0.20, 0.20], [-6.00, 2.80, 0.28, 0.28],
-	],
-	"premium_lab": [
-		[4.02, 3.30, 2.12, 0.32],
-		[4.55, -2.96, 1.05, 0.50], [4.55, -1.92, 0.50, 0.30], [5.96, -2.55, 0.24, 0.24],
-		[-2.72, 2.66, 0.53, 0.31], [6.32, -2.20, 0.28, 0.54],
-		[-6.00, 2.75, 0.28, 0.28], [6.24, 2.58, 0.28, 0.28],
-	],
+	"laboratory": [[-3.35, -2.42, 1.18, 0.50], [6.28, -2.48, 0.30, 0.72]],
+	"premium_lab": [[4.02, 3.30, 2.12, 0.32], [-6.00, 2.75, 0.28, 0.28], [6.24, 2.58, 0.28, 0.28]],
 	"showroom": [
 		[-4.72, -2.96, 0.82, 0.31], [4.72, -2.96, 0.82, 0.31],
-		[-5.42, 1.86, 0.36, 0.36], [-2.92, 2.72, 0.50, 0.27],
-		[-6.02, 2.78, 0.30, 0.30], [6.18, 2.98, 0.30, 0.30],
-		[-1.55, -1.62, 0.12, 0.12], [-1.55, 1.06, 0.12, 0.12],
-		[1.55, -1.62, 0.12, 0.12], [1.55, 1.06, 0.12, 0.12],
+		[-5.42, 1.86, 0.36, 0.36], [-6.02, 2.78, 0.30, 0.30], [6.18, 2.98, 0.30, 0.30],
 	],
-	"office": [
-		[0.80, 3.36, 1.32, 0.30], [6.10, 2.95, 0.55, 0.32], [-6.00, 2.80, 0.30, 0.30],
-	],
+	"office": [[2.35, 3.36, 1.13, 0.30], [6.10, 2.95, 0.55, 0.32], [-6.00, 2.80, 0.30, 0.30]],
 	"break_room": [
-		[2.45, 3.36, 1.49, 0.32], [5.85, 3.12, 0.50, 0.48], [4.62, 3.15, 0.26, 0.28],
+		[2.65, 3.36, 1.35, 0.32], [5.85, 3.12, 0.50, 0.48], [4.62, 3.15, 0.26, 0.28],
 		[-6.00, 2.75, 0.30, 0.30],
 	],
 }
@@ -154,8 +138,8 @@ var cam: Camera3D
 var cam_target: Vector3 = CAM_HOME_TARGET
 var cam_focus_target: Vector3 = CAM_HOME_TARGET
 var _cam_offset: Vector3 = ISO_OFFSET.normalized() * ISO_CAM_DISTANCE
-var cam_zoom: float = 1.0
-var cam_zoom_target: float = 1.0
+var cam_zoom: float = CAM_HOME_ZOOM
+var cam_zoom_target: float = CAM_HOME_ZOOM
 var _focus_room_id: String = ""
 var _panel_inset: float = 0.0
 var _panel_bottom_inset: float = 0.0
@@ -370,7 +354,7 @@ func _make_floor_rounded_rect(parent: Node3D, width: float, depth: float, radius
 	parent.add_child(mi)
 	return mi
 
-func _make_floor_picto(parent: Node3D, tex: Texture2D, pos: Vector3, size: float, rot: Vector3, priority: int, node_name: String) -> Node3D:
+func _make_floor_picto(parent: Node3D, tex: Texture2D, pos: Vector3, size: float, rot: Vector3, priority: int, node_name: String, tint: Color = Color(0.98, 1.0, 1.0, 0.97)) -> Node3D:
 	## Pictogramme de pièce posé au sol : texture d'icône originale en quad.
 	## Sans texture, aucun repli 3D n'est créé (pas de texte flottant ni de Label3D).
 	if tex == null:
@@ -380,7 +364,7 @@ func _make_floor_picto(parent: Node3D, tex: Texture2D, pos: Vector3, size: float
 	var qm := QuadMesh.new()
 	qm.size = Vector2(size, size)
 	icon.mesh = qm
-	var im := _floor_gfx_material(Color(0.98, 1.0, 1.0, 0.97))
+	var im := _floor_gfx_material(tint)
 	im.albedo_texture = tex
 	im.render_priority = priority
 	icon.material_override = im
