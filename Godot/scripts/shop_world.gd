@@ -25,6 +25,10 @@ var _nav_generation: int = 0
 var _touches: Dictionary = {}
 var _touch_mid: Vector2 = Vector2.ZERO
 var _touch_spread: float = 0.0
+## Dernier cadrage appliqué à la caméra : évite de recalculer look_at à chaque image
+## quand la caméra est immobile.
+var _cam_applied_target: Vector3 = Vector3.INF
+var _cam_applied_size: float = -1.0
 
 func setup(p_game: TycoonGame) -> void:
 	game = p_game
@@ -103,7 +107,12 @@ func _build_camera() -> void:
 func _update_camera() -> void:
 	if cam == null:
 		return
-	cam.size = ISO_VIEW_HEIGHT * cam_zoom * _camera_fit()
+	var view_size := ISO_VIEW_HEIGHT * cam_zoom * _camera_fit()
+	if _cam_applied_target.is_equal_approx(cam_target) and is_equal_approx(_cam_applied_size, view_size):
+		return
+	_cam_applied_target = cam_target
+	_cam_applied_size = view_size
+	cam.size = view_size
 	cam.position = cam_target + _cam_offset
 	cam.look_at(cam_target, Vector3.UP)
 
@@ -179,6 +188,7 @@ func _refresh_main_props() -> void:
 		var prop := _create_room_item_prop(item)
 		prop.position = Vector3(item.local.x, 0.02, item.local.y)
 		main_props_root.add_child(prop)
+	_apply_flat_shadow_policy(main_props_root)
 
 # ───────────────────────────── Établis & personnages ─────────────────────────────
 
@@ -234,6 +244,7 @@ func _sync_benches() -> void:
 		bv.position = Vector3(bench_pos.x, floor_y, bench_pos.y)
 		var tier := game.bench_tier(bench_key)
 		bv.set_tier(game.bench_tier_index(bench_key), str(tier.name), tier.color)
+		_apply_flat_shadow_policy(bv)
 
 var _worker_indices := {}
 
@@ -370,6 +381,7 @@ func _on_room_updated(room_id: String) -> void:
 			room_nodes[room_id] = node
 			_apply_room_lighting(_time_params)
 	_sync_room_passages()
+	_apply_flat_shadow_policy(rooms_root)
 	_sync_benches()
 	_update_seats_visibility()
 	_refresh_actor_obstacles()
@@ -1121,13 +1133,12 @@ func _floor_y_at(x: float, z: float) -> float:
 		return GameContent.LOUNGE_FLOOR if GameContent.LOUNGE_BOUNDS.has_point(Vector2(x, z)) else 0.05
 	if absf(x) <= 7.05 and absf(z) <= 4.05:
 		return 0.0
-	if game != null:
-		for room in game.c.rooms:
-			if str(room.id) == "reception":
-				continue
-			var rp: Vector2 = room.pos
-			if absf(x - rp.x) <= 7.0 and absf(z - rp.y) <= 4.0:
-				return 0.11
+	if _floor_room_bounds.is_empty() and game != null and not game.c.is_empty():
+		_refresh_floor_room_bounds()
+	for raw in _floor_room_bounds:
+		var b: Vector4 = raw
+		if x >= b.x and x <= b.z and z >= b.y and z <= b.w:
+			return 0.11
 	return 0.0
 
 func _room_is_open(room_id: String) -> bool:
@@ -2087,11 +2098,15 @@ func _process_benches() -> void:
 			dev_id = str(cjob.device_id)
 		if dev_id == "":
 			bv.set_device("", "", Color.WHITE)
+			bv.remove_meta("shadow_device")
 			bv.set_state(false, false)
 		else:
 			var data := game.device_by_id(dev_id)
 			var cat := str(data.get("category", "Smartphone"))
 			var cat_col: Color = game.c.category_colors.get(cat, Color(0.4, 0.7, 0.9))
 			bv.set_device(dev_id, cat, cat_col)
+			if str(bv.get_meta("shadow_device", "")) != dev_id:
+				bv.set_meta("shadow_device", dev_id)
+				_apply_flat_shadow_policy(bv)
 			var present := bool(game.bench_present.get(bench_id, not game.world_attached))
 			bv.set_state(job != null and present, cjob != null)

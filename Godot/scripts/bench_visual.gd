@@ -21,6 +21,8 @@ var _anim_time: float = 0.0
 
 func _init(_p_label: String = "Établi") -> void:
 	_build()
+	# Animé seulement quand il travaille ou vient de finir : aucun coût par image au repos.
+	set_process(false)
 
 func _build() -> void:
 	# Pieds et structure
@@ -208,6 +210,7 @@ func set_state(working: bool, complete: bool) -> void:
 		else:
 			led_mat.albedo_color = Color(0.4, 0.45, 0.5)
 			led_mat.emission_energy_multiplier = 0.0
+	set_process(working or complete)
 
 func _process(delta: float) -> void:
 	if lamp_mat == null or led_mat == null:

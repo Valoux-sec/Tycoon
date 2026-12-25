@@ -43,16 +43,30 @@ var _passages_root: Node3D = null
 ## Contours lumineux au sol des pièces ouvertes (Accueil compris).
 var _glow_root: Node3D = null
 var _room_contours: Dictionary = {}
+## Emprises des pièces pour la hauteur du sol (voir _floor_y_at dans shop_world.gd).
+var _floor_room_bounds: Array = []
 var _open_portal_keys: Dictionary = {}
 var _open_contour_keys: Dictionary = {}
 const ROOM_GLOW_SHADER := preload("res://shaders/room_glow_pulse.gdshader")
 const ROOM_CONTOUR_SHADER := preload("res://shaders/room_contour.gdshader")
+
+func _refresh_floor_room_bounds() -> void:
+	## Emprises (min x, min z, max x, max z) des pièces annexes pour _floor_y_at.
+	_floor_room_bounds.clear()
+	if game == null or game.c.is_empty():
+		return
+	for room in game.c.rooms:
+		if str(room.id) == "reception":
+			continue
+		var rp: Vector2 = room.pos
+		_floor_room_bounds.append(Vector4(rp.x - 7.0, rp.y - 4.0, rp.x + 7.0, rp.y + 4.0))
 
 func _sync_rooms(force: bool = false) -> void:
 	if force:
 		floor_markings.clear()
 		_open_portal_keys.clear()
 		_open_contour_keys.clear()
+		_floor_room_bounds.clear()
 		for id in room_nodes.keys():
 			if is_instance_valid(room_nodes[id]):
 				# Retiré de l'arbre avant la libération différée : le nœud reconstruit garde son nom « Room_<id> ».
@@ -69,6 +83,7 @@ func _sync_rooms(force: bool = false) -> void:
 		rooms_root.add_child(node)
 		room_nodes[room.id] = node
 	_sync_room_passages(force)
+	_apply_flat_shadow_policy(rooms_root)
 
 func _passage_room_open(room_id: String) -> bool:
 	## L'Accueil (base) est toujours ouvert ; une annexe l'est après déblocage.

@@ -12,6 +12,10 @@ const CHARACTER_FILL_RANGE := 2.6
 const CHARACTER_FILL_HEIGHT := 1.35
 
 var _character_fill_energy: float = 0.0
+## Dernier état météo appliqué à l'ambiance : évite de réécrire les mêmes propriétés
+## d'environnement à chaque image tant que la pluie et le brouillard ne changent pas.
+var _mood_rain: float = -1.0
+var _mood_fog: float = -1.0
 
 func _build_environment() -> void:
 	env = Environment.new()
@@ -74,6 +78,8 @@ func _reset_atmosphere_transitions() -> void:
 	_time_params.clear()
 	_time_from.clear()
 	_time_to.clear()
+	_mood_rain = -1.0
+	_mood_fog = -1.0
 	if weather != null:
 		weather.reset()
 
@@ -217,6 +223,9 @@ func _apply_time_params(p: Dictionary) -> void:
 	_apply_character_lighting(p.get("character_tint", Color.WHITE), float(p.get("character_fill", 0.0)))
 	if weather != null:
 		weather.set_fog_color(p.get("fog_col", Color(0.72, 0.80, 0.88)))
+	# Nouvelle heure : force la réécriture de l'ambiance au prochain passage.
+	_mood_rain = -1.0
+	_mood_fog = -1.0
 	_apply_weather_mood()
 
 func _apply_room_lighting(p: Dictionary) -> void:
@@ -261,15 +270,18 @@ func _apply_weather_mood() -> void:
 	if weather != null:
 		rain = weather.rain_strength()
 		fog = weather.fog_strength()
-	var base_sun_color: Color = _time_params.get("sun_color", Color(1.0, 0.95, 0.82))
-	var dim := clampf(1.0 - 0.30 * rain - 0.10 * fog, 0.45, 1.0)
-	sun.light_energy = float(_time_params.get("sun_energy", 1.55)) * dim
-	sun.light_color = base_sun_color.lerp(Color(0.72, 0.78, 0.86), 0.24 * rain)
-	env.ambient_light_energy = float(_time_params.get("ambient_energy", 0.72)) * (1.0 - 0.12 * rain + 0.06 * fog)
-	env.background_energy_multiplier = float(_time_params.get("bg_energy", 1.05)) * (1.0 - 0.16 * rain - 0.05 * fog)
-	var fog_density_base := float(_time_params.get("fog_density", FOG_DENSITY_DAY))
-	env.fog_density = fog_density_base + rain * 0.0012 + fog * 0.0020
 	var street_base := float(_time_params.get("street_energy", 0.0))
+	if not is_equal_approx(rain, _mood_rain) or not is_equal_approx(fog, _mood_fog):
+		_mood_rain = rain
+		_mood_fog = fog
+		var base_sun_color: Color = _time_params.get("sun_color", Color(1.0, 0.95, 0.82))
+		var dim := clampf(1.0 - 0.30 * rain - 0.10 * fog, 0.45, 1.0)
+		sun.light_energy = float(_time_params.get("sun_energy", 1.55)) * dim
+		sun.light_color = base_sun_color.lerp(Color(0.72, 0.78, 0.86), 0.24 * rain)
+		env.ambient_light_energy = float(_time_params.get("ambient_energy", 0.72)) * (1.0 - 0.12 * rain + 0.06 * fog)
+		env.background_energy_multiplier = float(_time_params.get("bg_energy", 1.05)) * (1.0 - 0.16 * rain - 0.05 * fog)
+		var fog_density_base := float(_time_params.get("fog_density", FOG_DENSITY_DAY))
+		env.fog_density = fog_density_base + rain * 0.0012 + fog * 0.0020
 	if street_base > 0.01:
 		var t := float(Time.get_ticks_msec()) * 0.001
 		for i in street_lights.size():

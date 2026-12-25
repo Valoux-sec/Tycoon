@@ -72,13 +72,7 @@ func _build_shop_shell() -> void:
 	PropFactory.box(self, Vector3(0.18, 0.08, 0.24), Vector3(1.22, 1.12, -2.12), Color(0.12, 0.14, 0.18), Vector3(0, 20, 0))
 	PropFactory.box(self, Vector3(0.34, 0.04, 0.5), Vector3(-0.95, 1.10, -2.32), Color(0.2, 0.23, 0.28))
 	# Plantes d'intérieur (feuillage généreux en couches, pot céramique)
-	for p in [Vector3(-6.35, 0.0, 3.32), Vector3(-6.3, 0.0, -3.35)]:
-		var plant := _make_potted_plant(Color(0.24, 0.62, 0.34), 1.05, absi(int(p.z * 10.0)) % 2)
-		plant.position = p
-		add_child(plant)
-	var corner_plant := _make_potted_plant(Color(0.28, 0.68, 0.38), 0.95, 1)
-	corner_plant.position = Vector3(6.6, 0.0, 3.42)
-	add_child(corner_plant)
+	_add_shop_plants()
 	# Tapis de file d'attente à l'entrée (bleu nuit, liserés cyan et orange)
 	PropFactory.box(self, Vector3(3.2, 0.012, 0.92), Vector3(0, 0.006, -3.44), COL_NAVY)
 	PropFactory.box(self, Vector3(2.8, 0.010, 0.60), Vector3(0, 0.012, -3.44), COL_NAVY.lightened(0.12))
@@ -114,13 +108,7 @@ func _build_shop_shell() -> void:
 	_add_tool_wall_rack(Vector3(1.62, 1.10, 3.77), 0, "WallToolRackPrecision")
 	_add_tool_wall_rack(Vector3(3.68, 1.10, 3.77), 1, "WallToolRackPower")
 	# Distributeur automatique (coin nord-est) : Sculta puis procédural original
-	var vending := SC.fitted("vending_machine", 0.0, 0.0, 2.12, 180.0)
-	if vending != null:
-		vending.name = "VendingMachine"
-		vending.position = Vector3(5.52, 0.0, 3.36)
-		add_child(vending)
-	else:
-		_add_wall_vending(Vector3(5.52, 0.0, 3.50))
+	_add_shop_vending()
 	# Cadres muraux procéduraux originaux au-dessus des sièges (mur nord)
 	_add_wall_picture(Vector3(-3.98, 1.68, 3.80), 1.24, 0.76, "skyline", "WallArt_Skyline")
 	_add_wall_picture(Vector3(-2.58, 1.68, 3.80), 0.72, 0.74, "blueprint", "WallArt_Blueprint")
@@ -142,13 +130,7 @@ func _build_shop_shell_sculpted(shell: Node3D) -> void:
 	shell.name = "ShopShell"
 	add_child(shell)
 	# Plantes d'intérieur (Sculta)
-	for p in [Vector3(-6.35, 0.0, 3.32), Vector3(-6.3, 0.0, -3.35)]:
-		var plant := _make_potted_plant(Color(0.24, 0.62, 0.34), 1.05, absi(int(p.z * 10.0)) % 2)
-		plant.position = p
-		add_child(plant)
-	var corner_plant := _make_potted_plant(Color(0.28, 0.68, 0.38), 0.95, 1)
-	corner_plant.position = Vector3(6.6, 0.0, 3.42)
-	add_child(corner_plant)
+	_add_shop_plants()
 	# Fontaine à eau (Sculta) et corbeille dans le coin sud-est
 	var cooler := SC.fitted("water_cooler", 0.0, 0.0, 1.54, 180.0)
 	if cooler != null:
@@ -168,6 +150,21 @@ func _build_shop_shell_sculpted(shell: Node3D) -> void:
 	_add_tool_wall_rack(Vector3(1.62, 1.10, 3.70), 0, "WallToolRackPrecision")
 	_add_tool_wall_rack(Vector3(3.68, 1.10, 3.70), 1, "WallToolRackPower")
 	# Distributeur automatique (Sculta) dans le coin nord-est, repli procédural original
+	_add_shop_vending()
+	_build_shop_lighting()
+
+func _add_shop_plants() -> void:
+	## Trois plantes en pot de la boutique, communes à la coque Sculta et au repli procédural.
+	for p in [Vector3(-6.35, 0.0, 3.32), Vector3(-6.3, 0.0, -3.35)]:
+		var plant := _make_potted_plant(Color(0.24, 0.62, 0.34), 1.05, absi(int(p.z * 10.0)) % 2)
+		plant.position = p
+		add_child(plant)
+	var corner_plant := _make_potted_plant(Color(0.28, 0.68, 0.38), 0.95, 1)
+	corner_plant.position = Vector3(6.6, 0.0, 3.42)
+	add_child(corner_plant)
+
+func _add_shop_vending() -> void:
+	## Distributeur automatique : modèle Sculta, repli procédural original si le GLB manque.
 	var vending := SC.fitted("vending_machine", 0.0, 0.0, 2.12, 180.0)
 	if vending != null:
 		vending.name = "VendingMachine"
@@ -175,7 +172,6 @@ func _build_shop_shell_sculpted(shell: Node3D) -> void:
 		add_child(vending)
 	else:
 		_add_wall_vending(Vector3(5.52, 0.0, 3.50))
-	_build_shop_lighting()
 
 func _build_shop_lighting() -> void:
 	interior_light = OmniLight3D.new()
@@ -384,6 +380,7 @@ func _build_cash_desk_extras() -> void:
 	var root := Node3D.new()
 	root.name = "CashDeskExtras"
 	add_child(root)
+	_apply_flat_shadow_policy(root)
 	var gold_mat := PropFactory.mat(COL_GOLD, 0.25, 0.34, 0.55)
 	var gold_dark := PropFactory.mat(Color(0.90, 0.66, 0.24), 0.12, 0.42, 0.45)
 	var accent := COL_CYAN
@@ -424,6 +421,7 @@ func _build_shop_level_extras() -> void:
 	root.name = "ShopLevelExtras"
 	root.position = SHOP_SIGN_CENTER
 	add_child(root)
+	_apply_flat_shadow_policy(root)
 	var gold_mat := PropFactory.mat(Color(1.0, 0.70, 0.20), 0.18, 0.36, 0.5)
 	var glow_mat := PropFactory.mat(Color(1.0, 0.76, 0.28), 0.85 + 0.10 * float(level), 0.34, 0.4)
 	# Corniche dorée sur le haut du cadre de l'enseigne (cadre : y local 0,51, façade z local -0,06).
@@ -584,17 +582,25 @@ func _flush_nature_multimeshes() -> void:
 	_nature_groups.clear()
 
 func _apply_flat_shadow_policy(root: Node) -> void:
-	## Désactive la projection d'ombre des surfaces plates et marquages au sol
-	## (boîtes de moins de 18 cm d'épaisseur, disques de moins de 3,5 cm).
+	## Désactive la projection d'ombre des surfaces plates et du petit décor seulement
+	## (boîtes plates de moins de 18 cm, petits cubes de moins de 16 cm, cylindres bas ou
+	## fins, petites sphères) : les meubles et grands panneaux gardent leur ombre, sans
+	## payer des centaines de petits objets dans la passe d'ombre.
 	var stack: Array = [root]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		if node is MeshInstance3D and not (node is MultiMeshInstance3D):
 			var mi := node as MeshInstance3D
 			var mesh: Mesh = mi.mesh
-			if mesh is BoxMesh and (mesh as BoxMesh).size.y <= 0.18:
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			elif mesh is CylinderMesh and (mesh as CylinderMesh).height <= 0.035:
+			if mesh is BoxMesh:
+				var bs: Vector3 = (mesh as BoxMesh).size
+				if bs.y <= 0.18 or maxf(bs.x, maxf(bs.y, bs.z)) <= 0.16 or bs.x * bs.y * bs.z <= 0.002:
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif mesh is CylinderMesh:
+				var cm := mesh as CylinderMesh
+				if cm.height <= 0.035 or (maxf(cm.top_radius, cm.bottom_radius) <= 0.06 and cm.height <= 0.25):
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif mesh is SphereMesh and (mesh as SphereMesh).radius <= 0.09:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for child in node.get_children():
 			stack.append(child)
