@@ -28,7 +28,7 @@ Valeurs de référence existantes dans le code (à réutiliser telles quelles pl
 
 | Rôle | Valeur `Color` | Source mesurée | Usage |
 |---|---|---|---|
-| Fond nuit / panneaux | `(0.055, 0.085, 0.155, 0.96)` | `hud_style.gd` `C_BG` | HUD uniquement, pas les surfaces 3D |
+| Fond nuit / panneaux | `(0.063, 0.145, 0.208)` | `hud_style.gd` `C_BAR_PANEL` | HUD uniquement, pas les surfaces 3D |
 | Bleu nuit structurel | `(0.07, 0.11, 0.19)` | `world_base.gd` `COL_NAVY` | Socles, cadres, comptoir, présentoirs |
 | Mur clair chaud | `(0.84, 0.82, 0.76)` | `world_rooms.gd` `_build_locked_room_shell` | Murs clairs des salles chaleureuses |
 | Mur clair gris doux | `(0.68, 0.76, 0.84)` | `world_base.gd` `COL_WALL` | Murs des zones techniques / extérieur |

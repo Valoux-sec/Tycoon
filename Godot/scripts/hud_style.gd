@@ -8,7 +8,6 @@ signal quit_cancel_requested
 
 ## Palette « candy » inspirée de Prison Empire Tycoon et Lumber Inc : bleu nuit profond,
 ## accents cyan/orange vifs, bordures claires et coins très arrondis.
-const C_BG := Color(0.055, 0.085, 0.155, 0.96)
 const C_PANEL := Color(0.075, 0.115, 0.195, 0.96)
 const C_PANEL_2 := Color(0.10, 0.155, 0.25, 0.96)
 const C_PANEL_LOCKED := Color(0.07, 0.11, 0.185, 0.92)
@@ -28,7 +27,6 @@ const C_ROW_ACTIVE := Color(0.08, 0.45, 0.28)
 const C_WHITE := Color(1.0, 1.0, 1.0)
 const C_WHITE_WARM := Color(1.0, 0.98, 0.93)
 const C_BORDER_BLUE := Color(0.86, 0.94, 1.0)
-const C_GHOST := Color(0.085, 0.145, 0.21)
 const C_NAVY_BTN := Color(0.09, 0.14, 0.24)
 const C_BTN_BORDER := Color(0.20, 0.30, 0.46)
 ## Panneau « GESTION DE LA PARTIE » (engrenage) et sa confirmation de réinitialisation.
@@ -54,9 +52,9 @@ const C_TOAST_TEXT := Color(0.945, 0.957, 0.976)
 const C_TOAST_NEG := Color(1.0, 0.51, 0.40)
 const C_TOAST_AMBER := Color(0.945, 0.702, 0.275)
 const C_TOAST_CHEVRON := Color(0.580, 0.650, 0.760)
-## Barre de navigation basse : boutons carrés bleu nuit à liseré bleu clair, icône colorée et
-## libellé blanc ; la barre flotte au-dessus du monde, marge basse 10 px. Pastille rouge des
-## contrats : contraste ≥ 4,5:1 avec le chiffre blanc.
+## Barre de navigation basse : boutons carrés bleu nuit, actif surligné turquoise à liseré clair,
+## icône colorée et libellé blanc ; la barre flotte au-dessus du monde, marge basse 10 px.
+## Pastille rouge des contrats : contraste ≥ 4,5:1 avec le chiffre blanc.
 const C_NAV_BTN := Color("102535")
 const C_NAV_BTN_EDGE := Color("243d4c")
 const C_NAV_BTN_ACTIVE := Color("1c4852")
@@ -68,6 +66,9 @@ const NAV_BAR_HEIGHT := 84.0
 const NAV_BOTTOM_MARGIN := 10.0
 ## Espace réservé sous les panneaux (menu, fiche pièce) au-dessus de la barre basse.
 const NAV_TOP_OFFSET := -(NAV_BOTTOM_MARGIN + NAV_BAR_HEIGHT + 8.0)
+## Garde minimale des coins arrondis d'un téléphone (unités 720×1280), sur les 4 côtés du HUD :
+## DisplayServer ne fournit pas le rayon des coins de l'écran.
+const MOBILE_CORNER_INSET := 24.0
 ## Catégories de notification : kind → [liseré, pastille, glyphe, en-tête].
 const TOAST_KINDS := {
 	"info": [Color(0.310, 0.541, 0.800), Color(0.106, 0.549, 0.980), "info_mark", "INFORMATION"],
@@ -84,7 +85,6 @@ const C_PET_BLUE_DARK := Color("203e51")
 const C_PET_ROOM_BG := Color("102535")
 const C_PET_GREEN := Color("69ddbd")
 const C_PET_GREEN_LIGHT := Color("81decd")
-const C_PET_RED := Color(0.851, 0.145, 0.153)
 const C_PET_RED_VIF := Color(1.0, 0.173, 0.192)
 const C_PET_ORANGE := Color(0.906, 0.475, 0.063)
 const C_PET_GOLD := Color(0.906, 0.796, 0.353)
@@ -95,7 +95,6 @@ const C_PET_BUBBLE := Color(0.918, 0.965, 1.0)
 const C_PET_TAB_SELECTED := Color("98e7d8")
 const C_PET_TAB_OWNED := Color("1d4655")
 const C_PET_TAB_LOCKED := Color("1a3447")
-const C_PET_TILE_LIGHT := Color("caeee9")
 const C_PET_TILE_ICON := Color(0.08, 0.20, 0.34)
 const C_PET_PORTRAIT_TECH := Color(0.16, 0.30, 0.52)
 const C_PET_PORTRAIT_CASHIER := Color(0.13, 0.32, 0.24)
@@ -117,9 +116,6 @@ const C_BADGE_GOLD := Color(0.965, 0.815, 0.300)
 const C_BADGE_GOLD_DARK := Color("446176")
 const C_BADGE_DISC := Color(0.078, 0.153, 0.280)
 const C_BADGE_EDGE := Color(0.063, 0.145, 0.255)
-const C_BADGE_RIBBON := Color(0.055, 0.161, 0.298)
-const C_BADGE_RIBBON_EDGE := Color(0.720, 0.850, 0.970)
-const C_BADGE_TAIL := Color(0.118, 0.565, 0.965)
 const C_TILE_HELP_BG := Color(0.133, 0.310, 0.510)
 const C_TILE_HELP := Color(0.700, 0.860, 0.980)
 ## Durée d'affichage de la main du tutoriel avant masquage automatique (secondes).
@@ -465,13 +461,6 @@ class HudGlyph extends Control:
 			"chevron_right":
 				## Chevron « > » des pastilles de notification.
 				draw_polyline(PackedVector2Array([c + Vector2(-r * 0.32, -r * 0.56), c + Vector2(r * 0.32, 0.0), c + Vector2(-r * 0.32, r * 0.56)]), color, maxf(2.0, r * 0.34), true)
-			"ribbon_tails":
-				## Ruban bleu à encoche en V sous la pastille « Niveau ».
-				var rw := size.x
-				var rh := size.y
-				var poly := PackedVector2Array([Vector2(1.5, 0.0), Vector2(rw - 1.5, 0.0), Vector2(rw, rh), Vector2(rw * 0.5, rh * 0.32), Vector2(0.0, rh)])
-				draw_colored_polygon(poly, color)
-				draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[0]]), color.darkened(0.34), maxf(1.4, rh * 0.10), true)
 			_:
 				draw_circle(c, r, color)
 
@@ -975,6 +964,12 @@ var game: TycoonGame
 var world: ShopWorld
 
 var root: Control
+## Marge de zone sûre de l'écran (encoche, coins arrondis, barre système) appliquée au HUD,
+## en unités 720×1280 : (gauche, haut, droite, bas). Nulle sur ordinateur.
+var safe_insets := Vector4.ZERO
+## Remplaçant de test de la zone sûre : rectangle en pixels de fenêtre (taille 0 = zone réelle).
+var safe_area_override := Rect2i()
+var safe_area_window := Vector2i.ZERO
 var help_popup: PanelContainer
 var home_btn: Button
 var top_bar: PanelContainer

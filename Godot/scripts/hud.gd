@@ -24,6 +24,10 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_apply_safe_area()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_apply_safe_area):
+		vp.size_changed.connect(_apply_safe_area)
 	_build_top_bar()
 	_build_bottom_nav()
 	_build_help_popup()
@@ -50,8 +54,58 @@ func setup(p_game: TycoonGame, p_world: ShopWorld) -> void:
 	_refresh_all()
 	_start_boutique_tutorial()
 
+func _notification(what: int) -> void:
+	## La zone sûre Android peut être communiquée après le premier affichage ou à la reprise.
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		_apply_safe_area.call_deferred()
+
+static func safe_area_insets(window_size: Vector2i, window_pos: Vector2i, safe: Rect2i, visible_size: Vector2) -> Vector4:
+	## Marge (gauche, haut, droite, bas) en unités logiques du HUD à partir de la zone sûre
+	## exprimée en pixels de l'écran. Zéro si la zone est absente ou incohérente.
+	if window_size.x <= 0 or window_size.y <= 0 or safe.size.x <= 0 or safe.size.y <= 0 or visible_size.x <= 0.0 or visible_size.y <= 0.0:
+		return Vector4.ZERO
+	var sx := visible_size.x / float(window_size.x)
+	var sy := visible_size.y / float(window_size.y)
+	var rel := Rect2(safe.position - window_pos, safe.size)
+	var w := float(window_size.x)
+	var h := float(window_size.y)
+	return Vector4(
+		clampf(rel.position.x * sx, 0.0, visible_size.x * 0.5),
+		clampf(rel.position.y * sy, 0.0, visible_size.y * 0.5),
+		clampf((w - rel.end.x) * sx, 0.0, visible_size.x * 0.5),
+		clampf((h - rel.end.y) * sy, 0.0, visible_size.y * 0.5))
+
+static func corner_guard_insets(insets: Vector4, corner: float) -> Vector4:
+	## Coins arrondis de l'écran : non exposés par DisplayServer, garde minimale sur les 4 côtés.
+	return Vector4(maxf(insets.x, corner), maxf(insets.y, corner), maxf(insets.z, corner), maxf(insets.w, corner))
+
+func _display_safe_insets() -> Vector4:
+	## Zone sûre réelle de l'écran en unités logiques : Android/iOS uniquement, zéro sur desktop.
+	## Inclut la garde des coins arrondis (MOBILE_CORNER_INSET) sur les 4 côtés.
+	if not is_inside_tree():
+		return Vector4.ZERO
+	var visible_size := get_viewport().get_visible_rect().size
+	if safe_area_override.size.x > 0 and safe_area_override.size.y > 0:
+		var ov_win := safe_area_window if safe_area_window.x > 0 and safe_area_window.y > 0 else Vector2i(visible_size)
+		return corner_guard_insets(safe_area_insets(ov_win, Vector2i.ZERO, safe_area_override, visible_size), MOBILE_CORNER_INSET)
+	if not OS.has_feature("mobile"):
+		return Vector4.ZERO
+	return corner_guard_insets(safe_area_insets(DisplayServer.window_get_size(), DisplayServer.window_get_position(), DisplayServer.get_display_safe_area(), visible_size), MOBILE_CORNER_INSET)
+
+func _apply_safe_area() -> void:
+	## Rétrécit la racine du HUD pour garder l'interface hors de l'encoche et des barres système.
+	safe_insets = _display_safe_insets()
+	if root == null:
+		return
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.offset_left = safe_insets.x
+	root.offset_top = safe_insets.y
+	root.offset_right = -safe_insets.z
+	root.offset_bottom = -safe_insets.w
+	_layout_toasts.call_deferred()
+
 func _bar_panel_sb() -> StyleBoxFlat:
-	## Panneau bleu pétrole arrondi de la barre supérieure (liseré plus clair, ombre douce).
+	## Panneau bleu pétrole arrondi de la barre supérieure (fin liseré plus clair).
 	var sb := _sb(Color.TRANSPARENT, C_BAR_PANEL_EDGE, 0, 0, 0.0)
 	sb.border_width_left = 1
 	sb.border_color = C_BAR_PANEL_EDGE
@@ -75,7 +129,7 @@ func _bar_value_label(text: String, size: int, color: Color) -> Label:
 	return l
 
 func _build_gear_button() -> Button:
-	## Engrenage bleu vif de la barre supérieure (contour bleu nuit, glyphe blanc) : gestion de la partie.
+	## Engrenage bleu pétrole de la barre supérieure (liseré plus clair, glyphe blanc) : gestion de la partie.
 	var btn := Button.new()
 	btn.name = "SettingsButton"
 	btn.tooltip_text = "Gestion de la partie — enregistrer ou réinitialiser"
@@ -120,7 +174,7 @@ const NAV_ITEMS := [
 const NAV_ITEM_KEYS := ["build", "shop", "staff", "contracts", "stats", "tools"]
 
 func _nav_button_sb(active: bool, state: String = "normal") -> StyleBoxFlat:
-	## Fond d'un bouton de la barre basse : carré bleu nuit à liseré bleu clair, ombre douce.
+	## Fond d'un bouton de la barre basse : carré bleu nuit, actif surligné turquoise à liseré bas clair.
 	var bg := C_NAV_BTN_ACTIVE if active else C_NAV_BTN
 	var edge := C_NAV_BTN_EDGE_ACTIVE if active else C_NAV_BTN_EDGE
 	match state:
@@ -472,12 +526,13 @@ func _build_level_tip() -> void:
 func _place_level_tip() -> void:
 	if level_tip == null or level_chip == null or top_bar == null:
 		return
+	var origin := root.get_global_rect().position if root != null else Vector2.ZERO
 	var bar_rect := top_bar.get_global_rect()
 	var view_w := root.size.x if root != null and root.size.x > 1.0 else 720.0
 	# Largeur utile du panneau (marge interne, bordure) + marge droite de l'en-tête.
 	var max_x := maxf(8.0, view_w - LEVEL_TIP_TEXT_WIDTH - 34.0)
-	var tip_x := clampf(level_chip.get_global_rect().position.x, 8.0, max_x)
-	level_tip.position = Vector2(tip_x, bar_rect.end.y + 26.0)
+	var tip_x := clampf(level_chip.get_global_rect().position.x - origin.x, 8.0, max_x)
+	level_tip.position = Vector2(tip_x, bar_rect.end.y - origin.y + 26.0)
 
 func _show_level_tip(zone: String) -> void:
 	if level_tip == null or level_tip_label == null:
@@ -1256,14 +1311,15 @@ func _build_toasts() -> void:
 	_layout_toasts.call_deferred()
 
 func _toast_layout_size() -> Vector2:
+	# Taille de la racine du HUD (zone sûre retirée sur mobile) : les notifications y sont ancrées.
+	if root != null and root.size.x > 1.0 and root.size.y > 1.0:
+		return root.size
 	if is_inside_tree():
 		var vp := get_viewport()
 		if vp != null:
 			var vis := vp.get_visible_rect().size
 			if vis.x > 1.0 and vis.y > 1.0:
-				return vis
-	if root != null and root.size.x > 1.0 and root.size.y > 1.0:
-		return root.size
+				return vis - Vector2(safe_insets.x + safe_insets.z, safe_insets.y + safe_insets.w)
 	return Vector2(720.0, 1280.0)
 
 func _layout_toasts() -> void:
@@ -1438,9 +1494,9 @@ func open_room(room_id: String, staff_first: bool = false) -> void:
 		room_panel.visible = true
 	if world != null:
 		if world._is_portrait_layout():
-			var panel_h := 520.0
+			var panel_h := 520.0 + safe_insets.w
 			if room_panel != null:
-				panel_h = maxf(0.0, -room_panel.offset_top)
+				panel_h = maxf(0.0, -room_panel.offset_top + safe_insets.w)
 			world.set_panel_inset(0.0, panel_h)
 		else:
 			world.set_panel_inset(190.0, 0.0)

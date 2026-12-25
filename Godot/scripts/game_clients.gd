@@ -82,7 +82,7 @@ func free_queue_spots() -> int:
 	return maxi(0, QUEUE_SPOTS - queue_occupancy())
 
 func has_customer_capacity() -> bool:
-	return customers.size() < QUEUE_SPOTS or free_queue_spots() > 0 or free_seats() > 0
+	return free_queue_spots() > 0 or free_seats() > 0
 
 func _can_accept_arrival() -> bool:
 	# Un appareil en traitement et un en attente par établi en service.

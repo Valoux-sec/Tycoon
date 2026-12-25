@@ -3246,6 +3246,25 @@ func _test_world_and_hud() -> void:
 	# Barre de navigation basse : 6 boutons carrés bleu nuit à icône vectorielle couleur et libellé blanc.
 	var nav_rect := hud.bottom_nav.get_global_rect()
 	var vp_nav: Vector2 = hud._toast_layout_size()
+	# Zone sûre mobile : encoche en haut et barre système en bas rétrécissent la racine du HUD.
+	var safe_win_test := Vector2i(int(round(vp_nav.x * 1.5)), int(round(vp_nav.y * 1.5)))
+	var safe_top_px := int(round(safe_win_test.y * 0.05))
+	var safe_bottom_px := int(round(safe_win_test.y * 0.03))
+	var safe_rect_test := Rect2i(Vector2i(0, safe_top_px), Vector2i(safe_win_test.x, safe_win_test.y - safe_top_px - safe_bottom_px))
+	var safe_insets_test := GameHUD.safe_area_insets(safe_win_test, Vector2i.ZERO, safe_rect_test, vp_nav)
+	check(absf(safe_insets_test.y - vp_nav.y * 0.05) < 0.5 and absf(safe_insets_test.w - vp_nav.y * 0.03) < 0.5 and is_zero_approx(safe_insets_test.x) and is_zero_approx(safe_insets_test.z) and GameHUD.corner_guard_insets(safe_insets_test, GameHUD.MOBILE_CORNER_INSET).is_equal_approx(Vector4(GameHUD.MOBILE_CORNER_INSET, safe_insets_test.y, GameHUD.MOBILE_CORNER_INSET, safe_insets_test.w)) and GameHUD.safe_area_insets(Vector2i(1080, 2400), Vector2i.ZERO, Rect2i(0, 90, 1080, 2240), Vector2(720, 1600)).is_equal_approx(Vector4(0.0, 60.0, 0.0, 1600.0 / 2400.0 * 70.0)), "HUD : zone sûre convertie en unités du HUD (encoche en haut, barre système en bas, garde des coins arrondis) %s" % str(safe_insets_test))
+	hud.safe_area_window = safe_win_test
+	hud.safe_area_override = safe_rect_test
+	hud._apply_safe_area()
+	await process_frame
+	var safe_bar_top := hud.top_bar.get_global_rect()
+	var safe_bar_nav := hud.bottom_nav.get_global_rect()
+	check(safe_bar_top.position.y >= safe_insets_test.y + 7.5 and safe_bar_top.position.y <= safe_insets_test.y + 9.0 and safe_bar_top.position.x >= safe_insets_test.x + 7.5 and safe_bar_nav.end.y <= vp_nav.y - safe_insets_test.w - 9.0 and safe_bar_nav.end.y >= vp_nav.y - safe_insets_test.w - 11.0 and safe_bar_nav.end.x <= vp_nav.x - safe_insets_test.z - 11.5, "HUD : zone sûre mobile : barre supérieure sous l'encoche et les coins arrondis, barre basse au-dessus de la barre système et des coins arrondis (%s / %s)" % [str(safe_bar_top), str(safe_bar_nav)])
+	hud.safe_area_override = Rect2i()
+	hud.safe_area_window = Vector2i.ZERO
+	hud._apply_safe_area()
+	await process_frame
+	check(is_zero_approx(hud.safe_insets.x) and is_zero_approx(hud.safe_insets.y) and hud.top_bar.get_global_rect().position.y <= 9.0 and hud.top_bar.get_global_rect().position.x <= 9.0 and hud.bottom_nav.get_global_rect().end.y >= vp_nav.y - 11.0 and hud.bottom_nav.get_global_rect().end.x >= vp_nav.x - 13.0, "HUD : sans zone sûre (ordinateur), la barre supérieure reste à 8 px et la barre basse à 10 px du bord")
 	var nav_expected := ["Construction", "Boutique", "Employés", "Contrats", "Statistiques", "Équipements"]
 	var nav_labels: Array = []
 	var nav_sizes_ok := true

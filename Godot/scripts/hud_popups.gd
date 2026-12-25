@@ -532,14 +532,14 @@ func _refresh_daily_popup() -> void:
 		tile.custom_minimum_size = Vector2(92, 140)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tile.add_theme_stylebox_override("panel", _sb(bg, border, border_w, 14, 8.0, is_today))
+		tile.add_theme_stylebox_override("panel", _sb(bg, border, border_w, 14, 4.0, is_today))
 		daily_tiles_box.add_child(tile)
 		var tv := VBoxContainer.new()
 		tv.add_theme_constant_override("separation", 3)
 		tv.alignment = BoxContainer.ALIGNMENT_CENTER
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tile.add_child(tv)
-		var day_lbl := _mk_label("JOUR %d" % day_idx, 11, title_col)
+		var day_lbl := _mk_label("JOUR %d" % day_idx, 12, title_col)
 		day_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tv.add_child(day_lbl)
 		var glyph_center := CenterContainer.new()
@@ -551,10 +551,10 @@ func _refresh_daily_popup() -> void:
 		var money_lbl := _mk_label("+%s" % game.fmt_money(float(reward.get("money", 0.0))), 14, money_col)
 		money_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tv.add_child(money_lbl)
-		var rep_lbl := _mk_label("+%d rép." % int(reward.get("rep", 0.0)), 11, rep_col)
+		var rep_lbl := _mk_label("+%d rép." % int(reward.get("rep", 0.0)), 12, rep_col)
 		rep_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tv.add_child(rep_lbl)
-		var st_lbl := _mk_label(status_txt, 9, status_col)
+		var st_lbl := _mk_label(status_txt, 12, status_col)
 		st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tv.add_child(st_lbl)
 	if avail:

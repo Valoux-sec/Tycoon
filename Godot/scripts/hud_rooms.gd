@@ -314,7 +314,7 @@ func _fit_room_panel_to_content(token: int) -> void:
 	room_panel.offset_top = NAV_TOP_OFFSET - panel_h
 	if world != null and current_room_id != "" and world._is_portrait_layout() and world._focus_room_id == current_room_id:
 		# La feuille est remontée au-dessus de la barre basse : l'inclinaison suit son bord haut.
-		world.set_panel_inset(0.0, -room_panel.offset_top)
+		world.set_panel_inset(0.0, -room_panel.offset_top + safe_insets.w)
 
 func _room_benefit_style(kind: String, rid: String) -> Array:
 	match kind:
